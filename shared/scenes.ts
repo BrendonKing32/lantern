@@ -202,15 +202,16 @@ export function splitScenes(markdown: string, chapterTitle?: string): Passage[] 
 
 function usualBreak(passages: Passage[]): string {
   const counts = new Map<string, number>();
-  let mostUsed = "***";
-  let maximum = 0;
   for (const passage of passages) {
     if (!passage.breakLine) continue;
-    const count = (counts.get(passage.breakLine) ?? 0) + 1;
-    counts.set(passage.breakLine, count);
+    counts.set(passage.breakLine, (counts.get(passage.breakLine) ?? 0) + 1);
+  }
+  let mostUsed = "***";
+  let maximum = 0;
+  for (const [line, count] of counts) {
     if (count > maximum) {
       maximum = count;
-      mostUsed = passage.breakLine;
+      mostUsed = line;
     }
   }
   return mostUsed;
@@ -220,16 +221,24 @@ function passageBodies(text: string, passages: Passage[]): string[] {
   return passages.map((passage) => text.slice(passage.start, passage.end));
 }
 
+function trimBlankLinesStart(body: string): string {
+  return body.trim() ? body.replace(/^(?:[ \t]*\n)+/, "") : "";
+}
+
+function trimBlankLinesEnd(body: string): string {
+  return body.trim() ? body.replace(/(?:\n[ \t]*)+$/, "") : "";
+}
+
 function renderPassages(
   bodies: string[],
   breakLines: Array<string | null>,
   originalEndedWithNewline: boolean,
 ): string {
   if (bodies.length === 0) return "";
-  let text = bodies[0].trimStart();
+  let text = trimBlankLinesStart(bodies[0]);
   for (let index = 1; index < bodies.length; index++) {
     const line = breakLines[index] ?? "***";
-    text = `${text.trimEnd()}\n\n${line}\n\n${bodies[index].trimStart()}`;
+    text = `${trimBlankLinesEnd(text)}\n\n${line}\n\n${trimBlankLinesStart(bodies[index])}`;
   }
   return text.replace(/\n+$/, "") + (originalEndedWithNewline ? "\n" : "");
 }
@@ -277,7 +286,7 @@ export function takePassage(
   const normalized = normalizeText(text);
   validatePassageIndex(passages, index);
   const bodies = passageBodies(normalized, passages);
-  const removed = bodies[index].trim();
+  const removed = trimBlankLinesEnd(trimBlankLinesStart(bodies[index]));
   const remaining = passages
     .map((passage, passageIndex) => ({ passage, body: bodies[passageIndex], passageIndex }))
     .filter((entry) => entry.passageIndex !== index);
