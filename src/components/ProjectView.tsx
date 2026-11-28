@@ -17,6 +17,7 @@ import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
+import { AnalyticsView } from "./AnalyticsView";
 import { LinkPeek } from "./LinkPeek";
 import { loadBible } from "../sync";
 import { cache } from "../local";
@@ -34,13 +35,14 @@ import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
-type View = "write" | "board" | "scenes" | "search" | "bible";
-const VIEWS: View[] = ["write", "board", "scenes", "search", "bible"];
+type View = "write" | "board" | "scenes" | "search" | "bible" | "analytics";
+const VIEWS: View[] = ["write", "board", "scenes", "search", "bible", "analytics"];
 const VIEW_LABELS = [
   ["write", "Write"],
   ["board", "Corkboard"],
   ["scenes", "Scenes"],
   ["bible", "Story Guide"],
+  ["analytics", "Analytics"],
 ] as const;
 
 // With no daily goal, session words at which the lamp reaches full brightness.
@@ -1348,7 +1350,15 @@ export function ProjectView({ projectId, chapterId }: Props) {
           </div>
         </header>
 
-        {view === "bible" ? (
+        {view === "analytics" ? (
+          <AnalyticsView
+            projectId={projectId}
+            onOpenChapter={(chapterId) => {
+              setView("write");
+              void select(chapterId);
+            }}
+          />
+        ) : view === "bible" ? (
           <BibleView
             projectId={projectId}
             entries={entries}

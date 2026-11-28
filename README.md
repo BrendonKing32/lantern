@@ -473,6 +473,10 @@ app and private API protected.
   version from History doesn't count; your edits after a restore do.
   The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward my streak**
   to count a day when either net words or revised words meet the goal; it's off by default.
+- **Analytics:** open **Analytics** in a novel to see the last 30 days of net writing and revision,
+  active writing days, local writing-time patterns, chapter progress, and stalled chapters.
+  Target pace uses days with net writing; a projected finish date appears only when a target length
+  and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
 - **Export:** the Export button in a novel saves it as a Word manuscript (.docx: standard
   manuscript format with a title page, running header and `#` scene breaks), a typeset PDF
   for reading or printing, an EPUB e-book, or a Markdown .zip (a file per chapter plus the whole

@@ -209,6 +209,43 @@ export interface Stats {
   days: DayWords[];
 }
 
+export interface AnalyticsDay {
+  day: string;
+  words: number;
+  revised: number;
+}
+
+export interface AnalyticsChapter {
+  id: string;
+  title: string;
+  word_count: number;
+  revision_status: ChapterRevisionStatus;
+  updated_at: string;
+  stalled: boolean;
+}
+
+export interface AnalyticsPattern {
+  period: number;
+  words: number;
+  revised: number;
+  saves: number;
+}
+
+export interface ProjectAnalytics {
+  project_words: number;
+  target_words: number | null;
+  target_date: string | null;
+  period_words: number;
+  period_revised: number;
+  active_days: number;
+  average_per_active_day: number;
+  projected_date: string | null;
+  days: AnalyticsDay[];
+  chapters: AnalyticsChapter[];
+  weekday: AnalyticsPattern[];
+  hours: AnalyticsPattern[];
+}
+
 /** One change Claude made through the connector, for More → Changes by Claude. */
 export interface ClaudeChange {
   id: string;

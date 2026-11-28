@@ -53,7 +53,7 @@ import {
   listShareComments,
   revokeShare,
 } from "./handlers/sharing";
-import { getStats, setGoal, setStreakRevision } from "./handlers/stats";
+import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
 export type { Env } from "./env";
@@ -70,6 +70,7 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/milestones/:id", updateMilestone],
   ["DELETE", "/api/milestones/:id", deleteMilestone],
   ["GET", "/api/stats", getStats],
+  ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],
