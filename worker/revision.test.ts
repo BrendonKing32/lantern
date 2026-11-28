@@ -17,6 +17,35 @@ const request = (method: string, path: string, payload?: unknown) => worker.fetc
 }), env);
 
 describe("revision status and statistics", () => {
+  it("records author save activity and returns project analytics", async () => {
+    db.raw.exec("UPDATE projects SET target_words = 100, target_date = '2026-12-31' WHERE id = 'p'");
+    db.raw.exec("UPDATE chapters SET word_count = 20, revision_status = 'revising' WHERE id = 'c'");
+    db.raw.exec("INSERT INTO daily_words (day, project_id, words, revised) VALUES ('2026-11-24','p',20,7)");
+
+    const save = await request("PUT", "/api/chapters/c", {
+      content: "one two three",
+      baseVersion: 0,
+      day: "2026-11-24",
+      writtenAt: Date.parse("2026-11-24T15:30:00Z"),
+      localHour: 10,
+      localWeekday: 2,
+      revised: 7,
+    });
+    expect(save.status).toBe(200);
+
+    const analytics = await (await request("GET", "/api/projects/p/analytics?today=2026-11-24")).json() as Record<string, unknown>;
+    expect(analytics).toMatchObject({
+      project_words: 3,
+      target_words: 100,
+      period_words: 3,
+      period_revised: 14,
+      active_days: 1,
+      average_per_active_day: 3,
+    });
+    expect(db.raw.prepare("SELECT project_id, local_hour, local_weekday, words, revised FROM writing_activity").get())
+      .toEqual({ project_id: "p", local_hour: 10, local_weekday: 2, words: -17, revised: 7 });
+  });
+
   it("counts capped author revisions, not restore, replacement, conflict or rejected saves", async () => {
     for (const [version, snapshot, revised] of [[0, undefined, 60_000], [1, "restore", 20], [2, "replace", 20], [3, "conflict", 20]] as const) {
       expect((await request("PUT", "/api/chapters/c", { content: `Text ${version}`, baseVersion: version, day: "2026-11-24", snapshot, revised })).status).toBe(200);

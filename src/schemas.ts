@@ -22,6 +22,7 @@ import {
   type Outline,
   type Milestone,
   type MilestoneChapter,
+  type ProjectAnalytics,
   type ProjectDetail,
   type ProjectSummary,
   type SaveResult,
@@ -220,6 +221,28 @@ export const stats: Check<Stats> = object({
   streak: number,
   best_streak: number,
   days: array(object({ day: string, words: number })),
+});
+
+export const projectAnalytics: Check<ProjectAnalytics> = object({
+  project_words: number,
+  target_words: nullable(number),
+  target_date: nullable(string),
+  period_words: number,
+  period_revised: number,
+  active_days: number,
+  average_per_active_day: number,
+  projected_date: nullable(string),
+  days: array(object({ day: string, words: number, revised: number })),
+  chapters: array(object({
+    id: string,
+    title: string,
+    word_count: number,
+    revision_status: literal("drafting", "revising", "done"),
+    updated_at: string,
+    stalled: boolean,
+  })),
+  weekday: array(object({ period: number, words: number, revised: number, saves: number })),
+  hours: array(object({ period: number, words: number, revised: number, saves: number })),
 });
 
 export const goal = object({ daily_goal: nullable(number) });
