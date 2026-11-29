@@ -3,6 +3,7 @@
 import { AiError } from "./ai";
 import { authorize } from "./auth";
 import { createBackup } from "./backups";
+import { ChangelogError } from "./changelog";
 import type { Env } from "./env";
 import { HttpError, json, type Handler, type Params } from "./http";
 import {
@@ -26,6 +27,7 @@ import {
   saveChapter,
   updateChapter,
 } from "./handlers/chapters";
+import { getChangelog } from "./handlers/changelog";
 import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
 import { createNote, deleteNote, listNotes, updateNote } from "./handlers/notes";
@@ -52,7 +54,7 @@ import {
   revokeShare,
   updateShare,
 } from "./handlers/sharing";
-import { getStats, setGoal, setStreakRevision } from "./handlers/stats";
+import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
 export type { Env } from "./env";
@@ -61,6 +63,7 @@ export type { Env } from "./env";
 
 const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects", listProjects],
+  ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
   ["POST", "/api/projects/:id/milestones", createMilestone],
   ["GET", "/api/milestones/:id/chapters", listMilestoneChapters],
@@ -68,6 +71,7 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/milestones/:id", updateMilestone],
   ["DELETE", "/api/milestones/:id", deleteMilestone],
   ["GET", "/api/stats", getStats],
+  ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],
@@ -178,6 +182,7 @@ export default {
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
       if (e instanceof AiError) return json({ error: e.message, code: e.code }, e.status);
+      if (e instanceof ChangelogError) return json({ error: e.message }, 502);
       console.error(e);
       return json({ error: "Server error" }, 500);
     }

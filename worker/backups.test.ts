@@ -50,6 +50,7 @@ function fakeDatabase() {
     milestones: [{ id: "m1", project_id: "p1", name: "First draft", complete: 1 }],
     milestone_chapters: [{ milestone_id: "m1", chapter_id: "c1", version: 2 }],
     daily_words: [],
+    writing_activity: [],
     settings: [],
     bible_entries: [],
     ai_calls: [],

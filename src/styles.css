@@ -174,6 +174,9 @@ select {
   color: var(--wick);
   letter-spacing: -0.01em;
 }
+.shelf-changelog-link {
+  text-decoration: none;
+}
 .books {
   list-style: none;
   margin: 0 0 3rem;
@@ -271,6 +274,70 @@ select {
 }
 .new-book input::placeholder {
   color: var(--text-faint);
+}
+
+/* ---------- changelog ---------- */
+
+.changelog-page {
+  max-width: 46rem;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+  background: radial-gradient(ellipse 70% 30% at 50% 0%, rgb(var(--glow-rgb) / 0.12), transparent 70%);
+}
+.changelog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 3rem;
+}
+.changelog-top .home-link {
+  text-decoration: none;
+}
+.changelog-page h1 {
+  margin: 0 0 0.5rem;
+  font: 500 2.25rem/1.2 var(--font-prose);
+}
+.changelog-intro {
+  margin: 0 0 2rem;
+  color: var(--text-soft);
+}
+.changelog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.changelog-entry {
+  padding: 1.1rem 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+.changelog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+.changelog-title {
+  color: var(--wick);
+  font: 400 1.25rem/1.35 var(--font-prose);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.changelog-title:hover {
+  color: var(--lamp);
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .changelog-page {
+    padding: 2rem 1rem 4rem;
+  }
+  .changelog-top {
+    margin-bottom: 2rem;
+  }
 }
 
 /* ---------- workspace ---------- */
@@ -1035,6 +1102,78 @@ select {
   }
 }
 
+/* ---------- focus mode: the page alone ---------- */
+
+.workspace.focus-mode {
+  grid-template-columns: 1fr;
+}
+.focus-mode .sidebar,
+.focus-mode .scrim,
+.focus-mode .desk-bar,
+.focus-mode .desk-status {
+  display: none;
+}
+.focus-mode .page {
+  padding-top: 14vh;
+  padding-bottom: 6rem;
+}
+/* Room below the last line, so typewriter scrolling can centre it too. */
+.typewriter .page {
+  padding-bottom: 50vh;
+}
+.focus-mode .page-title {
+  opacity: 0.55;
+  transition: opacity 0.6s;
+}
+/* While writing, the pointer and title step back. */
+.focus-calm .desk {
+  cursor: none;
+}
+.focus-calm .page-title {
+  opacity: 0.3;
+}
+/* Paragraph dimming: the paragraph being written stays lit. */
+.cm-editor .cm-line {
+  transition: opacity 0.35s ease;
+}
+.cm-editor .cm-line.cm-dimmed {
+  opacity: 0.32;
+}
+.focus-bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.1rem;
+  padding: 0.6rem 1.1rem;
+  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+  font-size: 0.8125rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(to top, var(--night) 60%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.focus-bar.is-shown,
+.focus-bar:hover,
+.focus-bar:focus-within {
+  opacity: 1;
+  transition-duration: 0.2s;
+}
+.focus-bar .btn.is-on {
+  color: var(--lamp);
+  border-color: var(--lamp);
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-bar,
+  .focus-mode .page-title,
+  .cm-editor .cm-line {
+    transition: none;
+  }
+}
+
 /* ---------- version history ---------- */
 
 .history-toggle.is-on {
@@ -1275,6 +1414,108 @@ select {
 }
 .meter.is-done span {
   background: var(--lamp);
+}
+
+/* ---------- analytics ---------- */
+
+.analytics {
+  width: min(980px, calc(100% - 2rem));
+  margin: 1.5rem auto 3rem;
+}
+.analytics-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.analytics-head h2 { margin: 0; }
+.analytics-head p,
+.analytics-small { color: var(--text-faint); }
+.analytics-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.analytics-card,
+.analytics-panel {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--night);
+}
+.analytics-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem;
+}
+.analytics-card strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.analytics-card span { color: var(--text-soft); font-size: 0.82rem; }
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.analytics-panel { padding: 1rem; min-width: 0; }
+.analytics-panel h3 { margin: 0 0 0.75rem; }
+.analytics-empty { color: var(--text-faint); }
+.analytics-daily {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 130px;
+  border-bottom: 1px solid var(--rule);
+}
+.analytics-day {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: end;
+  gap: 1px;
+}
+.analytics-bar {
+  flex: 1;
+  min-height: 1px;
+  border-radius: 2px 2px 0 0;
+}
+.analytics-bar.drafted { background: var(--lamp); }
+.analytics-bar.revision { background: var(--text-faint); }
+.analytics-legend { display: flex; gap: 1rem; margin-top: 0.6rem; color: var(--text-faint); font-size: 0.78rem; }
+.analytics-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 0.25rem; }
+.analytics-legend i.drafted { background: var(--lamp); }
+.analytics-legend i.revision { background: var(--text-faint); }
+.analytics-weekdays {
+  height: 90px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  align-items: end;
+  gap: 0.35rem;
+}
+.analytics-weekday { height: 100%; display: flex; flex-direction: column; justify-content: end; align-items: center; color: var(--text-faint); font-size: 0.72rem; }
+.analytics-weekday i { width: 100%; max-width: 28px; min-height: 2px; background: var(--lamp); border-radius: 3px 3px 0 0; margin-top: 0.25rem; }
+.analytics-hours {
+  display: flex;
+  align-items: end;
+  gap: 1px;
+  height: 38px;
+  margin-top: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+.analytics-hours > span { flex: 1; height: 100%; display: flex; align-items: end; }
+.analytics-hours i { width: 100%; min-height: 1px; background: var(--wick); }
+.analytics-hours-label { display: flex; justify-content: space-between; color: var(--text-faint); font-size: 0.68rem; margin: 0.25rem 0 0; }
+.analytics-chapters { list-style: none; padding: 0; margin: 0.5rem 0 0; }
+.analytics-chapters li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; border-top: 1px solid var(--rule); padding: 0.35rem 0; }
+.analytics-chapters li span { color: var(--text-faint); font-size: 0.78rem; }
+
+@media (max-width: 700px) {
+  .analytics { width: calc(100% - 1rem); }
+  .analytics-head { align-items: flex-start; }
+  .analytics-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analytics-grid { grid-template-columns: 1fr; }
+  .analytics-chapters li { align-items: flex-start; flex-direction: column; }
 }
 
 .today {
@@ -3057,6 +3298,20 @@ select {
 @media (max-width: 600px) {
   .shelf-head {
     flex-wrap: wrap;
+    gap: 0.25rem 0.35rem;
+  }
+  .shelf-head .theme-picker {
+    min-height: 2.75rem;
+    padding-left: 0.5rem;
+    padding-right: 1.6rem;
+    background-position: right 0.95rem center, right 0.65rem center;
+    font-size: 0.875rem;
+  }
+  .shelf-head .btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.5rem;
   }
   .book-name,
   .page-title {

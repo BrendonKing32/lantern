@@ -2,7 +2,7 @@ import { countWords } from "../../shared/wordcount";
 import type { ChapterMeta, DeletedChapter, SnapshotReason } from "../../shared/types";
 import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
-import { body, cleanTitle, HttpError, isDay, json, now, type Handler } from "../http";
+import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
 import { snapshotBeforeSave } from "./history";
 import { afterChapterWrite } from "../sceneSync";
 
@@ -130,6 +130,9 @@ export const saveChapter: Handler = async (req, env, p) => {
     snapshotContent?: unknown;
     day?: unknown;
     revised?: unknown;
+    writtenAt?: unknown;
+    localHour?: unknown;
+    localWeekday?: unknown;
   }>(req);
   if (typeof b.content !== "string") throw new HttpError(400, "content must be a string");
   const reason: SnapshotReason =
@@ -162,12 +165,32 @@ export const saveChapter: Handler = async (req, env, p) => {
     : reason === "replace"
       ? (typeof b.snapshotContent === "string" ? countWords(b.snapshotContent) : row.word_count) - row.word_count
       : words - row.word_count;
+  const writtenAt = typeof b.writtenAt === "number" && Number.isFinite(b.writtenAt)
+    ? new Date(Math.max(0, b.writtenAt)).toISOString()
+    : ts;
+  const activity = reason === "auto"
+    ? env.DB.prepare(
+      `INSERT INTO writing_activity (id, project_id, chapter_id, occurred_at, day, local_hour, local_weekday, words, revised)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      newId(),
+      row.project_id,
+      row.id,
+      writtenAt,
+      day,
+      typeof b.localHour === "number" && b.localHour >= 0 && b.localHour <= 23 ? b.localHour : new Date(writtenAt).getUTCHours(),
+      typeof b.localWeekday === "number" && b.localWeekday >= 0 && b.localWeekday <= 6 ? b.localWeekday : new Date(writtenAt).getUTCDay(),
+      delta,
+      Math.min(50_000, (b.revised as number | undefined) ?? 0),
+    )
+    : null;
   await env.DB.batch([
     env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(ts, row.project_id),
     env.DB.prepare(
       `INSERT INTO daily_words (day, project_id, words, revised) VALUES (?, ?, ?, ?)
          ON CONFLICT (day, project_id) DO UPDATE SET words = words + excluded.words, revised = revised + excluded.revised`,
     ).bind(day, row.project_id, delta, reason === "auto" ? Math.min(50_000, (b.revised as number | undefined) ?? 0) : 0),
+    ...(activity ? [activity] : []),
   ]);
   const today = await env.DB.prepare("SELECT COALESCE(SUM(words), 0) AS w FROM daily_words WHERE day = ?")
     .bind(day)

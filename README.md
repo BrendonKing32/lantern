@@ -63,6 +63,20 @@ values, so it shows the app but its private API refuses every request. To keep P
 links private too, open the Worker in the Cloudflare dashboard, go to
 **Settings → Domains & Routes**, and select **Enable Cloudflare Access** for Preview URLs.
 
+To share a Preview with someone who can't sign in to Access, leave Access on for
+Previews and add a **Bypass** application for just that Preview's hostname:
+**Zero Trust → Access → Applications → Add an application → Self-hosted**, set the domain
+to the exact Preview host (for example `pr-42-lantern.<your-subdomain>.workers.dev`, as
+shown on the pull request), and add a policy with action **Bypass** and Include
+**Everyone**. Access prefers an exact hostname over the `*-lantern…` wildcard, so only that
+Preview opens without sign-in. Use the branch or pull request alias, not a version URL,
+so the link keeps working as you push. Delete the Bypass application when you're done
+sharing. This exposes nothing private: a Preview has no bindings, so it holds no
+manuscripts, and its private API refuses every request. To let people in without
+opening the Preview to everyone, add an **Allow** policy with their emails to the
+Preview Access application instead, and turn on the **One-time PIN** login method so
+they can sign in with a code sent to their email.
+
 Workers Builds creates those Previews. Set its deploy command for non-production branches
 (**Settings → Builds**) to `npm run preview`. That runs `wrangler preview` and retries it up to
 three times when Cloudflare's API fails on its side, such as
@@ -85,6 +99,21 @@ After that, merging to `main` applies any new migrations and deploys.
 The values in `wrangler.toml` (database ID, Access team domain, and AUD tag) are
 identifiers, not secrets, so they're fine to commit. Real secrets go in
 GitHub secrets or `wrangler secret put`, never in the repo.
+
+## Changelog
+
+The shelf's **Changelog** lists pull requests merged into `main`, newest first,
+directly from GitHub. It needs a connection, and opening a pull request requires
+GitHub access to this private repository.
+
+1. Create a fine-grained GitHub personal access token limited to this repository
+   with **Pull requests: Read-only** permission.
+2. Run `npx wrangler secret put GITHUB_CHANGELOG_TOKEN` and paste the token.
+   For local development, put it in the ignored `.dev.vars` file instead.
+
+The Worker keeps the token server-side and serves the PR history only through
+the Access-protected private API. Without the secret, the page explains that
+the changelog needs configuring. Rotate the token when it expires.
 
 ## Backups
 
@@ -163,13 +192,19 @@ When you connect, you choose what it may do:
 - **Read only:** list novels, read outlines, chapters, scene cards, the story guide,
   **History**, **Milestones** and margin notes, and search the text. The client can read a
   milestone's saved chapters and compare them with your current chapters. Milestones
-  cannot be changed through the connector.
+  cannot be changed through the connector. Margin notes come in pages of 50 by default;
+  the client can continue from the `next_offset` value. Long chapter, History and milestone
+  reads are sliced; continue from the offset in the reply. Searches cover at most 20 chapters
+  and 50 matches per call; the client continues from `next_offset` when it appears.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
   use `move_scene` to move in-text scenes with their passages, keeping a copy in
   **History**. It can't resolve or delete margin notes, and nothing can be deleted
   through the connector.
+
+If adding a chapter reports that its creation is still in progress, retry with the same
+`operation_id`; using a different one starts a separate chapter creation.
 
 Connector calls use your AI client's plan or billing, not Lantern's Anthropic API key
 or the limits above. The built-in **Claude** panel and **Continuity check** still use
@@ -231,6 +266,10 @@ desktop clients; they don't allow wildcards, credentials or fragments.
 Tokens last an hour and clients refresh them; a connection
 unused for 30 days has to be approved again. Grants and tokens are kept in the
 `OAUTH_KV` namespace, hashed or encrypted.
+
+Worker logs include connector tool names, outcomes, durations and response sizes, plus
+OAuth operation types and outcomes. They do not include tool arguments, manuscript text
+or token values.
 
 ### Setup
 
@@ -436,6 +475,10 @@ app and private API protected.
   version from History doesn't count; your edits after a restore do.
   The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward my streak**
   to count a day when either net words or revised words meet the goal; it's off by default.
+- **Analytics:** open **Analytics** in a novel to see the last 30 days of net writing and revision,
+  active writing days, local writing-time patterns, chapter progress, and stalled chapters.
+  Target pace uses days with net writing; a projected finish date appears only when a target length
+  and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
 - **Export:** the Export button in a novel saves it as a Word manuscript (.docx: standard
   manuscript format with a title page, running header and `#` scene breaks), a typeset PDF
   for reading or printing, an EPUB e-book, or a Markdown .zip (a file per chapter plus the whole

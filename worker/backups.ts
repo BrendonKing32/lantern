@@ -16,6 +16,7 @@ const TABLES = [
   "share_comments",
   "claude_changes",
   "claude_drafts",
+  "writing_activity",
 ] as const;
 
 const BACKUP_PREFIX = "backups/";
@@ -81,6 +82,7 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
 
   const sql = [
     "-- Lantern D1 backup. Restore only after downloading and reviewing this file.",
+    "DELETE FROM \"writing_activity\";",
     "DELETE FROM \"claude_drafts\";",
     "DELETE FROM \"claude_changes\";",
     "DELETE FROM \"book_checks\";",

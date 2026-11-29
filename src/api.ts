@@ -71,6 +71,7 @@ async function request<T>(
 
 export const api = {
   listProjects: () => request(array(schema.projectSummary), "GET", "/api/projects"),
+  changelog: () => request(array(schema.changelogEntry), "GET", "/api/changelog"),
   createProject: (title: string) => request(schema.projectRef, "POST", "/api/projects", { title }),
   getProject: (id: string) => request(schema.projectDetail, "GET", `/api/projects/${id}`),
   milestones: (id: string) => request(array(schema.milestone), "GET", `/api/projects/${id}/milestones`),
@@ -101,6 +102,8 @@ export const api = {
   aiStatus: () => request(schema.aiStatus, "GET", "/api/ai/status"),
   aiTest: () => request(schema.aiTest, "POST", "/api/ai/test"),
   stats: () => request(schema.stats, "GET", `/api/stats?today=${localDay()}`),
+  projectAnalytics: (projectId: string) =>
+    request(schema.projectAnalytics, "GET", `/api/projects/${projectId}/analytics?today=${localDay()}`),
   setGoal: (dailyGoal: number | null) => request(schema.goal, "PUT", "/api/goal", { daily_goal: dailyGoal }),
   setStreakRevision: (enabled: boolean) => request(schema.streakRevision, "PUT", "/api/streak-revision", { streak_counts_revision: enabled }),
   setTarget: (projectId: string, words: number | null, date: string | null) =>
@@ -151,6 +154,9 @@ export const api = {
         snapshotContent: opts.snapshotContent,
         revised: opts.revised,
         day: localDay(opts.writtenAt),
+        writtenAt: opts.writtenAt ?? Date.now(),
+        localHour: new Date(opts.writtenAt ?? Date.now()).getHours(),
+        localWeekday: new Date(opts.writtenAt ?? Date.now()).getDay(),
       },
       { keepalive: opts.keepalive },
     )),
