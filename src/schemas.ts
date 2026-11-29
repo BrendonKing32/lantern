@@ -252,6 +252,8 @@ export const target = object({ target_words: nullable(number), target_date: null
 
 export const dialectSetting = object({ dialect });
 
+export const grammarLists = object({ words: array(string), ignored: array(string) });
+
 export const deletedProject: Check<DeletedProject> = object({
   id: string,
   title: string,

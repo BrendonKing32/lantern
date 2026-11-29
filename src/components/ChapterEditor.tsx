@@ -10,6 +10,7 @@ import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
 import { basicSetup, proseExtensions } from "../editorSetup";
 import { entriesChanged, wikilinks } from "../wikilinkEditor";
 import { grammar, recheckGrammar } from "../grammar";
+import { onGrammarListsChange } from "../grammarLists";
 import { countWords } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
 import { splitScenes } from "../../shared/scenes";
@@ -62,6 +63,8 @@ interface Props {
   grammarOn: boolean;
   /** The English the novel is written in. */
   dialect: Dialect;
+  /** The novel the chapter belongs to, whose grammar dictionary applies. */
+  projectId: string;
   readOnly: boolean;
   /** Keep the line being written at the middle of the screen (focus mode). */
   typewriter?: boolean;
@@ -127,6 +130,7 @@ export function ChapterEditor({
   onOpenScene,
   grammarOn,
   dialect,
+  projectId,
   readOnly,
   typewriter = false,
   dimming = false,
@@ -236,7 +240,11 @@ export function ChapterEditor({
   const grammarSlot = useRef(new Compartment());
   const dialectRef = useRef(dialect);
   dialectRef.current = dialect;
-  const grammarExt = useRef(grammar({ entries: () => linkHost.current.entries, dialect: () => dialectRef.current }));
+  const projectRef = useRef(projectId);
+  projectRef.current = projectId;
+  const grammarExt = useRef(
+    grammar({ projectId: () => projectRef.current, entries: () => linkHost.current.entries, dialect: () => dialectRef.current }),
+  );
   const grammarOnRef = useRef(grammarOn);
   grammarOnRef.current = grammarOn;
   const proofing = (on: boolean) =>
@@ -322,6 +330,14 @@ export function ChapterEditor({
     firstDialect.current = dialect;
     if (view.current) recheckGrammar(view.current); // check again in the new dialect
   }, [dialect]);
+  // Words added and problems ignored, here or on another device, apply straight away.
+  useEffect(
+    () =>
+      onGrammarListsChange((changed) => {
+        if (changed === projectRef.current && view.current && grammarOnRef.current) recheckGrammar(view.current);
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (!controls) return;
