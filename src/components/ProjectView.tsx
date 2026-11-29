@@ -1437,6 +1437,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
         ) : selected && (
           <ChapterEditor
             key={selected.id}
+            projectId={projectId}
             chapterId={selected.id}
             title={selected.title}
             knownVersion={selected.version}
@@ -1627,6 +1628,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           <ShareDialog
             projectId={projectId}
             projectTitle={detail.project.title}
+            onOpenPassage={(chapterId, quote) => { setShareOpen(false); void openQuote(chapterId, quote); }}
             onClose={() => setShareOpen(false)}
           />
         )}

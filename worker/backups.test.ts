@@ -107,6 +107,8 @@ describe("scheduled backups", () => {
       INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Draft', '2026', 1);
       INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, milestone_id) VALUES ('s', 'p', 'writer', 'hash', '2026', 'm');
       INSERT INTO share_comments (id, share_id, chapter_id, body, created_at) VALUES ('f', 's', 'c', 'Note', '2026');
+      INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, created_at, updated_at, share_id, reader_name)
+        VALUES ('r', 'p', 'c', 'Quote', '', '', 'Passage', 'reader', '2026', '2026', 's', 'Sam');
     `);
     const backups = fakeBucket();
     await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
@@ -115,6 +117,7 @@ describe("scheduled backups", () => {
     db.raw.exec(entry![1].value as string);
     expect(db.raw.prepare("SELECT milestone_id FROM project_shares WHERE id = 's'").get()).toEqual({ milestone_id: "m" });
     expect(db.raw.prepare("SELECT body FROM share_comments WHERE id = 'f'").get()).toEqual({ body: "Note" });
+    expect(db.raw.prepare("SELECT share_id, reader_name FROM margin_notes WHERE id = 'r'").get()).toEqual({ share_id: "s", reader_name: "Sam" });
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     db.raw.close();
   });

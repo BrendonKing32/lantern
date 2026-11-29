@@ -54,10 +54,13 @@ export const marginNote: Check<MarginNote> = object({
   prefix: string,
   suffix: string,
   body: string,
-  author: literal("writer", "claude"),
+  author: literal("writer", "claude", "reader"),
   resolved_at: nullable(string),
   created_at: string,
   updated_at: string,
+  share_id: nullable(string),
+  reader_name: string,
+  share_label: nullable(string),
 });
 
 export const projectSummary: Check<ProjectSummary> = object({
@@ -362,6 +365,7 @@ export const claudeDraft: Check<ClaudeDraft> = object({
 });
 
 export const shareComment: Check<ShareComment> = object({
+  kind: literal("chapter", "passage"),
   id: string,
   chapter_id: string,
   chapter_title: string,
@@ -369,6 +373,8 @@ export const shareComment: Check<ShareComment> = object({
   share_label: string,
   display_name: string,
   body: string,
+  quote: nullable(string),
+  resolved_at: nullable(string),
   created_at: string,
 });
 

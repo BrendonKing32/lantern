@@ -37,6 +37,7 @@ export type SaveState =
   | "error";
 
 interface Props {
+  projectId: string;
   chapterId: string;
   title: string;
   knownVersion: number;
@@ -110,6 +111,7 @@ const RETRY_DELAY = 5000;
 const WORD_COUNT_DELAY = 150;
 
 export function ChapterEditor({
+  projectId,
   chapterId,
   title,
   knownVersion,
@@ -906,13 +908,14 @@ export function ChapterEditor({
       />
     )}
     {initialDoc !== null && (
-      <NotesPanel chapterId={chapterId} title={title} open={notesOpen} text={noteText} notes={notes} onNotes={(update) => {
+      <NotesPanel projectId={projectId} chapterId={chapterId} title={title} open={notesOpen} text={noteText} notes={notes} onNotes={(update) => {
         noteLoad.current.invalidate();
         setNotesLoading(false);
         setNotes(update);
       }}
         offline={offline} loading={notesLoading} loadError={noteSelectionError ?? notesError} anchor={noteAnchor} selected={selectedNote}
         onCancelAdd={() => setNoteAnchor(null)} onSelect={setSelectedNote}
+        onReply={(note) => setNoteAnchor({ quote: note.quote, prefix: note.prefix, suffix: note.suffix })}
         onJump={(note) => {
           const editor = view.current;
           const range = editor && findAnchor(editor.state.doc.toString(), note);

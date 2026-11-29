@@ -212,8 +212,15 @@ export const api = {
   updateShare: (id: string, patch: { label?: string; trackProgress?: boolean }) =>
     request(schema.shareLink, "PATCH", `/api/shares/${id}`, patch),
   revokeShare: (id: string) => request(schema.ok, "DELETE", `/api/shares/${id}`),
-  shareComments: (projectId: string, shareId?: string) =>
-    request(array(schema.shareComment), "GET", `/api/projects/${projectId}/feedback${shareId ? `?shareId=${encodeURIComponent(shareId)}` : ""}`),
+  shareComments: (projectId: string, filter: { shareId?: string; chapterId?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (filter.shareId) query.set("shareId", filter.shareId);
+    if (filter.chapterId) query.set("chapterId", filter.chapterId);
+    const suffix = query.size ? `?${query}` : "";
+    return request(array(schema.shareComment), "GET", `/api/projects/${projectId}/feedback${suffix}`);
+  },
+  resolveShareComment: (projectId: string, commentId: string, resolved: boolean) =>
+    request(schema.ok, "PATCH", `/api/projects/${projectId}/share/comments/${commentId}`, { resolved }),
   deleteShareComment: (projectId: string, commentId: string) =>
     request(schema.ok, "DELETE", `/api/projects/${projectId}/share/comments/${commentId}`),
   getSharedProject: (token: string) =>
@@ -230,6 +237,8 @@ export const api = {
       displayName,
       body: comment,
     }),
+  postPassageComment: (token: string, input: TextAnchor & { chapterId: string; displayName: string; body: string }) =>
+    request(schema.ok, "POST", `/api/share/${encodeURIComponent(token)}/passages`, input),
 };
 
 export function describeError(e: unknown): string {

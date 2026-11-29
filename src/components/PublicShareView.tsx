@@ -1,6 +1,22 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { api } from "../api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { api, ApiError } from "../api";
+import type { TextAnchor } from "../../shared/anchors";
 import type { SharedProject } from "../../shared/types";
+import { passageFromSelection, textOffset, type PassageSelection } from "../readerSelection";
+
+const sentPrivately = "Sent privately to the author. Thank you.";
+
+function passageError(e: unknown): string {
+  if (e instanceof ApiError && e.status === 423) return "The author is rearranging this chapter. Try again in a minute.";
+  return e instanceof Error ? e.message : "Couldn't send feedback. Try again.";
+}
+
+interface Chosen {
+  selection: Exclude<PassageSelection, null>;
+  /** Where to show the button, relative to the manuscript. */
+  top: number;
+  left: number;
+}
 
 interface Props {
   token: string;
@@ -16,6 +32,14 @@ export function PublicShareView({ token }: Props) {
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [passage, setPassage] = useState<TextAnchor | null>(null);
+  const [passageComment, setPassageComment] = useState("");
+  const [passageStatus, setPassageStatus] = useState("");
+  const [sendingPassage, setSendingPassage] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
+  const preRef = useRef<HTMLPreElement>(null);
+  const passageRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -39,6 +63,9 @@ export function PublicShareView({ token }: Props) {
     setError("");
     setContent("");
     setFeedback("");
+    setChosen(null);
+    setPassage(null);
+    setPassageStatus("");
     api.getSharedChapter(token, chapterId).then((chapter) => {
       if (live) setContent(chapter.content);
     }).catch(() => {
@@ -51,6 +78,62 @@ export function PublicShareView({ token }: Props) {
     };
   }, [token, chapterId]);
 
+  // Follow the reader's selection inside the manuscript. Offsets count the text this link serves.
+  useEffect(() => {
+    const update = () => {
+      const pre = preRef.current;
+      const article = articleRef.current;
+      const selection = document.getSelection();
+      if (!pre || !article || !selection || selection.rangeCount === 0 || selection.isCollapsed) { setChosen(null); return; }
+      const range = selection.getRangeAt(0);
+      if (!pre.contains(range.startContainer) || !pre.contains(range.endContainer)) { setChosen(null); return; }
+      const result = passageFromSelection(content,
+        textOffset(pre, range.startContainer, range.startOffset),
+        textOffset(pre, range.endContainer, range.endOffset));
+      if (!result) { setChosen(null); return; }
+      const box = article.getBoundingClientRect();
+      const rects = range.getClientRects();
+      const end = rects[rects.length - 1] ?? range.getBoundingClientRect();
+      const touch = window.matchMedia?.("(pointer: coarse)").matches;
+      setChosen({
+        selection: result,
+        top: (touch ? end.bottom + 8 : end.top - 40) - box.top,
+        left: Math.max(0, Math.min(end.right - box.left, box.width - 200)),
+      });
+    };
+    document.addEventListener("selectionchange", update);
+    return () => document.removeEventListener("selectionchange", update);
+  }, [content]);
+
+  const startPassage = () => {
+    if (!chosen) return;
+    if ("error" in chosen.selection) { setPassageStatus(chosen.selection.error); return; }
+    setPassage(chosen.selection.anchor);
+    setPassageStatus("");
+    window.setTimeout(() => {
+      passageRef.current?.scrollIntoView({ block: "center" });
+      passageRef.current?.focus();
+    }, 0);
+  };
+
+  const sendPassage = async (event: FormEvent) => {
+    event.preventDefault();
+    const text = passageComment.trim();
+    if (!chapterId || !passage || !text || sendingPassage) return;
+    setSendingPassage(true);
+    setPassageStatus("");
+    try {
+      await api.postPassageComment(token, { ...passage, chapterId, displayName: displayName.trim(), body: text });
+      setPassage(null);
+      setPassageComment("");
+      setPassageStatus(sentPrivately);
+    } catch (e) {
+      setPassageStatus(passageError(e));
+    } finally {
+      setSendingPassage(false);
+    }
+  };
+
   const sendComment = async (event: FormEvent) => {
     event.preventDefault();
     const text = comment.trim();
@@ -60,7 +143,7 @@ export function PublicShareView({ token }: Props) {
     try {
       await api.postShareComment(token, chapterId, displayName.trim(), text);
       setComment("");
-      setFeedback("Sent privately to the author. Thank you.");
+      setFeedback(sentPrivately);
     } catch (e) {
       setFeedback(e instanceof Error ? e.message : "Couldn't send feedback. Try again.");
     } finally {
@@ -85,13 +168,48 @@ export function PublicShareView({ token }: Props) {
               ))}
             </select>
           </label>
-          <article className="public-manuscript">
+          <article className="public-manuscript" ref={articleRef}>
             <h2>{book.chapters.find((chapter) => chapter.id === chapterId)?.title}</h2>
-            {loadingChapter ? <p>Loading chapter…</p> : <pre>{content}</pre>}
+            {loadingChapter ? <p>Loading chapter…</p> : <pre ref={preRef}>{content}</pre>}
+            {chosen && !loadingChapter && (
+              <button type="button" className="btn public-passage-button" style={{ top: chosen.top, left: chosen.left }}
+                onMouseDown={(event) => event.preventDefault()} onClick={startPassage}>
+                Comment on this passage
+              </button>
+            )}
           </article>
           <section className="public-feedback">
             <h2>Send private feedback</h2>
             <p>Your comment goes only to the author. Other reviewers cannot see it.</p>
+            {passage ? (
+              <form onSubmit={(event) => void sendPassage(event)} className="public-passage-form">
+                <h3>Comment on a passage</h3>
+                <blockquote>{passage.quote}</blockquote>
+                <label>
+                  <span>Your name (optional)</span>
+                  <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={80} />
+                </label>
+                <label>
+                  <span>Comment</span>
+                  <textarea ref={passageRef} value={passageComment} onChange={(event) => setPassageComment(event.target.value)} maxLength={5000} required rows={4} />
+                </label>
+                {passageStatus && <p className="public-feedback-status" role="status">{passageStatus}</p>}
+                <div className="public-passage-actions">
+                  <button className="btn btn-lamp" disabled={sendingPassage || !passageComment.trim()}>
+                    {sendingPassage ? "Sending…" : "Send privately"}
+                  </button>
+                  <button type="button" className="btn btn-quiet" onClick={() => setPassage(null)}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <div className="public-passage-actions">
+                <button type="button" className="btn" disabled={!chosen} onMouseDown={(event) => event.preventDefault()} onClick={startPassage}>
+                  Comment on selected text
+                </button>
+                {passageStatus && <p className="public-feedback-status" role="status">{passageStatus}</p>}
+              </div>
+            )}
+            <h3>Comment on the whole chapter</h3>
             <form onSubmit={(event) => void sendComment(event)}>
               <label>
                 <span>Your name (optional)</span>

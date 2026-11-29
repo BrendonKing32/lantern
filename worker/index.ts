@@ -45,6 +45,7 @@ import {
 } from "./handlers/projects";
 import { arrangeScenes, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
+  createPassageComment,
   createShare,
   createShareComment,
   deleteShareComment,
@@ -52,6 +53,7 @@ import {
   getSharedProject,
   listShares,
   listShareComments,
+  resolveShareComment,
   revokeShare,
   updateShare,
 } from "./handlers/sharing";
@@ -129,6 +131,7 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/shares/:id", updateShare],
   ["DELETE", "/api/shares/:id", revokeShare],
   ["GET", "/api/projects/:id/feedback", listShareComments],
+  ["PATCH", "/api/projects/:id/share/comments/:commentId", resolveShareComment],
   ["DELETE", "/api/projects/:id/share/comments/:commentId", deleteShareComment],
 ];
 
@@ -136,6 +139,7 @@ const publicRoutes: Array<[string, string, Handler]> = [
   ["GET", "/api/share/:token", getSharedProject],
   ["GET", "/api/share/:token/chapters/:chapterId", getSharedChapter],
   ["POST", "/api/share/:token/comments", createShareComment],
+  ["POST", "/api/share/:token/passages", createPassageComment],
 ];
 
 function compileRoutes(routesToCompile: Array<[string, string, Handler]>) {
