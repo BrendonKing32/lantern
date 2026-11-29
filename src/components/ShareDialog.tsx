@@ -1,19 +1,55 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, describeError } from "../api";
 import { migrateShareToken, shareTokenKey } from "../shareTokens";
-import type { Milestone, ShareComment, ShareLink } from "../../shared/types";
+import type { ChapterReading, Milestone, ShareComment, ShareLink } from "../../shared/types";
 
 interface Props {
   projectId: string;
   projectTitle: string;
+  /** Open this link's Reading when the dialog opens. */
+  initialReading?: string | null;
   onClose: () => void;
+}
+
+function ReadingTable({ chapters }: { chapters: ChapterReading[] }) {
+  if (!chapters.some((chapter) => chapter.opened)) return <p className="share-note">No one has opened a chapter through this link yet.</p>;
+  return (
+    <table className="share-reading">
+      <thead><tr><th scope="col">Chapter</th><th scope="col">Opened</th><th scope="col">Finished</th><th scope="col">How far readers got</th></tr></thead>
+      <tbody>
+        {chapters.map((chapter) => (
+          <tr key={chapter.id} className={chapter.stops.length > 1 ? "is-hotspot" : undefined}>
+            <th scope="row">
+              {chapter.title}
+              {chapter.stops.length > 0 && <ul className="share-reading-stops">
+                {chapter.stops.map((stop) => (
+                  <li key={stop.reader_no}>
+                    Reader {stop.reader_no} stopped at {stop.percent}%{stop.excerpt && <>: <q>{stop.excerpt}</q></>}
+                    {stop.note && <> ‘{stop.note}’</>}
+                  </li>
+                ))}
+              </ul>}
+            </th>
+            <td>{chapter.opened}</td>
+            <td>{chapter.finished}</td>
+            <td>
+              <div className="share-reading-bar" role="img"
+                aria-label={chapter.readers.length ? chapter.readers.map((r) => `Reader ${r.reader_no} ${r.percent}%`).join(", ") : "No readers"}>
+                {chapter.readers.map((reader) => <span key={reader.reader_no} style={{ left: `${reader.percent}%` }} />)}
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 function shareUrl(token: string): string {
   return new URL(`/share/${encodeURIComponent(token)}`, window.location.origin).toString();
 }
 
-export function ShareDialog({ projectId, projectTitle, onClose }: Props) {
+export function ShareDialog({ projectId, projectTitle, initialReading = null, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [links, setLinks] = useState<ShareLink[] | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -26,6 +62,22 @@ export function ShareDialog({ projectId, projectTitle, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const [readingOpen, setReadingOpen] = useState<string | null>(initialReading);
+  const [reading, setReading] = useState<Record<string, ChapterReading[]>>({});
+  const readingRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!readingOpen || reading[readingOpen]) return;
+    let live = true;
+    api.shareProgress(readingOpen).then(
+      (chapters) => { if (live) setReading((current) => ({ ...current, [readingOpen]: chapters })); },
+      (e) => { if (live) setError(describeError(e)); },
+    );
+    return () => { live = false; };
+  }, [readingOpen, reading]);
+  useEffect(() => {
+    if (links && initialReading) readingRef.current?.scrollIntoView({ block: "nearest" });
+  }, [links, initialReading]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -128,11 +180,16 @@ export function ShareDialog({ projectId, projectTitle, onClose }: Props) {
               if (next !== null) update(link.id, { label: next });
             }}>Rename</button>
             <button className="btn btn-quiet" disabled={busy} onClick={() => revoke(link.id)}>Revoke</button>
+            <button className="btn btn-quiet" aria-expanded={readingOpen === link.id}
+              onClick={() => setReadingOpen((open) => open === link.id ? null : link.id)}>Reading</button>
           </div>
+          {readingOpen === link.id && <div ref={readingRef}>
+            {!link.track_progress && <p className="share-note">This link isn't recording how far readers get. Stop markers readers send still appear.</p>}
+            {reading[link.id] ? <ReadingTable chapters={reading[link.id]} /> : <p className="share-note">Loading reading…</p>}
+          </div>}
         </div>)}
         <form className="share-link-controls" onSubmit={create}>
           <h3>New review link</h3>
-          <p className="share-note">Reading progress isn't recorded yet. This setting will apply when it's available.</p>
           <label>Label <input required maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} /></label>
           <label>What to share <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)}>
             <option value="">Current chapters</option>

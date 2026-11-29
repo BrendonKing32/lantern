@@ -195,6 +195,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [projectId]);
   useEffect(() => { void refreshMilestones().catch(() => {}); }, [refreshMilestones]);
   const [shareOpen, setShareOpen] = useState(false);
+  const [readingShareId, setReadingShareId] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
   const [unseenChanges, setUnseenChanges] = useState(0);
   const closeDrawer = useCallback(() => {
@@ -1428,6 +1429,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
         ) : selected && (
           <ChapterEditor
             key={selected.id}
+            onOpenReading={(shareId) => { setReadingShareId(shareId); setShareOpen(true); }}
             chapterId={selected.id}
             title={selected.title}
             knownVersion={selected.version}
@@ -1617,7 +1619,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
           <ShareDialog
             projectId={projectId}
             projectTitle={detail.project.title}
-            onClose={() => setShareOpen(false)}
+            initialReading={readingShareId}
+            onClose={() => { setShareOpen(false); setReadingShareId(null); }}
           />
         )}
 

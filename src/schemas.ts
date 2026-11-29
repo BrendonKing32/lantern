@@ -10,6 +10,8 @@ import {
   type BookCheckEvent,
   type BookCheckResult,
   type ChangelogEntry,
+  type ChapterReading,
+  type ChapterStops,
   type ChapterMeta,
   type ChapterWithContent,
   type ClaudeChange,
@@ -373,7 +375,19 @@ export const shareComment: Check<ShareComment> = object({
 export const sharedProject: Check<SharedProject> = object({
   project: object({ title: string }),
   label: string,
+  track_progress: boolean,
   chapters: array(object({ id: string, title: string, word_count: number })),
 });
+
+export const chapterReading: Check<ChapterReading> = object({
+  id: string,
+  title: string,
+  opened: number,
+  finished: number,
+  readers: array(object({ reader_no: number, percent: number })),
+  stops: array(object({ reader_no: number, percent: number, excerpt: string, note: string, updated_at: string })),
+});
+
+export const chapterStops: Check<ChapterStops> = object({ share_id: string, share_label: string, readers: number });
 
 export const sharedChapter = object({ id: string, title: string, content: string });

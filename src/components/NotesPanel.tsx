@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createAnchorMatcher, type TextAnchor } from "../../shared/anchors";
-import type { MarginNote } from "../../shared/types";
+import type { ChapterStops, MarginNote } from "../../shared/types";
 import { api, describeError } from "../api";
 import { isNetworkError } from "../sync";
 
@@ -19,11 +19,14 @@ interface Props {
   onCancelAdd: () => void;
   onSelect: (id: string | null) => void;
   onJump: (note: MarginNote) => void;
+  /** Open Share at a review link's Reading. */
+  onOpenReading: (shareId: string) => void;
   onClose: () => void;
 }
 
-export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNotes, offline, loading, loadError, anchor, selected, onCancelAdd, onSelect, onJump, onClose }: Props) {
+export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNotes, offline, loading, loadError, anchor, selected, onCancelAdd, onSelect, onJump, onOpenReading, onClose }: Props) {
   const [body, setBody] = useState("");
+  const [stops, setStops] = useState<ChapterStops[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +44,14 @@ export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNote
   }, []);
   useEffect(() => { setBusy(false); setBody(""); setEditing(null); setError(null); }, [chapterId]);
   useEffect(() => { setBody(""); setEditing(null); setError(null); }, [anchor]);
+  // Readers who marked "I stopped here" in this chapter, per review link.
+  useEffect(() => {
+    setStops([]);
+    if (!isOpen || offline) return;
+    let live = true;
+    api.chapterStops(chapterId).then((list) => { if (live) setStops(list); }, () => { /* Notes still work without review links. */ });
+    return () => { live = false; };
+  }, [chapterId, isOpen, offline]);
   useEffect(() => { if (isOpen) selectedRef.current?.scrollIntoView({ block: "nearest" }); }, [selected, isOpen]);
   useEffect(() => {
     if (!isOpen) return;
@@ -144,6 +155,11 @@ export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNote
             </div>
           </form>
         )}
+        {stops.map((stop) => (
+          <button key={stop.share_id} type="button" className="btn btn-quiet notes-stops" onClick={() => onOpenReading(stop.share_id)}>
+            {stop.readers === 1 ? "1 reader" : `${stop.readers} readers`} stopped in this chapter{stops.length > 1 ? ` (${stop.share_label || "Review link"})` : ""}
+          </button>
+        ))}
         {loading && <p className="history-note">Opening notes…</p>}
         {!loading && !notes.length && !anchor && <p className="history-note">No notes in this chapter yet. Select a passage and choose Add note.</p>}
         {found.length > 0 && <><h3>Open</h3><ul className="margin-note-list">{found.map(({ note }) => renderNote(note, true))}</ul></>}

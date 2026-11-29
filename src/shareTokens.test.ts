@@ -15,7 +15,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("legacy share token migration", () => {
   it("verifies and moves a token only when exactly one link is active", async () => {
-    const verify = vi.spyOn(api, "getSharedProject").mockResolvedValue({ project: { title: "Book" }, label: "", chapters: [] });
+    const verify = vi.spyOn(api, "getSharedProject").mockResolvedValue({ project: { title: "Book" }, label: "", track_progress: true, chapters: [] });
     for (const ids of [[], ["a"], ["a", "b"]]) {
       const store = storage();
       store.setItem(shareTokenKey("project"), "old");
@@ -46,7 +46,7 @@ describe("legacy share token migration", () => {
   it.each([new TypeError("network unavailable"), new ApiError(503, "Unavailable", null)])(
     "retains the only copy when verification fails transiently: %s", async (failure) => {
       const verify = vi.spyOn(api, "getSharedProject").mockRejectedValueOnce(failure)
-        .mockResolvedValueOnce({ project: { title: "Book" }, label: "", chapters: [] });
+        .mockResolvedValueOnce({ project: { title: "Book" }, label: "", track_progress: true, chapters: [] });
       const store = storage();
       store.setItem(shareTokenKey("project"), "old");
       expect(await migrateShareToken(store, "project", ["a"])).toBe("deferred");
@@ -59,7 +59,7 @@ describe("legacy share token migration", () => {
     },
   );
   it("keeps the original if writing the new key fails", async () => {
-    vi.spyOn(api, "getSharedProject").mockResolvedValue({ project: { title: "Book" }, label: "", chapters: [] });
+    vi.spyOn(api, "getSharedProject").mockResolvedValue({ project: { title: "Book" }, label: "", track_progress: true, chapters: [] });
     const store = storage();
     store.setItem(shareTokenKey("project"), "old");
     vi.spyOn(store, "setItem").mockImplementation(() => { throw new Error("storage full"); });

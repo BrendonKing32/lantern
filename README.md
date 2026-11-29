@@ -430,8 +430,13 @@ app and private API protected.
   Choose current chapters or a saved milestone; milestone links always show its copied text. Readers
   can send private chapter feedback, which only the writer sees in **Share**, with a filter by link.
   Copy a link on the device where it was created, rename it or revoke it at any time. Deleting a
-  milestone revokes links to it. Review links need a connection. The progress setting is saved for
-  a future update; Lantern does not yet record reading progress.
+  milestone revokes links to it. Review links need a connection.
+- **Where readers stopped:** while a link's **Show me how far readers get** is on (the default), its
+  reader page says so and records how far each reader scrolls in each chapter. Readers are numbered
+  per link ("Reader 2"), never identified, and a link records up to 200 readers. Any reader can press
+  **I stopped here** and optionally say why, even when progress isn't recorded. Open **Share →
+  Reading** on a link to see, per chapter, how many readers opened and finished it, a bar of how far
+  each got, and where they stopped. A chapter where readers stopped also says so in **Notes**.
 - **Story guide:** the **Story Guide** view keeps the novel's characters, places, things and notes,
   each with a name, other names it goes by, and free-form notes that save as you type.
   Link to an entry from a chapter with `[[Name]]`, or `[[Name|shown text]]` to show different

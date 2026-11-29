@@ -27,17 +27,19 @@ function progressValue(value: unknown): number {
   return value ? 1 : 0;
 }
 
-async function findActiveShare(env: Env, token: string) {
+export async function findActiveShare(env: Env, token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new HttpError(404, "Review link not found");
   const share = await env.DB.prepare(
-    `SELECT id, project_id, milestone_id, label FROM project_shares
+    `SELECT id, project_id, milestone_id, label, track_progress FROM project_shares
       WHERE token_hash = ? AND revoked_at IS NULL`,
-  ).bind(await shareTokenHash(token)).first<{ id: string; project_id: string; milestone_id: string | null; label: string }>();
+  ).bind(await shareTokenHash(token)).first<{
+    id: string; project_id: string; milestone_id: string | null; label: string; track_progress: number;
+  }>();
   if (!share) throw new HttpError(404, "Review link not found");
   return share;
 }
 
-async function ownedShare(env: Env, id: string, email: string): Promise<Link> {
+export async function ownedShare(env: Env, id: string, email: string): Promise<Link> {
   verified(email);
   const share = await env.DB.prepare(
     `SELECT id, project_id, owner_email, milestone_id FROM project_shares
@@ -157,7 +159,7 @@ export const getSharedProject: Handler = async (_req, env, p) => {
     ? "SELECT chapter_id AS id, title, word_count FROM milestone_chapters WHERE milestone_id = ? ORDER BY position"
     : "SELECT id, title, word_count FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position";
   const { results } = await env.DB.prepare(query).bind(share.milestone_id ?? share.project_id).all();
-  return json({ project, label: share.label ?? "", chapters: results });
+  return json({ project, label: share.label ?? "", track_progress: share.track_progress === 1, chapters: results });
 };
 
 export const getSharedChapter: Handler = async (_req, env, p) => {

@@ -36,6 +36,8 @@ export type SaveState =
   | "error";
 
 interface Props {
+  /** Open Share at a review link's Reading. */
+  onOpenReading: (shareId: string) => void;
   chapterId: string;
   title: string;
   knownVersion: number;
@@ -107,6 +109,7 @@ const RETRY_DELAY = 5000;
 const WORD_COUNT_DELAY = 150;
 
 export function ChapterEditor({
+  onOpenReading,
   chapterId,
   title,
   knownVersion,
@@ -896,7 +899,7 @@ export function ChapterEditor({
         setNotes(update);
       }}
         offline={offline} loading={notesLoading} loadError={noteSelectionError ?? notesError} anchor={noteAnchor} selected={selectedNote}
-        onCancelAdd={() => setNoteAnchor(null)} onSelect={setSelectedNote}
+        onCancelAdd={() => setNoteAnchor(null)} onSelect={setSelectedNote} onOpenReading={onOpenReading}
         onJump={(note) => {
           const editor = view.current;
           const range = editor && findAnchor(editor.state.doc.toString(), note);
