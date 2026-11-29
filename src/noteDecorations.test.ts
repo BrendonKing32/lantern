@@ -11,7 +11,7 @@ describe("margin note decorations", () => {
     const note: MarginNote = {
       id: "n", project_id: "p", chapter_id: "c", ...makeAnchor(text, 4, 8),
       body: "A private note with many words", author: "writer", resolved_at: null,
-      created_at: "now", updated_at: "now",
+      created_at: "now", updated_at: "now", share_id: null, reader_name: "", share_label: null,
     };
     const host = { notes: () => [note], open: vi.fn(), add: vi.fn(), changed: vi.fn() };
     let state = EditorState.create({ doc: text, extensions: [noteDecorations(host)] });

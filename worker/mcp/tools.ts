@@ -161,6 +161,8 @@ export function registerTools(server: McpServer, env: Env) {
       title: "List margin notes",
       description:
         "Private margin notes on the saved chapter text, including whether each passage is still found. " +
+        "Includes reader feedback from review links (author \"reader\", with reader_name and link_label); " +
+        "those can't be added, resolved or deleted through this connection. " +
         "Returns up to 50 notes by default (100 maximum); continue from next_offset.",
       inputSchema: {
         novel_id: z.string().optional().describe("From list_novels"),
@@ -181,8 +183,9 @@ export function registerTools(server: McpServer, env: Env) {
       }
       const { results } = await env.DB.prepare(
         `SELECT n.id, n.project_id, n.chapter_id, n.quote, n.prefix, n.suffix, n.body, n.author,
-                n.resolved_at, n.created_at, n.updated_at
+                n.resolved_at, n.created_at, n.updated_at, n.reader_name, s.label AS link_label
            FROM margin_notes n JOIN chapters c ON c.id = n.chapter_id
+           LEFT JOIN project_shares s ON s.id = n.share_id
           WHERE c.deleted_at IS NULL AND c.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
             ${chapter_id ? "AND n.chapter_id = ?" : "AND n.project_id = ?"}
             ${include_resolved ? "" : "AND n.resolved_at IS NULL"}
@@ -190,6 +193,7 @@ export function registerTools(server: McpServer, env: Env) {
       ).bind(chapter_id ?? projectId, limit + 1, offset).all<{
         id: string; project_id: string; chapter_id: string; quote: string; prefix: string; suffix: string;
         body: string; author: string; resolved_at: string | null; created_at: string; updated_at: string;
+        reader_name: string; link_label: string | null;
       }>();
       const hasMore = results.length > limit;
       const page = results.slice(0, limit);
@@ -206,8 +210,9 @@ export function registerTools(server: McpServer, env: Env) {
         for (const note of notes) passageFound.set(note.id, findAnchor(note) !== null);
       }
       return data({
-        notes: page.map((note) => ({
+        notes: page.map(({ reader_name, link_label, ...note }) => ({
           ...note,
+          ...(note.author === "reader" ? { reader_name, link_label: link_label ?? "" } : {}),
           resolved: note.resolved_at !== null,
           passage_found: passageFound.get(note.id) ?? false,
         })),

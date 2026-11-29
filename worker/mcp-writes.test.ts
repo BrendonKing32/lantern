@@ -205,6 +205,16 @@ describe("margin note connector", () => {
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM margin_notes").get()).toEqual({ n: 0 });
   });
 
+  it("includes readers' passage comments with their name and link label", async () => {
+    db.raw.prepare("INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, label) VALUES ('share', ?, 'w', 'h', '', 'Beta round')").run(NOVEL);
+    const reader = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "Slow here" }, "reader", undefined,
+      { shareId: "share", readerName: "Sam" });
+    const listed = JSON.parse(textOf(await (await connect(false)).callTool({ name: "list_margin_notes", arguments: { chapter_id: CH } })));
+    expect(listed.notes).toEqual([expect.objectContaining({
+      id: reader.id, author: "reader", body: "Slow here", reader_name: "Sam", link_label: "Beta round", passage_found: true,
+    })]);
+  });
+
   it("lists notes by chapter or novel, including orphaned and optionally resolved notes", async () => {
     const note = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "Open" }, "writer");
     const orphan = await createChapterNote(env, CH, { quote: "gone", prefix: "", suffix: "", body: "Resolved" }, "claude");
@@ -228,6 +238,7 @@ describe("margin note connector", () => {
       expect.objectContaining({ id: orphan.id, author: "claude", resolved: true, passage_found: false }),
     ]));
     expect(all).toHaveLength(2);
+    expect(all[0]).not.toHaveProperty("reader_name");
     expect((await readOnly.callTool({ name: "list_margin_notes", arguments: {} })).isError).toBe(true);
     expect((await readOnly.callTool({ name: "list_margin_notes", arguments: { novel_id: "missing", chapter_id: CH } })).isError).toBe(true);
     db.raw.prepare("INSERT INTO projects (id, title, created_at, updated_at) VALUES ('other', 'Other', '', '')").run();

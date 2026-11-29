@@ -3,7 +3,15 @@ import { assertChapterUnlocked, chapterMoveToken, getChapterRow } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
 
-const NOTE_COLS = "id, project_id, chapter_id, quote, prefix, suffix, body, author, resolved_at, created_at, updated_at";
+// A reader's passage comment carries the review link's label; writer and Claude notes have none.
+const NOTE_COLS = `id, project_id, chapter_id, quote, prefix, suffix, body, author, resolved_at, created_at, updated_at,
+  share_id, reader_name, (SELECT label FROM project_shares WHERE project_shares.id = margin_notes.share_id) AS share_label`;
+const readerEdit = "Readers' comments can't be edited.";
+
+export interface ReaderNote {
+  shareId: string;
+  readerName: string;
+}
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "A note needs an object");
@@ -66,23 +74,26 @@ export const listNotes: Handler = async (req, env, p) => {
 };
 
 export async function createChapterNote(
-  env: Env, chapterId: string, input: unknown, author: "writer" | "claude",
+  env: Env, chapterId: string, input: unknown, author: "writer" | "claude" | "reader",
   captured?: Awaited<ReturnType<typeof captureNoteChapter>>,
+  reader?: ReaderNote,
 ): Promise<MarginNote> {
+  if ((author === "reader") !== !!reader) throw new Error("Reader notes need their review link");
   const b = object(input);
   const quote = text(b.quote, "quote", 2000, 1);
   const prefix = text(b.prefix, "prefix", 32);
   const suffix = text(b.suffix, "suffix", 32);
-  const noteBody = text(b.body, "body", 4000);
+  const noteBody = reader ? text(b.body, "body", 5000, 1) : text(b.body, "body", 4000);
   const { chapter, token } = captured ?? await captureNoteChapter(env, chapterId);
   if (chapter.id !== chapterId) throw new HttpError(400, "Chapter does not match the note");
   const ts = now();
   const note = await env.DB.prepare(
-    `INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, resolved_at, created_at, updated_at)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ? WHERE ${GUARD}
+    `INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, resolved_at, created_at, updated_at,
+       share_id, reader_name)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ? WHERE ${GUARD}
      RETURNING ${NOTE_COLS}`,
   ).bind(newId(), chapter.project_id, chapter.id, quote, prefix, suffix, noteBody, author, ts, ts,
-    chapter.id, chapter.project_id, chapter.version, token, ts).first<MarginNote>();
+    reader?.shareId ?? null, reader?.readerName ?? "", chapter.id, chapter.project_id, chapter.version, token, ts).first<MarginNote>();
   if (!note) return failedWrite(env, chapter.id);
   return note;
 }
@@ -97,6 +108,7 @@ export const updateNote: Handler = async (req, env, p) => {
   const noteBody = b.body === undefined ? null : text(b.body, "body", 4000);
   if (b.resolved !== undefined && typeof b.resolved !== "boolean") throw new HttpError(400, "resolved must be true or false");
   const note = await requireNote(env, p.id);
+  if (note.author === "reader" && b.body !== undefined) throw new HttpError(400, readerEdit);
   const { chapter, token } = await captureNoteChapter(env, note.chapter_id);
   const ts = now();
   const updated = await env.DB.prepare(

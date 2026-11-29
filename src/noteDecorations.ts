@@ -14,9 +14,11 @@ class NoteMarker extends GutterMarker {
     for (const note of this.notes) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "cm-note-marker";
-      button.textContent = "●";
-      button.setAttribute("aria-label", `Open ${note.author === "claude" ? "AI note" : "note"}`);
+      const reader = note.author === "reader";
+      button.className = reader ? "cm-note-marker cm-note-reader" : "cm-note-marker";
+      // A reader's comment differs from a note only in the marker's shape.
+      button.textContent = reader ? "◆" : "●";
+      button.setAttribute("aria-label", `Open ${reader ? "reader comment" : note.author === "claude" ? "AI note" : "note"}`);
       button.addEventListener("click", () => this.open(note.id));
       wrap.append(button);
     }
@@ -38,7 +40,8 @@ export function noteRanges(doc: import("@codemirror/state").Text, notes: readonl
     if (note.resolved_at) continue;
     const range = findAnchor(note);
     if (!range) continue;
-    marks.push(Decoration.mark({ class: "cm-note-highlight", attributes: { "data-note-id": note.id } }).range(range.from, range.to));
+    const cls = note.author === "reader" ? "cm-note-highlight cm-note-reader" : "cm-note-highlight";
+    marks.push(Decoration.mark({ class: cls, attributes: { "data-note-id": note.id } }).range(range.from, range.to));
     const line = doc.lineAt(range.from).from;
     const list = lines.get(line) ?? [];
     list.push(note);

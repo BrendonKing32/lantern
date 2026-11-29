@@ -76,9 +76,15 @@ describe("cross-chapter scene moves", () => {
     note("resolved", source, "Moving passage.", true);
     note("orphan", source, "Missing passage.");
     note("destination", destination, "Destination passage.", false, "b");
+    // A reader's passage comment is a margin note and travels the same way.
+    db.raw.prepare("INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, label) VALUES ('share', 'p', 'w', 'h', ?, 'Sam')").run(ts);
+    note("reader", source, "Moving passage.");
+    db.raw.exec("UPDATE margin_notes SET author = 'reader', share_id = 'share', reader_name = 'Sam' WHERE id = 'reader'");
     expect((await move(moving.id)).status).toBe(200);
-    expect(["inside", "outside", "crossing", "resolved", "orphan", "destination"].map(noteChapter))
-      .toEqual(["b", "a", "a", "a", "a", "b"]);
+    expect(["inside", "outside", "crossing", "resolved", "orphan", "destination", "reader"].map(noteChapter))
+      .toEqual(["b", "a", "a", "a", "a", "b", "b"]);
+    expect(db.raw.prepare("SELECT author, share_id, reader_name FROM margin_notes WHERE id = 'reader'").get())
+      .toEqual({ author: "reader", share_id: "share", reader_name: "Sam" });
   });
 
   it("uses original text offsets for CRLF passages and leaves the chapter title behind", async () => {

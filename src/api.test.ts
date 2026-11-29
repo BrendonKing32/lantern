@@ -48,7 +48,8 @@ describe("request validation", () => {
 
   it("requests and validates notes and their mutations", async () => {
     const note = { id: "n", project_id: "p", chapter_id: "c", quote: "words", prefix: "", suffix: "",
-      body: "Private", author: "claude", resolved_at: null, created_at: "now", updated_at: "now" };
+      body: "Private", author: "claude", resolved_at: null, created_at: "now", updated_at: "now",
+      share_id: null, reader_name: "", share_label: null };
     fetchMock.mockResolvedValueOnce(json([note])).mockResolvedValueOnce(json(note))
       .mockResolvedValueOnce(json({ ...note, resolved_at: "now" })).mockResolvedValueOnce(json({ ok: true }));
     await expect(api.notes("c", false)).resolves.toEqual([note]);

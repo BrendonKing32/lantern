@@ -1,6 +1,8 @@
+import { findAnchor } from "../../shared/anchors";
 import { chapterKey, milestoneKey, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
+import { createChapterNote } from "./notes";
 
 const ownerError = "Only the person who created this review link can manage it";
 const missingChapter = "This chapter is no longer in the book. Your other feedback still reaches the author.";
@@ -50,7 +52,8 @@ async function ownedShare(env: Env, id: string, email: string): Promise<Link> {
 
 const linkSelect = `SELECT shares.id, shares.label, shares.milestone_id, milestones.name AS milestone_name,
   shares.track_progress, shares.created_at,
-  (SELECT COUNT(*) FROM share_comments WHERE share_id = shares.id) AS feedback_count
+  (SELECT COUNT(*) FROM share_comments WHERE share_id = shares.id)
+    + (SELECT COUNT(*) FROM margin_notes WHERE share_id = shares.id) AS feedback_count
   FROM project_shares AS shares LEFT JOIN milestones ON milestones.id = shares.milestone_id`;
 
 export const listShares: Handler = async (_req, env, p, email = "") => {
@@ -117,33 +120,62 @@ export const revokeShare: Handler = async (_req, env, p, email = "") => {
 export const listShareComments: Handler = async (req, env, p, email = "") => {
   await requireProject(env, p.id);
   verified(email);
-  const shareId = new URL(req.url).searchParams.get("shareId");
+  const params = new URL(req.url).searchParams;
+  const shareId = params.get("shareId");
+  const chapterId = params.get("chapterId");
   if (shareId) {
     const share = await ownedShare(env, shareId, email);
     if (share.project_id !== p.id) throw new HttpError(404, "Review link not found");
   }
+  // Chapter feedback and passage comments, newest first. Passage comments are margin notes.
   const { results } = await env.DB.prepare(
-    `SELECT comments.id, comments.chapter_id, chapters.title AS chapter_title,
-            comments.display_name, comments.body, comments.created_at,
-            shares.id AS share_id, shares.label AS share_label
-       FROM share_comments AS comments
-       JOIN project_shares AS shares ON shares.id = comments.share_id
-       JOIN chapters ON chapters.id = comments.chapter_id
-      WHERE shares.project_id = ? AND shares.owner_email = ? AND (? IS NULL OR shares.id = ?)
-      ORDER BY comments.created_at DESC, comments.rowid DESC`,
-  ).bind(p.id, email, shareId, shareId).all();
-  return json(results);
+    `SELECT * FROM (
+       SELECT 'chapter' AS kind, comments.id, comments.chapter_id, chapters.title AS chapter_title,
+              comments.display_name, comments.body, NULL AS quote, comments.resolved_at, comments.created_at,
+              shares.id AS share_id, shares.label AS share_label, comments.rowid AS row
+         FROM share_comments AS comments
+         JOIN project_shares AS shares ON shares.id = comments.share_id
+         JOIN chapters ON chapters.id = comments.chapter_id
+        WHERE shares.project_id = ? AND shares.owner_email = ? AND (? IS NULL OR shares.id = ?)
+          AND (? IS NULL OR comments.chapter_id = ?)
+       UNION ALL
+       SELECT 'passage', notes.id, notes.chapter_id, chapters.title,
+              notes.reader_name, notes.body, notes.quote, notes.resolved_at, notes.created_at,
+              shares.id, shares.label, notes.rowid
+         FROM margin_notes AS notes
+         JOIN project_shares AS shares ON shares.id = notes.share_id
+         JOIN chapters ON chapters.id = notes.chapter_id AND chapters.deleted_at IS NULL
+        WHERE shares.project_id = ? AND shares.owner_email = ? AND (? IS NULL OR shares.id = ?)
+          AND (? IS NULL OR notes.chapter_id = ?)
+     ) ORDER BY created_at DESC, row DESC`,
+  ).bind(p.id, email, shareId, shareId, chapterId, chapterId, p.id, email, shareId, shareId, chapterId, chapterId)
+    .all<Record<string, unknown>>();
+  return json(results.map(({ row: _row, ...comment }) => comment));
 };
 
-export const deleteShareComment: Handler = async (_req, env, p, email = "") => {
+async function ownedComment(env: Env, projectId: string, commentId: string, email: string) {
   verified(email);
   const comment = await env.DB.prepare(
     `SELECT shares.id, shares.project_id, shares.owner_email, shares.milestone_id
      FROM share_comments AS comments JOIN project_shares AS shares ON shares.id = comments.share_id
      WHERE comments.id = ? AND shares.project_id = ?`,
-  ).bind(p.commentId, p.id).first<Link>();
+  ).bind(commentId, projectId).first<Link>();
   if (!comment) throw new HttpError(404, "Feedback not found");
   if (comment.owner_email !== email) throw new HttpError(403, ownerError);
+}
+
+export const resolveShareComment: Handler = async (req, env, p, email = "") => {
+  await ownedComment(env, p.id, p.commentId, email);
+  const input = await body<{ resolved?: unknown }>(req);
+  if (typeof input.resolved !== "boolean") throw new HttpError(400, "resolved must be true or false");
+  await env.DB.prepare(
+    "UPDATE share_comments SET resolved_at = CASE WHEN ? = 1 THEN COALESCE(resolved_at, ?) ELSE NULL END WHERE id = ?",
+  ).bind(Number(input.resolved), now(), p.commentId).run();
+  return json({ ok: true });
+};
+
+export const deleteShareComment: Handler = async (_req, env, p, email = "") => {
+  await ownedComment(env, p.id, p.commentId, email);
   await env.DB.prepare("DELETE FROM share_comments WHERE id = ?").bind(p.commentId).run();
   return json({ ok: true });
 };
@@ -176,25 +208,79 @@ export const getSharedChapter: Handler = async (_req, env, p) => {
   return json({ ...chapter, content: obj ? await obj.text() : "" });
 };
 
+type ActiveShare = Awaited<ReturnType<typeof findActiveShare>>;
+
+/** The chapter a reader may send feedback on: live, and in the milestone for a milestone link. */
+async function feedbackChapter(env: Env, share: ActiveShare, chapterId: string) {
+  const chapter = await env.DB.prepare(
+    `SELECT id FROM chapters WHERE id = ? AND project_id = ? AND deleted_at IS NULL
+     AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
+     AND (? IS NULL OR EXISTS (SELECT 1 FROM milestone_chapters WHERE milestone_id = ? AND chapter_id = chapters.id))`,
+  ).bind(chapterId, share.project_id, share.milestone_id, share.milestone_id).first<{ id: string }>();
+  if (!chapter) throw new HttpError(404, share.milestone_id ? missingChapter : "Chapter not found");
+  return chapter;
+}
+
+/** Chapter feedback and passage comments share one limit of 50 an hour per link. */
+async function checkFeedbackLimit(env: Env, shareId: string) {
+  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const count = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM share_comments WHERE share_id = ?1 AND created_at >= ?2)
+          + (SELECT COUNT(*) FROM margin_notes WHERE share_id = ?1 AND created_at >= ?2) AS count`,
+  ).bind(shareId, since).first<{ count: number }>();
+  if ((count?.count ?? 0) >= 50) throw new HttpError(429, "This review link has received a lot of comments. Try again later.");
+}
+
+function readerName(value: unknown): string {
+  if (value !== undefined && typeof value !== "string") throw new HttpError(400, "displayName must be text");
+  return typeof value === "string" ? value.trim().slice(0, 80) : "";
+}
+
 export const createShareComment: Handler = async (req, env, p) => {
   const share = await findActiveShare(env, p.token);
   const b = await body<{ chapterId?: unknown; displayName?: unknown; body?: unknown }>(req);
   if (typeof b.chapterId !== "string" || typeof b.body !== "string") throw new HttpError(400, "chapterId and comment body are required");
   const comment = b.body.trim();
   if (!comment || comment.length > 5000) throw new HttpError(400, "Comments must be between 1 and 5,000 characters");
-  if (b.displayName !== undefined && typeof b.displayName !== "string") throw new HttpError(400, "displayName must be text");
-  const displayName = typeof b.displayName === "string" ? b.displayName.trim().slice(0, 80) : "";
-  const chapter = await env.DB.prepare(
-    `SELECT id FROM chapters WHERE id = ? AND project_id = ? AND deleted_at IS NULL
-     AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
-     AND (? IS NULL OR EXISTS (SELECT 1 FROM milestone_chapters WHERE milestone_id = ? AND chapter_id = chapters.id))`,
-  ).bind(b.chapterId, share.project_id, share.milestone_id, share.milestone_id).first<{ id: string }>();
-  if (!chapter) throw new HttpError(404, share.milestone_id ? missingChapter : "Chapter not found");
-  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM share_comments WHERE share_id = ? AND created_at >= ?")
-    .bind(share.id, since).first<{ count: number }>();
-  if ((count?.count ?? 0) >= 50) throw new HttpError(429, "This review link has received a lot of comments. Try again later.");
+  const displayName = readerName(b.displayName);
+  const chapter = await feedbackChapter(env, share, b.chapterId);
+  await checkFeedbackLimit(env, share.id);
   await env.DB.prepare("INSERT INTO share_comments (id, share_id, chapter_id, display_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(newId(), share.id, chapter.id, displayName, comment, now()).run();
+  return json({ ok: true }, 201);
+};
+
+/** The text this link serves for a chapter: the milestone's copy, or the live chapter. */
+async function servedText(env: Env, share: ActiveShare, chapterId: string): Promise<string> {
+  const key = share.milestone_id ? milestoneKey(share.project_id, share.milestone_id, chapterId) : chapterKey(share.project_id, chapterId);
+  const obj = await env.BUCKET.get(key);
+  if (!obj && share.milestone_id) throw new HttpError(404, "Milestone chapter text not found");
+  return obj ? await obj.text() : "";
+}
+
+export const createPassageComment: Handler = async (req, env, p) => {
+  const share = await findActiveShare(env, p.token);
+  const b = await body<{ chapterId?: unknown; quote?: unknown; prefix?: unknown; suffix?: unknown; body?: unknown; displayName?: unknown }>(req);
+  if (typeof b.chapterId !== "string") throw new HttpError(400, "chapterId is required");
+  const chapter = await feedbackChapter(env, share, b.chapterId);
+  const text = await servedText(env, share, chapter.id);
+  if (typeof b.quote !== "string" || b.quote.length < 1 || b.quote.length > 2000) {
+    throw new HttpError(400, "Select a shorter passage (2,000 characters or fewer).");
+  }
+  if (typeof b.prefix !== "string" || b.prefix.length > 32 || typeof b.suffix !== "string" || b.suffix.length > 32) {
+    throw new HttpError(400, "The passage's surrounding text must be 32 characters or fewer on each side.");
+  }
+  if (typeof b.body !== "string") throw new HttpError(400, "Comments must be between 1 and 5,000 characters");
+  const comment = b.body.trim();
+  if (!comment || comment.length > 5000) throw new HttpError(400, "Comments must be between 1 and 5,000 characters");
+  const displayName = readerName(b.displayName);
+  const anchor = { quote: b.quote, prefix: b.prefix, suffix: b.suffix };
+  if (!findAnchor(text, anchor)) {
+    throw new HttpError(400, "That passage isn't in this chapter any more. Reload the chapter and select it again.");
+  }
+  await checkFeedbackLimit(env, share.id);
+  await createChapterNote(env, chapter.id, { ...anchor, body: comment }, "reader", undefined,
+    { shareId: share.id, readerName: displayName });
+  // Readers never get their comment back: nothing a reader can read includes notes.
   return json({ ok: true }, 201);
 };
