@@ -60,6 +60,7 @@ describe("NotesPanel", () => {
   let onNotes: (update: (notes: MarginNote[]) => MarginNote[]) => void;
   let onReply: (note: MarginNote) => void;
   const onClose = () => {};
+  let onOpenReading: (shareId: string) => void;
   const onSelect = (id: string | null) => { selected = id; };
   const render = () => {
     hooks.index = 0;
@@ -67,7 +68,7 @@ describe("NotesPanel", () => {
     tree = NotesPanel({
       projectId: "p", chapterId, title: "Chapter", open, text: "passage", notes, onNotes, offline: false,
       loading, loadError: null, anchor, selected, onSelect,
-      onCancelAdd: () => { anchor = null; }, onJump: () => {}, onReply, onClose,
+      onCancelAdd: () => { anchor = null; }, onJump: () => {}, onReply, onOpenReading, onClose,
     });
     for (const effect of hooks.effects.splice(0)) effect();
   };
@@ -82,6 +83,8 @@ describe("NotesPanel", () => {
     onNotes = vi.fn((update: (notes: MarginNote[]) => MarginNote[]) => { notes = update(notes); });
     onReply = vi.fn();
     vi.spyOn(api, "shareComments").mockResolvedValue([]);
+    onOpenReading = vi.fn();
+    vi.spyOn(api, "chapterStops").mockResolvedValue([]);
     vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
     settle();
   });
@@ -167,6 +170,18 @@ describe("NotesPanel", () => {
     expect(elements(tree).find((element) => element.type === "textarea")?.props.value).toBe("Second note");
     expect(notes.find((item) => item.id === "new")?.body).toBe("First note");
     expect(selected).toBeNull();
+  });
+
+  it("says how many readers stopped in the chapter and opens that link's Reading", async () => {
+    vi.spyOn(api, "chapterStops").mockResolvedValue([{ share_id: "s", share_label: "Beta round", readers: 2 }]);
+    hooks.slots = []; hooks.effects = [];
+    settle();
+    await Promise.resolve(); await Promise.resolve();
+    settle();
+    const line = elements(tree).find((element) => element.type === "button" && element.props.className?.includes("notes-stops"));
+    expect([line.props.children].flat().join("")).toBe("2 readers stopped in this chapter");
+    line.props.onClick();
+    expect(onOpenReading).toHaveBeenCalledWith("s");
   });
 
   it("lists readers' comments first, without editing, and resolves chapter feedback", async () => {

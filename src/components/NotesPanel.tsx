@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createAnchorMatcher, type TextAnchor } from "../../shared/anchors";
-import type { MarginNote, ShareComment } from "../../shared/types";
+import type { ChapterStops, MarginNote, ShareComment } from "../../shared/types";
 import { api, describeError } from "../api";
 import { isNetworkError } from "../sync";
 
@@ -22,14 +22,17 @@ interface Props {
   onJump: (note: MarginNote) => void;
   /** Start a writer note on the same passage as a reader's comment. */
   onReply: (note: MarginNote) => void;
+  /** Open Share at a review link's Reading. */
+  onOpenReading: (shareId: string) => void;
   onClose: () => void;
 }
 
 const readerLabel = (note: MarginNote) => note.reader_name || "Reader";
 
-export function NotesPanel({ projectId, chapterId, title, open: isOpen, text, notes, onNotes, offline, loading, loadError, anchor, selected, onCancelAdd, onSelect, onJump, onReply, onClose }: Props) {
+export function NotesPanel({ projectId, chapterId, title, open: isOpen, text, notes, onNotes, offline, loading, loadError, anchor, selected, onCancelAdd, onSelect, onJump, onReply, onOpenReading, onClose }: Props) {
   const [body, setBody] = useState("");
   const [feedback, setFeedback] = useState<ShareComment[]>([]);
+  const [stops, setStops] = useState<ChapterStops[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +61,14 @@ export function NotesPanel({ projectId, chapterId, title, open: isOpen, text, no
     );
     return () => { live = false; };
   }, [projectId, chapterId, isOpen, offline]);
+  // Readers who marked "I stopped here" in this chapter, per review link.
+  useEffect(() => {
+    setStops([]);
+    if (!isOpen || offline) return;
+    let live = true;
+    api.chapterStops(chapterId).then((list) => { if (live) setStops(list); }, () => { /* Notes still work without review links. */ });
+    return () => { live = false; };
+  }, [chapterId, isOpen, offline]);
   useEffect(() => { if (isOpen) selectedRef.current?.scrollIntoView({ block: "nearest" }); }, [selected, isOpen]);
   useEffect(() => {
     if (!isOpen) return;
@@ -180,6 +191,11 @@ export function NotesPanel({ projectId, chapterId, title, open: isOpen, text, no
             </div>
           </form>
         )}
+        {stops.map((stop) => (
+          <button key={stop.share_id} type="button" className="btn btn-quiet notes-stops" onClick={() => onOpenReading(stop.share_id)}>
+            {stop.readers === 1 ? "1 reader" : `${stop.readers} readers`} stopped in this chapter{stops.length > 1 ? ` (${stop.share_label || "Review link"})` : ""}
+          </button>
+        ))}
         {loading && <p className="history-note">Opening notes…</p>}
         {!loading && !notes.length && !feedback.length && !anchor && <p className="history-note">No notes in this chapter yet. Select a passage and choose Add note.</p>}
         {(fromReaders.length > 0 || feedback.length > 0) && <><h3>Reader feedback</h3><ul className="margin-note-list">

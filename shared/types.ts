@@ -333,7 +333,27 @@ export interface ShareComment {
 export interface SharedProject {
   project: { title: string };
   label: string;
+  /** Whether this link records how far readers get. The reader page says so when it does. */
+  track_progress: boolean;
   chapters: Pick<ChapterMeta, "id" | "title" | "word_count">[];
+}
+
+/** How far readers of one review link got in one chapter. Readers are numbered, never named. */
+export interface ChapterReading {
+  id: string;
+  title: string;
+  opened: number;
+  finished: number;
+  /** Each reader's furthest point, as a percentage of the chapter. */
+  readers: { reader_no: number; percent: number }[];
+  stops: { reader_no: number; percent: number; excerpt: string; note: string; updated_at: string }[];
+}
+
+/** Readers who marked "I stopped here" in a chapter, per review link. */
+export interface ChapterStops {
+  share_id: string;
+  share_label: string;
+  readers: number;
 }
 
 export interface AiCall {

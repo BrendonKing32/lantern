@@ -70,6 +70,18 @@ async function request<T>(
   return parse(res.status, await res.text(), check);
 }
 
+/** For endpoints that answer 204 with no body, such as a reader's progress. */
+async function requestVoid(method: string, path: string, body: unknown, opts: { keepalive?: boolean } = {}): Promise<void> {
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    keepalive: opts.keepalive,
+  });
+  if (!res.ok) throw await errorFrom(res);
+}
+
 export const api = {
   listProjects: () => request(array(schema.projectSummary), "GET", "/api/projects"),
   changelog: () => request(array(schema.changelogEntry), "GET", "/api/changelog"),
@@ -221,6 +233,10 @@ export const api = {
   },
   resolveShareComment: (projectId: string, commentId: string, resolved: boolean) =>
     request(schema.ok, "PATCH", `/api/projects/${projectId}/share/comments/${commentId}`, { resolved }),
+  shareProgress: (shareId: string) =>
+    request(array(schema.chapterReading), "GET", `/api/shares/${shareId}/progress`),
+  chapterStops: (chapterId: string) =>
+    request(array(schema.chapterStops), "GET", `/api/chapters/${chapterId}/stops`),
   deleteShareComment: (projectId: string, commentId: string) =>
     request(schema.ok, "DELETE", `/api/projects/${projectId}/share/comments/${commentId}`),
   getSharedProject: (token: string) =>
@@ -237,6 +253,10 @@ export const api = {
       displayName,
       body: comment,
     }),
+  postReaderProgress: (token: string, input: { readerKey: string; chapterId: string; furthest: number }, keepalive = false) =>
+    requestVoid("POST", `/api/share/${encodeURIComponent(token)}/progress`, input, { keepalive }),
+  postReaderStop: (token: string, input: { readerKey: string; chapterId: string; offset: number; note?: string }) =>
+    requestVoid("POST", `/api/share/${encodeURIComponent(token)}/stop`, input),
   postPassageComment: (token: string, input: TextAnchor & { chapterId: string; displayName: string; body: string }) =>
     request(schema.ok, "POST", `/api/share/${encodeURIComponent(token)}/passages`, input),
 };

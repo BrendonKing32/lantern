@@ -2067,6 +2067,31 @@ select {
   padding: 1.3rem;
 }
 .share-head,
+.share-reading { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.share-reading th, .share-reading td { padding: 0.4rem 0.3rem; border-top: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.share-reading thead th { color: var(--text-faint); font-weight: 500; }
+.share-reading tbody th { font-weight: 500; overflow-wrap: anywhere; }
+.share-reading td:nth-child(2), .share-reading td:nth-child(3) { text-align: center; }
+/* Chapters where several readers stopped stand out with the lamp rule, not a new colour. */
+.share-reading tr.is-hotspot th { box-shadow: inset 2px 0 0 var(--lamp); padding-left: 0.6rem; }
+.share-reading-stops { margin: 0.3rem 0 0; padding-left: 1rem; color: var(--text-soft); font-weight: 400; }
+.share-reading-bar {
+  position: relative;
+  min-width: 6rem;
+  height: 0.6rem;
+  margin-top: 0.35rem;
+  border-radius: 999px;
+  background: var(--rule);
+}
+.share-reading-bar span {
+  position: absolute;
+  top: -0.1rem;
+  width: 0.2rem;
+  height: 0.8rem;
+  margin-left: -0.1rem;
+  border-radius: 1px;
+  background: var(--lamp);
+}
 .share-comment-quote {
   margin: 0.4rem 0;
   padding-left: 0.7rem;
@@ -2226,6 +2251,45 @@ select {
 .public-feedback-status {
   color: var(--sage) !important;
 }
+.public-progress-note {
+  margin: -0.5rem 0 0;
+  color: var(--text-faint);
+  font-size: 0.85rem;
+}
+/* "I stopped here" stays quietly at the foot of the screen while reading. */
+.public-stop {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -1.5rem 0 2rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.public-stop .btn-quiet { background: var(--shade); }
+.public-stop form {
+  width: min(100%, 24rem);
+  padding: 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--shade);
+  box-shadow: 0 4px 14px rgb(var(--shadow-rgb) / 0.25);
+}
+.public-stop label { display: grid; gap: 0.3rem; }
+.public-stop textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--shade);
+  font: inherit;
+  resize: vertical;
+}
+.public-stop-actions { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
 /* Passage comments: a small button beside the reader's selection, and the form below. */
 .public-passage-button {
   position: absolute;
@@ -3224,6 +3288,7 @@ select {
 }
 .cm-note-marker.cm-note-reader { font-size: 0.85em; }
 .margin-note-list { list-style: none; padding: 0; margin: 0; }
+.notes-stops { display: block; padding-left: 0; color: var(--text-soft); text-align: left; }
 .margin-note { border-top: 1px solid var(--rule); padding: 0.8rem 0; }
 .margin-note.is-selected { border-left: 2px solid var(--lamp); padding-left: 0.6rem; }
 .margin-note blockquote, .margin-note-form blockquote {
