@@ -37,7 +37,6 @@ export type SaveState =
   | "error";
 
 interface Props {
-  projectId: string;
   chapterId: string;
   title: string;
   knownVersion: number;
@@ -111,7 +110,6 @@ const RETRY_DELAY = 5000;
 const WORD_COUNT_DELAY = 150;
 
 export function ChapterEditor({
-  projectId,
   chapterId,
   title,
   knownVersion,

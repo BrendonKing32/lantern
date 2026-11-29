@@ -1437,7 +1437,6 @@ export function ProjectView({ projectId, chapterId }: Props) {
         ) : selected && (
           <ChapterEditor
             key={selected.id}
-            projectId={projectId}
             chapterId={selected.id}
             title={selected.title}
             knownVersion={selected.version}
