@@ -2,7 +2,6 @@ const TABLES = [
   "projects",
   "acts",
   "chapters",
-  "margin_notes",
   "chapter_snapshots",
   "daily_words",
   "settings",
@@ -16,9 +15,12 @@ const TABLES = [
   "share_comments",
   "share_progress",
   "share_progress_requests",
+  "margin_notes",
   "claude_changes",
   "claude_drafts",
   "writing_activity",
+  "grammar_words",
+  "grammar_ignored",
 ] as const;
 
 const BACKUP_PREFIX = "backups/";
@@ -84,6 +86,8 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
 
   const sql = [
     "-- Lantern D1 backup. Restore only after downloading and reviewing this file.",
+    "DELETE FROM \"grammar_ignored\";",
+    "DELETE FROM \"grammar_words\";",
     "DELETE FROM \"writing_activity\";",
     "DELETE FROM \"claude_drafts\";",
     "DELETE FROM \"claude_changes\";",
@@ -91,6 +95,7 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
     "DELETE FROM \"scenes\";",
     "DELETE FROM \"share_progress_requests\";",
     "DELETE FROM \"share_progress\";",
+    "DELETE FROM \"margin_notes\";",
     "DELETE FROM \"share_comments\";",
     "DELETE FROM \"project_shares\";",
     "DELETE FROM \"milestone_chapters\";",
@@ -99,7 +104,6 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
     "DELETE FROM \"bible_entries\";",
     "DELETE FROM \"daily_words\";",
     "DELETE FROM \"chapter_snapshots\";",
-    "DELETE FROM \"margin_notes\";",
     "DELETE FROM \"chapters\";",
     "DELETE FROM \"acts\";",
     "DELETE FROM \"projects\";",

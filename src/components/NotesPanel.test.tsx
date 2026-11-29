@@ -37,6 +37,10 @@ vi.mock("react", async (importOriginal) => {
 const note: MarginNote = {
   id: "n", project_id: "p", chapter_id: "c", quote: "passage", prefix: "", suffix: "",
   body: "Original", author: "writer", resolved_at: null, created_at: "now", updated_at: "now",
+  share_id: null, reader_name: "", share_label: null,
+};
+const readerNote: MarginNote = {
+  ...note, id: "r", body: "This dragged", author: "reader", share_id: "s", reader_name: "Sam", share_label: "Beta round",
 };
 
 function elements(node: any): any[] {
@@ -54,6 +58,7 @@ describe("NotesPanel", () => {
   let notes: MarginNote[];
   let tree: any;
   let onNotes: (update: (notes: MarginNote[]) => MarginNote[]) => void;
+  let onReply: (note: MarginNote) => void;
   const onClose = () => {};
   let onOpenReading: (shareId: string) => void;
   const onSelect = (id: string | null) => { selected = id; };
@@ -61,9 +66,9 @@ describe("NotesPanel", () => {
     hooks.index = 0;
     hooks.dirty = false;
     tree = NotesPanel({
-      chapterId, title: "Chapter", open, text: "passage", notes, onNotes, offline: false,
+      projectId: "p", chapterId, title: "Chapter", open, text: "passage", notes, onNotes, offline: false,
       loading, loadError: null, anchor, selected, onSelect,
-      onCancelAdd: () => { anchor = null; }, onJump: () => {}, onOpenReading, onClose,
+      onCancelAdd: () => { anchor = null; }, onJump: () => {}, onReply, onOpenReading, onClose,
     });
     for (const effect of hooks.effects.splice(0)) effect();
   };
@@ -76,6 +81,8 @@ describe("NotesPanel", () => {
     hooks.slots = []; hooks.effects = []; hooks.dirty = false;
     selected = null; chapterId = "c"; loading = false; open = true; anchor = null; notes = [note];
     onNotes = vi.fn((update: (notes: MarginNote[]) => MarginNote[]) => { notes = update(notes); });
+    onReply = vi.fn();
+    vi.spyOn(api, "shareComments").mockResolvedValue([]);
     onOpenReading = vi.fn();
     vi.spyOn(api, "chapterStops").mockResolvedValue([]);
     vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
@@ -175,5 +182,30 @@ describe("NotesPanel", () => {
     expect([line.props.children].flat().join("")).toBe("2 readers stopped in this chapter");
     line.props.onClick();
     expect(onOpenReading).toHaveBeenCalledWith("s");
+  });
+
+  it("lists readers' comments first, without editing, and resolves chapter feedback", async () => {
+    const feedback = { kind: "chapter" as const, id: "f", chapter_id: "c", chapter_title: "Chapter", share_id: "s",
+      share_label: "Beta round", display_name: "", body: "Loved the ending", quote: null, resolved_at: null, created_at: "now" };
+    vi.spyOn(api, "shareComments").mockResolvedValue([feedback, { ...feedback, id: "done", resolved_at: "then" }]);
+    const resolve = vi.spyOn(api, "resolveShareComment").mockResolvedValue({ ok: true });
+    hooks.slots = []; hooks.effects = [];
+    notes = [note, readerNote];
+    settle();
+    await Promise.resolve(); await Promise.resolve();
+    settle();
+    const headings = elements(tree).filter((element) => element.type === "h3").map((element) => element.props.children);
+    expect(headings).toEqual(["Reader feedback", "Open"]);
+    const texts = elements(tree).filter((element) => element.props?.className === "history-meta").map((element) => [element.props.children].flat().join(""));
+    expect(texts).toEqual(["Sam · Beta round", "Reader · Beta round · Whole chapter"]);
+    expect(elements(tree).filter((element) => element.type === "button" && element.props.children === "Edit")).toHaveLength(1);
+    button("Reply in a note").props.onClick();
+    expect(onReply).toHaveBeenCalledWith(readerNote);
+    const resolveButtons = elements(tree).filter((element) => element.type === "button" && element.props.children === "Resolve");
+    resolveButtons[1].props.onClick(); // reader note, chapter feedback, then the writer note
+    await Promise.resolve(); await Promise.resolve();
+    settle();
+    expect(resolve).toHaveBeenCalledWith("p", "f", true);
+    expect(elements(tree).some((element) => element.props?.children === "Loved the ending")).toBe(false);
   });
 });

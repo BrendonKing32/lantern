@@ -28,6 +28,7 @@ import {
   updateChapter,
 } from "./handlers/chapters";
 import { getChangelog } from "./handlers/changelog";
+import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
 import { createNote, deleteNote, listNotes, updateNote } from "./handlers/notes";
@@ -45,6 +46,7 @@ import {
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
 import { arrangeScenes, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
+  createPassageComment,
   createShare,
   createShareComment,
   deleteShareComment,
@@ -52,6 +54,7 @@ import {
   getSharedProject,
   listShares,
   listShareComments,
+  resolveShareComment,
   revokeShare,
   updateShare,
 } from "./handlers/sharing";
@@ -96,6 +99,8 @@ const routes: Array<[string, string, Handler]> = [
   ["PUT", "/api/streak-revision", setStreakRevision],
   ["PUT", "/api/projects/:id/target", setTarget],
   ["PUT", "/api/projects/:id/dialect", setDialect],
+  ["GET", "/api/projects/:id/grammar", getGrammarLists],
+  ["POST", "/api/projects/:id/grammar", addGrammarEntries],
   ["GET", "/api/trash/projects", listDeletedProjects],
   ["POST", "/api/projects/:id/restore", restoreProject],
   ["GET", "/api/projects/:id/trash", listDeletedChapters],
@@ -129,6 +134,7 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/feedback", listShareComments],
   ["GET", "/api/shares/:id/progress", getShareProgress],
   ["GET", "/api/chapters/:id/stops", getChapterStops],
+  ["PATCH", "/api/projects/:id/share/comments/:commentId", resolveShareComment],
   ["DELETE", "/api/projects/:id/share/comments/:commentId", deleteShareComment],
 ];
 
@@ -138,6 +144,7 @@ const publicRoutes: Array<[string, string, Handler]> = [
   ["POST", "/api/share/:token/comments", createShareComment],
   ["POST", "/api/share/:token/progress", recordProgress],
   ["POST", "/api/share/:token/stop", recordStop],
+  ["POST", "/api/share/:token/passages", createPassageComment],
 ];
 
 function compileRoutes(routesToCompile: Array<[string, string, Handler]>) {

@@ -192,7 +192,8 @@ When you connect, you choose what it may do:
 - **Read only:** list novels, read outlines, chapters, scene cards, the story guide,
   **History**, **Milestones** and margin notes, and search the text. The client can read a
   milestone's saved chapters and compare them with your current chapters. Milestones
-  cannot be changed through the connector. Margin notes come in pages of 50 by default;
+  cannot be changed through the connector. Margin notes include readers' passage comments
+  from review links, with the reader's name and the link's label. Margin notes come in pages of 50 by default;
   the client can continue from the `next_offset` value. Long chapter, History and milestone
   reads are sliced; continue from the offset in the reply. Searches cover at most 20 chapters
   and 50 matches per call; the client continues from `next_offset` when it appears.
@@ -200,7 +201,7 @@ When you connect, you choose what it may do:
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
   use `move_scene` to move in-text scenes with their passages, keeping a copy in
-  **History**. It can't resolve or delete margin notes, and nothing can be deleted
+  **History**. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
   through the connector.
 
 If adding a chapter reports that its creation is still in progress, retry with the same
@@ -418,7 +419,10 @@ app and private API protected.
 - **Notes:** select a passage and choose **More → Add note**, or press ⌘/Ctrl+Alt+M.
   Open **More → Notes** to jump to, edit, resolve or delete notes; resolved notes and notes
   whose passage is no longer found are listed separately. Highlights and margin markers open
-  notes beside the page, and AI notes are labelled. An MCP connection can read notes;
+  notes beside the page, and AI notes are labelled. Readers' comments from review links appear
+  under **Reader feedback**, with a diamond marker and the reader's name, followed by the chapter's
+  open whole-chapter feedback. You can resolve or dismiss them, or **Reply in a note** on the same
+  passage, but not edit what a reader wrote. An MCP connection can read notes;
   a read-and-edit connection can also add them. Notes need a connection and stay
   private: they are not part of the chapter, its word count, search, exports or review links.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
@@ -428,7 +432,10 @@ app and private API protected.
   and saves a restorable copy of each changed chapter in History before replacing.
 - **Review links:** **Share** creates up to 20 unlisted links, each labelled for a reader or round.
   Choose current chapters or a saved milestone; milestone links always show its copied text. Readers
-  can send private chapter feedback, which only the writer sees in **Share**, with a filter by link.
+  can send private feedback on a whole chapter, or select a passage and choose **Comment on this
+  passage**. Passage comments appear in the editor's margin and **Notes**; all feedback is listed in
+  **Share**, with a filter by link and **Open passage** for passage comments. Readers never see each
+  other's comments, and each link accepts up to 50 comments an hour.
   Copy a link on the device where it was created, rename it or revoke it at any time. Deleting a
   milestone revokes links to it. Review links need a connection.
 - **Where readers stopped:** while a link's **Show me how far readers get** is on (the default), its
@@ -464,9 +471,15 @@ app and private API protected.
   grammar, dotted for style. Hover an underline for the suggested fix, **Add to dictionary**,
   or **Ignore**. Harper runs entirely in the browser, so chapter text never leaves the device
   for these checks. Story guide names and aliases, and `[[links]]`, are never flagged as
-  misspellings. The checker downloads once (about 8.5 MB compressed) the first time it runs,
-  then works offline. The US/UK choice belongs to the novel, so every device checks it
-  the same way; each device keeps its own on/off setting, dictionary and ignored problems. With Grammar off, the browser's own spellcheck is used instead.
+  misspellings. The checks are tuned for fiction: long sentences and quotes left open across
+  the paragraphs of a long speech aren't flagged, and inside dialogue only misspellings and
+  repeated words ("the the") are, so characters can speak in fragments and say "gonna" or "ok".
+  The checker downloads once (about 8.5 MB compressed) the first time it runs,
+  then works offline. The US/UK choice, the dictionary and ignored problems belong to the
+  novel, so every device checks it the same way; words added or problems ignored offline are
+  sent when you reconnect. Each device keeps its own on/off setting. Words added on a device
+  before dictionaries belonged to novels are copied into that device's existing novels the
+  first time each is opened. With Grammar off, the browser's own spellcheck is used instead.
 - **Continue writing:** open a novel from the shelf to return to its last-used chapter on this device. If that chapter is no longer available, Lantern opens the first chapter instead.
 - **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **Clay**
   (warm greys and terracotta, like the Claude desktop app), or **Parchment** (a light theme) from the menu on the shelf or in the desk bar. Each device remembers

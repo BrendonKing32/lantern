@@ -2092,6 +2092,14 @@ select {
   border-radius: 1px;
   background: var(--lamp);
 }
+.share-comment-quote {
+  margin: 0.4rem 0;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--lamp);
+  color: var(--text-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .share-comment-meta {
   display: flex;
   align-items: flex-start;
@@ -2209,6 +2217,7 @@ select {
   background: var(--shade);
 }
 .public-manuscript {
+  position: relative;
   margin: 1.5rem 0 2.5rem;
   padding: clamp(1.25rem, 4vw, 3rem);
   border: 1px solid var(--rule);
@@ -2281,6 +2290,32 @@ select {
   resize: vertical;
 }
 .public-stop-actions { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+/* Passage comments: a small button beside the reader's selection, and the form below. */
+.public-passage-button {
+  position: absolute;
+  z-index: 2;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgb(var(--shadow-rgb) / 0.25);
+}
+.public-passage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.public-passage-form blockquote {
+  margin: 0.5rem 0 1rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--lamp);
+  color: var(--text-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.public-feedback h3 {
+  margin: 1.5rem 0 0;
+  font-size: 1rem;
+}
 .search-result:hover {
   border-color: var(--lamp);
 }
@@ -3246,6 +3281,12 @@ select {
   color: var(--lamp);
   cursor: pointer;
 }
+/* Readers' comments use the note highlight with a dotted underline instead of a new colour. */
+.cm-editor .cm-note-highlight.cm-note-reader {
+  text-decoration: underline dotted var(--lamp);
+  text-underline-offset: 0.2em;
+}
+.cm-note-marker.cm-note-reader { font-size: 0.85em; }
 .margin-note-list { list-style: none; padding: 0; margin: 0; }
 .notes-stops { display: block; padding-left: 0; color: var(--text-soft); text-align: left; }
 .margin-note { border-top: 1px solid var(--rule); padding: 0.8rem 0; }

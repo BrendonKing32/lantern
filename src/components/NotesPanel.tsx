@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createAnchorMatcher, type TextAnchor } from "../../shared/anchors";
-import type { ChapterStops, MarginNote } from "../../shared/types";
+import type { ChapterStops, MarginNote, ShareComment } from "../../shared/types";
 import { api, describeError } from "../api";
 import { isNetworkError } from "../sync";
 
 interface Props {
+  projectId: string;
   chapterId: string;
   title: string;
   open: boolean;
@@ -19,13 +20,18 @@ interface Props {
   onCancelAdd: () => void;
   onSelect: (id: string | null) => void;
   onJump: (note: MarginNote) => void;
+  /** Start a writer note on the same passage as a reader's comment. */
+  onReply: (note: MarginNote) => void;
   /** Open Share at a review link's Reading. */
   onOpenReading: (shareId: string) => void;
   onClose: () => void;
 }
 
-export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNotes, offline, loading, loadError, anchor, selected, onCancelAdd, onSelect, onJump, onOpenReading, onClose }: Props) {
+const readerLabel = (note: MarginNote) => note.reader_name || "Reader";
+
+export function NotesPanel({ projectId, chapterId, title, open: isOpen, text, notes, onNotes, offline, loading, loadError, anchor, selected, onCancelAdd, onSelect, onJump, onReply, onOpenReading, onClose }: Props) {
   const [body, setBody] = useState("");
+  const [feedback, setFeedback] = useState<ShareComment[]>([]);
   const [stops, setStops] = useState<ChapterStops[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +50,17 @@ export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNote
   }, []);
   useEffect(() => { setBusy(false); setBody(""); setEditing(null); setError(null); }, [chapterId]);
   useEffect(() => { setBody(""); setEditing(null); setError(null); }, [anchor]);
+  // Readers' whole-chapter feedback, still open. Passage comments arrive with the notes.
+  useEffect(() => {
+    setFeedback([]);
+    if (!isOpen || offline) return;
+    let live = true;
+    api.shareComments(projectId, { chapterId }).then(
+      (list) => { if (live) setFeedback(list.filter((item) => item.kind === "chapter" && !item.resolved_at)); },
+      () => { /* Notes still work without review links. */ },
+    );
+    return () => { live = false; };
+  }, [projectId, chapterId, isOpen, offline]);
   // Readers who marked "I stopped here" in this chapter, per review link.
   useEffect(() => {
     setStops([]);
@@ -95,7 +112,10 @@ export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNote
     onNotes((list) => list.map((n) => n.id === note.id ? result : n));
   });
   const remove = (note: MarginNote) => {
-    if (!confirm("Delete this note? Your chapter isn't affected.")) return;
+    const question = note.author === "reader"
+      ? `Dismiss ${readerLabel(note)}'s comment? It will be deleted. Your chapter isn't affected.`
+      : "Delete this note? Your chapter isn't affected.";
+    if (!confirm(question)) return;
     void run(async (isCurrent) => {
       await api.deleteNote(note.id);
       if (!isCurrent()) return;
@@ -103,16 +123,30 @@ export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNote
       if (selected === note.id) onSelect(null);
     });
   };
+  const resolveFeedback = (item: ShareComment) => void run(async (isCurrent) => {
+    await api.resolveShareComment(projectId, item.id, true);
+    if (isCurrent()) setFeedback((list) => list.filter((f) => f.id !== item.id));
+  });
+  const dismissFeedback = (item: ShareComment) => {
+    if (!confirm(`Dismiss ${item.display_name || "this reader"}'s feedback? It will be deleted.`)) return;
+    void run(async (isCurrent) => {
+      await api.deleteShareComment(projectId, item.id);
+      if (isCurrent()) setFeedback((list) => list.filter((f) => f.id !== item.id));
+    });
+  };
   if (!isOpen) return null;
 
   const findAnchor = createAnchorMatcher(text);
   const open = notes.filter((n) => !n.resolved_at).map((note) => ({ note, range: findAnchor(note) }));
   const found = open.filter((item) => item.range).sort((a, b) => a.range!.from - b.range!.from);
+  const fromReaders = found.filter(({ note }) => note.author === "reader");
+  const fromWriter = found.filter(({ note }) => note.author !== "reader");
   const orphans = open.filter((item) => !item.range);
   const resolved = notes.filter((n) => n.resolved_at);
   const renderNote = (note: MarginNote, foundPassage: boolean) => (
     <li key={note.id} ref={selected === note.id ? selectedRef : undefined} className={`margin-note${selected === note.id ? " is-selected" : ""}`}>
       {note.author === "claude" && <span className="history-meta">AI</span>}
+      {note.author === "reader" && <span className="history-meta">{readerLabel(note)} · {note.share_label || "Review link"}</span>}
       <blockquote>{note.quote}</blockquote>
       {editing === note.id ? (
         <form onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -127,9 +161,11 @@ export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNote
           <p className="margin-note-body">{note.body}</p>
           <div className="margin-note-actions">
             <button className="btn btn-quiet" disabled={!foundPassage} onClick={() => onJump(note)}>Jump to passage</button>
-            <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => { onSelect(note.id); setEditing(note.id); setBody(note.body); }}>Edit</button>
+            {note.author === "reader"
+              ? <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => onReply(note)}>Reply in a note</button>
+              : <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => { onSelect(note.id); setEditing(note.id); setBody(note.body); }}>Edit</button>}
             <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => update(note, !note.resolved_at)}>{note.resolved_at ? "Reopen" : "Resolve"}</button>
-            <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => remove(note)}>Delete</button>
+            <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => remove(note)}>{note.author === "reader" ? "Dismiss" : "Delete"}</button>
           </div>
         </>
       )}
@@ -161,8 +197,21 @@ export function NotesPanel({ chapterId, title, open: isOpen, text, notes, onNote
           </button>
         ))}
         {loading && <p className="history-note">Opening notes…</p>}
-        {!loading && !notes.length && !anchor && <p className="history-note">No notes in this chapter yet. Select a passage and choose Add note.</p>}
-        {found.length > 0 && <><h3>Open</h3><ul className="margin-note-list">{found.map(({ note }) => renderNote(note, true))}</ul></>}
+        {!loading && !notes.length && !feedback.length && !anchor && <p className="history-note">No notes in this chapter yet. Select a passage and choose Add note.</p>}
+        {(fromReaders.length > 0 || feedback.length > 0) && <><h3>Reader feedback</h3><ul className="margin-note-list">
+          {fromReaders.map(({ note }) => renderNote(note, true))}
+          {feedback.map((item) => (
+            <li key={item.id} className="margin-note">
+              <span className="history-meta">{item.display_name || "Reader"} · {item.share_label || "Review link"} · Whole chapter</span>
+              <p className="margin-note-body">{item.body}</p>
+              <div className="margin-note-actions">
+                <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => resolveFeedback(item)}>Resolve</button>
+                <button className="btn btn-quiet" disabled={offline || busy || loading} onClick={() => dismissFeedback(item)}>Dismiss</button>
+              </div>
+            </li>
+          ))}
+        </ul></>}
+        {fromWriter.length > 0 && <><h3>Open</h3><ul className="margin-note-list">{fromWriter.map(({ note }) => renderNote(note, true))}</ul></>}
         {orphans.length > 0 && <><h3>Passage not found</h3><ul className="margin-note-list">{orphans.map(({ note }) => renderNote(note, false))}</ul></>}
         {resolved.length > 0 && <><h3>Resolved</h3><ul className="margin-note-list">{resolved.map((note) => renderNote(note, !!findAnchor(note)))}</ul></>}
       </div>

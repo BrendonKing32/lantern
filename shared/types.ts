@@ -178,10 +178,16 @@ export interface MarginNote {
   prefix: string;
   suffix: string;
   body: string;
-  author: "writer" | "claude";
+  author: "writer" | "claude" | "reader";
   resolved_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Set only on a reader's passage comment: the review link it came through. */
+  share_id: string | null;
+  /** The name a reader gave, possibly empty. Empty for writer and Claude notes. */
+  reader_name: string;
+  /** The review link's label, for a reader's passage comment. */
+  share_label: string | null;
 }
 
 export interface SaveResult {
@@ -308,7 +314,9 @@ export interface ShareLink {
   feedback_count: number;
 }
 
+/** Reader feedback: a comment on a whole chapter, or a passage comment (a margin note). */
 export interface ShareComment {
+  kind: "chapter" | "passage";
   id: string;
   chapter_id: string;
   chapter_title: string;
@@ -316,6 +324,9 @@ export interface ShareComment {
   share_label: string;
   display_name: string;
   body: string;
+  /** The quoted passage, for a passage comment. */
+  quote: string | null;
+  resolved_at: string | null;
   created_at: string;
 }
 

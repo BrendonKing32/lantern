@@ -8,6 +8,8 @@ interface Props {
   projectTitle: string;
   /** Open this link's Reading when the dialog opens. */
   initialReading?: string | null;
+  /** Open a chapter at a reader's quoted passage. */
+  onOpenPassage: (chapterId: string, quote: string) => void;
   onClose: () => void;
 }
 
@@ -49,7 +51,7 @@ function shareUrl(token: string): string {
   return new URL(`/share/${encodeURIComponent(token)}`, window.location.origin).toString();
 }
 
-export function ShareDialog({ projectId, projectTitle, initialReading = null, onClose }: Props) {
+export function ShareDialog({ projectId, projectTitle, initialReading = null, onOpenPassage, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [links, setLinks] = useState<ShareLink[] | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -147,7 +149,8 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
   };
 
   const removeComment = (comment: ShareComment) => void run(async () => {
-    await api.deleteShareComment(projectId, comment.id);
+    if (comment.kind === "passage") await api.deleteNote(comment.id);
+    else await api.deleteShareComment(projectId, comment.id);
     setComments((list) => list.filter((item) => item.id !== comment.id));
     setLinks((list) => list?.map((link) => link.id === comment.share_id ? { ...link, feedback_count: link.feedback_count - 1 } : link) ?? null);
   });
@@ -209,9 +212,13 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
           {displayed.length === 0 ? <p className="share-note">No feedback yet.</p> : <ol>
             {displayed.map((comment) => <li key={comment.id} className="share-comment">
               <div className="share-comment-meta"><strong>{comment.display_name || "Anonymous"}</strong>
-                <span>{comment.share_label || "Review link"} · {comment.chapter_title} · {new Date(comment.created_at).toLocaleString()}</span></div>
+                <span>{comment.share_label || "Review link"} · {comment.chapter_title} · {new Date(comment.created_at).toLocaleString()}{comment.resolved_at ? " · Resolved" : ""}</span></div>
+              {comment.quote !== null && <blockquote className="share-comment-quote">{comment.quote}</blockquote>}
               <p>{comment.body}</p>
-              <button className="btn btn-quiet" onClick={() => removeComment(comment)}>Delete feedback</button>
+              <div className="share-actions">
+                {comment.quote !== null && <button className="btn btn-quiet" onClick={() => onOpenPassage(comment.chapter_id, comment.quote!)}>Open passage</button>}
+                <button className="btn btn-quiet" onClick={() => removeComment(comment)}>Delete feedback</button>
+              </div>
             </li>)}
           </ol>}
         </section>
