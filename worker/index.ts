@@ -28,6 +28,7 @@ import {
   updateChapter,
 } from "./handlers/chapters";
 import { getChangelog } from "./handlers/changelog";
+import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
 import { createNote, deleteNote, listNotes, updateNote } from "./handlers/notes";
@@ -94,6 +95,8 @@ const routes: Array<[string, string, Handler]> = [
   ["PUT", "/api/streak-revision", setStreakRevision],
   ["PUT", "/api/projects/:id/target", setTarget],
   ["PUT", "/api/projects/:id/dialect", setDialect],
+  ["GET", "/api/projects/:id/grammar", getGrammarLists],
+  ["POST", "/api/projects/:id/grammar", addGrammarEntries],
   ["GET", "/api/trash/projects", listDeletedProjects],
   ["POST", "/api/projects/:id/restore", restoreProject],
   ["GET", "/api/projects/:id/trash", listDeletedChapters],

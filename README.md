@@ -457,9 +457,15 @@ app and private API protected.
   grammar, dotted for style. Hover an underline for the suggested fix, **Add to dictionary**,
   or **Ignore**. Harper runs entirely in the browser, so chapter text never leaves the device
   for these checks. Story guide names and aliases, and `[[links]]`, are never flagged as
-  misspellings. The checker downloads once (about 8.5 MB compressed) the first time it runs,
-  then works offline. The US/UK choice belongs to the novel, so every device checks it
-  the same way; each device keeps its own on/off setting, dictionary and ignored problems. With Grammar off, the browser's own spellcheck is used instead.
+  misspellings. The checks are tuned for fiction: long sentences and quotes left open across
+  the paragraphs of a long speech aren't flagged, and inside dialogue only misspellings and
+  repeated words ("the the") are, so characters can speak in fragments and say "gonna" or "ok".
+  The checker downloads once (about 8.5 MB compressed) the first time it runs,
+  then works offline. The US/UK choice, the dictionary and ignored problems belong to the
+  novel, so every device checks it the same way; words added or problems ignored offline are
+  sent when you reconnect. Each device keeps its own on/off setting. Words added on a device
+  before dictionaries belonged to novels are copied into that device's existing novels the
+  first time each is opened. With Grammar off, the browser's own spellcheck is used instead.
 - **Continue writing:** open a novel from the shelf to return to its last-used chapter on this device. If that chapter is no longer available, Lantern opens the first chapter instead.
 - **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **Clay**
   (warm greys and terracotta, like the Claude desktop app), or **Parchment** (a light theme) from the menu on the shelf or in the desk bar. Each device remembers

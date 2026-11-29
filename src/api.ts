@@ -1,5 +1,6 @@
 import type { BibleEntry, BibleKind, BookCheckEvent, Dialect, SceneMeta } from "../shared/types";
 import type { TextAnchor } from "../shared/anchors";
+import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
 import { array, type Check, nullable, ShapeError } from "./validate";
 import { localDay } from "./when";
@@ -110,6 +111,9 @@ export const api = {
     request(schema.target, "PUT", `/api/projects/${projectId}/target`, { target_words: words, target_date: date }),
   setDialect: (projectId: string, dialect: Dialect) =>
     request(schema.dialectSetting, "PUT", `/api/projects/${projectId}/dialect`, { dialect }),
+  grammarLists: (projectId: string) => request(schema.grammarLists, "GET", `/api/projects/${projectId}/grammar`),
+  addGrammarEntries: (projectId: string, entries: Partial<GrammarLists>) =>
+    request(schema.grammarLists, "POST", `/api/projects/${projectId}/grammar`, entries),
   deletedProjects: () => request(array(schema.deletedProject), "GET", "/api/trash/projects"),
   restoreProject: (id: string) => request(schema.projectSummary, "POST", `/api/projects/${id}/restore`),
   deletedChapters: (projectId: string) =>

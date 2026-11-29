@@ -12,35 +12,26 @@ import type { EditorView } from "@codemirror/view";
 import type { Lint, WorkerLinter } from "harper.js";
 import { findLinks } from "../shared/wikilinks";
 import type { BibleEntry, Dialect as GrammarDialect } from "../shared/types";
+import { dialogueRanges, inRanges } from "./dialogue";
+import { addDictionaryWord, addIgnoredProblem, grammarLists } from "./grammarLists";
 
-const DICTIONARY_KEY = "lantern-dictionary";
-const IGNORED_KEY = "lantern-grammar-ignored";
 const ENABLED_KEY = "lantern-grammar";
 
 /** Harper rules that don't suit fiction. */
 const RULES_OFF = [
   "UseTitleCase", // chapter headings needn't be in title case
+  "LongSentences", // a long sentence is often the point
+  "UnclosedQuotes", // each paragraph of a long speech opens a quote it doesn't close
 ];
+
+/**
+ * Rules about informal words that characters may well say: “gonna”, “ok”, “yeah”.
+ * Inside dialogue they're skipped even though Harper files some under spelling.
+ */
+const INFORMAL_SPEECH = new Set(["Gonna", "Gotta", "Wanna", "OkToOkay", "YeaToYeah", "YehToYeah", "ExpandBecause"]);
 
 /** Most suggestions offered for one problem. */
 const MAX_SUGGESTIONS = 3;
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Storage full or blocked: the word still counts for this session.
-  }
-}
 
 /** Whether grammar checking is on for this device. On unless turned off. */
 export function grammarEnabled(): boolean {
@@ -59,37 +50,64 @@ export function setGrammarEnabled(on: boolean) {
   }
 }
 
+/** What the linter has been set up with. */
+interface Applied {
+  dialect: GrammarDialect;
+  /** The novel whose dictionary and ignored problems are loaded, if any. */
+  projectId: string | null;
+  words: Set<string>;
+  ignored: Set<string>;
+}
+
 interface Harper {
   linter: WorkerLinter;
   harperDialect: (d: GrammarDialect) => number;
-  /** The dialect the linter was last set to, or is being set to. */
-  applied: Promise<GrammarDialect>;
+  /** What the linter was last set up with, or is being set up with. */
+  applied: Promise<Applied>;
 }
 
 let harper: Promise<Harper> | null = null;
 
-/** Rules, the personal dictionary and ignored problems. Harper drops them when its dialect changes. */
+/** Switches rules off. Harper resets them, and drops added words and ignored problems, when its dialect changes. */
 async function configure(h: WorkerLinter) {
   const config = await h.getLintConfig();
   for (const rule of RULES_OFF) if (rule in config) config[rule] = false;
   await h.setLintConfig(config);
-
-  const words = readJson<string[]>(DICTIONARY_KEY, []);
-  if (words.length) await h.importWords(words);
-  const ignored = readJson<string | null>(IGNORED_KEY, null);
-  if (ignored) await h.importIgnoredLints(ignored).catch(() => {});
 }
 
-/** The linter, switched to the novel's dialect. */
-async function readyHarper(want: GrammarDialect): Promise<WorkerLinter> {
-  const h = await loadHarper();
-  // Chained, so two checks never switch the dialect at the same time.
-  h.applied = h.applied.then(async (have) => {
-    if (have === want) return have;
-    await h.linter.setDialect(h.harperDialect(want));
+/** Brings the linter to the novel's dialect, dictionary and ignored problems. */
+async function apply(h: Harper, have: Applied, dialect: GrammarDialect, projectId: string): Promise<Applied> {
+  let next = have;
+  if (next.dialect !== dialect) {
+    await h.linter.setDialect(h.harperDialect(dialect));
     await configure(h.linter);
-    return want;
-  });
+    next = { dialect, projectId: null, words: new Set(), ignored: new Set() };
+  }
+  if (next.projectId !== projectId) {
+    // Another novel's words and ignored problems don't belong in this one.
+    if (next.words.size) await h.linter.clearWords();
+    if (next.ignored.size) await h.linter.clearIgnoredLints();
+    next = { dialect, projectId, words: new Set(), ignored: new Set() };
+  }
+  // Lists only grow, so loading what's new is enough.
+  const lists = grammarLists(projectId);
+  const words = lists.words.filter((w) => !next.words.has(w));
+  const ignored = lists.ignored.filter((x) => !next.ignored.has(x));
+  if (words.length) await h.linter.importWords(words);
+  for (const hash of ignored) await h.linter.ignoreLintHash(BigInt(hash));
+  return {
+    dialect,
+    projectId,
+    words: new Set([...next.words, ...words]),
+    ignored: new Set([...next.ignored, ...ignored]),
+  };
+}
+
+/** The linter, set up for the novel's dialect and lists. */
+async function readyHarper(dialect: GrammarDialect, projectId: string): Promise<WorkerLinter> {
+  const h = await loadHarper();
+  // Chained, so two checks never set the linter up at the same time.
+  h.applied = h.applied.then((have) => apply(h, have, dialect, projectId));
   try {
     await h.applied;
   } catch (e) {
@@ -117,7 +135,8 @@ function loadHarper(): Promise<Harper> {
     const linter = new WorkerLinter({ binary, dialect: harperDialect(start) });
     await linter.setup();
     await configure(linter);
-    return { linter, harperDialect, applied: Promise.resolve(start) };
+    const applied: Applied = { dialect: start, projectId: null, words: new Set(), ignored: new Set() };
+    return { linter, harperDialect, applied: Promise.resolve(applied) };
   })();
   // A failed download can be retried on the next check.
   harper.catch(() => {
@@ -126,24 +145,12 @@ function loadHarper(): Promise<Harper> {
   return harper;
 }
 
-/** The linter once any dialect switch under way has finished, so changes aren't lost to it. */
-async function settledHarper(): Promise<WorkerLinter> {
+/** Ignores the problem in this novel, wherever the same words come up in the same context. */
+async function ignore(projectId: string, source: string, lint: Lint) {
   const h = await loadHarper();
   await h.applied.catch(() => {});
-  return h.linter;
-}
-
-async function addToDictionary(word: string) {
-  const h = await settledHarper();
-  const words = readJson<string[]>(DICTIONARY_KEY, []);
-  if (!words.includes(word)) writeJson(DICTIONARY_KEY, [...words, word]);
-  await h.importWords([word]);
-}
-
-async function ignore(source: string, lint: Lint) {
-  const h = await settledHarper();
-  await h.ignoreLint(source, lint);
-  writeJson(IGNORED_KEY, await h.exportIgnoredLints());
+  const hash = await h.linter.contextHash(source, lint);
+  await addIgnoredProblem(projectId, hash.toString());
 }
 
 const recheck = StateEffect.define<null>();
@@ -174,7 +181,19 @@ function category(kind: string): "spelling" | "grammar" | "style" {
   return "grammar";
 }
 
+/**
+ * Whether a problem in dialogue is worth showing. People don't speak in
+ * complete, formal sentences, so only misspellings and repeated words
+ * (“the the”) are flagged there, and not informal words a character might say.
+ */
+function checkedInDialogue(rule: string, kind: string): boolean {
+  if (INFORMAL_SPEECH.has(rule)) return false;
+  return category(kind) === "spelling" || kind === "Repetition";
+}
+
 export interface GrammarHost {
+  /** The novel being checked, whose dictionary and ignored problems apply. */
+  projectId: () => string;
   /** The novel's bible entries, read fresh on each check. */
   entries: () => BibleEntry[];
   /** The English the novel is written in, read fresh on each check. */
@@ -187,19 +206,21 @@ export function grammar(host: GrammarHost) {
     async (view) => {
       const source = view.state.doc.toString();
       if (!source.trim()) return [];
+      const projectId = host.projectId();
       let h: WorkerLinter;
       try {
-        h = await readyHarper(host.dialect());
+        h = await readyHarper(host.dialect(), projectId);
       } catch (e) {
         console.warn("Lantern couldn't start the grammar checker", e);
         return [];
       }
-      const lints = await h.lint(source, { language: "markdown" });
+      const byRule = await h.organizedLints(source, { language: "markdown" });
       const names = bibleWords(host.entries());
       const links = findLinks(source);
+      const dialogue = dialogueRanges(source);
 
       const out: Diagnostic[] = [];
-      for (const lint of lints) {
+      for (const [rule, lint] of Object.entries(byRule).flatMap(([r, ls]) => ls.map((l) => [r, l] as const))) {
         const { start: from, end: to } = lint.span();
         const kind = lint.lint_kind();
         const problem = lint.get_problem_text();
@@ -207,6 +228,7 @@ export function grammar(host: GrammarHost) {
         // Names from the story bible, and [[links]] to it, aren't errors.
         if (cat === "spelling" && names.has(problem.toLowerCase())) continue;
         if (links.some((l) => from < l.to && to > l.from)) continue;
+        if (inRanges(dialogue, from, to) && !checkedInDialogue(rule, kind)) continue;
 
         const actions: Action[] = lint
           .suggestions()
@@ -229,13 +251,17 @@ export function grammar(host: GrammarHost) {
           actions.push({
             name: "Add to dictionary",
             markClass: "cm-grammar-quiet",
-            apply: (v) => void addToDictionary(problem).then(() => recheckGrammar(v)),
+            apply: (v) => void addDictionaryWord(projectId, problem).then(() => recheckGrammar(v)),
           });
         }
         actions.push({
           name: "Ignore",
           markClass: "cm-grammar-quiet",
-          apply: (v) => void ignore(source, lint).then(() => recheckGrammar(v)),
+          apply: (v) =>
+            void ignore(projectId, source, lint).then(
+              () => recheckGrammar(v),
+              (e) => console.warn("Lantern couldn't ignore that problem", e),
+            ),
         });
 
         out.push({
