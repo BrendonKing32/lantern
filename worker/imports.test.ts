@@ -122,3 +122,34 @@ describe("importing a manuscript", () => {
     expect(sql.indexOf('DELETE FROM "imports"')).toBeLessThan(sql.indexOf('DELETE FROM "projects"'));
   });
 });
+
+describe("importing Word comments as margin notes", () => {
+  const withNotes = (importId = id(7)) => ({
+    ...book(importId),
+    notes: [{ chapter: 1, quote: "Mara waited.", prefix: "***\n\n", suffix: "", body: "Ed: Lovely." }],
+  });
+
+  it("saves them as the writer's notes on their chapter, found by the notes API", async () => {
+    const res = await post(withNotes());
+    expect(res.status).toBe(201);
+    const chapter = (rows("SELECT id FROM chapters WHERE title = 'Arrival'")[0] as { id: string }).id;
+    const notes = await (await worker.fetch(new Request(`https://lantern.test/api/chapters/${chapter}/notes?resolved=0`), env)).json();
+    expect(notes).toEqual([expect.objectContaining({ quote: "Mara waited.", body: "Ed: Lovely.", author: "writer", share_id: null })]);
+  });
+
+  it("adds no notes when the import fails", async () => {
+    db.raw.exec("CREATE TRIGGER fail_import BEFORE INSERT ON imports BEGIN SELECT RAISE(ABORT, 'no'); END");
+    expect((await post(withNotes())).status).toBe(500);
+    expect(count("margin_notes")).toBe(0);
+  });
+
+  it("refuses a note for a chapter that isn't in the import, or with an invalid passage", async () => {
+    for (const note of [
+      { chapter: 3, quote: "x", prefix: "", suffix: "", body: "b" },
+      { chapter: 0, quote: "", prefix: "", suffix: "", body: "b" },
+      { chapter: 0, quote: "x", prefix: "y".repeat(33), suffix: "", body: "b" },
+      { chapter: 0, quote: "x", prefix: "", suffix: "", body: "" },
+    ]) expect((await post({ ...book(id(8)), notes: [note] })).status).toBe(400);
+    expect(count("chapters")).toBe(0);
+  });
+});

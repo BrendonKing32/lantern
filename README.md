@@ -502,9 +502,10 @@ app and private API protected.
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this
   device; nothing is saved until you press **Import**. A preview shows the chapters it found: choose
   where chapters start (headings, "Chapter …" lines or page breaks), rename, merge or split
-  chapters, and leave out a title page or contents. Italic, bold and scene breaks come across;
-  images, tables, footnotes and Word comments don't, and the preview lists them (footnote text
-  included). An import lands whole or not at all, and imported words don't count toward your daily
+  chapters, and leave out a title page or contents. Italic, bold and scene breaks come across, and
+  Word comments (with their replies) become margin notes on the passages they were attached to,
+  unless you untick them; images, tables and footnotes don't, and the preview lists them (footnote
+  text included). An import lands whole or not at all, and imported words don't count toward your daily
   goal, streak or analytics.
 - **Export:** the Export button in a novel saves it as a Word manuscript (.docx: standard
   manuscript format with a title page, running header and `#` scene breaks), a typeset PDF

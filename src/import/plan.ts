@@ -1,4 +1,5 @@
 import { countWords } from "../../shared/wordcount";
+import type { ImportComment } from "./comments";
 
 export interface ImportChapter {
   title: string;
@@ -27,6 +28,8 @@ export interface ImportPlan {
   /** Title page, copyright, contents and so on: shown in the preview, left out by default. */
   frontMatter: ImportChapter[];
   warnings: ImportWarning[];
+  /** Word comments, marked in the chapter text until import (see comments.ts). */
+  comments?: ImportComment[];
 }
 
 export const MAX_IMPORT_CHAPTERS = 500;
