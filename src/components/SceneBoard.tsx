@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { Act, ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { actRows } from "../acts";
 import { formatStoryTime, parseDuration, parseStoryTime } from "../../shared/storyTime";
+import { arrangeTimeline, findClashes } from "../timeline";
 
 /** How Lantern reads a story time as it's typed, so the writer knows whether it will be placed. */
 function storyHint(text: string): string {
@@ -133,6 +134,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
   const [moveHint, setMoveHint] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(`lantern.scene-check.${projectId}`) === "1");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+  const clashes = findClashes(arrangeTimeline(scenes, chapters.map((chapter) => chapter.id)));
   const begin = (scene: SceneMeta) => {
     setDraft({
       title: scene.title,
@@ -333,6 +335,10 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         {(scene.pov || scene.location || scene.story_time) && (
                           <p className="scene-meta">{[scene.pov && `POV: ${scene.pov}`, scene.location && `Location: ${scene.location}`, scene.story_time].filter(Boolean).join(" · ")}</p>
                         )}
+                        {clashes.filter(({ a, b }) => a.scene.id === scene.id || b.scene.id === scene.id).map(({ a, b }) => {
+                          const other = a.scene.id === scene.id ? b.scene : a.scene;
+                          return <p className="scene-meta" key={other.id}>Clashes with {other.title}</p>;
+                        })}
                         <label className="scene-place">
                           <span>Chapter</span>
                           {chapterPicker(scene.chapter_id, (chapterId) => void place(scene, chapterId), offline || moving || scene.in_text)}

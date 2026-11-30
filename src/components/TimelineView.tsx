@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import type { ChapterMeta, SceneMeta } from "../../shared/types";
 import { DAY } from "../../shared/storyTime";
-import { arrangeTimeline } from "../timeline";
+import { arrangeTimeline, findClashes } from "../timeline";
 
 interface Props {
   scenes: SceneMeta[];
@@ -20,6 +20,8 @@ function gapLabel(minutes: number): string {
 export function TimelineView({ scenes, chapters, offline, onCard, onOpen }: Props) {
   const [byPov, setByPov] = useState(false);
   const timeline = arrangeTimeline(scenes, chapters.map((chapter) => chapter.id));
+  const clashes = findClashes(timeline);
+  const clashing = new Set(clashes.flatMap(({ a, b }) => [a.scene.id, b.scene.id]));
   const chapterNumber = (scene: SceneMeta) => chapters.findIndex((chapter) => chapter.id === scene.chapter_id) + 1;
   const sceneNumber = (scene: SceneMeta) => scenes.filter((card) => card.chapter_id === scene.chapter_id)
     .sort((a, b) => a.position - b.position).findIndex((card) => card.id === scene.id) + 1;
@@ -29,6 +31,14 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen }: Prop
       <button className="btn btn-quiet timeline-layout" aria-pressed={byPov} onClick={() => setByPov(!byPov)}>By point of view</button>
     </header>
     {offline && <p className="board-hint">Offline: showing scene cards kept on this device. Reconnect to edit them.</p>}
+    {clashes.length > 0 && <aside className="timeline-clashes" aria-label="Timeline clashes">
+      <h2>Clashes</h2>
+      {clashes.map(({ pov, a, b }) => <div key={`${a.scene.id}:${b.scene.id}`}>
+        <p>{pov} is at the {a.scene.location.trim()} and at the {b.scene.location.trim()} on {b.scene.story_time}</p>
+        <button className="btn btn-quiet" onClick={() => onCard(a.scene)}>{a.scene.title}</button>
+        <button className="btn btn-quiet" onClick={() => onCard(b.scene)}>{b.scene.title}</button>
+      </div>)}
+    </aside>}
     {timeline.rows.length === 0 && <p>Give scene cards a story time in <strong>Scenes</strong> (<strong>When</strong>) to see them here in story order.</p>}
     <div className="timeline-grid" style={{ "--timeline-lanes": Math.max(1, timeline.lanes.length) } as React.CSSProperties}>
       {byPov && timeline.lanes.map((lane) => <h3 className="timeline-lane" key={lane}>{lane || "No point of view"}</h3>)}
@@ -38,8 +48,9 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen }: Prop
         const gap = previous ? row.start - previous.end : 0;
         return <Fragment key={scene.id}>
           {gap > DAY && <p className="timeline-gap">{gapLabel(gap)}</p>}
-          <div className="timeline-slot"><article className="scene-card timeline-row" style={{ gridColumn: byPov ? timeline.lanes.indexOf(scene.pov.trim()) + 1 : undefined }}>
+          <div className="timeline-slot"><article className={`scene-card timeline-row${clashing.has(scene.id) ? " timeline-clash" : ""}`} style={{ gridColumn: byPov ? timeline.lanes.indexOf(scene.pov.trim()) + 1 : undefined }}>
             <p className="scene-meta">{scene.story_time}</p>
+            {clashing.has(scene.id) && <p className="scene-meta">Timeline clash</p>}
             <h3><button className="btn btn-quiet" onClick={() => onCard(scene)}>{scene.title}</button></h3>
             {scene.summary && <p className="scene-summary">{scene.summary}</p>}
             <p className="scene-meta">{chapterNumber(scene) ? `Ch ${chapterNumber(scene)} \u00b7 scene ${sceneNumber(scene)}` : "Not in a chapter"}</p>

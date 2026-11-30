@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SceneMeta } from "../shared/types";
 import { DAY, parseStoryTime } from "../shared/storyTime";
-import { arrangeTimeline } from "./timeline";
+import { arrangeTimeline, findClashes } from "./timeline";
 
 function card(id: string, when: string, patch: Partial<SceneMeta> = {}): SceneMeta {
   const parsed = parseStoryTime(when);
@@ -29,6 +29,47 @@ describe("arrangeTimeline", () => {
     expect(scenes.map((scene) => scene.id)).toEqual(["later", "past", "tie", "unassigned"]);
   });
 
+  describe("findClashes", () => {
+    const at = (id: string, when: string, patch: Partial<SceneMeta> = {}) =>
+      card(id, when, { pov: "Mara", location: id, ...patch });
+    const clashes = (scenes: SceneMeta[]) => findClashes(arrangeTimeline(scenes, ["c"]));
+
+    it("reports each overlapping pair once with trimmed case-insensitive POVs and locations", () => {
+      const result = clashes([
+        at("Harbour", "Day 3, evening", { pov: " Mara ", story_minutes: 120 }),
+        at("Lighthouse", "Day 3, 20:00", { pov: "mara", story_minutes: 30 }),
+        at("Road", "Day 3, 20:15"),
+      ]);
+      expect(result.map(({ pov, a, b }) => [pov, a.scene.id, b.scene.id])).toEqual([
+        ["Mara", "Harbour", "Lighthouse"], ["Mara", "Harbour", "Road"], ["mara", "Lighthouse", "Road"],
+      ]);
+    });
+
+    it.each([
+      ["same place", { location: " HARBOUR " }],
+      ["different POV", { pov: "Ivo" }],
+      ["empty POV", { pov: " " }],
+      ["empty place", { location: " " }],
+      ["unread time", { story_time: "Before the war" }],
+      ["empty time", { story_time: "" }],
+      ["other kind", { story_time: "1888-06-14" }],
+      ["touching duration", { story_time: "Day 3, 21:00", story_minutes: 30 }],
+      ["instant at end", { story_time: "Day 3, 21:00" }],
+    ] as [string, Partial<SceneMeta>][])("does not flag %s", (_label, patch) => {
+      expect(clashes([at("Harbour", "Day 3, evening", { story_minutes: 120 }), at("Lighthouse", "Day 3, 20:00", patch)])).toEqual([]);
+    });
+
+    it("clashes whole days with anything that day, but not the next midnight", () => {
+      expect(clashes([at("Harbour", "Day 3"), at("Lighthouse", "Day 3, 23:59")])).toHaveLength(1);
+      expect(clashes([at("Harbour", "Day 3"), at("Lighthouse", "Day 4, midnight")])).toEqual([]);
+    });
+
+    it("clashes simultaneous instants, but not distinct instants or touching durations", () => {
+      expect(clashes([at("Harbour", "Day 3, evening"), at("Lighthouse", "Day 3, 19:00")])).toHaveLength(1);
+      expect(clashes([at("Harbour", "Day 3, evening"), at("Lighthouse", "Day 3, 19:01")])).toEqual([]);
+      expect(clashes([at("Harbour", "Day 3, 19:00", { story_minutes: 60 }), at("Lighthouse", "Day 3, 20:00", { story_minutes: 60 })])).toEqual([]);
+    });
+  });
 
   it("uses the majority kind, keeps unread and other-kind cards unplaced, and resolves ties by reading order", () => {
     const date = card("date", "1888-06-14");

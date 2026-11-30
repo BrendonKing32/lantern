@@ -42,4 +42,11 @@ describe("TimelineView", () => {
     expect(html).toContain("grid-column:2");
   });
 
+  it("lists a clash with links to both cards and marks each involved row", () => {
+    const html = render([card, { ...card, id: "other", title: "Signal", story_time: "Day 1, evening", location: "Lighthouse" }]);
+    expect(html).toContain("Mara is at the Harbour and at the Lighthouse on Day 1, evening");
+    expect(html.match(/class="scene-card timeline-row timeline-clash"/g)).toHaveLength(2);
+    expect(html).toContain(">Landing</button>");
+    expect(html).toContain(">Signal</button>");
+  });
 });

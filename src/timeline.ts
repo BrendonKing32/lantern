@@ -10,6 +10,28 @@ export interface Timeline {
   jumps: Set<string>;
 }
 
+export interface Clash { pov: string; a: TimelineRow; b: TimelineRow }
+
+export function findClashes(timeline: Timeline): Clash[] {
+  const clashes: Clash[] = [];
+  const normalized = (text: string) => text.trim().toLowerCase();
+  for (let i = 0; i < timeline.rows.length; i++) {
+    const a = timeline.rows[i];
+    const pov = normalized(a.scene.pov);
+    const location = normalized(a.scene.location);
+    if (!pov || !location) continue;
+    for (const b of timeline.rows.slice(i + 1)) {
+      if (normalized(b.scene.pov) !== pov || !normalized(b.scene.location) || normalized(b.scene.location) === location) continue;
+      // Durations are half-open; an instant occupies its exact start, including another instant.
+      const overlap = a.start === a.end
+        ? b.start === b.end ? a.start === b.start : a.start >= b.start && a.start < b.end
+        : b.start === b.end ? b.start >= a.start && b.start < a.end : a.start < b.end && b.start < a.end;
+      if (overlap) clashes.push({ pov: a.scene.pov.trim(), a, b });
+    }
+  }
+  return clashes;
+}
+
 export function arrangeTimeline(scenes: SceneMeta[], chapterOrder: string[]): Timeline {
   const chapters = new Map(chapterOrder.map((id, i) => [id, i]));
   const ordered = [...scenes].sort((a, b) =>

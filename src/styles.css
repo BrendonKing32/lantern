@@ -2427,6 +2427,8 @@ select {
 .timeline-grid { display: grid; gap: 0.8rem; margin: 1rem 0; }
 .timeline-slot { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .timeline-row { min-height: 0; overflow-wrap: anywhere; }
+.timeline-clash { border-color: var(--lamp); }
+.timeline-clashes { border-bottom: 1px solid var(--rule); padding-bottom: 1rem; overflow-wrap: anywhere; }
 .timeline-row h3 { margin: 0; }
 .timeline-row h3 button { text-align: left; white-space: normal; font: 600 1rem/1.3 var(--font-prose); }
 .timeline-row > button { align-self: flex-start; }

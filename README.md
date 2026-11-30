@@ -427,7 +427,14 @@ app and private API protected.
   never mixed: the kind used by most cards sets the timeline (ties use the first in reading order).
   Select a title to find its card in **Scenes**, or **Show in chapter** to open its passage.
   **Timeline** and **Scenes** can show the last scene list kept on this device offline; editing
-  cards needs a connection.
+  cards needs a connection. Both views flag a point-of-view character at different locations
+  at overlapping story times, without calling Claude. Missing points of view or locations
+  aren't treated as clashes. Without a duration, a date or day number with no time of day
+  covers the whole day; durations
+  that just touch don't clash.
+  **Continuity** checks use the chapter's cards and its neighbours in story time.
+  **Whole book** checks use every chapter's cards, so Claude can flag text that contradicts
+  your intended story times.
 - **Notes:** select a passage and choose **More → Add note**, or press ⌘/Ctrl+Alt+M.
   Open **More → Notes** to jump to, edit, resolve or delete notes; resolved notes and notes
   whose passage is no longer found are listed separately. Highlights and margin markers open
