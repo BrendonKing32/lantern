@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "./index";
 import { findMatches, READ_LIMIT } from "./mcp/tools";
 import { isOAuthPath, pageCsp, publicOrigin, redirectAllowed } from "./mcp/oauth";
@@ -21,8 +21,8 @@ const project = {
 };
 
 const chapterRows = [
-  { id: "ch-1", project_id: "novel-1", title: "Arrival", synopsis: "Mara reaches the harbour.", position: 0, word_count: 7, version: 3, updated_at: "2026-02-01T00:00:00.000Z" },
-  { id: "ch-2", project_id: "novel-1", title: "The Tower", synopsis: "", position: 1, word_count: 6, version: 1, updated_at: "2026-02-01T00:00:00.000Z" },
+  { id: "ch-1", project_id: "novel-1", title: "Arrival", synopsis: "Mara reaches the harbour.", position: 0, word_count: 7, version: 3, updated_at: "2026-02-01T00:00:00.000Z", act_id: null, revision_status: "drafting" as const },
+  { id: "ch-2", project_id: "novel-1", title: "The Tower", synopsis: "", position: 1, word_count: 6, version: 1, updated_at: "2026-02-01T00:00:00.000Z", act_id: null, revision_status: "drafting" as const },
 ];
 
 const texts: Record<string, string> = {
@@ -37,8 +37,8 @@ const entries = [
 ];
 
 const scenes = [
-  { id: "s-1", chapter_id: "ch-1", title: "Landing", summary: "She lands.", pov: "Mara", location: "Harbour", status: "drafted", position: 0 },
-  { id: "s-2", chapter_id: null, title: "Storm", summary: "", pov: "", location: "", status: "planned", position: 0 },
+  { id: "s-1", chapter_id: "ch-1", title: "Landing", summary: "She lands.", pov: "Mara", location: "Harbour", status: "drafted", position: 0, in_text: 0, word_count: 0 },
+  { id: "s-2", chapter_id: null, title: "Storm", summary: "", pov: "", location: "", status: "planned", position: 0, in_text: 0, word_count: 0 },
 ];
 
 const snapshots = [{ id: "snap-1", chapter_id: "ch-1", version: 2, word_count: 3, reason: "auto", created_at: "2026-01-20T00:00:00.000Z" }];
@@ -55,6 +55,7 @@ function fakeDb() {
     }
     if (q.includes("FROM chapters WHERE project_id = ?")) return chapterRows.filter((c) => c.project_id === args[0]);
     if (q.includes("FROM scenes")) return scenes;
+    if (q.includes("FROM acts")) return [];
     if (q.includes("FROM bible_entries")) {
       return entries.filter((e) => e.project_id === args[0] && (args.length < 2 || e.kind === args[1]));
     }
@@ -62,6 +63,7 @@ function fakeDb() {
       return snapshots.filter((s) => s.id === args[0] && s.chapter_id === args[1]);
     }
     if (q.includes("FROM chapter_snapshots")) return snapshots.filter((s) => s.chapter_id === args[0]);
+    if (q.includes("FROM claude_drafts")) return [];
     throw new Error(`unexpected query: ${q}`);
   };
   const statement = (sql: string, args: unknown[] = []) => ({
@@ -121,7 +123,6 @@ function env(overrides: Partial<Env> = {}): Env {
     ACCESS_TEAM_DOMAIN: "",
     ACCESS_AUD: "",
     DEV_BYPASS: "true",
-    MCP_REDIRECT_HOSTS: "claude.ai,claude.com",
     ...overrides,
   } as unknown as Env;
 }
@@ -156,16 +157,54 @@ describe("connector routing", () => {
     const e = env();
     expect(redirectAllowed(e, "https://claude.ai/api/mcp/auth_callback")).toBe(true);
     expect(redirectAllowed(e, "https://claude.com/api/mcp/auth_callback")).toBe(true);
+    expect(redirectAllowed(e, "https://chatgpt.com/connector_platform_oauth_redirect")).toBe(true);
     expect(redirectAllowed(e, "http://claude.ai/api/mcp/auth_callback")).toBe(false);
     expect(redirectAllowed(e, "https://claude.ai.evil.example/cb")).toBe(false);
     expect(redirectAllowed(e, "https://evil.example/cb")).toBe(false);
     expect(redirectAllowed(e, "not a url")).toBe(false);
+    expect(redirectAllowed(e, "https://chatgpt.com.evil.example/cb")).toBe(false);
+    expect(redirectAllowed(e, "https://user:pass@chatgpt.com/cb")).toBe(false);
+    expect(redirectAllowed(e, "https://chatgpt.com/cb#fragment")).toBe(false);
+    expect(redirectAllowed(env({ MCP_REDIRECT_HOSTS: "trusted.example" }), "https://chatgpt.com/cb")).toBe(false);
   });
 
-  it("accepts local callbacks only in local development", () => {
+  it("accepts unconfigured local callbacks only in local development", () => {
     expect(redirectAllowed(env({ DEV_BYPASS: undefined }), "http://localhost:6274/oauth/callback")).toBe(false);
     expect(redirectAllowed(env(), "http://localhost:6274/oauth/callback")).toBe(true);
     expect(redirectAllowed(env(), "http://127.0.0.1:6274/cb")).toBe(true);
+    expect(redirectAllowed(env(), "ftp://localhost:6274/cb")).toBe(false);
+  });
+
+  it("allows exact callbacks for other hosted and desktop clients in production", () => {
+    const e = env({
+      DEV_BYPASS: undefined,
+      MCP_REDIRECT_URIS: " https://client.example/oauth/callback , http://127.0.0.1:33418/ ",
+    });
+    expect(redirectAllowed(e, "https://client.example/oauth/callback")).toBe(true);
+    expect(redirectAllowed(e, "http://127.0.0.1:33418/")).toBe(true);
+    for (const uri of [
+      "https://client.example/other", "https://client.example/oauth/callback?other=1",
+      "http://127.0.0.1:33419/", "http://127.0.0.1:33418/other",
+      "http://127.0.0.1.evil.example:33418/", "http://localhost:33418/",
+    ]) expect(redirectAllowed(e, uri)).toBe(false);
+  });
+
+  it("compares configured callbacks exactly without URL normalization", () => {
+    for (const [configured, different] of [
+      ["http://127.0.0.1:33418", "http://127.0.0.1:33418/"],
+      ["https://client.example:443/cb", "https://client.example/cb"],
+      ["https://client.example/cb", "https://client.example:443/cb"],
+    ]) {
+      const e = env({ DEV_BYPASS: undefined, MCP_REDIRECT_HOSTS: "", MCP_REDIRECT_URIS: configured });
+      expect(redirectAllowed(e, configured)).toBe(true);
+      expect(redirectAllowed(e, different)).toBe(false);
+    }
+  });
+
+  it("never enables unsafe callback schemes through configuration", () => {
+    for (const uri of ["http://client.example/cb", "ftp://localhost/cb", "javascript:alert(1)", "https://user:pass@client.example/cb", "https://client.example/cb#fragment"]) {
+      expect(redirectAllowed(env({ MCP_REDIRECT_URIS: uri }), uri)).toBe(false);
+    }
   });
 
   it("treats every host but loopback as https", async () => {
@@ -225,14 +264,18 @@ describe("connector tools", () => {
     const client = await connect(env());
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      "get_outline", "get_story_entry", "get_story_guide", "list_history", "list_novels", "read_chapter", "read_version", "search_book",
+      "get_outline", "get_story_entry", "get_story_guide", "list_history", "list_margin_notes", "list_milestones", "list_novels", "read_chapter", "read_draft", "read_milestone", "read_version",
+      "search_book",
     ]);
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+    expect(tools.find((t) => t.name === "list_novels")?.outputSchema).toBeDefined();
   });
 
   it("lists novels and outlines one", async () => {
     const client = await connect(env());
-    const novels = jsonOf(await client.callTool({ name: "list_novels", arguments: {} }));
+    const novelsResult = await client.callTool({ name: "list_novels", arguments: {} });
+    const novels = jsonOf(novelsResult);
+    expect(novelsResult.structuredContent).toEqual({ result: novels });
     expect(novels).toEqual([expect.objectContaining({ id: "novel-1", title: "The Lamplighter", archived: false, chapter_count: 2 })]);
 
     const outline = jsonOf(await client.callTool({ name: "get_outline", arguments: { novel_id: "novel-1" } }));
@@ -240,11 +283,11 @@ describe("connector tools", () => {
     expect(outline.word_count).toBe(13);
     expect(outline.chapters.map((c: { number: number; title: string }) => [c.number, c.title])).toEqual([[1, "Arrival"], [2, "The Tower"]]);
     expect(outline.chapters[0].scenes).toEqual([
-      { id: "s-1", title: "Landing", summary: "She lands.", pov: "Mara", location: "Harbour", status: "drafted" },
+      { id: "s-1", title: "Landing", summary: "She lands.", pov: "Mara", location: "Harbour", status: "drafted", in_text: false, word_count: 0, passage_index: null },
     ]);
     expect(outline.chapters[1].scenes).toEqual([]);
     expect(outline.unassigned_scenes).toEqual([
-      { id: "s-2", title: "Storm", summary: "", pov: "", location: "", status: "planned" },
+      { id: "s-2", title: "Storm", summary: "", pov: "", location: "", status: "planned", in_text: false, word_count: 0, passage_index: null },
     ]);
   });
 
@@ -285,6 +328,34 @@ describe("connector tools", () => {
     expect(r.matches.map((m: { chapter: number }) => m.chapter)).toEqual([1, 2]);
   });
 
+  it("pages novel search over a bounded number of chapters", async () => {
+    const originalLength = chapterRows.length;
+    const keys: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const id = `search-${i}`;
+      chapterRows.push({ ...chapterRows[0], id, title: id, position: originalLength + i });
+      const key = `projects/novel-1/chapters/${id}.md`;
+      texts[key] = "lamp";
+      keys.push(key);
+    }
+    try {
+      const client = await connect(env());
+      const first = jsonOf(await client.callTool({
+        name: "search_book", arguments: { novel_id: "novel-1", query: "lamp" },
+      }));
+      expect(first.chapters_scanned).toBe(20);
+      expect(first.next_offset).toBe(20);
+      const second = jsonOf(await client.callTool({
+        name: "search_book", arguments: { novel_id: "novel-1", query: "lamp", chapter_offset: first.next_offset },
+      }));
+      expect(second.chapters_scanned).toBe(2);
+      expect(second.next_offset).toBeNull();
+    } finally {
+      chapterRows.splice(originalLength);
+      for (const key of keys) delete texts[key];
+    }
+  });
+
   it("previews the story guide and finds an entry by alias", async () => {
     const client = await connect(env());
     const guide = jsonOf(await client.callTool({ name: "get_story_guide", arguments: { novel_id: "novel-1" } }));
@@ -307,6 +378,42 @@ describe("connector tools", () => {
     const wrong = await client.callTool({ name: "read_version", arguments: { chapter_id: "ch-2", version_id: "snap-1" } });
     expect(wrong.isError).toBe(true);
   });
+
+  it("reads long history versions in resumable slices", async () => {
+    const key = "projects/novel-1/chapters/ch-1/history/snap-1.md";
+    const original = texts[key];
+    texts[key] = "v".repeat(READ_LIMIT + 8);
+    try {
+      const client = await connect(env());
+      const first = textOf(await client.callTool({
+        name: "read_version", arguments: { chapter_id: "ch-1", version_id: "snap-1" },
+      }));
+      expect(first).toContain(`continue with offset ${READ_LIMIT}`);
+      const rest = textOf(await client.callTool({
+        name: "read_version", arguments: { chapter_id: "ch-1", version_id: "snap-1", offset: READ_LIMIT },
+      }));
+      expect(rest.endsWith("v".repeat(8))).toBe(true);
+      expect(rest).not.toContain("continue with");
+    } finally {
+      texts[key] = original;
+    }
+  });
+
+  it("logs tool latency and response size without logging tool arguments or content", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const client = await connect(env());
+      await client.callTool({ name: "search_book", arguments: { novel_id: "novel-1", query: "private phrase" } });
+      const event = log.mock.calls.map(([line]) => JSON.parse(String(line))).find((entry) => entry.event === "mcp_tool");
+      expect(event).toMatchObject({ tool: "search_book", outcome: "ok" });
+      expect(event.duration_ms).toEqual(expect.any(Number));
+      expect(event.response_bytes).toBeGreaterThan(0);
+      expect(log.mock.calls.flat().join(" ")).not.toContain("private phrase");
+      expect(log.mock.calls.flat().join(" ")).not.toContain("Mara stepped off the boat.");
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 // ---------- OAuth, end to end ----------
@@ -325,12 +432,12 @@ async function pkce() {
 
 const send = (e: Env, path: string, init: RequestInit = {}) => worker.fetch(new Request(`${ORIGIN}${path}`, init), e, ctx());
 
-async function register(e: Env, redirect = REDIRECT) {
+async function register(e: Env, redirect = REDIRECT, name = "Claude") {
   const res = await send(e, "/oauth/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      client_name: "Claude",
+      client_name: name,
       redirect_uris: [redirect],
       token_endpoint_auth_method: "none",
       grant_types: ["authorization_code", "refresh_token"],
@@ -358,10 +465,10 @@ function authorizeUrl(clientId: string, challenge: string, redirect = REDIRECT) 
 const cookiesFrom = (res: Response) =>
   res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
-async function signIn(e: Env, access?: "read" | "edit") {
-  const { client_id } = await register(e);
+async function signIn(e: Env, access?: "read" | "edit", redirect = REDIRECT, name = "Claude") {
+  const { client_id } = await register(e, redirect, name);
   const { verifier, challenge } = await pkce();
-  const consent = await send(e, authorizeUrl(client_id, challenge));
+  const consent = await send(e, authorizeUrl(client_id, challenge, redirect));
   expect(consent.status).toBe(200);
   const html = await consent.text();
   const handle = html.match(/name="handle" value="([^"]+)"/)?.[1] ?? "";
@@ -372,7 +479,7 @@ async function signIn(e: Env, access?: "read" | "edit") {
   });
   expect(approve.status).toBe(302);
   const back = new URL(approve.headers.get("location") ?? "");
-  expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
+  expect(`${back.origin}${back.pathname}`).toBe(redirect);
   expect(back.searchParams.get("state")).toBe("xyz");
   const token = await send(e, "/oauth/token", {
     method: "POST",
@@ -380,14 +487,19 @@ async function signIn(e: Env, access?: "read" | "edit") {
     body: new URLSearchParams({
       grant_type: "authorization_code",
       code: back.searchParams.get("code") ?? "",
-      redirect_uri: REDIRECT,
+      redirect_uri: redirect,
       client_id,
       code_verifier: verifier,
       resource: `${ORIGIN}/mcp`,
     }),
   });
   expect(token.status).toBe(200);
-  return { html, token: (await token.json()) as { access_token: string; refresh_token?: string; scope: string } };
+  return {
+    html,
+    csp: consent.headers.get("content-security-policy"),
+    clientId: client_id,
+    token: (await token.json()) as { access_token: string; refresh_token?: string; scope: string },
+  };
 }
 
 const rpc = (e: Env, token: string, body: object) =>
@@ -403,6 +515,41 @@ const rpc = (e: Env, token: string, body: object) =>
   });
 
 describe("connector sign-in", () => {
+  it.each([
+    ["Claude", REDIRECT],
+    ["ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect"],
+    ["Grok CLI", "http://127.0.0.1:4567/oauth/callback"],
+    ["Copilot in VS Code", "http://127.0.0.1:33418/"],
+    ["Another MCP client", "https://client.example/callback"],
+  ])("connects %s with the same permissions, refresh and MCP transport", async (name, redirect) => {
+    const e = env({ MCP_REDIRECT_URIS: redirect });
+    const { html, csp, clientId, token } = await signIn(e, "edit", redirect, name);
+    expect(html).toContain(`Connect ${name} to Lantern?`);
+    expect(csp).toContain(`form-action 'self' ${new URL(redirect).origin};`);
+    expect(token.scope.split(" ")).toEqual(expect.arrayContaining(["lantern:read", "lantern:write"]));
+    const init = await rpc(e, token.access_token, {
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name, version: "1" } },
+    });
+    expect(init.status).toBe(200);
+    const body = await init.json() as { result: { instructions: string } };
+    expect(body.result.instructions).toContain("AI draft");
+    expect(body.result.instructions).not.toContain("Claude");
+    const refresh = await send(e, "/oauth/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token", refresh_token: token.refresh_token!, client_id: clientId, resource: `${ORIGIN}/mcp`,
+      }),
+    });
+    expect(refresh.status).toBe(200);
+    const refreshed = await refresh.json() as { access_token: string };
+    const tools = await rpc(e, refreshed.access_token, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    const list = await tools.json() as { result: { tools: { name: string; description?: string }[] } };
+    expect(list.result.tools.map((tool) => tool.name)).toContain("edit_chapter");
+    expect(list.result.tools.some((tool) => tool.description?.includes("Claude"))).toBe(false);
+  });
+
   it("publishes discovery documents", async () => {
     const e = env();
     const resource = await send(e, "/.well-known/oauth-protected-resource/mcp");
@@ -410,6 +557,33 @@ describe("connector sign-in", () => {
     expect(await resource.json()).toMatchObject({ resource: `${ORIGIN}/mcp`, authorization_servers: [ORIGIN] });
     const server = await (await send(e, "/.well-known/oauth-authorization-server")).json();
     expect(server).toMatchObject({ authorization_endpoint: `${ORIGIN}/authorize`, token_endpoint: `${ORIGIN}/oauth/token` });
+  });
+
+  it("logs OAuth refresh metrics without access or refresh tokens", async () => {
+    const e = env();
+    const { clientId, token } = await signIn(e);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const refreshed = await send(e, "/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: token.refresh_token!,
+          client_id: clientId,
+          resource: `${ORIGIN}/mcp`,
+        }),
+      });
+      expect(refreshed.status).toBe(200);
+      const lines = log.mock.calls.map(([line]) => String(line));
+      const event = lines.map((line) => JSON.parse(line)).find((entry) => entry.event === "mcp_oauth");
+      expect(event).toMatchObject({ operation: "token:refresh_token", outcome: "ok", status: 200 });
+      expect(event.response_bytes).toBeGreaterThan(0);
+      expect(lines.join("\n")).not.toContain(token.access_token);
+      expect(lines.join("\n")).not.toContain(token.refresh_token);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("challenges /mcp without a token", async () => {
@@ -487,7 +661,7 @@ describe("connector sign-in", () => {
     expect(forged.headers.get("location")).toBeNull();
   });
 
-  it("refuses to send access anywhere but Claude", async () => {
+  it("refuses to send access to an unconfigured client", async () => {
     const e = env();
     const evil = "https://evil.example/callback";
     const { client_id } = await register(e, evil);

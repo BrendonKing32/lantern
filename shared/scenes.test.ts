@@ -13,6 +13,10 @@ import {
 } from "./scenes";
 
 describe("normalizeText and splitScenes", () => {
+  it("strips wiki links, markdown marks, case, and repeated whitespace from anchors", () => {
+    expect(normalizeAnchor("  **[[Mara|her]]**\n *lantern*  ")).toBe("her lantern");
+  });
+
   it.each(["***", "* * *", "---", "___", "#", "##"])("splits on %s", (breakLine) => {
     const passages = splitScenes(`Before the break.\n\n${breakLine}\n\nAfter the break.`);
     expect(passages).toHaveLength(2);
@@ -22,6 +26,7 @@ describe("normalizeText and splitScenes", () => {
 
   it("does not split a setext heading, fenced code, or a block quote", () => {
     expect(splitScenes("A setext heading\n---\n\nParagraph.")).toHaveLength(1);
+    expect(splitScenes("A setext heading\n===\n\nParagraph.")).toHaveLength(1);
     expect(splitScenes("Before.\n\n```md\n***\n```\n\nAfter.")).toHaveLength(1);
     expect(splitScenes("Before.\n\n> ---\n\nAfter.")).toHaveLength(1);
   });
@@ -50,6 +55,7 @@ describe("normalizeText and splitScenes", () => {
     expect(normalized).toBe("First passage.\n\n***\n\nSecond passage.");
     expect(passages[1].breakStart).toBe(normalized.indexOf("***"));
     expect(passages[1].start).toBe(normalized.indexOf("***") + 4);
+    expect(passages[1].end).toBe(normalized.length);
   });
 
   it("leaves a duplicate chapter-title heading out of anchors and excerpts", () => {
@@ -57,6 +63,14 @@ describe("normalizeText and splitScenes", () => {
     expect(passage.head).toBe("the story begins here.");
     expect(passage.excerpt).toBe("The story begins here.");
     expect(passage.words).toBe(6);
+  });
+
+  it("recognizes formatted and linked duplicate chapter-title headings", () => {
+    const formatted = splitScenes("# The **Title**\n\nMara sees [[the lantern|her]].", "the title");
+    expect(formatted[0].head).toBe("mara sees her.");
+    expect(formatted[0].excerpt).toBe("Mara sees her.");
+    expect(formatted[0].words).toBe(7);
+    expect(splitScenes("# [[Mara|her]]\n\nThe scene begins.", "her")[0].head).toBe("the scene begins.");
   });
 
   it("uses the displayed text of wikilinks in anchors and excerpts", () => {
@@ -117,8 +131,8 @@ interface MatchCase {
 const matchCases: MatchCase[] = [
   {
     name: "typing inside a scene",
-    original: "The scene opens here. Then the writer adds another sentence.",
-    current: "The scene opens here. Then the writer adds another sentence. A new line.",
+    original: "The door was open.\nShe waited.",
+    current: "The door was ajar.\nShe waited.",
     cardPassages: [0],
     expectedPairs: { "scene-0": 0 },
     placeholders: [],
@@ -228,6 +242,11 @@ describe("passage text edits", () => {
     const text = "First.\n\n---\n\nSecond.\n\n***\n\nThird.";
     const passages = splitScenes(text);
     expect(arrangeText(text, passages, [2, 0, 1])).toBe("Third.\n\n---\n\nFirst.\n\n---\n\nSecond.");
+
+    const tiedCounts = "Zero.\n\n***\n\nOne.\n\n---\n\nTwo.\n\n---\n\nThree.\n\n***\n\nFour.\n";
+    expect(arrangeText(tiedCounts, splitScenes(tiedCounts), [1, 0, 2, 3, 4])).toBe(
+      "One.\n\n***\n\nZero.\n\n---\n\nTwo.\n\n---\n\nThree.\n\n***\n\nFour.\n",
+    );
   });
 
   it("uses the first break style when a later style reaches the tied count first", () => {
@@ -272,5 +291,87 @@ describe("passage text edits", () => {
     expect(taken.body).toBe(body);
     expect(insertPassage(taken.rest, splitScenes(taken.rest), taken.body, null)).toBe(text);
     expect(arrangeText(body, splitScenes(body), [0])).toBe(body);
+  });
+
+  it("preserves trailing spaces on a pinned chapter title", () => {
+    const text = "# Title  \n\nFirst.\n\n***\n\nSecond.\n";
+    const passages = splitScenes(text, "Title");
+    expect(arrangeText(text, passages, [1, 0])).toBe("# Title  \n\nSecond.\n\n***\n\nFirst.\n");
+    expect(takePassage(text, passages, 0).rest).toBe("# Title  \n\nSecond.\n");
+  });
+
+  it("uses the default break style when inserting into a chapter without breaks", () => {
+    expect(insertPassage("Alpha.", splitScenes("Alpha."), "New scene.", 0)).toBe(
+      "New scene.\n\n***\n\nAlpha.",
+    );
+  });
+
+  it("preserves a final newline when inserting into an empty chapter", () => {
+    expect(insertPassage("", splitScenes(""), "New scene.\n", null)).toBe("New scene.\n");
+  });
+
+  it("preserves identity order after normalizing spacing", () => {
+    const text = " Alpha. \r\n\r\n***\r\n\r\n Beta. \r\n";
+    const normalizedSpacing = (value: string) =>
+      normalizeText(value).replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n+/g, "\n").trim();
+    const passages = splitScenes(text);
+    expect(normalizedSpacing(arrangeText(text, passages, passages.map((passage) => passage.index)))).toBe(
+      normalizedSpacing(text),
+    );
+  });
+
+  it("preserves indentation when arranging, taking, and inserting a passage", () => {
+    const text = "Intro.\n\n***\n\n    indented code line\n\nAfter.\n";
+    const passages = splitScenes(text);
+    const arranged = arrangeText(text, passages, [1, 0]);
+    expect(arranged).toBe("    indented code line\n\nAfter.\n\n***\n\nIntro.\n");
+
+    const taken = takePassage(text, passages, 1);
+    expect(taken.body).toBe("    indented code line\n\nAfter.");
+    expect(taken.body.startsWith("    ")).toBe(true);
+
+    const destination = "Existing.\n\n---\n\nEnd.";
+    const inserted = insertPassage(destination, splitScenes(destination), taken.body, 1);
+    expect(inserted).toBe(
+      "Existing.\n\n---\n\n    indented code line\n\nAfter.\n\n---\n\nEnd.",
+    );
+    expect(inserted).toContain("\n    indented code line");
+  });
+
+  it("keeps a matching chapter-title heading pinned while rearranging passages", () => {
+    const text = "# Title\n\nAlpha here.\n\n#\n\nBeta here.\n\n---\n\nGamma here.\n";
+    const passages = splitScenes(text, "Title");
+    expect(passages[0].lead).toBe(text.indexOf("Alpha here."));
+
+    const arranged = arrangeText(text, passages, [2, 1, 0]);
+    expect(arranged.startsWith("# Title\n")).toBe(true);
+    expect(splitScenes(arranged, "Title").map((passage) => passage.head)).toEqual([
+      "gamma here.",
+      "beta here.",
+      "alpha here.",
+    ]);
+  });
+
+  it("keeps a matching chapter-title heading pinned when inserting at passage zero", () => {
+    const text = "# Title\n\nAlpha here.\n\n#\n\nBeta here.\n\n---\n\nGamma here.\n";
+    const inserted = insertPassage(text, splitScenes(text, "Title"), "Inserted.", 0);
+    expect(inserted.startsWith("# Title\n")).toBe(true);
+    expect(splitScenes(inserted, "Title").map((passage) => passage.head)).toEqual([
+      "inserted.",
+      "alpha here.",
+      "beta here.",
+      "gamma here.",
+    ]);
+  });
+
+  it("keeps a matching chapter-title heading pinned when taking passage zero", () => {
+    const text = "# Title\n\nAlpha here.\n\n#\n\nBeta here.\n\n---\n\nGamma here.\n";
+    const taken = takePassage(text, splitScenes(text, "Title"), 0);
+    expect(taken.body).toBe("Alpha here.");
+    expect(taken.rest.startsWith("# Title\n")).toBe(true);
+    expect(splitScenes(taken.rest, "Title").map((passage) => passage.head)).toEqual([
+      "beta here.",
+      "gamma here.",
+    ]);
   });
 });

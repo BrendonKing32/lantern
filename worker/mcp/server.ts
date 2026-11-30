@@ -13,20 +13,26 @@ export const WRITE_SCOPE = "lantern:write";
 const ABOUT = `Lantern is the author's novel-writing app. Each novel has chapters of markdown text, \
 chapter synopses, scene cards, and a story guide of characters, places, things and notes. \
 In chapter text, [[Name]] and [[Name|shown words]] link to story guide entries; \
-***, --- or a lone # on its own line marks a scene break. \
+***, --- or a lone # on its own line marks a scene break. Scene cards can be tied to passages between breaks. \
 Start with list_novels, then get_outline for chapter ids.`;
 
-export const READ_ONLY_INSTRUCTIONS = `${ABOUT} This connection can read but not change anything.`;
+const MILESTONE_INSTRUCTIONS = "Milestones are read-only through this connection.";
 
-export const WRITE_INSTRUCTIONS = `${ABOUT}
+export const READ_ONLY_INSTRUCTIONS = `${ABOUT} ${MILESTONE_INSTRUCTIONS} This connection can read but not change anything.`;
+
+export const WRITE_INSTRUCTIONS = `${ABOUT} ${MILESTONE_INSTRUCTIONS}
 
 This connection can also make changes. The manuscript is the author's own work, so:
 - Change only what the author asked for, and keep their voice. Don't tidy, restyle or "improve" anything else.
-- Read a chapter before editing it, and pass the version read_chapter gives as base_version. If the author \
-has written since, the edit is refused: read the chapter again and redo it.
+- Your changes to chapter text never go straight into the chapter. They collect in an AI draft of that \
+chapter, kept beside it until the author accepts or discards it in Lantern. Tell the author which chapters \
+have a draft waiting and what you changed.
+- Read a chapter before editing it, and pass the version read_chapter gives as base_version. Once a chapter \
+has a draft, edits apply to the draft: read it with read_draft and pass its draft version instead. If the \
+text has changed since you read it, the edit is refused: read it again and redo it.
 - Prefer edit_chapter with small, exact passages over rewriting large stretches.
-- Every chapter edit keeps the previous text in the chapter's History ("Before an edit by Claude"), so the \
-author can undo it there. Tell the author what you changed, in which chapter.
+- A margin note is often a better way to suggest a change than editing the chapter.
+- move_scene moves an in-text card with its passage and keeps a History copy.
 - Nothing can be deleted through this connection.`;
 
 export interface McpProps {

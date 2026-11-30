@@ -1,9 +1,21 @@
 import * as pdfMake from "pdfmake/build/pdfmake";
-import vfs from "pdfmake/build/vfs_fonts";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import type { Block, Book, Run } from "./model";
 
-pdfMake.addVirtualFileSystem(vfs);
+// The embedded fonts are as large as pdfmake itself, so they load as a chunk
+// of their own to keep each under Vite's chunk-size warning. Both are only
+// fetched when someone exports a PDF; a failed font load is retried next time.
+let fontsReady: Promise<void> | undefined;
+function loadFonts(): Promise<void> {
+  fontsReady ??= import("pdfmake/build/vfs_fonts").then(
+    ({ default: vfs }) => pdfMake.addVirtualFileSystem(vfs),
+    (err) => {
+      fontsReady = undefined;
+      throw err;
+    },
+  );
+  return fontsReady;
+}
 
 function run(r: Run): Content {
   return {
@@ -47,10 +59,19 @@ function definition(book: Book): TDocumentDefinitions {
   ];
 
   book.chapters.forEach((chapter, i) => {
+    // An act's title gets a page of its own before its first chapter.
+    if (chapter.part) {
+      content.push({
+        text: chapter.part,
+        style: "part",
+        ...(i ? { pageBreak: "before" as const } : {}),
+        outline: true,
+      });
+    }
     content.push({
       text: chapter.title,
       style: "chapter",
-      ...(i ? { pageBreak: "before" as const } : {}),
+      ...(i || chapter.part ? { pageBreak: "before" as const } : {}),
       outline: true,
     });
     content.push(...chapter.blocks.map(paragraph));
@@ -64,6 +85,7 @@ function definition(book: Book): TDocumentDefinitions {
     styles: {
       title: { fontSize: 26, bold: true, lineHeight: 1.2 },
       byline: { fontSize: 13, margin: [0, 18, 0, 0] },
+      part: { fontSize: 22, alignment: "center", margin: [0, 200, 0, 0] },
       chapter: { fontSize: 18, alignment: "center", margin: [0, 132, 0, 28] },
       subheading: { fontSize: 14, bold: true, alignment: "center", margin: [0, 24, 0, 14] },
       subheading2: { fontSize: 12, italics: true, alignment: "center", margin: [0, 20, 0, 12] },
@@ -80,5 +102,6 @@ function definition(book: Book): TDocumentDefinitions {
 }
 
 export async function buildPdf(book: Book): Promise<Blob> {
+  await loadFonts();
   return pdfMake.createPdf(definition(book)).getBlob();
 }

@@ -3,6 +3,7 @@
 import { AiError } from "./ai";
 import { authorize } from "./auth";
 import { createBackup } from "./backups";
+import { ChangelogError } from "./changelog";
 import type { Env } from "./env";
 import { HttpError, json, type Handler, type Params } from "./http";
 import {
@@ -13,19 +14,24 @@ import {
   lastBookCheck,
   testAi,
 } from "./handlers/claude";
+import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/acts";
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
 import { listClaudeChanges } from "./handlers/claudeChanges";
+import { acceptClaudeDraft, discardClaudeDraft, getClaudeDraft } from "./handlers/claudeDrafts";
 import {
   createChapter,
   deleteChapter,
   getChapter,
   listDeletedChapters,
-  reorderChapters,
   restoreChapter,
   saveChapter,
   updateChapter,
 } from "./handlers/chapters";
+import { getChangelog } from "./handlers/changelog";
+import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
+import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
+import { createNote, deleteNote, listNotes, updateNote } from "./handlers/notes";
 import {
   createProject,
   deleteProject,
@@ -37,18 +43,22 @@ import {
   setTarget,
   updateProject,
 } from "./handlers/projects";
-import { createProjectScene, createScene, deleteScene, listScenes, reorderScenes, updateScene } from "./handlers/scenes";
+import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
+import { arrangeScenes, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
+  createPassageComment,
   createShare,
   createShareComment,
   deleteShareComment,
   getSharedChapter,
   getSharedProject,
-  getShareStatus,
+  listShares,
   listShareComments,
+  resolveShareComment,
   revokeShare,
+  updateShare,
 } from "./handlers/sharing";
-import { getStats, setGoal } from "./handlers/stats";
+import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
 export type { Env } from "./env";
@@ -57,7 +67,15 @@ export type { Env } from "./env";
 
 const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects", listProjects],
+  ["GET", "/api/changelog", getChangelog],
+  ["GET", "/api/projects/:id/milestones", listMilestones],
+  ["POST", "/api/projects/:id/milestones", createMilestone],
+  ["GET", "/api/milestones/:id/chapters", listMilestoneChapters],
+  ["GET", "/api/milestones/:id/chapters/:chapterId", getMilestoneChapter],
+  ["PATCH", "/api/milestones/:id", updateMilestone],
+  ["DELETE", "/api/milestones/:id", deleteMilestone],
   ["GET", "/api/stats", getStats],
+  ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],
@@ -70,14 +88,19 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/scenes", createProjectScene],
   ["PUT", "/api/projects/:id/scenes/order", reorderScenes],
   ["POST", "/api/chapters/:id/scenes", createScene],
+  ["PUT", "/api/chapters/:id/scenes/arrangement", arrangeScenes],
   ["PATCH", "/api/scenes/:id", updateScene],
+  ["POST", "/api/scenes/:id/move", moveScene],
   ["DELETE", "/api/scenes/:id", deleteScene],
   ["POST", "/api/projects/:id/bible", createEntry],
   ["PATCH", "/api/bible/:id", updateEntry],
   ["DELETE", "/api/bible/:id", deleteEntry],
   ["PUT", "/api/goal", setGoal],
+  ["PUT", "/api/streak-revision", setStreakRevision],
   ["PUT", "/api/projects/:id/target", setTarget],
   ["PUT", "/api/projects/:id/dialect", setDialect],
+  ["GET", "/api/projects/:id/grammar", getGrammarLists],
+  ["POST", "/api/projects/:id/grammar", addGrammarEntries],
   ["GET", "/api/trash/projects", listDeletedProjects],
   ["POST", "/api/projects/:id/restore", restoreProject],
   ["GET", "/api/projects/:id/trash", listDeletedChapters],
@@ -88,16 +111,30 @@ const routes: Array<[string, string, Handler]> = [
   ["DELETE", "/api/projects/:id", deleteProject],
   ["POST", "/api/projects/:id/chapters", createChapter],
   ["PUT", "/api/projects/:id/order", reorderChapters],
+  ["POST", "/api/projects/:id/acts", createAct],
+  ["PATCH", "/api/acts/:id", updateAct],
+  ["DELETE", "/api/acts/:id", deleteAct],
   ["GET", "/api/chapters/:id", getChapter],
   ["PUT", "/api/chapters/:id", saveChapter],
   ["PATCH", "/api/chapters/:id", updateChapter],
   ["DELETE", "/api/chapters/:id", deleteChapter],
+  ["GET", "/api/chapters/:id/claude-draft", getClaudeDraft],
+  ["POST", "/api/chapters/:id/claude-draft/accept", acceptClaudeDraft],
+  ["DELETE", "/api/chapters/:id/claude-draft", discardClaudeDraft],
   ["GET", "/api/chapters/:id/history", listHistory],
   ["GET", "/api/chapters/:id/history/:snapshotId", getSnapshot],
-  ["GET", "/api/projects/:id/share", getShareStatus],
-  ["POST", "/api/projects/:id/share", createShare],
-  ["DELETE", "/api/projects/:id/share", revokeShare],
-  ["GET", "/api/projects/:id/share/comments", listShareComments],
+  ["GET", "/api/chapters/:id/notes", listNotes],
+  ["POST", "/api/chapters/:id/notes", createNote],
+  ["PATCH", "/api/notes/:id", updateNote],
+  ["DELETE", "/api/notes/:id", deleteNote],
+  ["GET", "/api/projects/:id/shares", listShares],
+  ["POST", "/api/projects/:id/shares", createShare],
+  ["PATCH", "/api/shares/:id", updateShare],
+  ["DELETE", "/api/shares/:id", revokeShare],
+  ["GET", "/api/projects/:id/feedback", listShareComments],
+  ["GET", "/api/shares/:id/progress", getShareProgress],
+  ["GET", "/api/chapters/:id/stops", getChapterStops],
+  ["PATCH", "/api/projects/:id/share/comments/:commentId", resolveShareComment],
   ["DELETE", "/api/projects/:id/share/comments/:commentId", deleteShareComment],
 ];
 
@@ -105,6 +142,9 @@ const publicRoutes: Array<[string, string, Handler]> = [
   ["GET", "/api/share/:token", getSharedProject],
   ["GET", "/api/share/:token/chapters/:chapterId", getSharedChapter],
   ["POST", "/api/share/:token/comments", createShareComment],
+  ["POST", "/api/share/:token/progress", recordProgress],
+  ["POST", "/api/share/:token/stop", recordStop],
+  ["POST", "/api/share/:token/passages", createPassageComment],
 ];
 
 function compileRoutes(routesToCompile: Array<[string, string, Handler]>) {
@@ -140,7 +180,7 @@ function matchRoute(
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
-    // The Claude connector: /mcp, /authorize and the OAuth endpoints.
+    // The MCP connector: /mcp, /authorize and the OAuth endpoints.
     if (isOAuthPath(url.pathname) && ctx) return handleOAuth(req, env, ctx);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
 
@@ -154,13 +194,16 @@ export default {
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
       if (e instanceof AiError) return json({ error: e.message, code: e.code }, e.status);
+      if (e instanceof ChangelogError) return json({ error: e.message }, 502);
       console.error(e);
       return json({ error: "Server error" }, 500);
     }
   },
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
-      createBackup(env).catch((e) => {
+      cleanupIncompleteMilestones(env).catch((e) => {
+        console.error("scheduled milestone cleanup failed", e);
+      }).then(() => createBackup(env)).catch((e) => {
         console.error("scheduled backup failed", e);
         throw e;
       }),

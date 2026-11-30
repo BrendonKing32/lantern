@@ -3,31 +3,67 @@
 import {
   BIBLE_KINDS,
   DIALECTS,
+  type Act,
   type AiStatus,
   type BibleEntry,
   type BibleEntryDraft,
   type BookCheckEvent,
   type BookCheckResult,
+  type ChangelogEntry,
+  type ChapterReading,
+  type ChapterStops,
   type ChapterMeta,
   type ChapterWithContent,
   type ClaudeChange,
+  type ClaudeDraft,
   type CheckResult,
   type DeletedChapter,
   type DeletedProject,
   type Dialect,
+  type MarginNote,
+  type Outline,
+  type Milestone,
+  type MilestoneChapter,
+  type ProjectAnalytics,
   type ProjectDetail,
   type ProjectSummary,
   type SaveResult,
   type SceneMeta,
+  type SceneListing,
   type ShareComment,
+  type ShareLink,
   type SharedProject,
   type Snapshot,
   type SnapshotWithContent,
   type Stats,
 } from "../shared/types";
-import { array, boolean, type Check, literal, nullable, number, object, optional, string, tagged } from "./validate";
+import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged } from "./validate";
 
 export const ok = object({ ok: literal(true) });
+
+export const changelogEntry: Check<ChangelogEntry> = object({
+  number,
+  title: string,
+  merged_at: string,
+  url: string,
+});
+
+export const marginNote: Check<MarginNote> = object({
+  id: string,
+  project_id: string,
+  chapter_id: string,
+  quote: string,
+  prefix: string,
+  suffix: string,
+  body: string,
+  author: literal("writer", "claude", "reader"),
+  resolved_at: nullable(string),
+  created_at: string,
+  updated_at: string,
+  share_id: nullable(string),
+  reader_name: string,
+  share_label: nullable(string),
+});
 
 export const projectSummary: Check<ProjectSummary> = object({
   id: string,
@@ -41,6 +77,18 @@ export const projectSummary: Check<ProjectSummary> = object({
 
 export const projectRef = object({ id: string, title: string });
 
+export const milestone: Check<Milestone> = object({
+  id: string, project_id: string, name: string, note: string,
+  word_count: number, chapter_count: number, created_at: string,
+});
+
+const milestoneChapterFields = {
+  milestone_id: string, chapter_id: string, position: number, title: string,
+  act_title: nullable(string), version: number, word_count: number,
+};
+export const milestoneChapter: Check<MilestoneChapter> = object(milestoneChapterFields);
+export const milestoneChapterWithContent = object({ ...milestoneChapterFields, content: string });
+
 export const projectArchived = object({ id: string, archived_at: nullable(string) });
 
 export const dialect: Check<Dialect> = literal(...DIALECTS.map((d) => d.id));
@@ -50,13 +98,17 @@ const chapterFields = {
   project_id: string,
   title: string,
   synopsis: string,
+  revision_status: literal("drafting", "revising", "done"),
   position: number,
   word_count: number,
   version: number,
   updated_at: string,
+  act_id: nullable(string),
 };
 
 export const chapterMeta: Check<ChapterMeta> = object(chapterFields);
+
+export const act: Check<Act> = object({ id: string, project_id: string, title: string, position: number });
 
 export const projectDetail: Check<ProjectDetail> = object({
   project: object({
@@ -69,7 +121,10 @@ export const projectDetail: Check<ProjectDetail> = object({
     dialect,
   }),
   chapters: array(chapterMeta),
+  acts: array(act),
 });
+
+export const outline: Check<Outline> = object({ acts: array(act), chapters: array(chapterMeta) });
 
 export const chapterWithContent: Check<ChapterWithContent> = object({ ...chapterFields, content: string });
 
@@ -167,16 +222,43 @@ export const aiTest = object({ ok: boolean, reply: string, model: string, ms: nu
 export const stats: Check<Stats> = object({
   daily_goal: nullable(number),
   today: number,
+  revised_today: number,
+  streak_counts_revision: boolean,
   streak: number,
   best_streak: number,
   days: array(object({ day: string, words: number })),
 });
 
+export const projectAnalytics: Check<ProjectAnalytics> = object({
+  project_words: number,
+  target_words: nullable(number),
+  target_date: nullable(string),
+  period_words: number,
+  period_revised: number,
+  active_days: number,
+  average_per_active_day: number,
+  projected_date: nullable(string),
+  days: array(object({ day: string, words: number, revised: number })),
+  chapters: array(object({
+    id: string,
+    title: string,
+    word_count: number,
+    revision_status: literal("drafting", "revising", "done"),
+    updated_at: string,
+    stalled: boolean,
+  })),
+  weekday: array(object({ period: number, words: number, revised: number, saves: number })),
+  hours: array(object({ period: number, words: number, revised: number, saves: number })),
+});
+
 export const goal = object({ daily_goal: nullable(number) });
+export const streakRevision = object({ streak_counts_revision: boolean });
 
 export const target = object({ target_words: nullable(number), target_date: nullable(string) });
 
 export const dialectSetting = object({ dialect });
+
+export const grammarLists = object({ words: array(string), ignored: array(string) });
 
 export const deletedProject: Check<DeletedProject> = object({
   id: string,
@@ -208,17 +290,42 @@ export const sceneMeta: Check<SceneMeta> = object({
   summary: string,
   pov: string,
   location: string,
-  status: literal("planned", "drafted"),
+  status: literal("planned", "drafted", "revising", "done"),
   position: number,
+  in_text: boolean,
+  word_count: number,
+  excerpt: string,
+  passage_index: nullable(number),
+  unconfirmed: boolean,
+  unlinked_at: nullable(string),
+  merged_into: nullable(string),
   created_at: string,
   updated_at: string,
+});
+
+export const sceneListing: Check<SceneListing> = object({
+  scenes: array(sceneMeta),
+  placeholders: array(object({ chapter_id: string, passage_index: number, words: number, excerpt: string })),
+});
+
+const passageIndex: Check<number> = (value, path) => {
+  const index = number(value, path);
+  if (!Number.isInteger(index) || index < 0) throw new ShapeError(path, "a non-negative integer", value);
+  return index;
+};
+
+export const sceneMoveResult = object({
+  from: object({ version: number, word_count: number }),
+  to: object({ version: number, word_count: number }),
+  scene: sceneMeta,
+  from_passage_index: passageIndex,
 });
 
 const snapshotFields = {
   id: string,
   version: number,
   word_count: number,
-  reason: literal("auto", "restore", "conflict", "replace", "claude"),
+  reason: literal("auto", "restore", "conflict", "replace", "claude", "move"),
   created_at: string,
 };
 
@@ -226,9 +333,12 @@ export const snapshot: Check<Snapshot> = object(snapshotFields);
 
 export const snapshotWithContent: Check<SnapshotWithContent> = object({ ...snapshotFields, content: string });
 
-export const shareStatus = object({ active: boolean, created_at: nullable(string) });
-
-export const shareCreated = object({ active: literal(true), token: string, created_at: string });
+const shareLinkFields = {
+  id: string, label: string, milestone_id: nullable(string), milestone_name: nullable(string),
+  track_progress: number, created_at: string, feedback_count: number,
+};
+export const shareLink: Check<ShareLink> = object(shareLinkFields);
+export const shareCreated = object({ ...shareLinkFields, token: string });
 
 export const claudeChange: Check<ClaudeChange> = object({
   id: string,
@@ -241,18 +351,51 @@ export const claudeChange: Check<ClaudeChange> = object({
   detail: string,
 });
 
+export const claudeDraft: Check<ClaudeDraft> = object({
+  chapter_id: string,
+  version: number,
+  base_version: number,
+  word_count: number,
+  ops: array(tagged("kind", {
+    replace: object({ kind: literal("replace"), old_text: string, new_text: string }),
+    append: object({ kind: literal("append"), text: string }),
+    set: object({ kind: literal("set"), text: string }),
+  })),
+  created_at: string,
+  updated_at: string,
+  content: string,
+});
+
 export const shareComment: Check<ShareComment> = object({
+  kind: literal("chapter", "passage"),
   id: string,
   chapter_id: string,
   chapter_title: string,
+  share_id: string,
+  share_label: string,
   display_name: string,
   body: string,
+  quote: nullable(string),
+  resolved_at: nullable(string),
   created_at: string,
 });
 
 export const sharedProject: Check<SharedProject> = object({
   project: object({ title: string }),
+  label: string,
+  track_progress: boolean,
   chapters: array(object({ id: string, title: string, word_count: number })),
 });
+
+export const chapterReading: Check<ChapterReading> = object({
+  id: string,
+  title: string,
+  opened: number,
+  finished: number,
+  readers: array(object({ reader_no: number, percent: number })),
+  stops: array(object({ reader_no: number, percent: number, excerpt: string, note: string, updated_at: string })),
+});
+
+export const chapterStops: Check<ChapterStops> = object({ share_id: string, share_label: string, readers: number });
 
 export const sharedChapter = object({ id: string, title: string, content: string });

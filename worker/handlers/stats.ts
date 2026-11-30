@@ -1,6 +1,7 @@
-import type { Stats } from "../../shared/types";
+import type { ProjectAnalytics, Stats } from "../../shared/types";
 import type { Env } from "../env";
 import { body, HttpError, isDay, json, now, type Handler } from "../http";
+import { requireProject } from "../db";
 
 const DAY_MS = 86_400_000;
 const shiftDay = (day: string, by: number) =>
@@ -16,15 +17,19 @@ export const getStats: Handler = async (req, env) => {
   const q = new URL(req.url).searchParams.get("today");
   const today = isDay(q) ? q : now().slice(0, 10);
   const goal = await dailyGoal(env);
+  const setting = await env.DB.prepare("SELECT value FROM settings WHERE key = 'streak_counts_revision'").first<{ value: string }>();
+  const countsRevision = setting?.value === "1";
   // A year back is plenty for the streak; the calendar shows the last 12 weeks.
   const { results } = await env.DB.prepare(
-    `SELECT day, SUM(words) AS words FROM daily_words
+    `SELECT day, SUM(words) AS words, SUM(revised) AS revised FROM daily_words
       WHERE day >= ? AND day <= ? GROUP BY day ORDER BY day`,
   )
     .bind(shiftDay(today, -400), today)
-    .all<{ day: string; words: number }>();
+    .all<{ day: string; words: number; revised: number }>();
   const byDay = new Map(results.map((r) => [r.day, r.words]));
-  const met = (d: string) => (byDay.get(d) ?? 0) >= (goal ?? 1);
+  const revisedByDay = new Map(results.map((r) => [r.day, r.revised]));
+  const met = (d: string) => (byDay.get(d) ?? 0) >= (goal ?? 1) ||
+    (countsRevision && (revisedByDay.get(d) ?? 0) >= (goal ?? 1));
 
   // Today only adds to the streak once it's met; until then it can't break it.
   let streak = 0;
@@ -34,7 +39,7 @@ export const getStats: Handler = async (req, env) => {
   let run = 0;
   let prev: string | null = null;
   for (const r of results) {
-    if (r.words < (goal ?? 1)) {
+    if (!met(r.day)) {
       run = 0;
     } else {
       run = prev !== null && shiftDay(prev, 1) === r.day && run > 0 ? run + 1 : 1;
@@ -47,11 +52,102 @@ export const getStats: Handler = async (req, env) => {
   const stats: Stats = {
     daily_goal: goal,
     today: byDay.get(today) ?? 0,
+    revised_today: revisedByDay.get(today) ?? 0,
+    streak_counts_revision: countsRevision,
     streak,
     best_streak: Math.max(best, streak),
-    days: results.filter((r) => r.day >= since && r.words !== 0),
+    days: results.filter((r) => r.day >= since && (r.words !== 0 || r.revised !== 0)).map(({ day, words }) => ({ day, words })),
   };
+
   return json(stats);
+};
+
+export const getProjectAnalytics: Handler = async (req, env, p) => {
+  await requireProject(env, p.id);
+  const q = new URL(req.url).searchParams.get("today");
+  const today = isDay(q) ? q : now().slice(0, 10);
+  const since = shiftDay(today, -29);
+
+  const project = await env.DB.prepare(
+    "SELECT target_words, target_date FROM projects WHERE id = ?",
+  ).bind(p.id).first<{ target_words: number | null; target_date: string | null }>();
+  const projectWords = await env.DB.prepare(
+    "SELECT COALESCE(SUM(word_count), 0) AS words FROM chapters WHERE project_id = ? AND deleted_at IS NULL",
+  ).bind(p.id).first<{ words: number }>();
+  const { results: daily } = await env.DB.prepare(
+    `SELECT day, SUM(words) AS words, SUM(revised) AS revised FROM daily_words
+      WHERE project_id = ? AND day >= ? AND day <= ? GROUP BY day ORDER BY day`,
+  ).bind(p.id, since, today).all<{ day: string; words: number; revised: number }>();
+
+  const periodWords = daily.reduce((sum, d) => sum + d.words, 0);
+  const periodRevised = daily.reduce((sum, d) => sum + d.revised, 0);
+  const positiveDays = daily.filter((d) => d.words > 0);
+  const average = positiveDays.length
+    ? Math.round(positiveDays.reduce((sum, d) => sum + d.words, 0) / positiveDays.length)
+    : 0;
+
+  let projectedDate: string | null = null;
+  const remaining = (project?.target_words ?? 0) - (projectWords?.words ?? 0);
+  if (project?.target_words && remaining > 0 && average > 0) {
+    const daysNeeded = Math.ceil(remaining / average);
+    projectedDate = shiftDay(today, daysNeeded);
+  } else if (project?.target_words && remaining <= 0) {
+    projectedDate = today;
+  }
+
+  const chapterRows = await env.DB.prepare(
+    `SELECT id, title, word_count, revision_status, updated_at FROM chapters
+      WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
+  ).bind(p.id).all<{ id: string; title: string; word_count: number; revision_status: "drafting" | "revising" | "done"; updated_at: string }>();
+  const cutoff = Date.parse(`${shiftDay(today, -14)}T00:00:00Z`);
+  const chapters = chapterRows.results.map((chapter) => ({
+    ...chapter,
+    stalled: chapter.revision_status !== "done"
+      && chapter.updated_at !== null
+      && Date.parse(chapter.updated_at) < cutoff,
+  }));
+
+  const weekdayRows = await env.DB.prepare(
+    `SELECT local_weekday AS period, SUM(words) AS words, SUM(revised) AS revised, COUNT(*) AS saves
+      FROM writing_activity WHERE project_id = ? AND day >= ? AND day <= ?
+      GROUP BY local_weekday`,
+  ).bind(p.id, since, today).all<{ period: number; words: number; revised: number; saves: number }>();
+  const hourRows = await env.DB.prepare(
+    `SELECT local_hour AS period, SUM(words) AS words, SUM(revised) AS revised, COUNT(*) AS saves
+      FROM writing_activity WHERE project_id = ? AND day >= ? AND day <= ?
+      GROUP BY local_hour`,
+  ).bind(p.id, since, today).all<{ period: number; words: number; revised: number; saves: number }>();
+  const weekday = Array.from({ length: 7 }, (_, period) =>
+    weekdayRows.results.find((row) => row.period === period) ?? { period, words: 0, revised: 0, saves: 0 });
+  const hours = Array.from({ length: 24 }, (_, period) =>
+    hourRows.results.find((row) => row.period === period) ?? { period, words: 0, revised: 0, saves: 0 });
+
+  const analytics: ProjectAnalytics = {
+    project_words: projectWords?.words ?? 0,
+    target_words: project?.target_words ?? null,
+    target_date: project?.target_date ?? null,
+    period_words: periodWords,
+    period_revised: periodRevised,
+    active_days: positiveDays.length,
+    average_per_active_day: average,
+    projected_date: projectedDate,
+    days: daily.map((d) => ({ day: d.day, words: d.words, revised: d.revised })),
+    chapters,
+    weekday,
+    hours,
+  };
+  return json(analytics);
+};
+
+export const setStreakRevision: Handler = async (req, env) => {
+  const b = await body<{ streak_counts_revision?: unknown }>(req);
+  if (typeof b.streak_counts_revision !== "boolean") throw new HttpError(400, "streak_counts_revision must be true or false");
+  if (b.streak_counts_revision) {
+    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('streak_counts_revision', '1') ON CONFLICT (key) DO UPDATE SET value = '1'").run();
+  } else {
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'streak_counts_revision'").run();
+  }
+  return json({ streak_counts_revision: b.streak_counts_revision });
 };
 
 export const setGoal: Handler = async (req, env) => {

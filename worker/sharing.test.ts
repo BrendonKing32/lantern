@@ -16,7 +16,7 @@ function shareEnv(tokenHash: string): Env {
           return {
             async first() {
               if (sql.includes("FROM project_shares")) {
-                return params[0] === tokenHash ? { id: "share-1", project_id: "project-1" } : null;
+                return params[0] === tokenHash ? { id: "share-1", project_id: "project-1", track_progress: 1 } : null;
               }
               if (sql.includes("SELECT title FROM projects")) return { title: "Shared novel" };
               return null;
@@ -47,6 +47,8 @@ describe("public manuscript review links", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       project: { title: "Shared novel" },
+      label: "",
+      track_progress: true,
       chapters: [{ id: "chapter-1", title: "Chapter 1", word_count: 21 }],
     });
   });

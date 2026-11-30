@@ -1,32 +1,37 @@
 // Tools that change the novel. Registered only for connections the author
 // allowed to edit (the lantern:write scope).
 //
-// Chapter text: every change needs the version Claude read, so nothing the
-// author wrote since is overwritten, and the text it replaces is always kept
-// in History first ("Before an edit by Claude"). Claude's words don't count
-// toward the author's daily words.
+// Chapter text: MCP clients never change a chapter directly. Edits go into
+// an AI draft of the chapter, kept beside it until the author accepts or
+// discards it in the app. Every edit needs the version the client read (the
+// chapter's, or the draft's once there is one), so nothing changes unseen.
+// AI words don't count toward the author's daily words.
 //
 // Story guide, scenes and chapter details go through the app's own handlers,
 // so they follow exactly the same rules as edits made in the app.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { makeAnchor } from "../../shared/anchors";
 import { countWords } from "../../shared/wordcount";
-import type { BibleEntry, ChapterMeta, SceneMeta } from "../../shared/types";
+import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
-import { chapterKey, getChapterRow, MARKDOWN, MAX_CHAPTER_BYTES } from "../db";
+import { replayDraft } from "../../shared/draftReplay";
+import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { createEntry, updateEntry } from "../handlers/bible";
 import { logClaudeChange } from "../handlers/claudeChanges";
-import { createChapter, updateChapter } from "../handlers/chapters";
-import { snapshotBeforeSave } from "../handlers/history";
-import { createProjectScene, updateScene } from "../handlers/scenes";
-import { HttpError, now, type Handler, type Params } from "../http";
+import { updateChapter } from "../handlers/chapters";
+import { draftRow } from "../handlers/claudeDrafts";
+import { captureNoteChapter, createChapterNote } from "../handlers/notes";
+import { arrangeScenes, createProjectScene, moveScene, sceneListing, updateScene } from "../handlers/scenes";
+import { cleanTitle, HttpError, now, type Handler, type Params } from "../http";
+import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 const EDITS = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
 const ADDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
-const data = (value: unknown) => text(JSON.stringify(value, null, 1));
+const data = dataResult;
 
 /** Run one of the app's handlers with a JSON body, as if the app had called it. */
 async function viaApp<T>(handler: Handler, params: Params, method: string, payload: unknown, env: Env): Promise<T> {
@@ -42,6 +47,18 @@ async function viaApp<T>(handler: Handler, params: Params, method: string, paylo
 // ---------- chapter text ----------
 
 export class EditError extends Error {}
+
+async function assertEditable(env: Env, chapterId: string): Promise<void> {
+  try {
+    await assertChapterUnlocked(env, chapterId);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 423) {
+      const seconds = (e.extra as { retryAfter: number }).retryAfter;
+      throw new EditError(`A scene is being moved in this chapter. Try again in ${seconds} seconds.`);
+    }
+    throw e;
+  }
+}
 
 // Curly quotes, dashes and non-breaking spaces, mapped one-for-one so that
 // positions in the normalized text match the original.
@@ -63,7 +80,11 @@ function occurrences(hay: string, needle: string): number[] {
  * Apply exact replacements in order. Each old_text must appear exactly once in
  * the text as it stands when that edit is applied. All or nothing.
  */
-export function applyEdits(content: string, edits: { old_text: string; new_text: string }[]): string {
+export function applyEdits(
+  content: string,
+  edits: { old_text: string; new_text: string }[],
+  what: "chapter" | "draft" = "chapter",
+): string {
   let out = content;
   edits.forEach((edit, i) => {
     const which = edits.length > 1 ? `Edit ${i + 1}: ` : "";
@@ -75,61 +96,88 @@ export function applyEdits(content: string, edits: { old_text: string; new_text:
     }
     if (found.length > 1) {
       throw new EditError(
-        `${which}old_text appears ${found.length} times in the chapter. Include more of the surrounding text so it matches exactly once.`,
+        `${which}old_text appears ${found.length} times in the ${what}. Include more of the surrounding text so it matches exactly once.`,
       );
     }
     const near = occurrences(loosen(out), loosen(edit.old_text));
     if (near.length === 1) {
       const actual = out.slice(near[0], near[0] + edit.old_text.length);
       throw new EditError(
-        `${which}old_text wasn't found exactly; the chapter has it with different quotes or dashes:\n${actual}\nCopy that text exactly and try again.`,
+        `${which}old_text wasn't found exactly; the ${what} has it with different quotes or dashes:\n${actual}\nCopy that text exactly and try again.`,
       );
     }
-    throw new EditError(`${which}old_text wasn't found in the chapter. Read the chapter again and copy the passage exactly.`);
+    const reread = what === "draft" ? "Read the draft again with read_draft" : "Read the chapter again";
+    throw new EditError(`${which}old_text wasn't found in the ${what}. ${reread} and copy the passage exactly.`);
   });
   return out;
 }
 
 /**
- * Save new text for a chapter as Claude, if it's still at baseVersion. Keeps
- * the text being replaced in History and refuses to save without that copy.
+ * Change the AI draft of a chapter, starting one from the chapter's text if
+ * there isn't one. The chapter itself is left alone. With a draft, baseVersion
+ * is the draft's version; without one, the chapter's.
  */
-export async function saveAsClaude(env: Env, chapterId: string, baseVersion: number, content: string) {
-  if (new TextEncoder().encode(content).length > MAX_CHAPTER_BYTES) {
-    throw new EditError("That would make the chapter larger than 5 MB, so nothing was changed.");
+export async function draftAsClaude(
+  env: Env,
+  chapterId: string,
+  baseVersion: number,
+  change: (current: string, what: "chapter" | "draft") => string,
+  ops: DraftOp[],
+) {
+  await assertEditable(env, chapterId);
+  const row = await reconcileChapter(env, await getChapterRow(env, chapterId));
+  await assertEditable(env, chapterId);
+  const draft = await draftRow(env, row.id);
+  if (draft && draft.version !== baseVersion) throw draftConflict(draft.version);
+  if (!draft && row.version !== baseVersion) throw conflict(row.version);
+  const key = claudeDraftKey(row.project_id, row.id);
+  const obj = await env.BUCKET.get(draft ? key : chapterKey(row.project_id, row.id));
+  if (draft && !obj) throw new EditError("The text of this chapter's draft is missing, so nothing was changed. Ask the author to discard the draft in Lantern.");
+  const current = obj ? await obj.text() : "";
+  if (!draft) {
+    const latest = await reconcileChapter(env, await getChapterRow(env, chapterId));
+    await assertEditable(env, chapterId);
+    if (latest.version !== row.version) throw conflict(latest.version);
   }
-  const row = await getChapterRow(env, chapterId);
+  const content = change(current, draft ? "draft" : "chapter");
+  if (content === current) throw new EditError("Those edits don't change the text, so nothing was saved.");
+  if (new TextEncoder().encode(content).length > MAX_CHAPTER_BYTES) {
+    throw new EditError("That would make the draft larger than 5 MB, so nothing was changed.");
+  }
   const words = countWords(content);
   const ts = now();
-  const claim = await env.DB.prepare(
-    `UPDATE chapters SET version = version + 1, word_count = ?, updated_at = ?
-      WHERE id = ? AND version = ? AND deleted_at IS NULL`,
-  )
-    .bind(words, ts, row.id, baseVersion)
-    .run();
-  if (!claim.meta.changes) throw conflict(row.version);
 
-  const rollBack = () =>
-    env.DB.prepare("UPDATE chapters SET version = ?, word_count = ?, updated_at = ? WHERE id = ? AND version = ?")
-      .bind(baseVersion, row.word_count, row.updated_at, row.id, baseVersion + 1)
+  let rollBack: () => Promise<unknown>;
+  if (draft) {
+    const claim = await env.DB.prepare(
+      "UPDATE claude_drafts SET version = version + 1, word_count = ?, updated_at = ?, ops = ? WHERE chapter_id = ? AND version = ?",
+    )
+      .bind(words, ts, JSON.stringify([...draft.ops, ...ops]), row.id, baseVersion)
       .run();
-  try {
-    await snapshotBeforeSave(env, { ...row, version: baseVersion }, "claude");
-  } catch (e) {
-    console.error("snapshot before Claude's edit failed", e);
-    await rollBack();
-    throw new EditError("Lantern couldn't keep a copy of the current text in History, so nothing was changed.");
+    if (!claim.meta.changes) throw draftConflict(baseVersion + 1);
+    rollBack = () =>
+      env.DB.prepare("UPDATE claude_drafts SET version = ?, word_count = ?, updated_at = ?, ops = ? WHERE chapter_id = ? AND version = ?")
+        .bind(baseVersion, draft.word_count, draft.updated_at, JSON.stringify(draft.ops), row.id, baseVersion + 1)
+        .run();
+  } else {
+    const claim = await env.DB.prepare(
+      `INSERT INTO claude_drafts (chapter_id, project_id, version, base_version, word_count, ops, created_at, updated_at)
+       VALUES (?, ?, 1, ?, ?, ?, ?, ?) ON CONFLICT (chapter_id) DO NOTHING`,
+    )
+      .bind(row.id, row.project_id, row.version, words, JSON.stringify(ops), ts, ts)
+      .run();
+    if (!claim.meta.changes) throw draftConflict(1);
+    rollBack = () => env.DB.prepare("DELETE FROM claude_drafts WHERE chapter_id = ? AND version = 1").bind(row.id).run();
   }
   try {
-    await env.BUCKET.put(chapterKey(row.project_id, row.id), content, MARKDOWN);
+    await env.BUCKET.put(key, content, MARKDOWN);
   } catch (e) {
     await rollBack();
     throw e;
   }
-  await env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(ts, row.project_id).run();
   return {
-    version: baseVersion + 1, word_count: words, previous_word_count: row.word_count,
-    title: row.title, project_id: row.project_id, chapter_id: row.id,
+    draft_version: draft ? baseVersion + 1 : 1, started: !draft, word_count: words,
+    previous_word_count: countWords(current), title: row.title, project_id: row.project_id, chapter_id: row.id,
   };
 }
 
@@ -139,12 +187,11 @@ const conflict = (current: number) =>
       "Read it again with read_chapter and redo the edit against the new text.",
   );
 
-async function readFor(env: Env, chapterId: string, baseVersion: number): Promise<{ row: ChapterMeta; content: string }> {
-  const row = await getChapterRow(env, chapterId);
-  if (row.version !== baseVersion) throw conflict(row.version);
-  const obj = await env.BUCKET.get(chapterKey(row.project_id, row.id));
-  return { row, content: obj ? await obj.text() : "" };
-}
+const draftConflict = (current: number) =>
+  new EditError(
+    `This chapter has an AI draft waiting for the author (draft version ${current}), and edits go into ` +
+      `that draft. Nothing was changed. Read it with read_draft and redo the edit against its text, with base_version ${current}.`,
+  );
 
 const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toLocaleString("en-US")}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -153,16 +200,17 @@ const listed = (parts: string[]) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-function saved(r: Awaited<ReturnType<typeof saveAsClaude>>) {
+function saved(r: Awaited<ReturnType<typeof draftAsClaude>>) {
   const diff = r.word_count - r.previous_word_count;
   return text(
-    `Saved “${r.title}” as version ${r.version} (${r.word_count.toLocaleString("en-US")} words, ` +
-      `${diff >= 0 ? "+" : ""}${diff.toLocaleString("en-US")}). The previous text is in the chapter's History ` +
-      `as “Before an edit by Claude”. Use version ${r.version} for any further edit.`,
+    `${r.started ? "Started" : "Updated"} the AI draft of “${r.title}”: draft version ${r.draft_version} ` +
+      `(${r.word_count.toLocaleString("en-US")} words, ${diff >= 0 ? "+" : ""}${diff.toLocaleString("en-US")}). ` +
+      "The chapter itself is unchanged until the author accepts the draft in Lantern; tell them it's waiting. " +
+      `Use base_version ${r.draft_version} for any further edit to this chapter.`,
   );
 }
 
-/** Tool errors Claude should read and act on, rather than a generic failure. */
+/** Tool errors clients should read and act on, rather than a generic failure. */
 async function guarded<T>(fn: () => Promise<T>) {
   try {
     return await fn();
@@ -174,18 +222,188 @@ async function guarded<T>(fn: () => Promise<T>) {
   }
 }
 
-const baseVersion = z.number().int().min(0).describe("The chapter's version, from read_chapter or your last edit");
+const baseVersion = z
+  .number()
+  .int()
+  .min(0)
+  .describe("The chapter's version from read_chapter or, once an AI draft exists, the draft version from read_draft or your last edit");
+
+async function createChapterWithOperation(
+  env: Env,
+  input: { novel_id: string; operation_id: string; title: string; synopsis?: string; opening?: string },
+) {
+  const { novel_id, operation_id, title, synopsis, opening } = input;
+  if (opening && new TextEncoder().encode(opening).length > MAX_CHAPTER_BYTES) {
+    throw new EditError("That opening text is larger than 5 MB, so no chapter was created.");
+  }
+  await requireProject(env, novel_id);
+  const inputJson = JSON.stringify({ title, synopsis: synopsis ?? null, text: opening ?? null });
+  const inputHash = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(inputJson))),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const leaseUntil = new Date(Date.now() + 60_000).toISOString();
+  const readOperation = () => env.DB.prepare(
+    `SELECT input_hash, chapter_id, status, result_json, lease_until
+       FROM mcp_chapter_creations WHERE project_id = ? AND operation_id = ?`,
+  ).bind(novel_id, operation_id).first<{
+    input_hash: string;
+    chapter_id: string;
+    status: "pending" | "complete";
+    result_json: string | null;
+    lease_until: string;
+  }>();
+  let operation = await readOperation();
+  let chapterId: string;
+  if (operation) {
+    if (operation.input_hash !== inputHash) {
+      throw new EditError("That operation_id was already used with different chapter details. Use a new ID.");
+    }
+    if (operation.status === "complete") return JSON.parse(operation.result_json!);
+    if (operation.lease_until > now()) {
+      throw new EditError("Chapter creation is still in progress. Retry with the same operation_id in up to a minute.");
+    }
+    const claimed = await env.DB.prepare(
+      `UPDATE mcp_chapter_creations SET lease_until = ?, updated_at = ?
+        WHERE project_id = ? AND operation_id = ? AND status = 'pending' AND lease_until <= ?`,
+    ).bind(leaseUntil, now(), novel_id, operation_id, now()).run();
+    if (!claimed.meta.changes) {
+      throw new EditError("Chapter creation is still in progress. Retry with the same operation_id in up to a minute.");
+    }
+    chapterId = operation.chapter_id;
+  } else {
+    try {
+      const chapter = await insertChapter(env, novel_id, cleanTitle(title, "Untitled chapter"), {
+        id: operation_id,
+        inputHash,
+        leaseUntil,
+      });
+      chapterId = chapter.id;
+    } catch (error) {
+      operation = await readOperation();
+      if (!operation) throw error;
+      if (operation.input_hash !== inputHash) {
+        throw new EditError("That operation_id was already used with different chapter details. Use a new ID.");
+      }
+      if (operation.status === "complete") return JSON.parse(operation.result_json!);
+      throw new EditError("Chapter creation is still in progress. Retry with the same operation_id in up to a minute.");
+    }
+  }
+
+  try {
+    let chapter = await getChapterRow(env, chapterId);
+    if (synopsis !== undefined) {
+      await viaApp(updateChapter, { id: chapter.id }, "PATCH", { synopsis }, env);
+      chapter = await getChapterRow(env, chapter.id);
+    }
+    let draft: { draft_version: number; word_count: number } | null = null;
+    if (opening?.trim()) {
+      const expected = opening.endsWith("\n") ? opening : `${opening}\n`;
+      const existing = await draftRow(env, chapter.id);
+      if (existing) {
+        const object = await env.BUCKET.get(claudeDraftKey(chapter.project_id, chapter.id));
+        if (!object || await object.text() !== expected) {
+          throw new EditError("This operation's chapter already has a different AI draft. Review it in Lantern before retrying.");
+        }
+        draft = { draft_version: existing.version, word_count: existing.word_count };
+      } else {
+        const created = await draftAsClaude(env, chapter.id, chapter.version, () => expected,
+          [{ kind: "set", text: expected }]);
+        draft = { draft_version: created.draft_version, word_count: created.word_count };
+      }
+    }
+    const result = {
+      operation_id,
+      chapter_id: chapter.id,
+      title: chapter.title,
+      position: chapter.position + 1,
+      version: chapter.version,
+      ...(draft ? {
+        draft_version: draft.draft_version,
+        draft_word_count: draft.word_count,
+        note: "The opening text is in an AI draft of the new chapter, waiting for the author to accept it.",
+      } : {}),
+    };
+    const completed = await env.DB.prepare(
+      `UPDATE mcp_chapter_creations SET status = 'complete', result_json = ?, lease_until = '', updated_at = ?
+        WHERE project_id = ? AND operation_id = ? AND chapter_id = ? AND status = 'pending'`,
+    ).bind(JSON.stringify(result), now(), novel_id, operation_id, chapter.id).run();
+    if (!completed.meta.changes) {
+      const latest = await readOperation();
+      if (latest?.status === "complete") return JSON.parse(latest.result_json!);
+      throw new EditError("The operation lease expired before it could finish. Retry with the same operation_id.");
+    }
+    await logClaudeChange(env, {
+      project_id: chapter.project_id, action: "create_chapter", target_kind: "chapter", target_id: chapter.id,
+      chapter_id: chapter.id, summary: `Added the chapter “${chapter.title}”`,
+      detail: listed([
+        `chapter ${chapter.position + 1}`,
+        ...(draft ? [`${plural(draft.word_count, "word")} drafted`] : []),
+        ...(synopsis ? ["with a synopsis"] : []),
+      ]),
+    });
+    return result;
+  } catch (error) {
+    await env.DB.prepare(
+      `UPDATE mcp_chapter_creations SET lease_until = '', updated_at = ?
+        WHERE project_id = ? AND operation_id = ? AND status = 'pending'`,
+    ).bind(now(), novel_id, operation_id).run();
+    throw error;
+  }
+}
 
 export function registerWriteTools(server: McpServer, env: Env) {
-  server.registerTool(
+  registerConnectorTool(
+    server,
+    "add_margin_note",
+    {
+      title: "Add a margin note",
+      description: "Add a private suggestion on a passage in the saved chapter. Copy a quote that appears exactly once.",
+      inputSchema: {
+        chapter_id: z.string(),
+        quote: z.string().min(1).max(2000),
+        body: z.string().max(4000),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: ADDS,
+    },
+    async ({ chapter_id, quote, body }) =>
+      guarded(async () => {
+        const guard = await captureNoteChapter(env, chapter_id);
+        const { chapter } = guard;
+        const obj = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
+        if (chapterTextVersion(obj, chapter.version) !== chapter.version) {
+          throw new EditError("The chapter changed while adding the note. Read it again and try again.");
+        }
+        const content = obj ? await obj.text() : "";
+        const found = occurrences(content, quote);
+        if (found.length !== 1) {
+          throw new EditError(found.length
+            ? `The quote appears ${found.length} times in the chapter. Include more surrounding text so it matches exactly once.`
+            : "The quote wasn't found in the chapter. Read it again and copy the passage exactly.");
+        }
+        const anchor = makeAnchor(content, found[0], found[0] + quote.length);
+        const note = await createChapterNote(env, chapter_id, { ...anchor, body }, "claude", guard);
+        await logClaudeChange(env, {
+          project_id: chapter.project_id, action: "add_margin_note", target_kind: "chapter", target_id: chapter.id,
+          chapter_id: chapter.id, summary: `Added a margin note to “${chapter.title}”`, detail: "",
+        });
+        return data(note);
+      }),
+  );
+
+  registerConnectorTool(
+    server,
     "edit_chapter",
     {
       title: "Edit a chapter",
       description:
-        "Replace exact passages in a chapter's text. Each old_text must be copied exactly from the chapter " +
-        "(same quotes, dashes and line breaks) and appear exactly once; new_text replaces it (empty deletes it). " +
-        "Edits apply in order and all or none. Keep each old_text short but unique, and change only what the " +
-        "author asked for. The previous text is kept in History.",
+        "Replace exact passages in a chapter's text. The change goes into an AI draft of the chapter, which " +
+        "the author accepts or discards in Lantern; the chapter itself doesn't change. The first edit starts the " +
+        "draft from the chapter; later edits change the draft, so copy old_text from read_draft. Each old_text " +
+        "must be copied exactly (same quotes, dashes and line breaks) and appear exactly once; new_text replaces " +
+        "it (empty deletes it). Edits apply in order and all or none. Keep each old_text short but unique, and " +
+        "change only what the author asked for.",
       inputSchema: {
         chapter_id: z.string(),
         base_version: baseVersion,
@@ -198,103 +416,101 @@ export function registerWriteTools(server: McpServer, env: Env) {
     },
     async ({ chapter_id, base_version, edits }) =>
       guarded(async () => {
-        const { content } = await readFor(env, chapter_id, base_version);
-        const next = applyEdits(content, edits);
-        if (next === content) throw new EditError("Those edits don't change the text, so nothing was saved.");
-        const r = await saveAsClaude(env, chapter_id, base_version, next);
+        const r = await draftAsClaude(env, chapter_id, base_version, (content, what) => applyEdits(content, edits, what),
+          edits.map((edit) => ({ kind: "replace", ...edit })));
         await logClaudeChange(env, {
           project_id: r.project_id, action: "edit_chapter", target_kind: "chapter", target_id: r.chapter_id,
-          chapter_id: r.chapter_id, summary: `Edited “${r.title}”`,
+          chapter_id: r.chapter_id, summary: `Drafted edits to “${r.title}”`,
           detail: `${plural(edits.length, "passage")} · ${signed(r.word_count - r.previous_word_count)} words`,
         });
         return saved(r);
       }),
   );
 
-  server.registerTool(
+  registerConnectorTool(
+    server,
     "append_to_chapter",
     {
       title: "Add to the end of a chapter",
       description:
         "Add text to the end of a chapter, after a blank line. Start the text with *** on its own line to " +
-        "begin a new scene. The previous text is kept in History.",
+        "begin a new scene. Like edit_chapter, it goes into an AI draft of the chapter for the author to accept.",
       inputSchema: { chapter_id: z.string(), base_version: baseVersion, text: z.string().min(1) },
       annotations: ADDS,
     },
     async ({ chapter_id, base_version, text: addition }) =>
       guarded(async () => {
-        const { content } = await readFor(env, chapter_id, base_version);
-        const body = content.replace(/\s+$/, "");
-        const next = body ? `${body}\n\n${addition.replace(/^\s+/, "")}` : addition;
-        const r = await saveAsClaude(env, chapter_id, base_version, next.endsWith("\n") ? next : `${next}\n`);
+        const ops: DraftOp[] = [{ kind: "append", text: addition }];
+        const r = await draftAsClaude(env, chapter_id, base_version, (content) => replayDraft(content, ops).text, ops);
         await logClaudeChange(env, {
           project_id: r.project_id, action: "append_to_chapter", target_kind: "chapter", target_id: r.chapter_id,
-          chapter_id: r.chapter_id, summary: `Added to the end of “${r.title}”`,
+          chapter_id: r.chapter_id, summary: `Drafted an addition to the end of “${r.title}”`,
           detail: `${signed(r.word_count - r.previous_word_count)} words`,
         });
         return saved(r);
       }),
   );
 
-  server.registerTool(
+  registerConnectorTool(
+    server,
     "create_chapter",
     {
       title: "Add a chapter",
-      description: "Add a chapter at the end of a novel, optionally with its synopsis and opening text.",
+      description:
+        "Add a chapter at the end of a novel, optionally with its synopsis and opening text. The opening text " +
+        "goes into an AI draft of the new chapter, for the author to accept.",
       inputSchema: {
         novel_id: z.string(),
+        operation_id: z.string().uuid().describe("Stable unique ID for this creation; reuse it if the call needs to be retried"),
         title: z.string().min(1).max(200),
         synopsis: z.string().max(2000).optional(),
-        text: z.string().optional(),
+        text: z.string().max(5 * 1024 * 1024).optional(),
       },
+      outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: ADDS,
     },
-    async ({ novel_id, title, synopsis, text: opening }) =>
+    async ({ novel_id, operation_id, title, synopsis, text: opening }) =>
       guarded(async () => {
-        const chapter = await viaApp<ChapterMeta>(createChapter, { id: novel_id }, "POST", { title }, env);
-        if (synopsis) await viaApp(updateChapter, { id: chapter.id }, "PATCH", { synopsis }, env);
-        let version = chapter.version;
-        let words = 0;
-        if (opening?.trim()) {
-          const r = await saveAsClaude(env, chapter.id, chapter.version, opening.endsWith("\n") ? opening : `${opening}\n`);
-          version = r.version;
-          words = r.word_count;
-        }
-        await logClaudeChange(env, {
-          project_id: chapter.project_id, action: "create_chapter", target_kind: "chapter", target_id: chapter.id,
-          chapter_id: chapter.id, summary: `Added the chapter “${chapter.title}”`,
-          detail: listed([`chapter ${chapter.position + 1}`, plural(words, "word"), ...(synopsis ? ["with a synopsis"] : [])]),
-        });
-        return data({ chapter_id: chapter.id, title: chapter.title, position: chapter.position + 1, version, word_count: words });
+        return data(await createChapterWithOperation(env, {
+          novel_id,
+          operation_id,
+          title,
+          synopsis,
+          opening,
+        }));
       }),
   );
 
-  server.registerTool(
+  registerConnectorTool(
+    server,
     "update_chapter_details",
     {
-      title: "Rename a chapter or change its synopsis",
-      description: "Change a chapter's title or synopsis (the text on its corkboard card). Doesn't touch the chapter's text.",
+      title: "Change chapter details",
+      description: "Change a chapter's title, synopsis or revision status. Doesn't touch the chapter's text.",
       inputSchema: {
         chapter_id: z.string(),
         title: z.string().min(1).max(200).optional(),
         synopsis: z.string().max(2000).optional(),
+        revision_status: z.enum(["drafting", "revising", "done"]).optional(),
       },
+      outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: EDITS,
     },
-    async ({ chapter_id, title, synopsis }) =>
+    async ({ chapter_id, title, synopsis, revision_status }) =>
       guarded(async () => {
-        if (title === undefined && synopsis === undefined) throw new EditError("Give a title, a synopsis, or both.");
-        const r = await viaApp<ChapterMeta>(updateChapter, { id: chapter_id }, "PATCH", { title, synopsis }, env);
+        if (title === undefined && synopsis === undefined && revision_status === undefined) throw new EditError("Give a title, synopsis or revision status.");
+        const r = await viaApp<ChapterMeta>(updateChapter, { id: chapter_id }, "PATCH", { title, synopsis, revision_status }, env);
         await logClaudeChange(env, {
           project_id: r.project_id, action: "update_chapter_details", target_kind: "chapter", target_id: r.id,
           chapter_id: r.id, summary: `Changed the details of “${r.title}”`,
-          detail: listed([...(title !== undefined ? ["title"] : []), ...(synopsis !== undefined ? ["synopsis"] : [])]),
+          detail: listed([...(title !== undefined ? ["title"] : []), ...(synopsis !== undefined ? ["synopsis"] : []), ...(revision_status !== undefined ? ["revision status"] : [])]),
         });
-        return data({ chapter_id: r.id, title: r.title, synopsis: r.synopsis });
+        return data({ chapter_id: r.id, title: r.title, synopsis: r.synopsis, revision_status: r.revision_status });
       }),
   );
 
-  server.registerTool(
+  registerConnectorTool(
+    server,
     "create_story_entry",
     {
       title: "Add a story guide entry",
@@ -308,6 +524,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
         aliases: z.array(z.string()).max(30).optional().describe("Other names it goes by"),
         notes: z.string().optional().describe("Markdown notes"),
       },
+      outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: ADDS,
     },
     async ({ novel_id, kind, name, aliases, notes }) =>
@@ -322,7 +539,8 @@ export function registerWriteTools(server: McpServer, env: Env) {
       }),
   );
 
-  server.registerTool(
+  registerConnectorTool(
+    server,
     "update_story_entry",
     {
       title: "Change a story guide entry",
@@ -337,6 +555,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
         notes: z.string().optional(),
         add_to_notes: z.string().optional(),
       },
+      outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: EDITS,
     },
     async ({ entry_id, kind, name, aliases, notes, add_to_notes }) =>
@@ -373,22 +592,24 @@ export function registerWriteTools(server: McpServer, env: Env) {
     summary: z.string().max(2000).optional(),
     pov: z.string().max(120).optional().describe("Whose point of view"),
     location: z.string().max(120).optional(),
-    status: z.enum(["planned", "drafted"]).optional(),
+    status: z.enum(["planned", "drafted", "revising", "done"]).optional(),
   };
 
-  server.registerTool(
+  registerConnectorTool(
+    server,
     "create_scene",
     {
       title: "Add a scene card",
       description:
         "Add a scene planning card. Scenes stand on their own: give chapter_id to put it at the end of " +
         "that chapter's scenes, or leave it out to add an unassigned scene the author can place later. " +
-        "Scene cards are notes; they don't change any chapter's text.",
+        "Cards can be tied to passages between scene breaks. move_scene moves their text with them, keeping a History copy.",
       inputSchema: {
         novel_id: z.string().optional().describe("From list_novels. Needed when chapter_id is left out"),
         chapter_id: z.string().optional().describe("From get_outline. Leave out for an unassigned scene"),
         ...sceneFields,
       },
+      outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: ADDS,
     },
     async ({ novel_id, chapter_id, ...fields }) =>
@@ -411,7 +632,97 @@ export function registerWriteTools(server: McpServer, env: Env) {
       }),
   );
 
-  server.registerTool(
+  registerConnectorTool(
+    server,
+    "move_scene",
+    {
+      title: "Move a scene",
+      description: "Move an in-text scene and its passage, keeping a History copy. Give the chapter version and " +
+        "passage_index from read_chapter with scene_id. " +
+        "Within a chapter, uncarded passages stay attached to the preceding scene.",
+      inputSchema: {
+        scene_id: z.string(),
+        from_chapter_id: z.string().describe("The chapter containing the scene when you read it"),
+        from_passage_index: z.number().int().min(0)
+          .describe("The scene's passage_index from read_chapter with scene_id"),
+        to_chapter_id: z.string().optional(),
+        before_passage_index: z.number().int().min(0).nullable().optional().describe("Destination passage index, or null for the end"),
+        base_versions: z.object({ from: baseVersion, to: baseVersion.optional() }),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: EDITS,
+    },
+    async ({ scene_id, from_chapter_id, from_passage_index, to_chapter_id, before_passage_index, base_versions }) =>
+      guarded(async () => {
+        try {
+          const found = await env.DB.prepare("SELECT project_id FROM scenes WHERE id = ?").bind(scene_id).first<{ project_id: string }>();
+          if (!found) throw new HttpError(404, "Scene not found");
+          const { listing, chapters: snapshots } = await sceneListing(env, found.project_id);
+          const scene = listing.scenes.find((s) => s.id === scene_id);
+          if (scene && scene.chapter_id !== from_chapter_id) throw new HttpError(409, "Scene moved");
+          if (!scene?.in_text || !scene.chapter_id || scene.passage_index === null) {
+            throw new HttpError(400, "Only scenes in the text can be moved this way");
+          }
+          if (scene.passage_index !== from_passage_index) {
+            throw new EditError("That scene's passage has changed since you read it. Read it again with read_chapter and redo the move.");
+          }
+          const from = snapshots.find((c) => c.chapter.id === from_chapter_id);
+          if (!from) throw new HttpError(404, "Chapter not found");
+          if (await draftRow(env, from_chapter_id) || (to_chapter_id && await draftRow(env, to_chapter_id))) {
+            throw new EditError("This chapter has an AI draft waiting for the author. Ask them to accept or discard it first.");
+          }
+          if (from.chapter.version !== base_versions.from || from.textVersion !== base_versions.from) {
+            throw conflict(from.chapter.version);
+          }
+          let result: unknown;
+          let destination = from.chapter.id;
+          if (to_chapter_id !== undefined) {
+            if (base_versions.to === undefined) throw new HttpError(400, "Give the destination chapter version");
+            destination = to_chapter_id;
+            result = await viaApp(moveScene, { id: scene_id }, "POST", {
+              toChapterId: destination, expectedFromChapterId: from_chapter_id,
+              expectedFromPassageIndex: from_passage_index,
+              beforePassageIndex: before_passage_index ?? null, baseVersions: base_versions,
+            }, env);
+          } else {
+            const cards = listing.scenes.filter((s) => s.chapter_id === from.chapter.id).sort((a, b) => a.position - b.position);
+            const before = before_passage_index ?? null;
+            if (before !== null && !from.passages[before]) throw new HttpError(400, "Passage not found");
+            const target = before === null ? undefined : cards.find((s) => s.in_text && s.passage_index === before);
+            if (before !== null && !target) {
+              throw new HttpError(400, "Uncarded passages stay with the scene before them. Choose a scene or the end.");
+            }
+            const ids = cards.map((s) => s.id);
+            if (target?.id !== scene_id) {
+              ids.splice(ids.indexOf(scene_id), 1);
+              ids.splice(target ? ids.indexOf(target.id) : ids.length, 0, scene_id);
+            }
+            const expectedPassages = cards.filter((s) => s.in_text && s.passage_index !== null)
+              .map((s) => [s.id, s.passage_index]);
+            result = await viaApp(arrangeScenes, { id: from.chapter.id }, "PUT", {
+              baseVersion: base_versions.from, sceneIds: ids, expectedPassages,
+            }, env);
+          }
+          await logClaudeChange(env, {
+            project_id: found.project_id, action: "move_scene", target_kind: "scene", target_id: scene.id,
+            chapter_id: destination, summary: `Moved the scene “${scene.title}”`,
+            detail: `From “${from.chapter.title}”`,
+          });
+          return data(result);
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 409) {
+            throw new EditError("The chapter has changed since you read it. Nothing was changed. Read it again with read_chapter and redo the move.");
+          }
+          if (e instanceof HttpError && e.status === 423) {
+            throw new EditError("A scene is being moved in this chapter; try again in a few seconds.");
+          }
+          throw e;
+        }
+      }),
+  );
+
+  registerConnectorTool(
+    server,
     "update_scene",
     {
       title: "Change a scene card",
@@ -424,6 +735,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
           .describe("Move the scene to the end of this chapter's scenes, or null to unassign it"),
         ...sceneFields,
       },
+      outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: EDITS,
     },
     async ({ scene_id, ...fields }) =>

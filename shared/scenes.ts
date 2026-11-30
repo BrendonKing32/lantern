@@ -11,6 +11,8 @@ export interface Passage {
   breakLine: string | null;
   /** Offset where the passage body starts (just after the break line's newline; 0 for the first). */
   start: number;
+  /** Offset after a matching chapter-title heading and its following blank lines, or `start`. */
+  lead: number;
   /** Offset (exclusive) where the next break line starts, or the text length. */
   end: number;
   /** countWords() of the body. */
@@ -46,8 +48,15 @@ interface PassageBreak {
   line: string;
 }
 
+let warnedAboutTokenMismatch = false;
+
 export function normalizeText(markdown: string): string {
   return markdown.replace(/\r\n?/g, "\n");
+}
+
+/** Compare plain heading text using the same rule as chapter export. */
+export function isChapterTitle(headingText: string, chapterTitle: string): boolean {
+  return stripLinks(headingText).trim().toLowerCase() === chapterTitle.trim().toLowerCase();
 }
 
 function inlineText(tokens: Token[] | undefined): string {
@@ -118,6 +127,7 @@ function makePassage(
   breakStart: number | null,
   breakLine: string | null,
   ignoredHeading?: { start: number; end: number },
+  lead = start,
 ): Passage {
   const body = text.slice(start, end);
   const proseBody = ignoredHeading
@@ -130,6 +140,7 @@ function makePassage(
     breakStart,
     breakLine,
     start,
+    lead,
     end,
     words: countWords(body),
     head: anchor.slice(0, 160),
@@ -139,7 +150,10 @@ function makePassage(
 }
 
 function fallbackPassage(text: string): Passage[] {
-  console.warn("Could not split chapter text because marked tokens did not match the source");
+  if (!warnedAboutTokenMismatch) {
+    warnedAboutTokenMismatch = true;
+    console.warn("Could not split chapter text because marked tokens did not match the source");
+  }
   return [makePassage(text, 0, 0, text.length, null, null)];
 }
 
@@ -151,17 +165,23 @@ export function splitScenes(markdown: string, chapterTitle?: string): Passage[] 
   const breaks: PassageBreak[] = [];
   let offset = 0;
   let titleHeading: { start: number; end: number } | undefined;
+  let titleLead: number | undefined;
   let foundFirstBlock = false;
 
-  for (const token of tokens) {
+  for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex++) {
+    const token = tokens[tokenIndex];
     if (!foundFirstBlock && token.type !== "space") {
       foundFirstBlock = true;
       if (
         chapterTitle !== undefined &&
         token.type === "heading" &&
-        headingText(token).toLowerCase() === chapterTitle.trim().toLowerCase()
+        isChapterTitle(headingText(token), chapterTitle)
       ) {
         titleHeading = { start: offset, end: offset + token.raw.length };
+        titleLead = offset + token.raw.length;
+        for (let following = tokenIndex + 1; tokens[following]?.type === "space"; following++) {
+          titleLead += tokens[following].raw.length;
+        }
       }
     }
     if (token.type === "hr" || (token.type === "heading" && token.text.trim() === "")) {
@@ -190,6 +210,7 @@ export function splitScenes(markdown: string, chapterTitle?: string): Passage[] 
       breakStart,
       breakLine,
       index === 0 ? titleHeading : undefined,
+      index === 0 ? titleLead : undefined,
     ));
     if (nextBreak) {
       start = nextBreak.start;
@@ -200,7 +221,7 @@ export function splitScenes(markdown: string, chapterTitle?: string): Passage[] 
   return passages;
 }
 
-function usualBreak(passages: Passage[]): string {
+export function usualBreak(passages: Passage[]): string {
   const counts = new Map<string, number>();
   for (const passage of passages) {
     if (!passage.breakLine) continue;
@@ -218,7 +239,9 @@ function usualBreak(passages: Passage[]): string {
 }
 
 function passageBodies(text: string, passages: Passage[]): string[] {
-  return passages.map((passage) => text.slice(passage.start, passage.end));
+  return passages.map((passage, index) =>
+    text.slice(index === 0 ? passage.lead : passage.start, passage.end),
+  );
 }
 
 function trimBlankLinesStart(body: string): string {
@@ -233,9 +256,15 @@ function renderPassages(
   bodies: string[],
   breakLines: Array<string | null>,
   originalEndedWithNewline: boolean,
+  prefix = "",
 ): string {
-  if (bodies.length === 0) return "";
-  let text = trimBlankLinesStart(bodies[0]);
+  if (bodies.length === 0) {
+    return prefix ? trimBlankLinesEnd(prefix) + (originalEndedWithNewline ? "\n" : "") : "";
+  }
+  const firstBody = trimBlankLinesStart(bodies[0]);
+  let text = prefix
+    ? `${trimBlankLinesEnd(prefix)}${firstBody ? `\n\n${firstBody}` : ""}`
+    : firstBody;
   for (let index = 1; index < bodies.length; index++) {
     const line = breakLines[index] ?? "***";
     text = `${trimBlankLinesEnd(text)}\n\n${line}\n\n${trimBlankLinesStart(bodies[index])}`;
@@ -260,6 +289,9 @@ function validateOrder(passages: Passage[], order: number[]): void {
 export function arrangeText(text: string, passages: Passage[], order: number[]): string {
   const normalized = normalizeText(text);
   validateOrder(passages, order);
+  const prefix = passages[0]?.lead > passages[0]?.start
+    ? normalized.slice(0, passages[0].lead)
+    : "";
   const bodies = passageBodies(normalized, passages);
   const breakStyle = usualBreak(passages);
   const arrangedBodies = order.map((index) => bodies[index]);
@@ -268,7 +300,7 @@ export function arrangeText(text: string, passages: Passage[], order: number[]):
     const passage = passages[order[index]];
     breakLines.push(passage.breakLine ?? breakStyle);
   }
-  return renderPassages(arrangedBodies, breakLines, normalized.endsWith("\n"));
+  return renderPassages(arrangedBodies, breakLines, normalized.endsWith("\n"), prefix);
 }
 
 function validatePassageIndex(passages: Passage[], index: number): void {
@@ -285,6 +317,9 @@ export function takePassage(
 ): { rest: string; body: string } {
   const normalized = normalizeText(text);
   validatePassageIndex(passages, index);
+  const prefix = passages[0].lead > passages[0].start
+    ? normalized.slice(0, passages[0].lead)
+    : "";
   const bodies = passageBodies(normalized, passages);
   const removed = trimBlankLinesEnd(trimBlankLinesStart(bodies[index]));
   const remaining = passages
@@ -295,6 +330,7 @@ export function takePassage(
       remaining.map((entry) => entry.body),
       remaining.map((entry, remainingIndex) => remainingIndex === 0 ? null : entry.passage.breakLine),
       normalized.endsWith("\n"),
+      prefix,
     ),
     body: removed,
   };
@@ -311,6 +347,9 @@ export function insertPassage(
   if (beforeIndex !== null) validatePassageIndex(passages, beforeIndex);
   if (!normalized.trim()) return normalizeText(body);
 
+  const prefix = passages[0]?.lead > passages[0]?.start
+    ? normalized.slice(0, passages[0].lead)
+    : "";
   const bodies = passageBodies(normalized, passages);
   const breakStyle = usualBreak(passages);
   const insertionIndex = beforeIndex ?? passages.length;
@@ -324,7 +363,7 @@ export function insertPassage(
       breakLines.push(passages[originalIndex]?.breakLine ?? breakStyle);
     }
   }
-  return renderPassages(bodies, breakLines, normalized.endsWith("\n"));
+  return renderPassages(bodies, breakLines, normalized.endsWith("\n"), prefix);
 }
 
 export function matchScenes(passages: Passage[], cards: MatchCard[]): MatchResult {

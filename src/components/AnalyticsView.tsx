@@ -1,0 +1,143 @@
+import { useEffect, useMemo, useState } from "react";
+import { api, describeError } from "../api";
+import type { ProjectAnalytics } from "../../shared/types";
+
+interface Props {
+  projectId: string;
+  onOpenChapter: (chapterId: string) => void;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function AnalyticsView({ projectId, onOpenChapter }: Props) {
+  const [analytics, setAnalytics] = useState<ProjectAnalytics | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api.projectAnalytics(projectId).then((value) => {
+      if (alive) setAnalytics(value);
+    }).catch((err) => {
+      if (alive) setError(describeError(err));
+    });
+    return () => { alive = false; };
+  }, [projectId]);
+
+  const dayPeak = useMemo(
+    () => Math.max(1, ...(analytics?.days.map((day) => Math.max(day.words, day.revised)) ?? [1])),
+    [analytics],
+  );
+  const weekdayPeak = Math.max(1, ...(analytics?.weekday.map((row) => row.words + row.revised) ?? [1]));
+  const hourPeak = Math.max(1, ...(analytics?.hours.map((row) => row.words + row.revised) ?? [1]));
+
+  if (error) return <div className="screen-message" role="alert"><p>Analytics didn't load.</p><p className="screen-message-detail">{error}</p></div>;
+  if (!analytics) return <div className="screen-message">Loading analytics…</div>;
+
+  const stalled = analytics.chapters.filter((chapter) => chapter.stalled);
+  const projected = analytics.projected_date
+    ? new Date(`${analytics.projected_date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    : null;
+
+  return (
+    <section className="analytics" aria-label="Writing analytics">
+      <header className="analytics-head">
+        <h2>Analytics</h2>
+        <p>Based on the last 30 days of saves</p>
+      </header>
+
+      <div className="analytics-cards">
+        <div className="analytics-card">
+          <strong>{analytics.period_words.toLocaleString()}</strong>
+          <span>net words</span>
+        </div>
+        <div className="analytics-card">
+          <strong>{analytics.period_revised.toLocaleString()}</strong>
+          <span>words revised</span>
+        </div>
+        <div className="analytics-card">
+          <strong>{analytics.active_days}</strong>
+          <span>{analytics.active_days === 1 ? "active day" : "active days"}</span>
+        </div>
+        <div className="analytics-card">
+          <strong>{analytics.average_per_active_day.toLocaleString()}</strong>
+          <span>average net words per active day</span>
+        </div>
+      </div>
+
+      <div className="analytics-grid">
+        <div className="analytics-panel">
+          <h3>Daily activity</h3>
+          <div className="analytics-daily" aria-label="Net words and revised words over the last 30 days">
+            {analytics.days.length === 0 ? (
+              <p className="analytics-empty">No writing saves in this period.</p>
+            ) : analytics.days.map((day) => (
+              <div className="analytics-day" key={day.day} title={`${day.day}: ${day.words.toLocaleString()} net words, ${day.revised.toLocaleString()} revised`}>
+                <span className="analytics-bar drafted" style={{ height: `${Math.max(0, day.words) / dayPeak * 100}%` }} />
+                <span className="analytics-bar revision" style={{ height: `${day.revised / dayPeak * 100}%` }} />
+              </div>
+            ))}
+          </div>
+          <div className="analytics-legend"><span><i className="drafted" /> Net words</span><span><i className="revision" /> Revised</span></div>
+        </div>
+
+        <div className="analytics-panel">
+          <h3>Writing patterns</h3>
+          <p className="analytics-small">By the writer's local time</p>
+          <div className="analytics-weekdays" aria-label="Writing activity by weekday">
+            {analytics.weekday.map((row) => (
+              <div className="analytics-weekday" key={row.period}>
+                <span>{WEEKDAYS[row.period]}</span>
+                <i style={{ height: `${((row.words + row.revised) / weekdayPeak) * 100}%` }} />
+              </div>
+            ))}
+          </div>
+          <div className="analytics-hours" aria-label="Writing activity by hour">
+            {analytics.hours.map((row) => (
+              <span key={row.period} title={`${row.period}:00: ${row.saves} saves`}>
+                <i style={{ height: `${((row.words + row.revised) / hourPeak) * 100}%` }} />
+              </span>
+            ))}
+          </div>
+          <p className="analytics-hours-label">12am <span>6am</span> <span>12pm</span> <span>6pm</span> 11pm</p>
+        </div>
+      </div>
+
+      <div className="analytics-grid">
+        <div className="analytics-panel">
+          <h3>Target</h3>
+          {analytics.target_words === null ? (
+            <p className="analytics-empty">No target length set.</p>
+          ) : (
+            <>
+              <p><strong>{analytics.project_words.toLocaleString()}</strong> of {analytics.target_words.toLocaleString()} words</p>
+              {projected && <p>At this pace: finish around <strong>{projected}</strong>.</p>}
+              {analytics.target_date && <p>Deadline: {new Date(`${analytics.target_date}T00:00:00`).toLocaleDateString()}</p>}
+              {analytics.project_words >= analytics.target_words && <p><strong>Target reached.</strong></p>}
+            </>
+          )}
+        </div>
+
+        <div className="analytics-panel">
+          <h3>Chapter progress</h3>
+          {stalled.length > 0 ? (
+            <>
+              <p>{stalled.length} {stalled.length === 1 ? "chapter has" : "chapters have"} no save in the last 14 days.</p>
+              <ul className="analytics-chapters">
+                {stalled.map((chapter) => (
+                  <li key={chapter.id}>
+                    <button className="btn btn-quiet" onClick={() => onOpenChapter(chapter.id)}>
+                      {chapter.title}
+                    </button>
+                    <span>{chapter.word_count.toLocaleString()} words · {chapter.revision_status}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="analytics-empty">No stalled chapters.</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,3 +1,10 @@
+export interface ChangelogEntry {
+  number: number;
+  title: string;
+  merged_at: string;
+  url: string;
+}
+
 export interface ProjectSummary {
   id: string;
   title: string;
@@ -49,18 +56,37 @@ export interface DeletedChapter {
   deleted_at: string;
 }
 
+export type ChapterRevisionStatus = "drafting" | "revising" | "done";
+
 export interface ChapterMeta {
   id: string;
   project_id: string;
   title: string;
   synopsis: string;
+  revision_status: ChapterRevisionStatus;
   position: number;
   word_count: number;
   version: number;
   updated_at: string;
+  /** The act this chapter is in, or null for none. */
+  act_id: string | null;
 }
 
-export type SceneStatus = "planned" | "drafted";
+/** A named group of chapters: an act, a part, a book within the book. */
+export interface Act {
+  id: string;
+  project_id: string;
+  title: string;
+  position: number;
+}
+
+/** The novel's acts and chapters, in book order. */
+export interface Outline {
+  acts: Act[];
+  chapters: ChapterMeta[];
+}
+
+export type SceneStatus = "planned" | "drafted" | "revising" | "done";
 
 export interface SceneMeta {
   id: string;
@@ -73,8 +99,28 @@ export interface SceneMeta {
   location: string;
   status: SceneStatus;
   position: number;
+  in_text: boolean;
+  word_count: number;
+  excerpt: string;
+  passage_index: number | null;
+  unconfirmed: boolean;
+  unlinked_at: string | null;
+  /** Title of the card holding this recently merged passage, when known. */
+  merged_into: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ScenePlaceholder {
+  chapter_id: string;
+  passage_index: number;
+  words: number;
+  excerpt: string;
+}
+
+export interface SceneListing {
+  scenes: SceneMeta[];
+  placeholders: ScenePlaceholder[];
 }
 
 /** The English a novel is written in, for grammar and spelling checks. */
@@ -97,10 +143,51 @@ export interface ProjectInfo {
 export interface ProjectDetail {
   project: ProjectInfo;
   chapters: ChapterMeta[];
+  acts: Act[];
+}
+
+export interface Milestone {
+  id: string;
+  project_id: string;
+  name: string;
+  note: string;
+  word_count: number;
+  chapter_count: number;
+  created_at: string;
+}
+
+export interface MilestoneChapter {
+  milestone_id: string;
+  chapter_id: string;
+  position: number;
+  title: string;
+  act_title: string | null;
+  version: number;
+  word_count: number;
 }
 
 export interface ChapterWithContent extends ChapterMeta {
   content: string;
+}
+
+export interface MarginNote {
+  id: string;
+  project_id: string;
+  chapter_id: string;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  body: string;
+  author: "writer" | "claude" | "reader";
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Set only on a reader's passage comment: the review link it came through. */
+  share_id: string | null;
+  /** The name a reader gave, possibly empty. Empty for writer and Claude notes. */
+  reader_name: string;
+  /** The review link's label, for a reader's passage comment. */
+  share_label: string | null;
 }
 
 export interface SaveResult {
@@ -119,11 +206,50 @@ export interface DayWords {
 export interface Stats {
   daily_goal: number | null;
   today: number;
+  revised_today: number;
+  streak_counts_revision: boolean;
   /** Consecutive days meeting the goal (or writing anything, with no goal), counting today once it's met. */
   streak: number;
   best_streak: number;
   /** Every day with writing in the last 12 weeks, oldest first. */
   days: DayWords[];
+}
+
+export interface AnalyticsDay {
+  day: string;
+  words: number;
+  revised: number;
+}
+
+export interface AnalyticsChapter {
+  id: string;
+  title: string;
+  word_count: number;
+  revision_status: ChapterRevisionStatus;
+  updated_at: string;
+  stalled: boolean;
+}
+
+export interface AnalyticsPattern {
+  period: number;
+  words: number;
+  revised: number;
+  saves: number;
+}
+
+export interface ProjectAnalytics {
+  project_words: number;
+  target_words: number | null;
+  target_date: string | null;
+  period_words: number;
+  period_revised: number;
+  active_days: number;
+  average_per_active_day: number;
+  projected_date: string | null;
+  days: AnalyticsDay[];
+  chapters: AnalyticsChapter[];
+  weekday: AnalyticsPattern[];
+  hours: AnalyticsPattern[];
 }
 
 /** One change Claude made through the connector, for More → Changes by Claude. */
@@ -138,8 +264,33 @@ export interface ClaudeChange {
   detail: string;
 }
 
-/** Why a copy was kept. "claude": the text as it was before Claude edited it through the connector. */
-export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude";
+/**
+ * Changes Claude made to a chapter's text through the connector. They stay
+ * here, outside the chapter, until the author accepts or discards them.
+ */
+export type DraftOp =
+  | { kind: "replace"; old_text: string; new_text: string }
+  | { kind: "append"; text: string }
+  | { kind: "set"; text: string };
+
+export interface ClaudeDraft {
+  chapter_id: string;
+  /** The draft's own version; each edit by Claude adds one. */
+  version: number;
+  /** The chapter version the draft began from. */
+  base_version: number;
+  word_count: number;
+  ops: DraftOp[];
+  created_at: string;
+  updated_at: string;
+  content: string;
+}
+
+/**
+ * Why a copy was kept. "claude": the text as it was before Claude edited it through the connector,
+ * or before the author accepted Claude's draft.
+ */
+export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude" | "move";
 
 export interface Snapshot {
   id: string;
@@ -153,18 +304,56 @@ export interface SnapshotWithContent extends Snapshot {
   content: string;
 }
 
+export interface ShareLink {
+  id: string;
+  label: string;
+  milestone_id: string | null;
+  milestone_name: string | null;
+  track_progress: number;
+  created_at: string;
+  feedback_count: number;
+}
+
+/** Reader feedback: a comment on a whole chapter, or a passage comment (a margin note). */
 export interface ShareComment {
+  kind: "chapter" | "passage";
   id: string;
   chapter_id: string;
   chapter_title: string;
+  share_id: string;
+  share_label: string;
   display_name: string;
   body: string;
+  /** The quoted passage, for a passage comment. */
+  quote: string | null;
+  resolved_at: string | null;
   created_at: string;
 }
 
 export interface SharedProject {
   project: { title: string };
+  label: string;
+  /** Whether this link records how far readers get. The reader page says so when it does. */
+  track_progress: boolean;
   chapters: Pick<ChapterMeta, "id" | "title" | "word_count">[];
+}
+
+/** How far readers of one review link got in one chapter. Readers are numbered, never named. */
+export interface ChapterReading {
+  id: string;
+  title: string;
+  opened: number;
+  finished: number;
+  /** Each reader's furthest point, as a percentage of the chapter. */
+  readers: { reader_no: number; percent: number }[];
+  stops: { reader_no: number; percent: number; excerpt: string; note: string; updated_at: string }[];
+}
+
+/** Readers who marked "I stopped here" in a chapter, per review link. */
+export interface ChapterStops {
+  share_id: string;
+  share_label: string;
+  readers: number;
 }
 
 export interface AiCall {

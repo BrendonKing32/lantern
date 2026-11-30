@@ -33,6 +33,44 @@ async function failure(p: Promise<unknown>): Promise<ApiError> {
 }
 
 describe("request validation", () => {
+  it("validates the private changelog response", async () => {
+    const entry = {
+      number: 62,
+      title: "Improve contrast",
+      merged_at: "2026-11-21T21:52:19Z",
+      url: "https://github.com/BrendonKing32/lantern/pull/62",
+    };
+    fetchMock.mockResolvedValueOnce(json([entry])).mockResolvedValueOnce(json([{ ...entry, merged_at: null }]));
+    await expect(api.changelog()).resolves.toEqual([entry]);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/changelog");
+    expect((await failure(api.changelog())).data?.detail).toContain("merged_at");
+  });
+
+  it("requests and validates notes and their mutations", async () => {
+    const note = { id: "n", project_id: "p", chapter_id: "c", quote: "words", prefix: "", suffix: "",
+      body: "Private", author: "claude", resolved_at: null, created_at: "now", updated_at: "now",
+      share_id: null, reader_name: "", share_label: null };
+    fetchMock.mockResolvedValueOnce(json([note])).mockResolvedValueOnce(json(note))
+      .mockResolvedValueOnce(json({ ...note, resolved_at: "now" })).mockResolvedValueOnce(json({ ok: true }));
+    await expect(api.notes("c", false)).resolves.toEqual([note]);
+    await api.createNote("c", { quote: "words", prefix: "", suffix: "", body: "Private" });
+    await api.updateNote("n", { resolved: true });
+    await api.deleteNote("n");
+    expect(fetchMock.mock.calls.map(([url, options]) => [url, options?.method])).toEqual([
+      ["/api/chapters/c/notes?resolved=0", "GET"], ["/api/chapters/c/notes", "POST"],
+      ["/api/notes/n", "PATCH"], ["/api/notes/n", "DELETE"],
+    ]);
+    fetchMock.mockResolvedValueOnce(json([{ ...note, author: "someone" }]));
+    expect((await failure(api.notes("c", true))).data?.code).toBe(INVALID_RESPONSE);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/chapters/c/notes?resolved=1");
+  });
+  it("sends a versioned chapter scene arrangement", async () => {
+    fetchMock.mockResolvedValue(json({ version: 4, word_count: 3, updated_at: "now" }));
+    await expect(api.arrangeScenes("c1", 3, ["b", "a"])).resolves.toMatchObject({ version: 4 });
+    expect(fetchMock).toHaveBeenCalledWith("/api/chapters/c1/scenes/arrangement", expect.objectContaining({
+      method: "PUT", body: JSON.stringify({ baseVersion: 3, sceneIds: ["b", "a"] }),
+    }));
+  });
   it("returns a reply with the expected shape", async () => {
     fetchMock.mockResolvedValue(json([summary]));
     await expect(api.listProjects()).resolves.toEqual([summary]);

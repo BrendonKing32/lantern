@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "./index";
 
 type Project = {
@@ -282,19 +282,19 @@ function fakeDatabase(state: State) {
         project.deleted_at = String(params[0]);
         changes = 1;
       }
-    } else if (sql.startsWith("UPDATE chapters SET title = ?, synopsis = ?")) {
-      const chapter = state.chapters.find((c) => c.id === params[2]);
+    } else if (sql.startsWith("UPDATE chapters SET title = COALESCE")) {
+      const chapter = state.chapters.find((c) => c.id === params[3]);
       if (chapter) {
-        chapter.title = String(params[0]);
-        chapter.synopsis = String(params[1]);
+        if (params[0] !== null) chapter.title = String(params[0]);
+        if (params[1] !== null) chapter.synopsis = String(params[1]);
         changes = 1;
       }
     } else if (sql.startsWith("UPDATE chapters SET deleted_at = NULL")) {
-      const chapter = state.chapters.find((c) => c.id === params[1] && c.deleted_at);
+      const chapter = state.chapters.find((c) => c.id === params[2] && c.deleted_at);
       if (chapter) {
         chapter.deleted_at = null;
         chapter.position = state.chapters
-          .filter((c) => c.project_id === params[0] && c.id !== chapter.id && !c.deleted_at)
+          .filter((c) => c.project_id === params[1] && c.id !== chapter.id && !c.deleted_at)
           .reduce((max, c) => Math.max(max, c.position), -1) + 1;
         changes = 1;
       }
@@ -406,6 +406,62 @@ async function tokenHash(token: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+describe("Worker changelog route", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("requires Access before calling GitHub", async () => {
+    const { env } = makeEnv();
+    env.DEV_BYPASS = undefined;
+    env.ACCESS_TEAM_DOMAIN = "access.example.com";
+    env.ACCESS_AUD = "audience";
+    env.GITHUB_CHANGELOG_TOKEN = "test-token";
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    const response = await worker.fetch(request("GET", "/api/changelog"), env);
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("explains missing configuration and serves only the private PR fields", async () => {
+    const { env } = makeEnv();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify([{
+      number: 62,
+      title: "Improve contrast",
+      merged_at: "2026-11-21T21:52:19Z",
+      body: "private details",
+    }])));
+
+    const missing = await worker.fetch(request("GET", "/api/changelog"), env);
+    expect(missing.status).toBe(503);
+    expect(await missing.json()).toMatchObject({ error: expect.stringContaining("GITHUB_CHANGELOG_TOKEN") });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    env.GITHUB_CHANGELOG_TOKEN = "test-token";
+    const response = await worker.fetch(request("GET", "/api/changelog"), env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual([{
+      number: 62,
+      title: "Improve contrast",
+      merged_at: "2026-11-21T21:52:19Z",
+      url: "https://github.com/BrendonKing32/lantern/pull/62",
+    }]);
+  });
+
+  it("returns a useful error when GitHub refuses the token", async () => {
+    const { env } = makeEnv();
+    env.GITHUB_CHANGELOG_TOKEN = "test-token";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("test-token", { status: 403 }));
+
+    const response = await worker.fetch(request("GET", "/api/changelog"), env);
+    const data = await response.json() as { error: string };
+    expect(response.status).toBe(502);
+    expect(data.error).toContain("GitHub returned 403");
+    expect(data.error).not.toContain("test-token");
+  });
+});
 
 describe("Worker project and chapter routes", () => {
   it("creates a project with an initial chapter and supports reading and updating them", async () => {
@@ -584,50 +640,4 @@ describe("Worker share-comment routes", () => {
     expect(state.comments).toHaveLength(1);
   });
 
-  it("limits private feedback access and deletion to the share owner", async () => {
-    const comment: Comment = {
-      id: "comment-1",
-      share_id: "share-1",
-      chapter_id: "chapter-1",
-      display_name: "Reader",
-      body: "Private feedback",
-      created_at: "2026-02-01T00:00:00.000Z",
-    };
-    const ownedShare: Share = {
-      id: "share-1",
-      project_id: "project-1",
-      owner_email: "dev@localhost",
-      token_hash: "unused",
-      revoked_at: null,
-    };
-    const { env, state } = makeEnv({ state: { shares: [ownedShare], comments: [comment] } });
-
-    const list = await worker.fetch(request("GET", "/api/projects/project-1/share/comments"), env);
-    expect(await list.json()).toEqual([
-      expect.objectContaining({ id: comment.id, chapter_title: "Chapter 1", body: "Private feedback" }),
-    ]);
-
-    ownedShare.owner_email = "someone-else@example.test";
-    const foreignOwnerDelete = await worker.fetch(
-      request("DELETE", "/api/projects/project-1/share/comments/comment-1"),
-      env,
-    );
-    expect(foreignOwnerDelete.status).toBe(404);
-    expect(state.comments).toHaveLength(1);
-    ownedShare.owner_email = "dev@localhost";
-
-    const foreignDelete = await worker.fetch(
-      request("DELETE", "/api/projects/another-project/share/comments/comment-1"),
-      env,
-    );
-    expect(foreignDelete.status).toBe(404);
-    expect(state.comments).toHaveLength(1);
-
-    const ownerDelete = await worker.fetch(
-      request("DELETE", "/api/projects/project-1/share/comments/comment-1"),
-      env,
-    );
-    expect(ownerDelete.status).toBe(200);
-    expect(state.comments).toHaveLength(0);
-  });
 });
