@@ -166,3 +166,19 @@ describe("import: preview operations and limits", () => {
     expect(planStats({ ...plan, acts: [{ title: "", chapters: [] }] }).ok).toBe(false);
   });
 });
+
+describe("import: the request the preview sends", () => {
+  it("sends chapters but not front matter left out, and drops empty acts", async () => {
+    const { importRequest, paragraphStarts } = await import("./request");
+    const plan = planFor(parseMarkdown("Copyright 2026\n\n# A\n\n## One\n\nFirst.\n\nSecond.\n\n# B\n\n## Two\n\nThird.", "x.md"), { kind: "heading", level: 2 });
+    expect(plan.frontMatter).toHaveLength(1);
+    const moved = mergeWithPrevious(plan, { act: 1, chapter: 0 });
+    expect(importRequest(rename(moved, { act: 0, chapter: 0 }, "  "), "id-1", "p")).toEqual({
+      importId: "id-1", projectId: "p", title: "x",
+      acts: [{ title: "A", chapters: [{ title: "Untitled chapter", content: "First.\n\nSecond.\n\nThird." }] }],
+    });
+    expect(importRequest(frontMatterToChapter(plan, 0), "id-2").acts[0].chapters[0].content).toBe("Copyright 2026");
+    const text = "One.\n\nTwo.\n\n\nThree.";
+    expect(paragraphStarts(text).map((at) => text.slice(at, at + 3))).toEqual(["Two", "Thr"]);
+  });
+});

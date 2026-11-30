@@ -86,6 +86,7 @@ export const api = {
   listProjects: () => request(array(schema.projectSummary), "GET", "/api/projects"),
   changelog: () => request(array(schema.changelogEntry), "GET", "/api/changelog"),
   createProject: (title: string) => request(schema.projectRef, "POST", "/api/projects", { title }),
+  importManuscript: (input: import("./import/request").ImportRequest) => request(schema.importResult, "POST", "/api/imports", input),
   getProject: (id: string) => request(schema.projectDetail, "GET", `/api/projects/${id}`),
   milestones: (id: string) => request(array(schema.milestone), "GET", `/api/projects/${id}/milestones`),
   milestoneChapters: (id: string) => request(array(schema.milestoneChapter), "GET", `/api/milestones/${id}/chapters`),
