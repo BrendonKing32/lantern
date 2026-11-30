@@ -5,12 +5,14 @@ export interface Route {
   chapterId?: string;
   shareToken?: string;
   changelog?: boolean;
+  themes?: boolean;
 }
 
 export function parseRoute(pathname: string, hash: string): Route {
   const share = pathname.match(/^\/share\/([^/]+)\/?$/);
   if (share) return { shareToken: decodeURIComponent(share[1]) };
   if (/^#\/changelog\/?$/.test(hash)) return { changelog: true };
+  if (/^#\/themes\/?$/.test(hash)) return { themes: true };
   const m = hash.match(/^#\/p\/([^/]+)(?:\/([^/]+))?/);
   return m ? { projectId: m[1], chapterId: m[2] } : {};
 }
