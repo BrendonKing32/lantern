@@ -6,6 +6,16 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   build: { chunkSizeWarningLimit: 1200 },
+  // Inline HTML in chapters doesn't need CSS or JavaScript highlighting; see
+  // src/noCodeGrammars.ts.
+  resolve: {
+    alias: [
+      {
+        find: /^@codemirror\/lang-(css|javascript)$/,
+        replacement: fileURLToPath(new URL("./src/noCodeGrammars.ts", import.meta.url)),
+      },
+    ],
+  },
   // Harper finds its WebAssembly file relative to its own module, which
   // pre-bundling would break in dev.
   optimizeDeps: { exclude: ["harper.js"] },
@@ -15,6 +25,7 @@ export default defineConfig({
   // Worker tests run in Node, where `cloudflare:workers` doesn't exist.
   test: {
     alias: { "cloudflare:workers": fileURLToPath(new URL("./test/cloudflare-workers.ts", import.meta.url)) },
-    server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
+    // The markdown and HTML grammars go through Vite so tests get the alias above, as the build does.
+    server: { deps: { inline: ["@cloudflare/workers-oauth-provider", /@codemirror\/lang-(html|markdown)/] } },
   },
 });
