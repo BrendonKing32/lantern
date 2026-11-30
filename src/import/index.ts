@@ -1,3 +1,4 @@
+import { parseDocx } from "./docx";
 import { parseMarkdown, parseMarkdownZip } from "./markdown";
 import type { ParsedFile } from "./split";
 import { parseText } from "./text";
@@ -20,8 +21,15 @@ export function readImportFile(name: string, data: Uint8Array): ParsedFile {
       throw new ImportFileError("This .zip couldn't be opened. Check that it's a .zip of Markdown files.");
     }
   }
+  if (lower.endsWith(".docx")) {
+    try {
+      return parseDocx(data, name);
+    } catch {
+      throw new ImportFileError("This Word file couldn't be read. Open it in Word, save it again as .docx, then import that.");
+    }
+  }
   if (lower.endsWith(".doc")) {
     throw new ImportFileError("This looks like an older Word file (.doc). Open it in Word and save it as .docx, then import that.");
   }
-  throw new ImportFileError("Lantern can import Markdown (.md), a Markdown .zip or plain text (.txt).");
+  throw new ImportFileError("Lantern can import Word (.docx), Markdown (.md), a Markdown .zip or plain text (.txt).");
 }
