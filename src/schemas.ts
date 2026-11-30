@@ -301,6 +301,12 @@ export const sceneMeta: Check<SceneMeta> = object({
   unconfirmed: boolean,
   unlinked_at: nullable(string),
   merged_into: nullable(string),
+  story_time: string,
+  story_duration: string,
+  story_kind: nullable(literal("date", "day")),
+  story_at: nullable(number),
+  story_precision: nullable(literal("day", "part", "minute")),
+  story_minutes: nullable(number),
   created_at: string,
   updated_at: string,
 });

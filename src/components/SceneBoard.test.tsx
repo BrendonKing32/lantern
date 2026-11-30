@@ -12,7 +12,7 @@ const chapter: ChapterMeta = {
 const card: SceneMeta = {
   id: "s", project_id: "p", chapter_id: "c", title: "Planned scene", summary: "", pov: "", location: "",
   status: "planned", position: 0, in_text: false, word_count: 0, excerpt: "", passage_index: null,
-  unconfirmed: false, unlinked_at: null, merged_into: null, created_at: "", updated_at: "",
+  unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null, created_at: "", updated_at: "",
 };
 const placeholder: ScenePlaceholder = { chapter_id: "c", passage_index: 0, words: 3, excerpt: "Some passage text" };
 const render = (scenes: SceneMeta[], dismissed = false) => {

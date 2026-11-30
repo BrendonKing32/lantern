@@ -271,9 +271,9 @@ export function registerTools(server: McpServer, env: Env) {
       ]);
       const list = snapshots.map(({ chapter }) => chapter);
       const scenesByChapter = new Map<string | null, unknown[]>();
-      for (const { id, chapter_id, title, summary, pov, location, status, in_text, word_count, passage_index } of listing.scenes) {
+      for (const { id, chapter_id, title, summary, pov, location, status, in_text, word_count, passage_index, story_time, story_duration } of listing.scenes) {
         const list = scenesByChapter.get(chapter_id) ?? [];
-        list.push({ id, title, summary, pov, location, status, in_text, word_count, passage_index });
+        list.push({ id, title, summary, pov, location, status, in_text, word_count, passage_index, story_time, story_duration });
         scenesByChapter.set(chapter_id, list);
       }
       const actTitle = new Map(acts.map((a) => [a.id, a.title]));

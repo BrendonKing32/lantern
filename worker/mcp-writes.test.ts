@@ -827,6 +827,39 @@ describe("scene cards", () => {
   it("needs a novel or a chapter", async () => {
     expect((await call("create_scene", { title: "Storm" })).isError).toBe(true);
   });
+
+  it("reads and writes when a scene happens in the story", async () => {
+    const scene = JSON.parse(textOf(await call("create_scene", { chapter_id: CH, title: "Landing", story_time: "Day 3, evening", story_duration: "2 hours" })));
+    expect(scene).toMatchObject({ story_time: "Day 3, evening", story_duration: "2 hours", story_kind: "day", story_at: 2 * 1440 + 19 * 60, story_minutes: 120 });
+    const changed = JSON.parse(textOf(await call("update_scene", { scene_id: scene.id, story_time: "Before the war" })));
+    expect(changed).toMatchObject({ story_time: "Before the war", story_kind: null, story_at: null, story_duration: "2 hours", story_minutes: 120 });
+    const outline = JSON.parse(textOf(await (await connect(false)).callTool({ name: "get_outline", arguments: { novel_id: NOVEL } })));
+    const card = outline.chapters.flatMap((c: { scenes: unknown[] }) => c.scenes).find((s: { id: string }) => s.id === scene.id);
+    expect(card).toMatchObject({ story_time: "Before the war", story_duration: "2 hours" });
+    const res = await worker.fetch(new Request(`https://lantern.test/api/projects/${NOVEL}/claude-changes`), env);
+    expect(((await res.json()) as { detail: string }[])[0].detail).toBe("When it happens");
+  });
+});
+
+describe("story times through the app", () => {
+  it("stores the text and how Lantern reads it, re-reading on every change", async () => {
+    const scene = JSON.parse(textOf(await call("create_scene", { chapter_id: CH, title: "Landing" })));
+    expect(scene).toMatchObject({ story_time: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null });
+    const patch = (body: unknown) => app("PATCH", `/api/scenes/${scene.id}`, body);
+    let res = await patch({ story_time: "  Thursday 14 June 1888, 9:30 pm  " });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ story_time: "Thursday 14 June 1888, 9:30 pm", story_kind: "date", story_precision: "minute" });
+    expect(db.raw.prepare("SELECT story_kind, story_precision FROM scenes WHERE id = ?").get(scene.id)).toEqual({ story_kind: "date", story_precision: "minute" });
+    res = await patch({ story_duration: "half an hour" });
+    expect(await res.json()).toMatchObject({ story_time: "Thursday 14 June 1888, 9:30 pm", story_kind: "date", story_minutes: 30 });
+    res = await patch({ story_time: "That summer" });
+    expect(await res.json()).toMatchObject({ story_kind: null, story_at: null, story_precision: null, story_minutes: 30 });
+    expect((await patch({ story_time: 3 })).status).toBe(400);
+    res = await patch({ story_time: "x".repeat(100) });
+    expect(((await res.json()) as { story_time: string }).story_time).toHaveLength(80);
+    const listing = await (await app("GET", `/api/projects/${NOVEL}/scenes`)).json() as { scenes: { id: string; story_time: string }[] };
+    expect(listing.scenes.find((s) => s.id === scene.id)?.story_time).toBe("x".repeat(80));
+  });
 });
 
 describe("scenes in the app", () => {
