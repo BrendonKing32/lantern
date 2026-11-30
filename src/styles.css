@@ -2066,7 +2066,6 @@ select {
   overflow: auto;
   padding: 1.3rem;
 }
-.share-head,
 .share-reading { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .share-reading th, .share-reading td { padding: 0.4rem 0.3rem; border-top: 1px solid var(--rule); text-align: left; vertical-align: top; }
 .share-reading thead th { color: var(--text-faint); font-weight: 500; }
@@ -2100,6 +2099,7 @@ select {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.share-head,
 .share-comment-meta {
   display: flex;
   align-items: flex-start;
