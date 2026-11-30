@@ -25,7 +25,7 @@ import { cache } from "../local";
 import { selectChapter } from "../resume";
 import { entryIndex, linkKey } from "../../shared/wikilinks";
 import { ChapterList } from "./ChapterList";
-import { ChapterEditor, type EditorControls, type SaveState } from "./ChapterEditor";
+import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
@@ -272,8 +272,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const closeMoreMenu = () => {
     if (moreMenuRef.current) moreMenuRef.current.open = false;
   };
+  // Where the writer was when they left the editor, so the story guide can send them back.
+  const leftAt = useRef<{ chapterId: string; place: EditorPlace } | null>(null);
   const setView = (v: View) => {
     closeMoreMenu();
+    if (view === "write" && v !== "write") {
+      const place = editorControls.current?.place();
+      leftAt.current = place && selected ? { chapterId: selected.id, place } : null;
+    }
     if (v === "scenes" && v !== view) setScenes(null);
     // The footer's save state belongs to the chapter editor, which unmounts
     // outside Write. Start fresh so a return never shows a stale state.
@@ -837,6 +843,20 @@ export function ProjectView({ projectId, chapterId }: Props) {
     select(id);
   };
 
+  /** From the story guide, back to the chapter being written, where the cursor was. */
+  const returnToChapter = () => {
+    if (!selected) return;
+    const back = leftAt.current?.chapterId === selected.id ? leftAt.current.place : null;
+    setView("write");
+    if (!back) return;
+    const start = Date.now();
+    const attempt = () => {
+      if (editorControls.current?.returnTo(back)) return;
+      if (Date.now() - start < 4000) window.setTimeout(attempt, 120);
+    };
+    window.setTimeout(attempt, 0);
+  };
+
   const reloadScenes = async () => {
     const listing = await api.scenes(projectId);
     setScenes(listing.scenes);
@@ -1390,6 +1410,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onSelect={setEntryId}
             chapters={chapters}
             onOpenChapter={openFromBoard}
+            returnChapter={selected ?? null}
+            onReturn={returnToChapter}
             offline={offline}
           />
         ) : board ? (

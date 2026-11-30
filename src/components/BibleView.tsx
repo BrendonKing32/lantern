@@ -25,11 +25,14 @@ interface Props {
   onSelect: (id: string | null) => void;
   chapters: ChapterMeta[];
   onOpenChapter: (id: string) => void;
+  /** The chapter being written, to go straight back to. */
+  returnChapter: ChapterMeta | null;
+  onReturn: () => void;
   offline: boolean;
 }
 
 /** The story guide: characters, places, things and notes for this novel. */
-export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, offline }: Props) {
+export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline }: Props) {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const selected = entries.find((e) => e.id === selectedId) ?? null;
@@ -59,6 +62,13 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
 
   return (
     <section className={`bible${selected ? " has-selection" : ""}`} aria-label="Story Guide">
+      {returnChapter && (
+        <div className="bible-return">
+          <button className="btn btn-quiet" onClick={onReturn} title="Back to where you were writing">
+            ← Back to <span className="bible-return-title">{returnChapter.title}</span>
+          </button>
+        </div>
+      )}
       <div className="bible-list">
         <input
           className="bible-search"

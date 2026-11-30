@@ -85,7 +85,16 @@ export interface EditorControls {
   /** Select and scroll to a quoted passage. False if it isn't in the chapter. */
   reveal: (quote: string) => boolean;
   revealScene: (index: number) => boolean;
+  /** Where the writer is: the selection, to come back to later. */
+  place: () => EditorPlace | null;
+  /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
+  returnTo: (place: EditorPlace) => boolean;
   addNote?: () => void;
+}
+
+export interface EditorPlace {
+  anchor: number;
+  head: number;
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -374,6 +383,23 @@ export function ChapterEditor({
         v.dispatch({
           selection: EditorSelection.cursor(passage.start),
           effects: EditorView.scrollIntoView(passage.start, { y: "center" }),
+        });
+        if (!readOnlyRef.current) v.focus();
+        return true;
+      },
+      place: () => {
+        const sel = view.current?.state.selection.main;
+        return sel ? { anchor: sel.anchor, head: sel.head } : null;
+      },
+      returnTo: (place) => {
+        const v = view.current;
+        if (!v) return false;
+        const end = v.state.doc.length;
+        const anchor = Math.min(place.anchor, end);
+        const head = Math.min(place.head, end);
+        v.dispatch({
+          selection: EditorSelection.range(anchor, head),
+          effects: EditorView.scrollIntoView(head, { y: "center" }),
         });
         if (!readOnlyRef.current) v.focus();
         return true;
