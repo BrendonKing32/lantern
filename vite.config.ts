@@ -35,6 +35,7 @@ export default defineConfig({
   },
   // Worker tests run in Node, where `cloudflare:workers` doesn't exist.
   test: {
+    exclude: ["e2e/**", "node_modules/**"],
     alias: { "cloudflare:workers": fileURLToPath(new URL("./test/cloudflare-workers.ts", import.meta.url)) },
     // The markdown and HTML grammars go through Vite so tests get the alias above, as the build does.
     server: { deps: { inline: ["@cloudflare/workers-oauth-provider", /@codemirror\/lang-(html|markdown)/] } },
