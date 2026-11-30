@@ -2715,6 +2715,19 @@ select {
   margin: 0 auto;
   padding: 1.25rem 1.5rem 4rem;
 }
+.bible-return {
+  grid-column: 1 / -1;
+  margin-bottom: -1rem;
+}
+.bible-return .btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bible-return-title {
+  font-weight: 600;
+}
 .bible-search {
   width: 100%;
   padding: 0.5rem 0.75rem;
@@ -2983,6 +2996,9 @@ select {
   .bible-back {
     display: inline-block;
     margin-bottom: 0.75rem;
+  }
+  .bible-return {
+    margin-bottom: -0.5rem;
   }
 }
 

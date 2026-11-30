@@ -73,7 +73,7 @@ describe("label snapshot refresh", () => {
     text = "First passage.";
     chapter = { id: "c", version: 1, content: text, word_count: 2, updated_at: "" };
     view = "write";
-    controls = { current: { text: () => text, reveal: () => false, revealScene: () => false } };
+    controls = { current: { text: () => text, reveal: () => false, revealScene: () => false, place: () => null, returnTo: () => false } };
     setScenes = vi.fn();
     vi.spyOn(api, "getChapter").mockImplementation(async () => ({ ...chapter } as Awaited<ReturnType<typeof api.getChapter>>));
     vi.spyOn(api, "scenes").mockResolvedValue({ scenes: [], placeholders: [] });
