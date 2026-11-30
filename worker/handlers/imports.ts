@@ -10,11 +10,38 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOO_LARGE = "This manuscript is larger than Lantern can import at once (20 MB of text or 500 chapters). " +
   "Split it into two files and import each into the same novel.";
 
+interface ImportNote { chapter: number; quote: string; prefix: string; suffix: string; body: string }
+
 interface ImportBody {
   importId: string;
   projectId: string | null;
   title: string;
   acts: { title: string; chapters: { title: string; content: string }[] }[];
+  /** Word comments as margin notes, by chapter index across acts. */
+  notes: ImportNote[];
+}
+
+export const MAX_IMPORT_NOTES = 5000;
+
+function text(value: unknown, min: number, max: number): string | null {
+  return typeof value === "string" && value.length >= min && value.length <= max ? value : null;
+}
+
+function parseNotes(value: unknown, chapters: number): ImportNote[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_IMPORT_NOTES) throw new HttpError(400, `Import at most ${MAX_IMPORT_NOTES} comments at once.`);
+  return value.map((raw) => {
+    const n = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const chapter = typeof n.chapter === "number" && Number.isInteger(n.chapter) && n.chapter >= 0 && n.chapter < chapters ? n.chapter : null;
+    const quote = text(n.quote, 1, 2000);
+    const prefix = text(n.prefix, 0, 32);
+    const suffix = text(n.suffix, 0, 32);
+    const body = text(n.body, 1, 4000);
+    if (chapter === null || quote === null || prefix === null || suffix === null || body === null) {
+      throw new HttpError(400, "A comment couldn't be matched to its chapter. Start the import again.");
+    }
+    return { chapter, quote, prefix, suffix, body };
+  });
 }
 
 interface ImportResult {
@@ -60,7 +87,10 @@ function parse(input: unknown): ImportBody {
   });
   if (chapters > MAX_IMPORT_CHAPTERS || bytes > MAX_IMPORT_BYTES) throw new HttpError(413, TOO_LARGE);
   if (!chapters) throw new HttpError(400, "Choose at least one chapter to import.");
-  return { importId: b.importId.toLowerCase(), projectId: (b.projectId as string | null | undefined) ?? null, title: cleanTitle(b.title, "Untitled novel"), acts };
+  return {
+    importId: b.importId.toLowerCase(), projectId: (b.projectId as string | null | undefined) ?? null,
+    title: cleanTitle(b.title, "Untitled novel"), acts, notes: parseNotes(b.notes, chapters),
+  };
 }
 
 async function earlier(env: Env, importId: string, hash: string): Promise<ImportResult | null> {
@@ -130,6 +160,13 @@ export const importManuscript: Handler = async (req, env) => {
          VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 0)`,
       ).bind(id, projectId, chapter.title, position++, actId, count, ts, ts));
     }
+  }
+  // Word comments become the writer's margin notes on their passages, in the same batch.
+  for (const [i, note] of input.notes.entries()) {
+    statements.push(env.DB.prepare(
+      `INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'writer', ?, ?)`,
+    ).bind(await derivedId(input.importId, `note:${i}`), projectId, written[note.chapter].id, note.quote, note.prefix, note.suffix, note.body, ts, ts));
   }
   const result: ImportResult = { projectId, firstChapterId, chapters: written.length, words };
   statements.push(env.DB.prepare(

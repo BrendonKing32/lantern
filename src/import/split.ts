@@ -1,3 +1,4 @@
+import type { ImportComment } from "./comments";
 import type { ImportAct, ImportChapter, ImportPlan, ImportWarning } from "./plan";
 
 /** What a parser reads a file into, before it is split into chapters. */
@@ -18,7 +19,7 @@ export type SplitRule =
 
 /** A file read into blocks, which the writer can split different ways, or already split (one file per chapter). */
 export type ParsedFile =
-  | { kind: "blocks"; title: string; blocks: Block[]; warnings: ImportWarning[] }
+  | { kind: "blocks"; title: string; blocks: Block[]; warnings: ImportWarning[]; comments?: ImportComment[] }
   | { kind: "split"; title: string; acts: ImportAct[]; warnings: ImportWarning[] };
 
 const SCENE_BREAK = "***";
@@ -39,10 +40,11 @@ export function escapeInline(text: string): string {
 export function escapeLineStarts(text: string): string {
   return text
     .split("\n")
+    // Word comment markers are invisible, so a line that starts with one still needs escaping.
     .map((line) => line
-      .replace(/^(\s*)([#>=])/, "$1\\$2")
-      .replace(/^(\s*)([-+])(\s|$)/, "$1\\$2$3")
-      .replace(/^(\s*)(\d+)([.)])(\s|$)/, "$1$2\\$3$4"))
+      .replace(/^([\s\u{F0000}-\u{FFFFF}]*)([#>=])/u, "$1\\$2")
+      .replace(/^([\s\u{F0000}-\u{FFFFF}]*)([-+])(\s|$)/u, "$1\\$2$3")
+      .replace(/^([\s\u{F0000}-\u{FFFFF}]*)(\d+)([.)])(\s|$)/u, "$1$2\\$3$4"))
     .join("\n");
 }
 
@@ -198,7 +200,8 @@ export function defaultRule(parsed: Extract<ParsedFile, { kind: "blocks" }>): Sp
 /** The import plan for a parsed file: its own split, or the given or default rule. */
 export function planFor(parsed: ParsedFile, rule?: SplitRule): ImportPlan {
   if (parsed.kind === "split") return { title: parsed.title, acts: parsed.acts, frontMatter: [], warnings: parsed.warnings };
-  return splitBlocks(parsed, rule ?? defaultRule(parsed));
+  const plan = splitBlocks(parsed, rule ?? defaultRule(parsed));
+  return parsed.comments?.length ? { ...plan, comments: parsed.comments } : plan;
 }
 
 /** A file's name without its extension, as a fallback title. */

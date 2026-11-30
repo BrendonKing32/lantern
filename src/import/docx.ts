@@ -1,5 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import type { ImportWarning } from "./plan";
+import { endMarker, MAX_COMMENTS, startMarker, stripMarkers, type ImportComment } from "./comments";
 import { escapeInline, escapeLineStarts, isSceneBreak, titleFromName, type Block, type ParsedFile } from "./split";
 import { child, elements, find, findAll, parseXml, textOf, type XmlElement } from "./xml";
 
@@ -100,8 +101,18 @@ class Reader {
   private where = "Before the first heading";
   private field: "none" | "instruction" | "result" = "none";
   private segments: Segment[] = [];
+  /** Comment start markers waiting for the next text. */
+  private pendingStarts = "";
+  /** Comments whose range has started, by Word id. */
+  private started = new Set<string>();
+  /** Comments with no range, anchored to the paragraph that holds their reference. */
+  private wholeParagraph: number[] = [];
 
-  constructor(private styles: Map<string, Style>) {}
+  /**
+   * @param comments our id for each top-level Word comment, by Word id. Replies aren't in it, so
+   *   their markers are skipped; their text joins the parent's.
+   */
+  constructor(private styles: Map<string, Style>, private comments = new Map<string, number>()) {}
 
   warn(kind: ImportWarning["kind"], detail?: string) {
     const key = `${kind}\u0000${this.where}`;
@@ -115,13 +126,57 @@ class Reader {
     return [...this.counts.values()];
   }
 
+  /** Add text to the paragraph, taking any comment starts that were waiting for it. */
+  private add(text: string, italic: boolean, bold: boolean) {
+    this.segments.push({ text: this.pendingStarts + text, italic, bold });
+    this.pendingStarts = "";
+  }
+
+  /** A comment's range starts: its marker goes on the next text, inside that text's formatting. */
+  commentStart(wordId: string | undefined) {
+    const id = wordId === undefined ? undefined : this.comments.get(wordId);
+    if (id === undefined || this.started.has(wordId!)) return;
+    this.started.add(wordId!);
+    this.pendingStarts += startMarker(id);
+  }
+
+  /** A comment's range ends: its marker goes on the text before, or on the last paragraph. */
+  commentEnd(wordId: string | undefined) {
+    const id = wordId === undefined ? undefined : this.comments.get(wordId);
+    if (id === undefined || !this.started.has(wordId!)) return;
+    const last = this.segments[this.segments.length - 1];
+    if (last) last.text += endMarker(id);
+    else this.endOnLastParagraph(endMarker(id));
+  }
+
+  private endOnLastParagraph(markers: string) {
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const block = this.blocks[i];
+      if (block.kind === "paragraph") { block.markdown += markers; return; }
+    }
+  }
+
   /** End the paragraph in progress, as a scene break or a paragraph. */
   private flush() {
     const segments = this.segments;
     this.segments = [];
+    if (this.wholeParagraph.length && segments.length) {
+      segments[0] = { ...segments[0], text: this.wholeParagraph.map(startMarker).join("") + segments[0].text };
+      const last = segments.length - 1;
+      segments[last] = { ...segments[last], text: segments[last].text + this.wholeParagraph.map(endMarker).join("") };
+    }
+    this.wholeParagraph = [];
     const plain = segments.map((s) => s.text).join("");
-    if (!plain.trim()) return;
-    if (isSceneBreak(plain)) { this.blocks.push({ kind: "break" }); return; }
+    const visible = stripMarkers(plain);
+    if (!visible.trim()) {
+      // Markers on an empty paragraph move to the text around it.
+      for (const ch of plain.match(/[\u{F0000}-\u{FFFFF}]/gu) ?? []) {
+        if (ch.codePointAt(0)! < 0xf8000) this.pendingStarts += ch;
+        else this.endOnLastParagraph(ch);
+      }
+      return;
+    }
+    if (isSceneBreak(visible)) { this.blocks.push({ kind: "break" }); return; }
     this.blocks.push({ kind: "paragraph", markdown: escapeLineStarts(formatSegments(segments)) });
   }
 
@@ -132,7 +187,9 @@ class Reader {
 
   body(node: XmlElement) {
     for (const el of elements(node)) {
-      if (el.name === "p") this.paragraph(el);
+      if (el.name === "commentRangeStart") this.commentStart(el.attrs.id);
+      else if (el.name === "commentRangeEnd") this.commentEnd(el.attrs.id);
+      else if (el.name === "p") this.paragraph(el);
       else if (el.name === "tbl") {
         this.warn("table");
         for (const cell of findAll(el, "tc")) this.body(cell);
@@ -149,8 +206,12 @@ class Reader {
     const kind = headingOf(this.styles, styleId, child(props, "outlineLvl")?.attrs.val);
     this.inline(p);
     if (kind !== null) {
-      const text = this.segments.map((s) => s.text).join("").replace(/\s+/g, " ").trim();
+      const raw = this.segments.map((s) => s.text).join("");
+      const text = stripMarkers(raw).replace(/\s+/g, " ").trim();
       this.segments = [];
+      // A comment that starts in a heading anchors from the text after it.
+      for (const ch of raw.match(/[\u{F0000}-\u{F7FFF}]/gu) ?? []) this.pendingStarts += ch;
+      this.wholeParagraph = [];
       if (text && kind === "title") { if (!this.title) this.title = text; }
       else if (text) {
         this.blocks.push({ kind: "heading", level: kind as number, text: escapeInline(text) });
@@ -175,7 +236,8 @@ class Reader {
           this.inline(el);
           break;
         case "del": case "moveFrom": this.warn("tracked-change"); break;
-        case "commentRangeStart": this.warn("comment"); break;
+        case "commentRangeStart": this.commentStart(el.attrs.id); break;
+        case "commentRangeEnd": this.commentEnd(el.attrs.id); break;
         default: break;
       }
     }
@@ -185,7 +247,7 @@ class Reader {
     const props = child(r, "rPr");
     const italic = on(child(props, "i"));
     const bold = on(child(props, "b"));
-    const add = (text: string) => this.segments.push({ text, italic, bold });
+    const add = (text: string) => this.add(text, italic, bold);
     for (const el of elements(r)) {
       switch (el.name) {
         case "fldChar": {
@@ -205,6 +267,11 @@ class Reader {
           if (find(el, "txbxContent")) this.warn("unknown", "A text box wasn't imported.");
           else this.warn("image");
           break;
+        case "commentReference": {
+          const id = this.comments.get(el.attrs.id);
+          if (id !== undefined && !this.started.has(el.attrs.id)) { this.started.add(el.attrs.id); this.wholeParagraph.push(id); }
+          break;
+        }
         case "footnoteReference": case "endnoteReference":
           this.warn("footnote", `\u0000${el.name === "footnoteReference" ? "f" : "e"}${el.attrs.id}`);
           break;
@@ -227,13 +294,58 @@ function noteTexts(files: Record<string, Uint8Array>): Map<string, string> {
   return notes;
 }
 
+/**
+ * Word comments with their replies joined in. Replies are found through commentsExtended.xml,
+ * which links a comment's last paragraph to its parent's.
+ */
+function readComments(files: Record<string, Uint8Array>): { comments: ImportComment[]; ids: Map<string, number>; replies: Set<string> } {
+  const comments: ImportComment[] = [];
+  const ids = new Map<string, number>();
+  const replies = new Set<string>();
+  if (!files["word/comments.xml"]) return { comments, ids, replies };
+  const all = findAll(parseXml(strFromU8(files["word/comments.xml"])), "comment").map((c) => {
+    const paragraphs = findAll(c, "p");
+    return {
+      wordId: c.attrs.id,
+      author: c.attrs.author || "Comment",
+      text: paragraphs.map((p) => findAll(p, "t").map(textOf).join("")).join("\n").trim(),
+      paraId: paragraphs[paragraphs.length - 1]?.attrs.paraId,
+    };
+  });
+  const parentOf = new Map<string, string>();
+  if (files["word/commentsExtended.xml"]) {
+    for (const ex of findAll(parseXml(strFromU8(files["word/commentsExtended.xml"])), "commentEx")) {
+      if (ex.attrs.paraIdParent) parentOf.set(ex.attrs.paraId, ex.attrs.paraIdParent);
+    }
+  }
+  const byPara = new Map(all.filter((c) => c.paraId).map((c) => [c.paraId!, c]));
+  for (const c of all) {
+    const parentPara = c.paraId ? parentOf.get(c.paraId) : undefined;
+    if (parentPara && byPara.has(parentPara)) { replies.add(c.wordId); continue; }
+    if (comments.length >= MAX_COMMENTS) break;
+    ids.set(c.wordId, comments.length);
+    comments.push({ id: comments.length, author: c.author, text: c.text });
+  }
+  for (const c of all) {
+    if (!replies.has(c.wordId)) continue;
+    // Find the top-level comment this reply belongs to, through any chain of replies.
+    let para = c.paraId ? parentOf.get(c.paraId) : undefined;
+    let parent = para ? byPara.get(para) : undefined;
+    while (parent && replies.has(parent.wordId) && parent.paraId) { para = parentOf.get(parent.paraId); parent = para ? byPara.get(para) : undefined; }
+    const top = parent ? ids.get(parent.wordId) : undefined;
+    if (top !== undefined) comments[top].text += `\n${c.author}: ${c.text}`;
+  }
+  return { comments, ids, replies };
+}
+
 /** Read a Word (.docx) file into blocks, on the device. */
 export function parseDocx(data: Uint8Array, fileName: string): Extract<ParsedFile, { kind: "blocks" }> {
   const files = unzipSync(data);
   const document = files["word/document.xml"];
   if (!document) throw new Error("No word/document.xml");
   const styles = readStyles(files["word/styles.xml"] ? strFromU8(files["word/styles.xml"]) : undefined);
-  const reader = new Reader(styles);
+  const { comments, ids } = readComments(files);
+  const reader = new Reader(styles, ids);
   const body = find(parseXml(strFromU8(document)), "body");
   if (body) reader.body(body);
   const core = files["docProps/core.xml"] ? find(parseXml(strFromU8(files["docProps/core.xml"])), "title") : undefined;
@@ -245,5 +357,5 @@ export function parseDocx(data: Uint8Array, fileName: string): Extract<ParsedFil
     ...w,
     detail: w.detail?.split("\n").map((ref) => `${++n}. ${notes.get(ref.slice(1)) ?? ""}`.trim()).join("\n"),
   });
-  return { kind: "blocks", title, blocks: reader.blocks, warnings };
+  return { kind: "blocks", title, blocks: reader.blocks, warnings, comments };
 }

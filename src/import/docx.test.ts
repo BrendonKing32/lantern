@@ -17,7 +17,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </w:styles>`;
 
 /** A minimal .docx: the body XML, with optional styles, footnotes and core properties. */
-function docx(body: string, extra: { styles?: string; footnotes?: string; core?: string; prefix?: string } = {}): Uint8Array {
+function docx(body: string, extra: { styles?: string; footnotes?: string; core?: string; prefix?: string; comments?: string; commentsExtended?: string } = {}): Uint8Array {
   const p = extra.prefix ?? "w";
   const files: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(`<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`),
@@ -26,6 +26,8 @@ function docx(body: string, extra: { styles?: string; footnotes?: string; core?:
   };
   if (extra.footnotes) files["word/footnotes.xml"] = strToU8(extra.footnotes);
   if (extra.core) files["docProps/core.xml"] = strToU8(extra.core);
+  if (extra.comments) files["word/comments.xml"] = strToU8(extra.comments);
+  if (extra.commentsExtended) files["word/commentsExtended.xml"] = strToU8(extra.commentsExtended);
   return zipSync(files);
 }
 const para = (text: string, style?: string, runProps = "") =>
@@ -180,5 +182,71 @@ describe("Word import of Lantern's own export", () => {
     ]);
     expect(plan.acts[1].chapters[0].content).toBe("The **boat** came in.\n\n***\n\nMara waited.");
     expect(plan.acts[0].chapters[0].content).toBe("It began *quietly*.");
+  });
+});
+
+describe("Word comments become margin notes", () => {
+  const W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+  const comment = (id: number, author: string, text: string, paraId: string) =>
+    `<w:comment w:id="${id}" w:author="${author}"><w:p w14:paraId="${paraId}"><w:r><w:t>${text}</w:t></w:r></w:p></w:comment>`;
+  const comments = `<w:comments xmlns:w="${W}" xmlns:w14="${W14}">${[
+    comment(0, "Ed", "Lovely image.", "A1"), comment(1, "Jo", "Agreed!", "B2"), comment(2, "Ed", "Cut this?", "C3"),
+  ].join("")}</w:comments>`;
+  const extended = `<w15:commentsEx xmlns:w15="x"><w15:commentEx w15:paraId="A1"/><w15:commentEx w15:paraId="B2" w15:paraIdParent="A1"/><w15:commentEx w15:paraId="C3"/></w15:commentsEx>`;
+  const body = [
+    para("One", "Heading1"),
+    `<w:p><w:r><w:t xml:space="preserve">The boat came in at </w:t></w:r><w:commentRangeStart w:id="0"/><w:commentRangeStart w:id="1"/><w:r><w:rPr><w:i/></w:rPr><w:t>dusk</w:t></w:r><w:commentRangeEnd w:id="0"/><w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="0"/></w:r><w:r><w:t xml:space="preserve">, and Mara waited.</w:t></w:r></w:p>`,
+    `<w:p><w:r><w:t>A slow paragraph with no range.</w:t></w:r><w:r><w:commentReference w:id="2"/></w:r></w:p>`,
+    para("Two", "Heading1"), para("The end."),
+  ].join("");
+  const file = () => docx(body, { comments, commentsExtended: extended });
+
+  it("anchors a ranged comment to its phrase, a comment with no range to its paragraph, and joins replies", async () => {
+    const { importRequest } = await import("./request");
+    const parsed = parseDocx(file(), "x.docx");
+    expect(parsed.comments).toEqual([
+      { id: 0, author: "Ed", text: "Lovely image.\nJo: Agreed!" },
+      { id: 1, author: "Ed", text: "Cut this?" },
+    ]);
+    expect(parsed.warnings.filter((w) => w.kind === "comment")).toEqual([]);
+    const request = importRequest(planFor(parsed), "id");
+    expect(request.acts[0].chapters[0].content).toBe("The boat came in at *dusk*, and Mara waited.\n\nA slow paragraph with no range.");
+    expect(JSON.stringify(request)).not.toMatch(/[\u{F0000}-\u{FFFFF}]/u);
+    expect(request.notes?.map(({ chapter, quote, body }) => ({ chapter, quote, body }))).toEqual([
+      { chapter: 0, quote: "dusk", body: "Ed: Lovely image.\nJo: Agreed!" },
+      { chapter: 0, quote: "A slow paragraph with no range.", body: "Ed: Cut this?" },
+    ]);
+    const { findAnchor } = await import("../../shared/anchors");
+    const text = request.acts[0].chapters[0].content;
+    expect(request.notes!.map((n) => text.slice(findAnchor(text, n)!.from, findAnchor(text, n)!.to))).toEqual(["dusk", "A slow paragraph with no range."]);
+    expect(importRequest(planFor(parsed), "id", undefined, { comments: false }).notes).toBeUndefined();
+  });
+
+  it("keeps anchors right after the preview merges or splits the chapter that holds them", async () => {
+    const { importRequest, paragraphStarts } = await import("./request");
+    const { findAnchor } = await import("../../shared/anchors");
+    const { mergeWithPrevious, splitAt } = await import("./plan");
+    const plan = planFor(parseDocx(file(), "x.docx"));
+    const merged = mergeWithPrevious(plan, { act: 0, chapter: 1 });
+    const content = merged.acts[0].chapters[0].content;
+    // "Split here" offers paragraph starts, which fall before a paragraph's comment markers.
+    const split = splitAt(merged, { act: 0, chapter: 0 }, paragraphStarts(content)[0]);
+    for (const shaped of [merged, split]) {
+      const request = importRequest(shaped, "id");
+      expect(request.notes).toHaveLength(2);
+      for (const note of request.notes!) {
+        const text = request.acts.flatMap((a) => a.chapters)[note.chapter].content;
+        expect(text.slice(findAnchor(text, note)!.from, findAnchor(text, note)!.to)).toBe(note.quote);
+      }
+    }
+    expect(importRequest(split, "id").notes!.map((n) => n.chapter)).toEqual([0, 1]);
+  });
+
+  it("leaves out comments on front matter that is left out", async () => {
+    const { importRequest } = await import("./request");
+    const front = `<w:p><w:r><w:t>Copyright 2026 Jo.</w:t></w:r><w:r><w:commentReference w:id="2"/></w:r></w:p>` + body;
+    const plan = planFor(parseDocx(docx(front, { comments, commentsExtended: extended }), "x.docx"));
+    expect(plan.frontMatter).toHaveLength(1);
+    expect(importRequest(plan, "id").notes).toHaveLength(1);
   });
 });

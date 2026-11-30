@@ -5,6 +5,7 @@ import {
   chapterToFrontMatter, defaultRule, frontMatterToChapter, ImportFileError, mergeWithPrevious, planFor, planStats, readImportFile,
   rename, renameAct, splitAt, splitOptions, type ChapterRef, type ImportPlan, type ImportWarning, type ParsedFile, type SplitRule,
 } from "../import";
+import { stripMarkers } from "../import/comments";
 import { importRequest, paragraphStarts, type ImportResult } from "../import/request";
 
 interface Props {
@@ -31,7 +32,7 @@ const WARNING_LABELS: Record<ImportWarning["kind"], string> = {
   "tracked-change": "tracked changes (insertions kept, deletions dropped)", field: "fields", unknown: "other items",
 };
 
-const firstLine = (content: string) => content.split("\n").find((line) => line.trim())?.trim().slice(0, 120) ?? "";
+const firstLine = (content: string) => stripMarkers(content).split("\n").find((line) => line.trim())?.trim().slice(0, 120) ?? "";
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export function ImportDialog({ project, onClose, onImported }: Props) {
@@ -43,6 +44,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
   const [opened, setOpened] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [withComments, setWithComments] = useState(true);
   // One id per attempt at the same plan, so "Try again" can't import twice.
   const importId = useRef<string | null>(null);
 
@@ -51,6 +53,8 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
 
   const options = useMemo(() => (parsed?.kind === "blocks" ? splitOptions(parsed) : []), [parsed]);
   const stats = plan ? planStats(plan) : null;
+  // How many Word comments will arrive as notes: those in chapters being imported.
+  const commentNotes = useMemo(() => (plan?.comments?.length ? importRequest(plan, "count").notes?.length ?? 0 : 0), [plan]);
 
   const change = (next: ImportPlan) => { importId.current = null; setPlan(next); };
 
@@ -85,7 +89,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
     setError("");
     importId.current ??= crypto.randomUUID();
     try {
-      onImported(await api.importManuscript(importRequest(plan, importId.current, project?.id)));
+      onImported(await api.importManuscript(importRequest(plan, importId.current, project?.id, { comments: withComments })));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -195,6 +199,13 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
                   ))}
                 </ul>
               </details>
+            )}
+
+            {commentNotes > 0 && (
+              <label className="import-check">
+                <input type="checkbox" checked={withComments} onChange={(e) => { importId.current = null; setWithComments(e.target.checked); }} />
+                Word comments: {commentNotes.toLocaleString()}, imported as margin notes on their passages
+              </label>
             )}
 
             {plan.warnings.length > 0 && (

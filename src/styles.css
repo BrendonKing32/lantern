@@ -3640,6 +3640,7 @@ select {
 .import-paragraphs { list-style: none; margin: 0.4rem 0 0; padding: 0 0 0 0.8rem; border-left: 2px solid var(--rule); }
 .import-paragraphs li { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.2rem 0; font-size: 0.85rem; color: var(--text-soft); }
 .import-paragraphs li span { overflow-wrap: anywhere; }
+.import-check { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.8rem 0; color: var(--text-soft); font-size: 0.875rem; }
 .import-details { margin: 0.8rem 0; color: var(--text-soft); font-size: 0.875rem; }
 .import-detail { margin: 0.3rem 0 0; white-space: pre-wrap; font: inherit; color: var(--text-faint); }
 .new-book-import { margin-top: 0.5rem; }
