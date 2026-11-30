@@ -3,6 +3,7 @@ import { useRoute } from "./router";
 import { ProjectList } from "./components/ProjectList";
 import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
+import { ThemeDesigner } from "./components/ThemeDesigner";
 import { SyncNotice } from "./components/SyncNotice";
 
 // The novel view brings the editor (CodeMirror, grammar checks, drag-and-drop),
@@ -13,12 +14,14 @@ export const loadProjectView = () => import("./components/ProjectView");
 const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.ProjectView })));
 
 export function App() {
-  const { projectId, chapterId, shareToken, changelog } = useRoute();
+  const { projectId, chapterId, shareToken, changelog, themes } = useRoute();
   if (shareToken) return <PublicShareView token={shareToken} />;
   return (
     <>
       {changelog ? (
         <Changelog />
+      ) : themes ? (
+        <ThemeDesigner />
       ) : projectId ? (
         <OpenFailed key={projectId}>
           <Suspense fallback={<div className="screen-message">Opening…</div>}>

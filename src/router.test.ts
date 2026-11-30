@@ -15,3 +15,11 @@ describe("changelog routing", () => {
     expect(parseRoute("/share/example%20token", "#/changelog")).toEqual({ shareToken: "example token" });
   });
 });
+
+describe("theme designer routing", () => {
+  it("opens the Theme designer by hash", () => {
+    expect(parseRoute("/", "#/themes")).toEqual({ themes: true });
+    expect(parseRoute("/", "#/themes/")).toEqual({ themes: true });
+    expect(parseRoute("/share/t", "#/themes")).toEqual({ shareToken: "t" });
+  });
+});

@@ -503,6 +503,13 @@ app and private API protected.
 - **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **Clay**
   (warm greys and terracotta, like the Claude desktop app), or **Parchment** (a light theme) from the menu on the shelf or in the desk bar. Each device remembers
   its own choice.
+- **Theme designer:** choose **Design a theme…** at the bottom of the theme menu. Start from any
+  built-in theme and change its background, panels, lines, text, lamp, warning and done colours,
+  with a colour picker or by typing a hex code. The whole app shows each change as you make it,
+  and **Readability** flags any pair of colours that's hard to read (you can still save). **Save
+  theme** keeps it on this device and switches to it; your themes appear under **Your themes** in
+  the theme menu. To use a theme on another device, choose **Export theme code**, copy it, and paste
+  it into **Import theme code** there. Leaving without saving puts your saved theme back.
 - **The lamp:** the light behind the page brightens as you write. With a daily goal it reaches
   full glow when you meet the goal; without one, at 1,000 words in a session.
 - **Daily goal and streak:** the panel at the top of the shelf shows today's words, your
