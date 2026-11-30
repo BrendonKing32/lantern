@@ -43,7 +43,7 @@ manuscript in progress has to paste it in chapter by chapter.
 
 ### 2. Story timeline
 
-Spec: [`timeline.md`](design/timeline.md).
+Spec: [`timeline.md`](design/timeline.md). **Shipped** (#166).
 
 **Why:** novels with several points of view or flashbacks go wrong on *when* things happen. The
 continuity check already looks for timeline problems, but it has to guess from the prose.
