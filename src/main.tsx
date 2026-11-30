@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { App, loadProjectView } from "./App";
 import { startSync } from "./sync";
 import { initTheme } from "./theme";
 import "./styles.css";
@@ -13,6 +13,14 @@ if (!publicShare) startSync();
 if (import.meta.env.PROD && !publicShare && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+// Fetch the novel view in the background once the page is up, so opening a
+// novel is instant and the service worker has it for offline use.
+if (!publicShare) {
+  window.addEventListener("load", () => {
+    setTimeout(() => loadProjectView().catch(() => {}), 0);
   });
 }
 
