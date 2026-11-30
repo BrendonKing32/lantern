@@ -313,6 +313,19 @@ describe("passage text edits", () => {
     expect(inserted).toContain("\n    indented code line");
   });
 
+  it("preserves trailing spaces on a passage's last line when moving it", () => {
+    const text = "Opening.\n\n***\n\nLine one  \nlast line  \n\n\n";
+    const passages = splitScenes(text);
+    expect(arrangeText(text, passages, [1, 0])).toBe(
+      "Line one  \nlast line  \n\n***\n\nOpening.\n",
+    );
+    const taken = takePassage(text, passages, 1);
+    expect(taken.body).toBe("Line one  \nlast line  ");
+    expect(insertPassage(taken.rest, splitScenes(taken.rest), taken.body, null)).toBe(
+      "Opening.\n\n***\n\nLine one  \nlast line  \n",
+    );
+  });
+
   it("keeps a matching chapter-title heading pinned while rearranging passages", () => {
     const text = "# Title\n\nAlpha here.\n\n#\n\nBeta here.\n\n---\n\nGamma here.\n";
     const passages = splitScenes(text, "Title");
