@@ -30,19 +30,25 @@ export function isSceneBreak(text: string): boolean {
   return t.length > 0 && t.length <= 40 && /^[\s*#~\-–—•◆◇●○·_=+]+$/.test(t);
 }
 
-/**
- * Escape text that isn't markdown so it reads exactly as typed: inline markers anywhere, and
- * line starts that would make a heading, quote, list or setext underline.
- */
-export function escapeMarkdown(text: string): string {
+/** Escape characters that markdown would read as formatting, wherever they are. */
+export function escapeInline(text: string): string {
+  return text.replace(/[\\`*_[\]<]/g, (c) => `\\${c}`);
+}
+
+/** Escape line starts that would make a heading, quote, list or setext underline. */
+export function escapeLineStarts(text: string): string {
   return text
-    .replace(/[\\`*_[\]<]/g, (c) => `\\${c}`)
     .split("\n")
     .map((line) => line
       .replace(/^(\s*)([#>=])/, "$1\\$2")
       .replace(/^(\s*)([-+])(\s|$)/, "$1\\$2$3")
       .replace(/^(\s*)(\d+)([.)])(\s|$)/, "$1$2\\$3$4"))
     .join("\n");
+}
+
+/** Escape text that isn't markdown so it reads exactly as typed. */
+export function escapeMarkdown(text: string): string {
+  return escapeLineStarts(escapeInline(text));
 }
 
 /** A heading's words, without markdown markers. */
@@ -146,6 +152,9 @@ export function splitBlocks(parsed: Extract<ParsedFile, { kind: "blocks" }>, rul
       chapter = { title: rule.kind === "page-breaks" ? "" : titleOf(block), blocks: [] };
     } else if (chapter) {
       chapter.blocks.push(block);
+    } else if ((block.kind === "page" || block.kind === "break") && rule.kind !== "none") {
+      // A break with no chapter open (say, between a part title and its first chapter) holds no text.
+      continue;
     } else if (rule.kind === "page-breaks" || rule.kind === "none") {
       chapter = { title: "", blocks: [block] };
     } else if (act && act.chapters.length === 0 && acts.length > 0) {
