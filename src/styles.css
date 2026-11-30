@@ -907,6 +907,31 @@ select {
   --shadow-rgb: 0 0 0;
 }
 
+/* GitHub Light: Primer's light palette, white with a blue accent. */
+:root[data-theme="github-light"] {
+  --night: #ffffff;
+  --shade: #f6f8fa;
+  --rule: #d0d7de;
+  --wick: #1f2328;
+  --page-text: #1f2328;
+  --text-soft: #424a53;
+  --text-faint: #59636e;
+  --mark: #8c959f;
+  --lamp: #0969da;
+  --lamp-ink: #ffffff;
+  --lamp-hover: #0550ae;
+  --rose: #cf222e;
+  --sage: #1a7f37;
+  --chip: #eaeef2;
+  --lamp-rgb: 9 105 218;
+  --glow-rgb: 84 174 255;
+  --rose-rgb: 207 34 46;
+  --tint-rgb: 31 35 40;
+  --shadow-rgb: 31 35 40;
+  --selection: rgb(var(--lamp-rgb) / 0.18);
+  color-scheme: light;
+}
+
 /* Clay: warm charcoal greys with a terracotta accent, after the Claude desktop app. */
 :root[data-theme="clay"] {
   --night: #262624;
@@ -953,9 +978,12 @@ select {
   --selection: rgb(var(--lamp-rgb) / 0.2);
   color-scheme: light;
 }
-/* Cream cards need an edge against a cream room. */
+/* Cream cards need an edge against a light room. */
 :root[data-theme="parchment"] .card {
   --card-paper: #fffaf0;
+}
+:root[data-theme="parchment"] .card,
+:root[data-theme="github-light"] .card {
   box-shadow: 0 0 0 1px var(--rule), 0 6px 14px rgb(var(--shadow-rgb) / 0.12);
 }
 
