@@ -500,7 +500,7 @@ app and private API protected.
   before dictionaries belonged to novels are copied into that device's existing novels the
   first time each is opened. With Grammar off, the browser's own spellcheck is used instead.
 - **Continue writing:** open a novel from the shelf to return to its last-used chapter on this device. If that chapter is no longer available, Lantern opens the first chapter instead.
-- **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **Clay**
+- **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **GitHub Light**, **Clay**
   (warm greys and terracotta, like the Claude desktop app), or **Parchment** (a light theme) from the menu on the shelf or in the desk bar. Each device remembers
   its own choice.
 - **Theme designer:** choose **Design a theme…** at the bottom of the theme menu. Start from any
