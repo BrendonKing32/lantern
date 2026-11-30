@@ -247,8 +247,12 @@ function passageBodies(text: string, passages: Passage[]): string[] {
   );
 }
 
+function trimTrailingBlankLines(text: string): string {
+  return text.trim() ? text.replace(/(?:\n[ \t]*)+$/, "") : "";
+}
+
 function cleanPassageBody(body: string): string {
-  return body.replace(/^(?:[ \t]*\n)+/, "").replace(/\s+$/, "");
+  return trimTrailingBlankLines(body.replace(/^(?:[ \t]*\n)+/, ""));
 }
 
 function renderPassages(
@@ -266,7 +270,7 @@ function renderPassages(
     : firstBody;
   for (let index = 1; index < bodies.length; index++) {
     const line = breakLines[index] ?? "***";
-    text = `${text.replace(/\s+$/, "")}\n\n${line}\n\n${cleanPassageBody(bodies[index])}`;
+    text = `${trimTrailingBlankLines(text)}\n\n${line}\n\n${cleanPassageBody(bodies[index])}`;
   }
   return text.replace(/\n+$/, "") + (originalEndedWithNewline ? "\n" : "");
 }
