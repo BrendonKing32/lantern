@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -33,6 +33,7 @@ interface Props {
   onMoveAcross: (scene: SceneMeta, chapterId: string, beforePassageIndex: number | null) => void;
   onOpen: (scene: SceneMeta) => void;
   moving?: boolean;
+  selectedId?: string | null;
 }
 
 type BoardItem = { scene: SceneMeta; index: number } | { placeholder: ScenePlaceholder };
@@ -112,17 +113,20 @@ export function sceneDragOrder(group: SceneMeta[], activeId: string, overId: str
   return arrayMove(group, from, to).map((scene) => scene.id);
 }
 
-function SortableScene({ scene, disabled, children }: { scene: SceneMeta; disabled: boolean; children: (handle: ReactNode) => ReactNode }) {
+function SortableScene({ scene, disabled, selected, children }: { scene: SceneMeta; disabled: boolean; selected: boolean; children: (handle: ReactNode) => ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: scene.id, disabled: { draggable: disabled || !scene.in_text, droppable: false },
   });
-  return <li ref={setNodeRef} className="scene-card" style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : undefined }}>
+  const cardRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => { if (selected) cardRef.current?.focus(); }, [selected]);
+  return <li ref={(node) => { setNodeRef(node); cardRef.current = node; }} tabIndex={selected ? -1 : undefined}
+    className={`scene-card${selected ? " scene-selected" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : undefined }}>
     {children(scene.in_text && <button className="btn btn-quiet scene-drag" type="button" disabled={disabled}
       aria-label={`Drag ${scene.title}`} {...attributes} {...listeners}>Drag</button>)}
   </li>;
 }
 
-export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false }: Props) {
+export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<ScenePatch>({});
   const [busy, setBusy] = useState(false);
@@ -264,7 +268,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                     </div>
                   </PlaceholderTarget>
                 ) : (({ scene, index: i }) => (
-                  <SortableScene scene={scene} disabled={offline || moving || editing !== null} key={scene.id}>{(handle) => <>
+                  <SortableScene scene={scene} selected={scene.id === selectedId} disabled={offline || moving || editing !== null} key={scene.id}>{(handle) => <>
                     {editing === scene.id ? (
                       <div className="scene-edit">
                         <label>Scene title

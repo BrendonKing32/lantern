@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate } from "../router";
-import { forgetChapter, loadProject } from "../sync";
+import { forgetChapter, loadProject, loadScenes } from "../sync";
 import { ago } from "../when";
 import { RestoreIcon } from "./ProjectList";
 import { LanternMark } from "./LanternMark";
@@ -17,6 +17,7 @@ import { ImportDialog } from "./ImportDialog";
 import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
 import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
+import { TimelineView } from "./TimelineView";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
@@ -38,12 +39,13 @@ import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
-type View = "write" | "board" | "scenes" | "search" | "bible" | "analytics";
-const VIEWS: View[] = ["write", "board", "scenes", "search", "bible", "analytics"];
+type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "analytics";
+const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "analytics"];
 const VIEW_LABELS = [
   ["write", "Write"],
   ["board", "Corkboard"],
   ["scenes", "Scenes"],
+  ["timeline", "Timeline"],
   ["bible", "Story Guide"],
   ["analytics", "Analytics"],
 ] as const;
@@ -281,7 +283,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
       const place = editorControls.current?.place();
       leftAt.current = place && selected ? { chapterId: selected.id, place } : null;
     }
-    if (v === "scenes" && v !== view) setScenes(null);
+    if ((v === "scenes" || v === "timeline") && v !== view) setScenes(null);
     // The footer's save state belongs to the chapter editor, which unmounts
     // outside Write. Start fresh so a return never shows a stale state.
     if (v !== view) setSave({ state: "loading" });
@@ -367,6 +369,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
   const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
   const [scenesError, setScenesError] = useState<string | null>(null);
+  const [scenesOffline, setScenesOffline] = useState(false);
+  const [selectedScene, setSelectedScene] = useState<string | null>(null);
   const [sceneMove, setSceneMove] = useState<
     | { kind: "arrange"; chapter: ChapterMeta; sceneIds: string[]; expectedIds: string[]; title: string }
     | { kind: "across"; from: ChapterMeta; to: ChapterMeta; sceneId: string; passageIndex: number; sourceVersion: number; title: string }
@@ -467,12 +471,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const readOnly = phone && editingChapter !== selected?.id;
   useEffect(() => setEditingChapter(null), [selected?.id]);
   useEffect(() => {
-    if (view !== "scenes") return;
+    if (view !== "scenes" && view !== "timeline") return;
     let active = true;
     setScenes(null);
     setScenesError(null);
-    api.scenes(projectId).then(({ scenes, placeholders }) => {
-      if (active) { setScenes(scenes); setPlaceholders(placeholders); }
+    loadScenes(projectId).then(({ data: { scenes, placeholders }, offline }) => {
+      if (active) { setScenes(scenes); setPlaceholders(placeholders); setScenesOffline(offline); }
     }).catch((e) => { if (active) setScenesError(describeError(e)); });
     return () => { active = false; };
   }, [projectId, view]);
@@ -860,6 +864,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   const reloadScenes = async () => {
     const listing = await api.scenes(projectId);
+    void cache.setScenes(projectId, listing);
     setScenes(listing.scenes);
     setPlaceholders(listing.placeholders);
   };
@@ -1429,14 +1434,15 @@ export function ProjectView({ projectId, chapterId }: Props) {
             offline={offline || disconnected}
             onAdd={addChapter}
           />
-        ) : view === "scenes" ? (
+        ) : view === "scenes" || view === "timeline" ? (
           scenesError ? (
             <div className="screen-message" role="alert">
               <p>Scene plans didn't load.</p>
               <p className="screen-message-detail">{scenesError}</p>
             </div>
           ) : scenes ? (
-            <>
+            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline}
+              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} /> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void undoSceneMove()}>Undo</button>
             </p>}
@@ -1446,7 +1452,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
               scenes={scenes}
               placeholders={placeholders}
               projectId={projectId}
-              offline={offline || disconnected}
+              offline={offline || disconnected || scenesOffline}
+              selectedId={selectedScene}
               moving={movingScene}
               onAdd={addScene}
               onUpdate={updateScene}

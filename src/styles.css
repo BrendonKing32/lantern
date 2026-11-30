@@ -1933,6 +1933,7 @@ select {
 }
 
 .book-search,
+.timeline-view,
 .scene-board {
   flex: 1;
   width: 100%;
@@ -2421,6 +2422,26 @@ select {
   display: flex;
   align-items: baseline;
   gap: 0.55rem;
+}
+.scene-selected { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.timeline-grid { display: grid; gap: 0.8rem; margin: 1rem 0; }
+.timeline-slot { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.timeline-row { min-height: 0; overflow-wrap: anywhere; }
+.timeline-row h3 { margin: 0; }
+.timeline-row h3 button { text-align: left; white-space: normal; font: 600 1rem/1.3 var(--font-prose); }
+.timeline-row > button { align-self: flex-start; }
+.timeline-by-pov .timeline-grid { grid-template-columns: repeat(var(--timeline-lanes), minmax(12rem, 1fr)); overflow-x: auto; }
+.timeline-by-pov .timeline-row { grid-row: auto; }
+.timeline-lane { display: none; }
+.timeline-by-pov .timeline-lane { display: block; margin: 0; font-size: 0.9rem; }
+.timeline-gap { grid-column: 1 / -1; margin: 0.5rem 0; border-top: 1px solid var(--rule); padding-top: 0.5rem; color: var(--text-soft); }
+.timeline-unplaced { list-style: none; padding: 0; }
+.timeline-unplaced li { border-top: 1px solid var(--rule); padding: 0.5rem 0; }
+@media (max-width: 600px) {
+  .timeline-view { padding: 1rem; }
+  .timeline-layout, .timeline-by-pov .timeline-lane { display: none; }
+  .timeline-by-pov .timeline-grid { display: flex; flex-direction: column; }
+  .timeline-by-pov .timeline-slot { display: block; }
 }
 .scene-card-head h3 {
   margin: 0;
