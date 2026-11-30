@@ -12,6 +12,7 @@ import { MilestonesDialog } from "./MilestonesDialog";
 import { MilestoneComparison } from "./MilestoneComparison";
 import { createMilestone } from "../milestones";
 import { ShareDialog } from "./ShareDialog";
+import { ImportDialog } from "./ImportDialog";
 import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
 import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
@@ -196,6 +197,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [projectId]);
   useEffect(() => { void refreshMilestones().catch(() => {}); }, [refreshMilestones]);
   const [shareOpen, setShareOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [readingShareId, setReadingShareId] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
   const [unseenChanges, setUnseenChanges] = useState(0);
@@ -1226,6 +1228,17 @@ export function ProjectView({ projectId, chapterId }: Props) {
                 )}
                 <button
                   className="btn btn-quiet"
+                  disabled={offline}
+                  title={offline ? "Importing needs a connection" : undefined}
+                  onClick={() => {
+                    closeMoreMenu();
+                    setImportOpen(true);
+                  }}
+                >
+                  Import chapters
+                </button>
+                <button
+                  className="btn btn-quiet"
                   onClick={() => {
                     closeMoreMenu();
                     setMilestonesOpen(true);
@@ -1623,6 +1636,17 @@ export function ProjectView({ projectId, chapterId }: Props) {
             }}
             onSeen={markSeen}
             onClose={() => setChangesOpen(false)}
+          />
+        )}
+        {importOpen && (
+          <ImportDialog
+            project={{ id: projectId, title: detail.project.title }}
+            onClose={() => setImportOpen(false)}
+            onImported={(result) => {
+              setImportOpen(false);
+              load();
+              navigate(projectId, result.firstChapterId);
+            }}
           />
         )}
         {shareOpen && (

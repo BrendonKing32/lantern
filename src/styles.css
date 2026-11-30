@@ -3606,3 +3606,44 @@ select {
 .desk-bar:has(.desk-more[open]) {
   z-index: 30;
 }
+
+/* Import a manuscript: the preview dialog. */
+.import-dialog { width: min(48rem, calc(100vw - 2rem)); }
+.import-file {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+  color: var(--text-soft);
+  font-size: 0.9rem;
+}
+.import-field { display: grid; gap: 0.3rem; margin: 0 0 0.9rem; color: var(--text-soft); font-size: 0.875rem; }
+.import-field input, .import-field select, .import-chapter-head input, .import-act-title {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--shade);
+  color: var(--wick);
+  font: inherit;
+}
+.import-act { margin: 0.6rem 0 1rem; }
+.import-act-title { width: 100%; font-weight: 600; }
+.import-chapters { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.import-chapter { padding: 0.6rem 0; border-top: 1px solid var(--rule); }
+.import-chapter-head { display: flex; gap: 0.6rem; align-items: center; }
+.import-chapter-head input { flex: 1; min-width: 0; }
+.import-meta { color: var(--text-faint); font-size: 0.8rem; white-space: nowrap; }
+.import-first-line { margin: 0.35rem 0; color: var(--text-soft); font-size: 0.85rem; overflow-wrap: anywhere; }
+.import-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.import-paragraphs { list-style: none; margin: 0.4rem 0 0; padding: 0 0 0 0.8rem; border-left: 2px solid var(--rule); }
+.import-paragraphs li { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.2rem 0; font-size: 0.85rem; color: var(--text-soft); }
+.import-paragraphs li span { overflow-wrap: anywhere; }
+.import-details { margin: 0.8rem 0; color: var(--text-soft); font-size: 0.875rem; }
+.import-detail { margin: 0.3rem 0 0; white-space: pre-wrap; font: inherit; color: var(--text-faint); }
+.new-book-import { margin-top: 0.5rem; }
+.import-dialog .share-footer { gap: 0.5rem; }
+@media (max-width: 600px) {
+  .import-chapter-head { flex-wrap: wrap; }
+}

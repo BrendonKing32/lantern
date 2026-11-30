@@ -497,6 +497,15 @@ app and private API protected.
   active writing days, local writing-time patterns, chapter progress, and stalled chapters.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
+- **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
+  novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
+  (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this
+  device; nothing is saved until you press **Import**. A preview shows the chapters it found: choose
+  where chapters start (headings, "Chapter …" lines or page breaks), rename, merge or split
+  chapters, and leave out a title page or contents. Italic, bold and scene breaks come across;
+  images, tables, footnotes and Word comments don't, and the preview lists them (footnote text
+  included). An import lands whole or not at all, and imported words don't count toward your daily
+  goal, streak or analytics.
 - **Export:** the Export button in a novel saves it as a Word manuscript (.docx: standard
   manuscript format with a title page, running header and `#` scene breaks), a typeset PDF
   for reading or printing, an EPUB e-book, or a Markdown .zip (a file per chapter plus the whole

@@ -43,6 +43,7 @@ import {
   setTarget,
   updateProject,
 } from "./handlers/projects";
+import { importManuscript } from "./handlers/imports";
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
 import { arrangeScenes, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
@@ -106,6 +107,7 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/trash", listDeletedChapters],
   ["POST", "/api/chapters/:id/restore", restoreChapter],
   ["POST", "/api/projects", createProject],
+  ["POST", "/api/imports", importManuscript],
   ["GET", "/api/projects/:id", getProject],
   ["PATCH", "/api/projects/:id", updateProject],
   ["DELETE", "/api/projects/:id", deleteProject],

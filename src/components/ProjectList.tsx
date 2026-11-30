@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ImportDialog } from "./ImportDialog";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate } from "../router";
@@ -67,6 +68,8 @@ export function ProjectList() {
 
   const active = projects?.filter((p) => !p.archived_at) ?? [];
   const archived = projects?.filter((p) => p.archived_at) ?? [];
+
+  const [importOpen, setImportOpen] = useState(false);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -147,7 +150,15 @@ export function ProjectList() {
               {creating ? "Creating…" : "Create novel"}
             </button>
           </div>
+          {!offline && (
+            <button type="button" className="btn btn-quiet new-book-import" onClick={() => setImportOpen(true)}>
+              Import a manuscript
+            </button>
+          )}
         </form>
+      )}
+      {importOpen && (
+        <ImportDialog onClose={() => setImportOpen(false)} onImported={(r) => navigate(r.projectId, r.firstChapterId)} />
       )}
 
       {archived.length > 0 && (
