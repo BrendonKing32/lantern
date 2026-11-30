@@ -14,6 +14,7 @@ export default defineConfig({
   },
   // Worker tests run in Node, where `cloudflare:workers` doesn't exist.
   test: {
+    exclude: ["e2e/**", "node_modules/**"],
     alias: { "cloudflare:workers": fileURLToPath(new URL("./test/cloudflare-workers.ts", import.meta.url)) },
     server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
   },
