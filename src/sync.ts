@@ -4,7 +4,7 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult, SceneListing } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 
 export interface Loaded<T> {
@@ -62,6 +62,13 @@ export const loadBible = (projectId: string): Promise<Loaded<BibleEntry[]>> =>
     () => api.bible(projectId),
     (list) => cache.setBible(projectId, list),
     () => cache.bible(projectId),
+  );
+
+export const loadScenes = (projectId: string): Promise<Loaded<SceneListing>> =>
+  withFallback(
+    () => api.scenes(projectId),
+    (list) => cache.setScenes(projectId, list),
+    () => cache.scenes(projectId),
   );
 
 /**

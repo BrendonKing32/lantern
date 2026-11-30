@@ -420,6 +420,21 @@ app and private API protected.
   In **Write**, scene labels show each passage's card; click a label to see its notes beside
   the page. Turn **Scene labels** on or off under **More** on this device. Press
   ⌘/Ctrl+Shift+Enter to insert a scene break in the chapter's usual style.
+- **Timeline:** see scene cards in story order without changing the manuscript. Each row shows
+  its reading order, point of view and location; **By point of view** puts them in labelled lanes
+  on wider screens. Flashbacks are marked **Told earlier**, and gaps longer than a day are labelled.
+  Cards with missing or unreadable times appear under **Unplaced**. Dates and day numbers are
+  never mixed: the kind used by most cards sets the timeline (ties use the first in reading order).
+  Select a title to find its card in **Scenes**, or **Show in chapter** to open its passage.
+  **Timeline** and **Scenes** can show the last scene list kept on this device offline; editing
+  cards needs a connection. Both views flag a point-of-view character at different locations
+  at overlapping story times, without calling Claude. Missing points of view or locations
+  aren't treated as clashes. Without a duration, a date or day number with no time of day
+  covers the whole day; durations
+  that just touch don't clash.
+  **Continuity** checks use the chapter's cards and its neighbours in story time.
+  **Whole book** checks use every chapter's cards, so Claude can flag text that contradicts
+  your intended story times.
 - **Notes:** select a passage and choose **More → Add note**, or press ⌘/Ctrl+Alt+M.
   Open **More → Notes** to jump to, edit, resolve or delete notes; resolved notes and notes
   whose passage is no longer found are listed separately. Highlights and margin markers open

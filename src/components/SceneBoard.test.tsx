@@ -31,6 +31,14 @@ describe("scene pairing banner", () => {
     expect(html).toContain("This is…");
   });
 
+  it("quietly marks both cards involved in a timeline clash", () => {
+    const timed = { ...card, pov: "Mara", location: "Harbour", story_time: "Day 3" };
+    const html = render([timed, { ...timed, id: "other", title: "Signal", location: "Lighthouse" }]);
+    expect(html).toContain("Clashes with Signal");
+    expect(html).toContain("Clashes with Planned scene");
+    expect(render([timed])).not.toContain("Clashes with");
+  });
+
   describe("scene dragging", () => {
     it("only reorders an in-text card over another card in its own group", () => {
       const first = { ...card, id: "first", in_text: true, passage_index: 0 };

@@ -5,6 +5,7 @@ import { checkChapter, draftBibleEntry } from "../check";
 import { chapterKey, getChapterRow, MAX_CHAPTER_BYTES, requireProject } from "../db";
 import { body, HttpError, json, newId, type Handler } from "../http";
 import { BIBLE_COLS, toEntry, type BibleRow } from "./bible";
+import { chapterSceneContext, loadSceneContext } from "../sceneContext";
 
 export const getAiStatus: Handler = async (_req, env) => json(await aiStatus(env));
 
@@ -53,11 +54,14 @@ export const checkChapterHandler: Handler = async (req, env, p) => {
     ),
   ]);
   const before = (earlier.results ?? []) as { title: string; synopsis: string }[];
+  const context = chapterSceneContext(await loadSceneContext(env, row.project_id), row.id);
   const result = await checkChapter(env, {
     projectTitle: project.title,
     chapter: { title: row.title, position: before.length, content },
     earlier: before,
     entries: ((bible.results ?? []) as BibleRow[]).map(toEntry),
+    scenes: context.own,
+    neighbours: context.neighbours,
   });
   return json(result);
 };
@@ -114,10 +118,11 @@ export const checkBook: Handler = async (req, env, p) => {
     env.DB.prepare("SELECT id, title FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position").bind(p.id),
     env.DB.prepare(`SELECT ${BIBLE_COLS} FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE`).bind(p.id),
   ]);
+  const scenes = await loadSceneContext(env, p.id);
   const chapters = await Promise.all(
     ((rows.results ?? []) as { id: string; title: string }[]).map(async (c) => {
       const text = overrides.get(c.id) ?? (await (await env.BUCKET.get(chapterKey(p.id, c.id)))?.text()) ?? "";
-      return { ...c, content: text };
+      return { ...c, content: text, scenes: scenes.filter((scene) => scene.chapter_id === c.id) };
     }),
   );
   const prepared = await prepareBookCheck(env, {

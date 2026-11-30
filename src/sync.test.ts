@@ -8,10 +8,13 @@ const mocks = vi.hoisted(() => ({
   reopenStorage: vi.fn(),
   chapterRead: vi.fn(),
   chapterWrite: vi.fn(),
+  scenes: vi.fn(),
+  cachedScenes: vi.fn(),
+  setScenes: vi.fn(),
 }));
 
 vi.mock("./api", () => ({
-  api: { saveChapter: mocks.saveChapter },
+  api: { saveChapter: mocks.saveChapter, scenes: mocks.scenes },
   ApiError: class ApiError extends Error {
     constructor(public status: number, message: string, public data: Record<string, unknown> | null) {
       super(message);
@@ -26,13 +29,29 @@ vi.mock("./local", () => ({
   drafts: { all: mocks.draftsAll, clearIf: mocks.draftsClearIf, acknowledge: mocks.acknowledge },
   chapters: { read: mocks.chapterRead, write: mocks.chapterWrite },
   reopenStorage: mocks.reopenStorage,
+  cache: { scenes: mocks.cachedScenes, setScenes: mocks.setScenes },
 }));
 
 import { ApiError } from "./api";
 import { DraftStorageError } from "./local";
-import { draftReadProblem, moveRetryDelay, syncDrafts } from "./sync";
+import { draftReadProblem, loadScenes, moveRetryDelay, syncDrafts } from "./sync";
 
 const draft = { chapterId: "chapter-1", content: "A draft.", baseVersion: 4, savedAt: 123 };
+
+describe("offline scene list", () => {
+  it("remembers a successful list and falls back only when the network is unavailable", async () => {
+    const list = { scenes: [], placeholders: [] };
+    mocks.scenes.mockResolvedValueOnce(list);
+    await expect(loadScenes("p")).resolves.toEqual({ data: list, offline: false });
+    expect(mocks.setScenes).toHaveBeenCalledWith("p", list);
+    mocks.scenes.mockRejectedValueOnce(new TypeError("offline"));
+    mocks.cachedScenes.mockResolvedValueOnce(list);
+    await expect(loadScenes("p")).resolves.toEqual({ data: list, offline: true });
+    mocks.scenes.mockRejectedValueOnce(new ApiError(403, "denied", null));
+    await expect(loadScenes("p")).rejects.toMatchObject({ status: 403 });
+    expect(mocks.cachedScenes).toHaveBeenCalledTimes(1);
+  });
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
