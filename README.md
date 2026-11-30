@@ -404,6 +404,10 @@ app and private API protected.
   **Open** a card to write that chapter.
 - **Scenes:** the **Scenes** view shows planned cards and cards matched to passages between
   scene breaks. Set each card's status to **Planned**, **Drafted**, **Revising** or **Done**.
+  **When** says when the scene happens in the story, in your own words, and **How long** how long
+  it lasts. Lantern places dates (`14 June 1888`), day numbers (`Day 3`) and times of day
+  (`evening`, `9:30 pm`) on the story timeline, and says under the field how it reads what you
+  typed; anything else (`Before the war`) is kept as written but not placed.
   In-text cards show their word counts and excerpts; **Open** takes you to the
   passage in **Write**. For a passage with no card, use **Add card** or **This is…** to link
   a planned card. Check suggested matches with **Looks right** or **Not this one**.

@@ -107,6 +107,16 @@ export interface SceneMeta {
   unlinked_at: string | null;
   /** Title of the card holding this recently merged passage, when known. */
   merged_into: string | null;
+  /** When the scene happens in the story, as the writer typed it (see shared/storyTime.ts). */
+  story_time: string;
+  /** How long it lasts in the story, as typed. */
+  story_duration: string;
+  /** story_time as Lantern reads it: null when it can't be placed on the timeline. */
+  story_kind: "date" | "day" | null;
+  story_at: number | null;
+  story_precision: "day" | "part" | "minute" | null;
+  /** story_duration in minutes, or null. */
+  story_minutes: number | null;
   created_at: string;
   updated_at: string;
 }

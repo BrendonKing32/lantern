@@ -1,3 +1,4 @@
+import { parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, splitScenes, takePassage } from "../../shared/scenes";
 import type { SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
@@ -15,7 +16,23 @@ import { snapshotBeforeSave } from "./history";
 // unassigned scenes).
 
 const SCENE_COLS =
-  "id, project_id, chapter_id, title, summary, pov, location, status, position, created_at, updated_at, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed";
+  "id, project_id, chapter_id, title, summary, pov, location, status, position, created_at, updated_at, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed, " +
+  "story_time, story_duration, story_kind, story_at, story_precision, story_minutes";
+
+/** A story time and duration as typed, with how Lantern reads them (shared/storyTime.ts). */
+function storyFields(time: string, duration: string) {
+  const parsed = parseStoryTime(time);
+  return {
+    story_time: time, story_duration: duration,
+    story_kind: parsed?.kind ?? null, story_at: parsed?.at ?? null, story_precision: parsed?.precision ?? null,
+    story_minutes: parseDuration(duration),
+  };
+}
+
+function storyText(value: unknown, name: string): string {
+  if (typeof value !== "string") throw new HttpError(400, `${name} must be text`);
+  return value.trim().slice(0, 80);
+}
 
 type SceneRow = Omit<SceneMeta, "in_text" | "unconfirmed" | "excerpt" | "passage_index" | "merged_into"> &
   Omit<SceneSyncRow, "chapter_id"> & { chapter_id: string | null };
@@ -137,6 +154,7 @@ async function insertScene(env: Env, projectId: string, chapterId: string | null
     unconfirmed: false,
     unlinked_at: null,
     merged_into: null,
+    ...storyFields("", ""),
     created_at: ts,
     updated_at: ts,
   };
@@ -178,8 +196,10 @@ export const updateScene: Handler = async (req, env, p) => {
   const scene = await getSceneRow(env, p.id);
   const b = await body<{
     title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; status?: unknown; chapter_id?: unknown;
-    link?: unknown; unlink?: unknown; confirm?: unknown;
+    link?: unknown; unlink?: unknown; confirm?: unknown; story_time?: unknown; story_duration?: unknown;
   }>(req);
+  const storyTime = b.story_time === undefined ? scene.story_time : storyText(b.story_time, "story_time");
+  const storyDuration = b.story_duration === undefined ? scene.story_duration : storyText(b.story_duration, "story_duration");
   for (const field of ["title", "summary", "pov", "location"] as const) {
     if (b[field] !== undefined && typeof b[field] !== "string") {
       throw new HttpError(400, `${field} must be a string`);
@@ -254,6 +274,8 @@ export const updateScene: Handler = async (req, env, p) => {
     unlinked_at: linkedPassage || b.unlink ? null : scene.unlinked_at,
     unconfirmed: linkedPassage || b.confirm || b.unlink ? false : !!scene.unconfirmed,
     status: linkedPassage && scene.status === "planned" ? "drafted" : b.status === undefined ? scene.status : b.status,
+    // The parsed values are always written with the text they come from.
+    ...storyFields(storyTime, storyDuration),
   };
   const fields: string[] = [];
   const values: (string | number | null)[] = [];
@@ -262,6 +284,9 @@ export const updateScene: Handler = async (req, env, p) => {
   if (b.summary !== undefined) field("summary", updated.summary);
   if (b.pov !== undefined) field("pov", updated.pov);
   if (b.location !== undefined) field("location", updated.location);
+  if (b.story_time !== undefined || b.story_duration !== undefined) {
+    for (const name of ["story_time", "story_duration", "story_kind", "story_at", "story_precision", "story_minutes"] as const) field(name, updated[name]);
+  }
   if (b.status !== undefined || linkedPassage) field("status", updated.status);
   if (moved) field("chapter_id", updated.chapter_id);
   if (moved || linkedPassage) field("position", updated.position);

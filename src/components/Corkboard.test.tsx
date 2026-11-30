@@ -12,7 +12,7 @@ describe("corkboard scene strips", () => {
     const scenes: SceneMeta[] = Array.from({ length: 8 }, (_, i) => ({
       id: `s${i}`, project_id: "p", chapter_id: "c", title: `Scene ${i}`, summary: "", pov: "", location: "",
       status: "drafted" as const, position: i, in_text: true, word_count: i + 1, excerpt: "", passage_index: i,
-      unconfirmed: false, unlinked_at: null, merged_into: null, created_at: "", updated_at: "",
+      unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null, created_at: "", updated_at: "",
     })).reverse();
     scenes.push({ ...scenes[0], id: "planned", title: "Planned", in_text: false, passage_index: null });
     const html = renderToStaticMarkup(<Corkboard

@@ -870,7 +870,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   const updateScene = async (
     scene: SceneMeta,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => {
