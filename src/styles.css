@@ -2136,6 +2136,62 @@ select {
 .share-actions {
   margin-top: 0.7rem;
 }
+.share-link-controls h3 {
+  margin: 0 0 0.75rem;
+  font: 500 1.2rem/1.35 var(--font-prose);
+}
+.share-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.share-field {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.share-field input,
+.share-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--night);
+  color: var(--wick);
+}
+.share-field input::placeholder { color: var(--mark); }
+.share-filter {
+  margin-bottom: 0.8rem;
+  max-width: 16rem;
+}
+.share-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.share-check input { accent-color: var(--lamp); margin: 0; }
+.share-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.9rem;
+}
+.share-form-foot .share-check { margin-top: 0; }
+@media (max-width: 600px) {
+  .share-fields {
+    grid-template-columns: 1fr;
+  }
+  .share-form-foot {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
 .share-feedback {
   padding-top: 1rem;
 }
