@@ -1,7 +1,8 @@
 import { strToU8, zipSync } from "fflate";
 import { marked } from "marked";
 import { describe, expect, it } from "vitest";
-import { planFor, readImportFile } from ".";
+import { planFor } from ".";
+import { readImportFile } from "./read";
 import { parseDocx } from "./docx";
 import { parseXml, textOf } from "./xml";
 

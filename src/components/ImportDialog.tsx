@@ -2,11 +2,15 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { countWords } from "../../shared/wordcount";
 import { api, describeError } from "../api";
 import {
-  chapterToFrontMatter, defaultRule, frontMatterToChapter, ImportFileError, mergeWithPrevious, planFor, planStats, readImportFile,
+  chapterToFrontMatter, defaultRule, frontMatterToChapter, ImportFileError, mergeWithPrevious, planFor, planStats,
   rename, renameAct, splitAt, splitOptions, type ChapterRef, type ImportPlan, type ImportWarning, type ParsedFile, type SplitRule,
 } from "../import";
 import { stripMarkers } from "../import/comments";
 import { importRequest, paragraphStarts, type ImportResult } from "../import/request";
+
+// Reading .docx and .zip files needs a zip library, so the reader loads only
+// when a file is chosen. Importing needs a connection anyway.
+const loadImportReader = () => import("../import/read");
 
 interface Props {
   /** Add the chapters to the end of this novel; without it, the import makes a new novel. */
@@ -62,6 +66,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
     if (!file) return;
     setError("");
     try {
+      const { readImportFile } = await loadImportReader();
       const result = readImportFile(file.name, new Uint8Array(await file.arrayBuffer()));
       const chosen = result.kind === "blocks" ? defaultRule(result) : null;
       setFileName(file.name);

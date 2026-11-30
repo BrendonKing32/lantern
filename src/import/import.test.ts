@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { markdownZip } from "../export";
 import {
   chapterToFrontMatter, defaultRule, frontMatterToChapter, ImportFileError, mergeWithPrevious, planFor, planStats,
-  readImportFile, rename, renameAct, splitAt, splitOptions, MAX_CHAPTER_BYTES, MAX_IMPORT_CHAPTERS, type ImportPlan,
+  rename, renameAct, splitAt, splitOptions, MAX_CHAPTER_BYTES, MAX_IMPORT_CHAPTERS, type ImportPlan,
 } from ".";
 import { parseMarkdown } from "./markdown";
+import { readImportFile } from "./read";
 import { escapeMarkdown, isSceneBreak } from "./split";
 import { parseText } from "./text";
 
