@@ -1,9 +1,16 @@
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { useRoute } from "./router";
 import { ProjectList } from "./components/ProjectList";
-import { ProjectView } from "./components/ProjectView";
 import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
 import { SyncNotice } from "./components/SyncNotice";
+
+// The novel view brings the editor (CodeMirror, grammar checks, drag-and-drop),
+// which is most of the app's code, so it loads on its own when a novel opens.
+// main.tsx also fetches it once the page has loaded, so it opens instantly and
+// the service worker keeps it for offline use.
+export const loadProjectView = () => import("./components/ProjectView");
+const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.ProjectView })));
 
 export function App() {
   const { projectId, chapterId, shareToken, changelog } = useRoute();
@@ -13,11 +20,39 @@ export function App() {
       {changelog ? (
         <Changelog />
       ) : projectId ? (
-        <ProjectView key={projectId} projectId={projectId} chapterId={chapterId} />
+        <OpenFailed key={projectId}>
+          <Suspense fallback={<div className="screen-message">Opening…</div>}>
+            <ProjectView projectId={projectId} chapterId={chapterId} />
+          </Suspense>
+        </OpenFailed>
       ) : (
         <ProjectList />
       )}
       <SyncNotice />
     </>
   );
+}
+
+// Without this, a novel view that can't load (offline before the editor was
+// ever saved on this device, say) would leave a blank page.
+export class OpenFailed extends Component<{ children: ReactNode }, { error?: Error }> {
+  state: { error?: Error } = {};
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return (
+      <div className="screen-message" role="alert">
+        <p>This novel didn't open.</p>
+        <p className="screen-message-detail">{error.message}</p>
+        <button className="btn" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
 }

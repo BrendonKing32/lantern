@@ -6,7 +6,7 @@ import { navigate } from "../router";
 import { loadShelf } from "../sync";
 import { TodayPanel } from "./TodayPanel";
 import { ClaudePanel } from "./ClaudePanel";
-import { LanternMark } from "./ProjectView";
+import { LanternMark } from "./LanternMark";
 import { ago } from "../when";
 import type { DeletedProject, ProjectSummary } from "../../shared/types";
 
