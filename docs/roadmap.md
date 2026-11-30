@@ -29,6 +29,8 @@ straight, writing away from the desk, and the work that comes after revision.
 
 ### 1. Import a manuscript
 
+Spec: [`import.md`](design/import.md).
+
 **Why first:** every other feature needs the book to be in Lantern. Today a writer with a
 manuscript in progress has to paste it in chapter by chapter.
 
