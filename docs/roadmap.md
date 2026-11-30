@@ -29,7 +29,7 @@ straight, writing away from the desk, and the work that comes after revision.
 
 ### 1. Import a manuscript
 
-Spec: [`import.md`](design/import.md).
+Spec: [`import.md`](design/import.md). **Shipped** (#143).
 
 **Why first:** every other feature needs the book to be in Lantern. Today a writer with a
 manuscript in progress has to paste it in chapter by chapter.
@@ -42,6 +42,8 @@ manuscript in progress has to paste it in chapter by chapter.
   and nothing else. Imported words don't count toward daily words or the streak.
 
 ### 2. Story timeline
+
+Spec: [`timeline.md`](design/timeline.md).
 
 **Why:** novels with several points of view or flashbacks go wrong on *when* things happen. The
 continuity check already looks for timeline problems, but it has to guess from the prose.
