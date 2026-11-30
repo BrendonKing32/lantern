@@ -109,3 +109,44 @@ describe("Clay theme", () => {
     expect(attributes.get("data-theme")).toBe("clay");
   });
 });
+
+describe("GitHub Light theme", () => {
+  let attributes: Map<string, string>;
+  let browserColor: Map<string, string>;
+
+  beforeEach(() => {
+    const saved = new Map<string, string>();
+    attributes = new Map();
+    browserColor = new Map();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    });
+    vi.stubGlobal("document", {
+      documentElement: {
+        setAttribute: (name: string, value: string) => attributes.set(name, value),
+        removeAttribute: (name: string) => attributes.delete(name),
+      },
+      querySelector: (selector: string) => selector === 'meta[name="theme-color"]'
+        ? { setAttribute: (name: string, value: string) => browserColor.set(name, value) }
+        : null,
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("offers GitHub Light and restores the selection after a reload", () => {
+    expect(renderToStaticMarkup(createElement(ThemePicker))).toContain(
+      '<option value="github-light">GitHub Light</option>',
+    );
+
+    setTheme("github-light");
+    expect(attributes.get("data-theme")).toBe("github-light");
+    expect(browserColor.get("content")).toBe("#ffffff");
+
+    attributes.clear();
+    initTheme();
+    expect(getTheme()).toBe("github-light");
+    expect(attributes.get("data-theme")).toBe("github-light");
+  });
+});
