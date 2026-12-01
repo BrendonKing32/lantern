@@ -9,6 +9,7 @@ import { body, cleanTitle, HttpError, json, newId, now, type Handler } from "../
 import { afterChapterWrite, matchCards, type SceneSyncRow } from "../sceneSync";
 import { writeChapter } from "./chapters";
 import { snapshotBeforeSave } from "./history";
+import { deleteAttachmentObjects } from "./attachments";
 
 // Scene cards belong to a novel. A chapter is optional: a scene with no
 // chapter is "unassigned" and can be placed in (or taken out of) a chapter
@@ -343,7 +344,15 @@ export const updateScene: Handler = async (req, env, p) => {
 export const deleteScene: Handler = async (_req, env, p) => {
   const scene = await getSceneRow(env, p.id);
   if (scene.chapter_id) await assertChapterUnlocked(env, scene.chapter_id);
+  const { results: attachments } = await env.DB.prepare(
+    "SELECT id, project_id FROM attachments WHERE scene_id = ?",
+  ).bind(scene.id).all<{ id: string; project_id: string }>();
   const result = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM attachments WHERE scene_id = ? AND EXISTS (
+      SELECT 1 FROM scenes WHERE id = ? AND chapter_id IS ? AND
+        (chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters WHERE id = scenes.chapter_id
+          AND (moving_until IS NULL OR moving_until <= ?))))`)
+      .bind(scene.id, scene.id, scene.chapter_id, now()),
     env.DB.prepare(`DELETE FROM scenes WHERE id = ? AND chapter_id IS ? AND
       (chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters WHERE id = scenes.chapter_id
         AND (moving_until IS NULL OR moving_until <= ?)))`).bind(scene.id, scene.chapter_id, now()),
@@ -353,6 +362,7 @@ export const deleteScene: Handler = async (_req, env, p) => {
     if (scene.chapter_id) await assertChapterUnlocked(env, scene.chapter_id);
     throw new HttpError(409, sceneListError);
   }
+  await deleteAttachmentObjects(env, attachments);
   return json({ ok: true });
 };
 

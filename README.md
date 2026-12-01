@@ -126,8 +126,10 @@ npx wrangler r2 bucket create lantern-backups
 
 The Worker runs the backup at 03:17 UTC. Each complete backup contains a
 restorable SQL export of every D1 table, every object in `lantern-manuscripts`
-(including chapter history), and a manifest. Backups older than 30 days are
-deleted. A backup is marked complete only when it is a consistent snapshot of
+(including chapter history and attachments), and a manifest. Attachments are
+included with each nightly copy, so the 1 GB attachment limit can use about 30 GB
+across the 30 days of retained backups. Backups older than 30 days are deleted.
+A backup is marked complete only when it is a consistent snapshot of
 both stores: after copying the objects, the Worker exports the database again
 and lists the bucket again, and it writes the manifest only if the second export
 is identical to the first and every object (chapters and history alike) still
@@ -153,8 +155,9 @@ npx wrangler d1 execute lantern-db --remote --file .\database.sql
 .\scripts\restore-r2-backup.ps1 -BackupId <backup-id>
 ```
 
-The PowerShell script restores the listed manuscript and history objects into
-`lantern-manuscripts`, overwriting matching keys without deleting any others.
+The PowerShell script restores the listed manuscript, history and attachment
+objects into `lantern-manuscripts`, overwriting matching keys without deleting
+any others. Attachments are restored with the manuscript.
 
 ## Claude (optional)
 

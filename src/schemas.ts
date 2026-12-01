@@ -5,6 +5,8 @@ import {
   DIALECTS,
   type Act,
   type AiStatus,
+  type Attachment,
+  type AttachmentUsage,
   type BibleEntry,
   type BibleEntryDraft,
   type BookCheckEvent,
@@ -139,6 +141,30 @@ export const bibleEntry: Check<BibleEntry> = object({
   body: string,
   created_at: string,
   updated_at: string,
+});
+
+export const attachment: Check<Attachment> = object({
+  id: string,
+  project_id: string,
+  entry_id: nullable(string),
+  scene_id: nullable(string),
+  name: string,
+  caption: string,
+  kind: literal("image", "pdf"),
+  content_type: string,
+  bytes: number,
+  width: nullable(number),
+  height: nullable(number),
+  has_thumb: boolean,
+  position: number,
+  created_at: string,
+  updated_at: string,
+});
+
+export const attachmentUsage: Check<AttachmentUsage> = object({
+  used: number,
+  limit: number,
+  per_file: number,
 });
 
 export const bibleEntryDraft: Check<BibleEntryDraft> = object({

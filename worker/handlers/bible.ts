@@ -3,6 +3,7 @@ import type { BibleEntry, BibleKind } from "../../shared/types";
 import { requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
+import { deleteAttachmentObjects } from "./attachments";
 
 const MAX_BIBLE_BODY = 200_000;
 export const BIBLE_COLS = "id, project_id, kind, name, aliases, body, created_at, updated_at";
@@ -120,6 +121,16 @@ export const updateEntry: Handler = async (req, env, p) => {
 
 export const deleteEntry: Handler = async (_req, env, p) => {
   const entry = await requireEntry(env, p.id);
-  await env.DB.prepare("UPDATE bible_entries SET deleted_at = ? WHERE id = ?").bind(now(), entry.id).run();
+  const { results: attachments } = await env.DB.prepare(
+    "SELECT id, project_id FROM attachments WHERE entry_id = ?",
+  ).bind(entry.id).all<{ id: string; project_id: string }>();
+  const ts = now();
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM attachments WHERE entry_id = ? AND EXISTS (
+      SELECT 1 FROM bible_entries WHERE id = ? AND project_id = ? AND deleted_at IS NULL)`)
+      .bind(entry.id, entry.id, entry.project_id),
+    env.DB.prepare("UPDATE bible_entries SET deleted_at = ? WHERE id = ?").bind(ts, entry.id),
+  ]);
+  await deleteAttachmentObjects(env, attachments);
   return json({ ok: true });
 };
