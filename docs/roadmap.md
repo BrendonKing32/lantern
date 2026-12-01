@@ -88,6 +88,8 @@ Spec: [`attachments.md`](design/attachments.md).
 
 ### 6. Submission tracker
 
+Spec: [`submissions.md`](design/submissions.md).
+
 **Why:** querying agents or submitting to magazines is a project of its own, usually kept in a
 spreadsheet.
 
