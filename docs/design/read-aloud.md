@@ -27,10 +27,15 @@ Margin notes are described in the README (**Using it → Notes**) and live in
 1. **The browser speaks; Lantern sends nothing anywhere.** Read aloud uses the Web Speech API
    (`window.speechSynthesis`) and nothing else: no Worker route, no migration, no new dependency,
    no Claude. It works offline.
-2. **Only voices that run on the device are offered.** A `SpeechSynthesisVoice` with
-   `localService === false` (Chrome's "Google …" voices, for example) sends the text to a server, so
-   it is never listed or used, even if it is the browser's default. If the device has no local
-   voice, **Read aloud** is disabled and says why (section 4.6).
+2. **Only voices that run on the device are offered, unless the writer opts in.** A
+   `SpeechSynthesisVoice` with `localService === false` (Chrome's "Google …" voices, for example)
+   sends the text to a server, so by default it is never listed or used, even if it is the
+   browser's default. *(Revised after step 2: the player's **Voice** menu has an **Online voices**
+   checkbox, off by default and kept per device in `lantern:readAloud:online`. When on, online
+   voices are listed after local ones, labelled "· online", and a local voice is still preferred
+   unless an online one was chosen. Lantern never speaks with no voice set, since the browser's
+   default may be online. A browser with only online voices can open **Read aloud**; the player
+   then explains and offers the checkbox.)
 3. **One sentence is one utterance.** Lantern speaks a sentence, waits for it to end, then speaks the
    next. It never relies on `boundary` events (missing or inaccurate in several browsers) and never
    queues the whole chapter (Chrome stops long utterances part-way). The highlight is therefore
