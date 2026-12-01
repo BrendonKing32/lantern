@@ -69,9 +69,13 @@ the README (**Using it → History**) and `worker/handlers/history.ts`.
 
 | Step | File |
 |---|---|
-| 1 | `0027_recipients.sql` |
-| 2 | `0028_letters.sql` |
-| 3 | `0029_submissions.sql` |
+| 1 | `0028_recipients.sql` |
+| 2 | `0029_letters.sql` |
+| 3 | `0030_submissions.sql` |
+
+`0027` is taken by research attachments ([`attachments.md`](attachments.md), step 1), which lands
+first. If another migration reaches `main` before a step here, use the next free number and say so
+in the pull request.
 
 Step 4 needs no migration. Each migration starts with a one-line comment saying why it exists.
 Each step adds its tables to `TABLES` in `worker/backups.ts`.
@@ -80,7 +84,7 @@ Each step adds its tables to `TABLES` in `worker/backups.ts`.
 
 ## 4. Step 1: where to submit
 
-### 4.1 Data (`0027_recipients.sql`)
+### 4.1 Data (`0028_recipients.sql`)
 
 ```sql
 -- Keep the agents, publishers and magazines a writer may submit a novel to.
@@ -158,7 +162,7 @@ Limits, checked by the Worker: `name` 1 to 200 characters, `organisation` and `s
 
 ## 5. Step 2: query letter and synopsis
 
-### 5.1 Data (`0028_letters.sql`)
+### 5.1 Data (`0029_letters.sql`)
 
 ```sql
 -- Keep a novel's query letters and synopses, with their own History, apart from the chapters.
@@ -265,7 +269,7 @@ Letters save like chapters, simplified:
 
 ## 6. Step 3: submissions, replies and reminders
 
-### 6.1 Data (`0029_submissions.sql`)
+### 6.1 Data (`0030_submissions.sql`)
 
 ```sql
 -- Record each time a novel is sent out, what went, and every reply.
