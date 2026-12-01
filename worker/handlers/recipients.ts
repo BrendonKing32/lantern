@@ -155,9 +155,10 @@ export const updateRecipient: Handler = async (req, env, p) => {
   const wantsQuery = input.wants_query === undefined ? current.wants_query : booleanValue(input.wants_query, "wants_query");
   const wantsSynopsis = input.wants_synopsis === undefined ? current.wants_synopsis : booleanValue(input.wants_synopsis, "wants_synopsis");
   const sampleUnit = input.sample_unit === undefined ? current.sample_unit : cleanSampleUnit(input.sample_unit);
-  const sampleAmount = input.sample_amount === undefined && input.sample_unit === undefined
-    ? current.sample_amount
-    : cleanSample(sampleUnit, input.sample_amount ?? null);
+  // Changing only the unit keeps the amount already stored; clearing the unit clears it.
+  const sampleAmount = input.sample_amount !== undefined
+    ? cleanSample(sampleUnit, input.sample_amount)
+    : !sampleUnit ? null : current.sample_amount ?? cleanSample(sampleUnit, undefined);
   const responseDays = input.response_days === undefined ? current.response_days : cleanResponseDays(input.response_days);
   const noReplyMeansNo = input.no_reply_means_no === undefined ? current.no_reply_means_no : booleanValue(input.no_reply_means_no, "no_reply_means_no");
   const exclusive = input.exclusive === undefined ? current.exclusive : booleanValue(input.exclusive, "exclusive");

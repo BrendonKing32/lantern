@@ -67,6 +67,25 @@ describe("submission recipients routes", () => {
     expect(await (await request("/api/projects/p/recipients")).json()).toMatchObject([{ id: first.id }]);
   });
 
+  it("keeps the sample amount when only the unit changes, and clears it with the unit", async () => {
+    const created = await (await request("/api/projects/p/recipients", "POST", {
+      kind: "agent", name: "Agent", sample_unit: "chapters", sample_amount: 3,
+    })).json() as { id: string };
+
+    const unitOnly = await request(`/api/recipients/${created.id}`, "PATCH", { sample_unit: "pages" });
+    expect(unitOnly.status).toBe(200);
+    expect(await unitOnly.json()).toMatchObject({ sample_unit: "pages", sample_amount: 3 });
+
+    const amountOnly = await request(`/api/recipients/${created.id}`, "PATCH", { sample_amount: 50 });
+    expect(await amountOnly.json()).toMatchObject({ sample_unit: "pages", sample_amount: 50 });
+
+    const cleared = await request(`/api/recipients/${created.id}`, "PATCH", { sample_unit: "" });
+    expect(await cleared.json()).toMatchObject({ sample_unit: "", sample_amount: null });
+
+    expect((await request(`/api/recipients/${created.id}`, "PATCH", { sample_unit: "words" })).status).toBe(400);
+    expect((await request(`/api/recipients/${created.id}`, "PATCH", { sample_amount: 10 })).status).toBe(400);
+  });
+
   it("copies selected live contacts to the end of another novel", async () => {
     const original = await (await request("/api/projects/other/recipients", "POST", {
       kind: "competition", name: "Annual Prize", submit_at: "https://example.test/guidelines",
