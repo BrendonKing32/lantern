@@ -444,6 +444,13 @@ app and private API protected.
   passage, but not edit what a reader wrote. An MCP connection can read notes;
   a read-and-edit connection can also add them. Notes need a connection and stay
   private: they are not part of the chapter, its word count, search, exports or review links.
+- **Read aloud:** choose **More → Read aloud** to hear the chapter from the caret, or select a
+  passage to hear just that. The sentence being read is highlighted and the page follows it; if you
+  scroll away, **Follow** brings it back. **Back** and **Forward** move a sentence at a time,
+  **Pause** stops at the sentence and **Resume** starts it again, and **Stop** ends reading. Keep
+  writing while you listen: reading keeps its place. **Voice** chooses the voice and speed, kept
+  on this device. Lantern uses only the speech voices on your device, so the text never leaves it,
+  and it works offline. Browsers without local voices can't read aloud.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
   drafts saved on this device. Choose whether to match case, then open a result to jump to it
   in the chapter editor. Search shows up to 500 matches at a time. **Replace across the book**

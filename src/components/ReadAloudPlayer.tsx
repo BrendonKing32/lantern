@@ -1,0 +1,92 @@
+import type { ReaderState } from "../readAloud";
+import { MAX_RATE, MIN_RATE, voiceLabel } from "../readAloudSettings";
+
+interface Props {
+  state: ReaderState;
+  error: string | null;
+  /** The page stopped following because the writer scrolled away. */
+  followPaused: boolean;
+  voices: SpeechSynthesisVoice[];
+  voice: SpeechSynthesisVoice | null;
+  rate: number;
+  onBack: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onForward: () => void;
+  onStop: () => void;
+  onFollow: () => void;
+  onVoice: (voiceURI: string) => void;
+  onRate: (rate: number) => void;
+}
+
+const STATE_TEXT: Record<ReaderState, string> = { idle: "", speaking: "Reading", paused: "Paused", finished: "Finished" };
+
+/** Text-style glyphs (U+FE0E), so no platform draws them as emoji. */
+const glyph = (g: string) => <span className="read-aloud-glyph" aria-hidden="true">{g}{"︎"}</span>;
+
+/** The controls shown while the chapter is read aloud. */
+export function ReadAloudPlayer({
+  state, error, followPaused, voices, voice, rate,
+  onBack, onPause, onResume, onForward, onStop, onFollow, onVoice, onRate,
+}: Props) {
+  const reading = state === "speaking" || state === "paused";
+  return (
+    <div className="read-aloud" role="region" aria-label="Read aloud">
+      {error ? (
+        <p className="read-aloud-error" role="alert">{error}</p>
+      ) : (
+        <span className="read-aloud-state" aria-live="polite">{STATE_TEXT[state]}</span>
+      )}
+      <div className="read-aloud-controls">
+        <button className="btn btn-quiet" disabled={!reading} aria-label="Back" title="Previous sentence" onClick={onBack}>
+          {glyph("⏮")}<span className="read-aloud-label">Back</span>
+        </button>
+        {state === "paused" ? (
+          <button className="btn btn-quiet" aria-label="Resume" onClick={onResume}>
+            {glyph("▶")}<span className="read-aloud-label">Resume</span>
+          </button>
+        ) : (
+          <button className="btn btn-quiet" disabled={!reading} aria-label="Pause" onClick={onPause}>
+            {glyph("⏸")}<span className="read-aloud-label">Pause</span>
+          </button>
+        )}
+        <button className="btn btn-quiet" disabled={!reading} aria-label="Forward" title="Next sentence" onClick={onForward}>
+          {glyph("⏭")}<span className="read-aloud-label">Forward</span>
+        </button>
+        <button className="btn btn-quiet" aria-label="Stop" onClick={onStop}>
+          {glyph("■")}<span className="read-aloud-label">Stop</span>
+        </button>
+        {followPaused && reading && (
+          <button className="btn btn-quiet" title="Bring the sentence being read back into view" onClick={onFollow}>
+            Follow
+          </button>
+        )}
+      </div>
+      <details className="read-aloud-voice">
+        <summary className="btn btn-quiet">Voice</summary>
+        <div className="read-aloud-voice-menu">
+          <label>
+            <span>Voice</span>
+            <select className="theme-picker" value={voice?.voiceURI ?? ""} onChange={(e) => onVoice(e.target.value)}>
+              {voices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>{voiceLabel(v)}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Speed {rate.toFixed(1)}×</span>
+            <input
+              type="range"
+              min={MIN_RATE}
+              max={MAX_RATE}
+              step={0.1}
+              value={rate}
+              onChange={(e) => onRate(Number(e.target.value))}
+            />
+          </label>
+          <p className="read-aloud-hint">Only voices on this device are used, so your text never leaves it. Kept on this device.</p>
+        </div>
+      </details>
+    </div>
+  );
+}
