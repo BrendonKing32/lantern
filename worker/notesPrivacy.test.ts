@@ -39,6 +39,12 @@ describe("margin note privacy", () => {
       (id, project_id, entry_id, name, caption, content_type, bytes, position, created_at, updated_at)
       VALUES ('a', 'p', 'e', 'Private map', 'Private map', 'image/jpeg', 42, 0, ?, ?)`)
       .run(timestamp, timestamp);
+    db.raw.prepare("INSERT INTO scenes (id, project_id, chapter_id, title, position, created_at, updated_at) VALUES ('sc', 'p', 'c', 'Card', 0, ?, ?)")
+      .run(timestamp, timestamp);
+    db.raw.prepare(`INSERT INTO attachments
+      (id, project_id, scene_id, name, caption, content_type, bytes, position, created_at, updated_at)
+      VALUES ('a2', 'p', 'sc', 'Secret photo.pdf', 'Secret photo caption', 'application/pdf', 42, 0, ?, ?)`)
+      .run(timestamp, timestamp);
     bucket.objects.set("projects/p/chapters/c.md", manuscript);
 
     const request = (method: string, path: string, body?: unknown) => worker.fetch(new Request(`https://lantern.test${path}`, {
@@ -87,6 +93,12 @@ describe("margin note privacy", () => {
     await bookCheck.text();
     expect(JSON.stringify(checks.chapter.mock.calls)).not.toContain(privateNote);
     expect(JSON.stringify(checks.book.mock.calls)).not.toContain(privateNote);
+    // The card and the entry do reach the checks, so their attachments would show here if they leaked.
+    expect(JSON.stringify(checks.book.mock.calls)).toContain("Card");
+    for (const attachmentText of ["Private map", "Secret photo"]) {
+      expect(JSON.stringify(checks.chapter.mock.calls)).not.toContain(attachmentText);
+      expect(JSON.stringify(checks.book.mock.calls)).not.toContain(attachmentText);
+    }
     expect(checks.chapter.mock.calls[0][1].chapter.content).toBe(manuscript);
     expect(checks.book.mock.calls[0][1].chapters[0].content).toBe(manuscript);
   });
