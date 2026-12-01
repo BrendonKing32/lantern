@@ -42,8 +42,9 @@ are `worker/backups.ts`.
    cached forever and keeps backups' version checks simple.
 5. **Limits:** 20 MB per file and 1 GB across all novels, counted from the stored originals
    (thumbnails don't count). The writer sees how much is used whenever they attach.
-6. **Attachments go where their owner goes.** They stay with a novel in the trash and return when
-   it's restored. Deleting a scene card or a story guide entry deletes its attachments, after the
+6. **Attachments go where their owner goes.** They are hidden while their owner is: with a novel
+   in the trash, and with a scene card whose chapter is in the trash. They return when that is
+   restored. Deleting a scene card or a story guide entry deletes its attachments, after the
    confirm says so. Removing one attachment deletes it after asking. There is no trash for
    attachments.
 7. **Private, like margin notes.** Attachments are served only on private, Access-protected routes
@@ -67,10 +68,8 @@ are `worker/backups.ts`.
 
 ## 3. Migrations
 
-| Step | File |
-|---|---|
-| 1 | `0027_attachments.sql` |
-
+Step 1 adds **the next numbered migration** after the last one on `main` when the step is built,
+named `NNNN_attachments.sql`. Other Phase 3 specs add migrations too, so don't fix the number here.
 Steps 2 and 3 need no migration. Each migration starts with a one-line comment saying why it
 exists. The new table goes in `TABLES` in `worker/backups.ts`, with its `DELETE` placed before the
 tables it references (`scenes`, `bible_entries`, `projects`).
@@ -81,7 +80,7 @@ tables it references (`scenes`, `bible_entries`, `projects`).
 
 This step is the Worker, the types and the client API only. No UI.
 
-### 4.1 Data (`0027_attachments.sql`)
+### 4.1 Data (`NNNN_attachments.sql`, section 3)
 
 ```sql
 -- Keep the images and PDFs a writer attaches to story guide entries and scene cards.
@@ -148,15 +147,15 @@ A `multipart/form-data` body with:
 | Field | Required | Meaning |
 |---|---|---|
 | `file` | yes | The original. |
-| `thumb` | images | The thumbnail (4.6). Ignored for PDFs. |
-| `entry_id` or `scene_id` | exactly one | The owner, which must belong to this novel and not be deleted. |
+| `thumb` | images | The thumbnail (5.2). Ignored for PDFs. |
+| `entry_id` or `scene_id` | exactly one | The owner, which must belong to this novel and be visible (4.4). |
 | `width`, `height` | images | Whole numbers from 1 to 50 000. |
 | `caption` | no | Up to 200 characters, trimmed. |
 
 The Worker:
 
-1. Checks the owner exists in this novel (a deleted entry, a deleted novel or a card from another
-   novel is 404). A card whose chapter is mid-move (`moving_until`) is fine: attachments don't
+1. Checks the owner is in this novel and visible (4.4): a deleted entry, a card in a deleted
+   chapter, a deleted novel or an owner from another novel is 404. A card whose chapter is mid-move (`moving_until`) is fine: attachments don't
    touch chapter text.
 2. Reads the first 16 bytes of `file` and sets `content_type` from them, refusing anything else with
    415:
@@ -192,7 +191,15 @@ memory; don't raise the limit without moving to a streamed upload.
 | `GET /api/attachments/:id` | The original. `?download=1` sets `Content-Disposition: attachment`. |
 | `GET /api/attachments/:id/thumb` | The thumbnail; 404 when `has_thumb` is 0. |
 
-An attachment in a deleted novel, or whose owner is deleted, is 404 on every route.
+**Visibility.** An attachment is visible only while its owner is, using the owner's own rule:
+
+- An entry's attachment: the entry has `deleted_at IS NULL` and its novel isn't deleted.
+- A card's attachment: the card passes `VISIBLE` in `worker/handlers/scenes.ts`, so a card in a
+  deleted chapter hides its attachments, and they return when the chapter is restored. Export that
+  condition (or a helper built on it) and reuse it rather than copying the SQL.
+
+Every route in this section, and the list, apply this rule. An attachment that isn't visible is 404
+on every route and isn't in the list. Its file still counts toward the 1 GB total (decision 5).
 
 File responses set:
 
@@ -223,7 +230,8 @@ File responses set:
   ‹the same move-lock condition›)`), so a refused scene delete keeps its attachments.
   `deleteEntry` does the same for `entry_id` (entries are soft-deleted and nothing restores them,
   so their attachments go).
-- `deleteProject` and `restoreProject` are unchanged: attachments stay with a novel in the trash.
+- `deleteProject`, `restoreProject`, `deleteChapter` and `restoreChapter` are unchanged:
+  attachments are hidden and shown with their owner by the visibility rule (4.4), never deleted.
 
 ### 4.6 Orphans
 
@@ -260,7 +268,9 @@ attributes. Add `local.attachments(projectId)` and `local.setAttachments(project
   name cleaning; positions appended per owner.
 - A failed insert leaves no objects behind.
 - Serving: headers for an image and a PDF, `?download=1`, `304` on `If-None-Match`, 404 for a
-  deleted owner or novel, and the thumbnail route when there is none.
+  deleted entry or novel, and the thumbnail route when there is none.
+- A card in a deleted chapter: its attachments are 404 on every route and missing from the list,
+  and come back after the chapter is restored. The same for a novel in the trash.
 - Caption limits; reorder with missing, extra and foreign ids refused.
 - Deleting a scene card and an entry removes their rows and objects; a scene delete refused by the
   move lock keeps its attachments.
