@@ -57,6 +57,8 @@ continuity check already looks for timeline problems, but it has to guess from t
 
 ### 3. Writing on phones
 
+Spec: [`phone-writing.md`](design/phone-writing.md).
+
 **Why:** chapters open read-only on phones today, so the ten minutes on a train go unused.
 
 - An editor sized for a phone: plain text with the keyboard up, the save state visible, and no
