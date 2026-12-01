@@ -66,6 +66,8 @@ continuity check already looks for timeline problems, but it has to guess from t
 
 ### 4. Read aloud
 
+Spec: [`read-aloud.md`](design/read-aloud.md).
+
 **Why:** hearing prose is the fastest way to catch clumsy rhythm and missing words.
 
 - **Read aloud** in the editor uses the browser's speech voices, highlights the sentence being
