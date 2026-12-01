@@ -4156,7 +4156,7 @@ select {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.5rem;
-  width: min(100% - 2rem, calc(var(--measure) + 5rem));
+  width: min(100% - 2rem, 40rem);
   margin: 0 auto 0.5rem;
   padding: 0.4rem 0.6rem 0.4rem 0.9rem;
   border: 1px solid var(--rule);
@@ -4169,6 +4169,16 @@ select {
 .focus-mode .read-aloud {
   bottom: 3rem; /* clear of the focus bar */
   background: color-mix(in srgb, var(--shade) 85%, transparent);
+}
+/* A side panel (Notes, History) covers the right of the desk: keep the player clear of it,
+   so Resume is at hand after writing a note. On phones the panel covers the whole screen. */
+@media (min-width: 601px) {
+  .desk:has(> .history) .read-aloud {
+    width: auto;
+    max-width: 40rem;
+    margin-left: 1rem;
+    margin-right: calc(min(26rem, 100vw) + 1rem);
+  }
 }
 .read-aloud-state {
   min-width: 3.6rem;

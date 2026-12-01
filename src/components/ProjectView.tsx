@@ -33,6 +33,7 @@ import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
+import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { DIALECTS } from "../../shared/types";
 import type { Act, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
@@ -644,8 +645,17 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [focus, view, detail, selected, leaveFocus]);
   const enterFocusRef = useRef(enterFocus);
   enterFocusRef.current = enterFocus;
+  // Ctrl+Alt+P reads the open chapter aloud, or pauses and resumes it.
+  const canReadAloud = useRef(false);
+  canReadAloud.current = view === "write" && Boolean(selected) && readAloudUnavailable(voiceList) === null;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isReadAloudShortcut(e)) {
+        if (!canReadAloud.current) return;
+        e.preventDefault();
+        editorControls.current?.toggleReadAloud?.();
+        return;
+      }
       if (isFocusShortcut(e)) {
         e.preventDefault();
         if (focus) leaveFocus();
@@ -1351,7 +1361,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                     <button
                       className="btn btn-quiet"
                       disabled={!selected || readAloudBlocked !== null}
-                      title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection"}
+                      title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
                       onClick={() => {
                         closeMoreMenu();
                         editorControls.current?.readAloud?.();
