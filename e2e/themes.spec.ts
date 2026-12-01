@@ -55,7 +55,9 @@ test("exports a theme code and imports it as a new theme", async ({ page }) => {
   // Leaving the designer without saving puts the saved theme back.
   page.once("dialog", (d) => d.accept());
   await page.getByRole("link", { name: "Back to shelf" }).click();
-  expect(await page.evaluate(rootVar("--lamp"))).toBe("#f2c46d");
+  // The saved theme comes back when the designer closes, after the route changes.
+  await expect(page.getByRole("heading", { name: "Theme designer" })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(rootVar("--lamp"))).toBe("#f2c46d");
 
   await page.goto("/#/themes");
   await page.getByRole("button", { name: "Import theme code" }).click();
