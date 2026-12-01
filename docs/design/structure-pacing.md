@@ -32,12 +32,17 @@ in [`revision-workflow.md`](revision-workflow.md).
    counts, nothing cached between requests. The Worker already reads every chapter for the scene
    listing (`sceneListing` in `worker/handlers/scenes.ts`); this item reuses it. Unsynced offline
    drafts aren't counted, and the page says "Based on saved text".
+   This item stores nothing of its own, but `sceneListing` can still write: when a chapter's scene
+   cards are stale it calls `afterChapterWrite`, which re-matches cards to passages and updates
+   their rows. So the structure GET can update scene rows, exactly as opening **Scenes** does. That
+   is expected; don't work around it.
 3. **No Claude.** Every number comes from deterministic code in `shared/structure.ts`. Nothing
    leaves Lantern, and it works without a Claude key.
 4. **A scene is a passage of chapter text.** Scene lengths come from `splitScenes`
    (`shared/scenes.ts`), so a chapter with scene breaks but no cards still has measured scenes. A
    passage tied to an in-text card carries that card's title, point of view, location and status.
-   Cards not in the text have no words; they are counted as *planned* and never as length.
+   Cards not in the text have no words; they are counted as *not in the text* and never as length.
+   "Planned" on this page always means a card's status, never this.
 5. **Outliers are relative to the book's median, with fixed, explainable thresholds.** A chapter or
    scene is **long** at twice the median length or more, and **short** at half the median or less.
    Medians ignore empty chapters and scenes. Outliers are marked only when the book has at least 5
@@ -64,7 +69,7 @@ in [`revision-workflow.md`](revision-workflow.md).
 |---|---|
 | **Passage** | A stretch of chapter text between scene breaks (`***`, `---`, a lone `#`), from `splitScenes`. |
 | **Scene** | On this page, a passage. Named after its in-text card when it has one, else "Scene 3". |
-| **Planned scene** | A card that isn't tied to text, in a chapter or unassigned. It has no words. |
+| **Not in the text** | A card that isn't tied to a passage, in a chapter or unassigned, whatever its status. It has no words. |
 | **Median** | The middle length of the book's non-empty chapters (or scenes). |
 | **Long / short** | At least twice / at most half the median (decision 5). |
 | **Share** | A point of view's or location's words as a part of the words in passages with cards. |
@@ -115,7 +120,7 @@ export interface StructureChapter {
   words: number;            // chapters.word_count
   length: Length;           // null also for empty chapters
   scenes: StructureScene[]; // one per passage, in order
-  planned: number;          // cards in this chapter not tied to text
+  not_in_text: number;      // cards in this chapter not tied to a passage, any status
 }
 
 export interface BookStructure {
@@ -128,7 +133,7 @@ export interface BookStructure {
   chapters: StructureChapter[];
   status: Record<ChapterRevisionStatus, { chapters: number; words: number }>;
   scene_status: Record<SceneStatus, number>;              // count of all cards, in text or not
-  unassigned_planned: number;                             // cards with no chapter
+  unassigned: number;                                     // cards with no chapter, any status
 }
 
 export function measureBook(input: StructureInput): BookStructure;
@@ -167,7 +172,7 @@ export function lengthMark(words: number, median: number | null, marks: boolean)
     scene's segment gets an outline, and the label appears in its tooltip and in the expanded row.
   - A median line runs down the panel, labelled "Typical chapter: 2,940 words".
   - Selecting a row expands it to list its scenes: name (card title, or "Scene 3"), words, mark,
-    status, and "+2 planned" for cards not yet in the text. Selecting a scene opens the chapter at
+    status, and "+2 not in the text" for cards not tied to a passage. Selecting a scene opens the chapter at
     that passage (the same `revealScene` path **Timeline**'s **Show in chapter** uses). **Open**
     on a chapter row opens the chapter.
   - Below the minimums of decision 5: "Lengths are marked once the book has 5 chapters with text."
@@ -189,8 +194,8 @@ export function lengthMark(words: number, median: number | null, marks: boolean)
 - `lengthMark`: exactly 2× and ½× the median mark; just inside doesn't; 0 words and too few chapters
   never mark.
 - `measureBook`: passages become scenes in order with card titles and statuses from in-text cards;
-  passages without cards are untitled; cards not in the text count as planned per chapter and
-  unassigned; act totals; status totals by chapters and words; scene-status counts include cards in
+  passages without cards are untitled; cards not in the text count as `not_in_text` per chapter and
+  `unassigned`, whatever their status; act totals; status totals by chapters and words; scene-status counts include cards in
   and out of the text.
 - The route returns the structure for a seeded novel (real SQL and in-memory R2), 404s for another
   or deleted novel.
@@ -235,7 +240,7 @@ export interface ShareRow {
   name: string;             // display spelling (decision 6)
   words: number;            // words of its passages
   scenes: number;           // passages with it
-  planned: number;          // cards with it not in the text
+  not_in_text: number;      // cards with it not tied to a passage, any status
   /** Chapter ids where it has at least one passage, in reading order. */
   chapters: string[];
   /** Longest run between two of its passages, or from the start or to the end of the book. */
@@ -267,7 +272,7 @@ export interface BookStructure {
 
 - **Point of view** panel:
   - One row per point of view: name, words, share ("Mara · 41,300 words · 52% · 38 scenes"), and
-    "+3 planned" when it has planned cards. A last row "No point of view" for carded passages
+    "+3 not in the text" when it has cards not tied to a passage. A last row "No point of view" for carded passages
     without one, when there are any.
   - Under each row, a thin **presence strip** the width of the book: one cell per chapter in
     reading order, width by words, filled where the point of view has a passage. This makes long
@@ -296,7 +301,7 @@ export interface BookStructure {
   across paragraphs, no dialogue.
 - The moved dialogue tests still pass from `shared/`, and grammar checking is unchanged.
 - `measureBook`: names grouped ignoring case and spaces with the majority spelling; shares of carded
-  words; planned counts; the no-point-of-view, no-location and uncarded totals; presence chapters;
+  words; not-in-the-text counts; the no-point-of-view, no-location and uncarded totals; presence chapters;
   absence at the start, in the middle and at the end, and null with no passages; dialogue per scene,
   chapter and book.
 - The UI renders the point of view rows with presence strips and the long-absence line, the
@@ -310,7 +315,7 @@ export interface BookStructure {
 - A read-only tool `get_book_structure` (`worker/mcp/tools.ts`), taking `novel_id` and returning the
   same `BookStructure` as JSON, trimmed for size: scenes keep `passage_index`, `title`, `words`,
   `length`, `pov`, `location`, `status` and `dialogue_words`; chapters keep `id`, `title`, `act_id`,
-  `revision_status`, `words`, `length`, `planned`, `dialogue_words` and their scenes. Its description:
+  `revision_status`, `words`, `length`, `not_in_text`, `dialogue_words` and their scenes. Its description:
   "Measurements of the whole book: chapter and scene lengths with unusually long or short ones
   marked, revision status, each point of view's and location's share of the words, and dialogue
   per chapter. Computed from saved text and scene cards; reads no chapter text into the reply."
