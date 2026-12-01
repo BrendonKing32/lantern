@@ -25,7 +25,10 @@ import { waitForChapterActivity } from "../chapterActivity";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
 import { ReadAloud, type ReaderHost, type ReaderState, type Synth } from "../readAloud";
 import { Follower, noteTarget, readAloudShown, readingField, readingRange } from "../readAloudEditor";
-import { chooseVoice, clampRate, deviceVoices, readVoiceSettings, saveVoiceSettings, type VoiceSettings } from "../readAloudSettings";
+import {
+  NO_LOCAL_VOICE, chooseVoice, clampRate, deviceVoices, onlineVoices, readVoiceSettings, saveVoiceSettings, usableVoices,
+  type VoiceSettings,
+} from "../readAloudSettings";
 import { ReadAloudPlayer } from "./ReadAloudPlayer";
 import type { BibleEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
@@ -181,7 +184,10 @@ export function ChapterEditor({
   const [followPaused, setFollowPaused] = useState(false);
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(readVoiceSettings);
   const voiceList = useSyncExternalStore(deviceVoices.subscribe, deviceVoices.get, deviceVoices.get);
-  const voice = chooseVoice(voiceList.voices, voiceSettings, dialect);
+  const onlineOn = useSyncExternalStore(onlineVoices.subscribe, onlineVoices.get, onlineVoices.get);
+  const voices = usableVoices(voiceList.voices, onlineOn);
+  const hasOnlineVoices = voiceList.voices.some((v) => !v.localService);
+  const voice = chooseVoice(voices, voiceSettings, dialect);
   const speakWith = useRef({ voice, rate: voiceSettings.rate });
   speakWith.current = { voice, rate: voiceSettings.rate };
   const reader = useRef<ReadAloud | null>(null);
@@ -323,12 +329,32 @@ export function ChapterEditor({
   const startReading = () => {
     const v = view.current;
     if (!v || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    // Never fall back to the browser's default voice: it may be an online one.
+    const chosen = voiceFor(onlineVoices.get());
+    if (!chosen) {
+      reader.current?.stop();
+      setReaderError(NO_LOCAL_VOICE);
+      return;
+    }
+    setReaderError(null);
+    speakWith.current = { voice: chosen, rate: voiceSettings.rate };
     reader.current ??= new ReadAloud(readerHost, window.speechSynthesis as unknown as Synth, () => speakWith.current);
     follower.current.attach(v);
     const selection = v.state.selection.main;
     if (selection.empty) reader.current.start(selection.head);
     else reader.current.start(selection.from, selection.to);
   };
+  const voiceFor = (online: boolean) => chooseVoice(usableVoices(voiceList.voices, online), voiceSettings, dialect);
+  const changeOnline = (on: boolean) => {
+    onlineVoices.set(on);
+    if (on && readerError === NO_LOCAL_VOICE && readerState === "idle") startReading();
+  };
+  // Turning online voices off while one is reading, with no voice on the device to go on with.
+  useEffect(() => {
+    if (voice || (readerState !== "speaking" && readerState !== "paused")) return;
+    reader.current?.stop();
+    setReaderError(NO_LOCAL_VOICE);
+  }, [voice, readerState]);
   const startReadingRef = useRef(startReading);
   startReadingRef.current = startReading;
   const changeVoice = (update: Partial<VoiceSettings>) => {
@@ -1112,9 +1138,11 @@ export function ChapterEditor({
         state={readerState}
         error={readerError}
         followPaused={followPaused}
-        voices={voiceList.voices}
+        voices={voices}
         voice={voice}
         rate={voiceSettings.rate}
+        online={onlineOn}
+        hasOnline={hasOnlineVoices}
         onBack={() => reader.current?.back()}
         onPause={() => reader.current?.pause()}
         onResume={() => reader.current?.resume()}
@@ -1137,6 +1165,7 @@ export function ChapterEditor({
         }}
         onVoice={(voiceURI) => changeVoice({ voiceURI })}
         onRate={(rate) => changeVoice({ rate })}
+        onOnline={changeOnline}
       />
     )}
     </>

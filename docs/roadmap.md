@@ -77,6 +77,8 @@ Spec: [`read-aloud.md`](design/read-aloud.md).
 
 ### 5. Research attachments
 
+Spec: [`attachments.md`](design/attachments.md).
+
 **Why:** maps, photos and source documents live in folders outside the book today.
 
 - Attach images and PDFs to story guide entries and scene cards, stored in R2 beside the
@@ -98,6 +100,8 @@ spreadsheet.
 - Store the query letter and synopsis with the novel, with word counts and History.
 
 ### 7. Structure and pacing
+
+Spec: [`structure-pacing.md`](design/structure-pacing.md).
 
 **Why:** analytics today are about writing habits. Revision needs analytics about the book.
 
