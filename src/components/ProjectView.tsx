@@ -1453,7 +1453,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             entries={entries}
             grammarOn={grammarOn}
             dialect={detail.project.dialect}
-            offline={offline || disconnected}
+            offline={disconnected}
           />
         ) : board ? (
           <Corkboard

@@ -335,6 +335,10 @@ function LetterDocument({ letter: initial, projectTitle, entries, grammarOn, dia
   saveRef.current = save;
 
   useEffect(() => {
+    if (!offline && dirty.current) void saveRef.current();
+  }, [offline]);
+
+  useEffect(() => {
     const onOnline = () => {
       if (dirty.current) void saveRef.current();
     };
