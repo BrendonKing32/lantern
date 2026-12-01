@@ -76,7 +76,7 @@ export function recipientContact(submitAt: string) {
       return { href: url.href, label: value };
     } catch { return null; }
   }
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return { href: `mailto:${encodeURIComponent(value).replace("%40", "@")}`, label: value };
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return { href: `mailto:${encodeURIComponent(value).replaceAll("%40", "@")}`, label: value };
   return null;
 }
 
