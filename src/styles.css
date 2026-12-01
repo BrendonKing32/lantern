@@ -4138,3 +4138,111 @@ select {
 @media (max-width: 600px) {
   .import-chapter-head { flex-wrap: wrap; }
 }
+
+/* ---------- read aloud ---------- */
+
+/* The sentence being read: a decoration, distinct from note highlights (no underline)
+   and readers' comments (dotted underline). */
+.cm-editor .cm-reading {
+  background: color-mix(in srgb, var(--lamp) 12%, transparent);
+  text-decoration: underline 2px var(--lamp);
+  text-underline-offset: 0.25em;
+}
+.read-aloud {
+  position: sticky;
+  bottom: 2.75rem; /* above the save state at the foot of the desk */
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  width: min(100% - 2rem, calc(var(--measure) + 5rem));
+  margin: 0 auto 0.5rem;
+  padding: 0.4rem 0.6rem 0.4rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--shade);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / 0.25);
+  font-size: 0.8125rem;
+  color: var(--text-soft);
+}
+.focus-mode .read-aloud {
+  bottom: 3rem; /* clear of the focus bar */
+  background: color-mix(in srgb, var(--shade) 85%, transparent);
+}
+.read-aloud-state {
+  min-width: 3.6rem;
+  color: var(--text-faint);
+}
+.read-aloud-error {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--rose);
+}
+.read-aloud-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+}
+.read-aloud-glyph {
+  margin-right: 0.35rem;
+  font-size: 0.85em;
+}
+.read-aloud-voice {
+  position: relative;
+  margin-left: auto;
+}
+.read-aloud-voice summary {
+  list-style: none;
+  cursor: pointer;
+}
+.read-aloud-voice summary::-webkit-details-marker {
+  display: none;
+}
+.read-aloud-voice-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 5;
+  display: grid;
+  gap: 0.7rem;
+  width: min(20rem, 80vw);
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--shade);
+  box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 0.35);
+}
+.read-aloud-voice-menu label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--wick);
+}
+.read-aloud-voice-menu select,
+.read-aloud-voice-menu input[type="range"] {
+  width: 100%;
+  accent-color: var(--lamp);
+}
+.read-aloud-hint {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+@media (max-width: 600px) {
+  .read-aloud {
+    width: calc(100% - 1rem);
+    padding-left: 0.6rem;
+  }
+  /* Icon-sized buttons; the names stay for screen readers through aria-label. */
+  .read-aloud-label {
+    display: none;
+  }
+  .read-aloud-glyph {
+    margin-right: 0;
+    font-size: 1.35em;
+  }
+  .read-aloud-controls .btn {
+    min-width: 2.5rem;
+  }
+}

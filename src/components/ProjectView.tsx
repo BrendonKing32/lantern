@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
@@ -32,6 +32,7 @@ import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
+import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { DIALECTS } from "../../shared/types";
 import type { Act, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
@@ -155,6 +156,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [live, setLive] = useState<Record<string, number>>({});
   const [save, setSave] = useState<{ state: SaveState; detail?: string }>({ state: "loading" });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const voiceList = useSyncExternalStore(deviceVoices.subscribe, deviceVoices.get, deviceVoices.get);
   const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 600px)").matches);
   // Tablet-portrait widths: the theme picker moves into More so the bar stays one row.
   const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 800px)").matches);
@@ -1088,6 +1090,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
     </button>
   );
 
+  const readAloudBlocked = readAloudUnavailable(voiceList);
   const focusButton = view === "write" && selected && (
     <button className="btn btn-quiet" title="Hide everything but the page (Ctrl+Alt+F)" onClick={enterFocus}>
       Focus
@@ -1344,6 +1347,17 @@ export function ProjectView({ projectId, chapterId }: Props) {
                       editorControls.current?.addNote?.();
                     }}>
                       Add note
+                    </button>
+                    <button
+                      className="btn btn-quiet"
+                      disabled={!selected || readAloudBlocked !== null}
+                      title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection"}
+                      onClick={() => {
+                        closeMoreMenu();
+                        editorControls.current?.readAloud?.();
+                      }}
+                    >
+                      Read aloud
                     </button>
                     <button
                       className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}

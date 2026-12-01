@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
@@ -23,6 +23,10 @@ import { NotesPanel } from "./NotesPanel";
 import { revisedWords } from "../revisedWords";
 import { waitForChapterActivity } from "../chapterActivity";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
+import { ReadAloud, type ReaderHost, type ReaderState, type Synth } from "../readAloud";
+import { Follower, readAloudShown, readingField } from "../readAloudEditor";
+import { chooseVoice, clampRate, deviceVoices, readVoiceSettings, saveVoiceSettings, type VoiceSettings } from "../readAloudSettings";
+import { ReadAloudPlayer } from "./ReadAloudPlayer";
 import type { BibleEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
 
@@ -90,7 +94,12 @@ export interface EditorControls {
   /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
   returnTo: (place: EditorPlace) => boolean;
   addNote?: () => void;
+  /** Read the chapter aloud from the caret, or just the selection. */
+  readAloud?: () => void;
 }
+
+/** How long "Finished" stays in the player before it closes. */
+const FINISHED_SHOWN = 3000;
 
 export interface EditorPlace {
   anchor: number;
@@ -165,6 +174,17 @@ export function ChapterEditor({
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
   const noteLoad = useRef(new NoteLoadGate());
+  const [readerState, setReaderState] = useState<ReaderState>("idle");
+  const [readerError, setReaderError] = useState<string | null>(null);
+  const [followPaused, setFollowPaused] = useState(false);
+  const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(readVoiceSettings);
+  const voiceList = useSyncExternalStore(deviceVoices.subscribe, deviceVoices.get, deviceVoices.get);
+  const voice = chooseVoice(voiceList.voices, voiceSettings, dialect);
+  const speakWith = useRef({ voice, rate: voiceSettings.rate });
+  speakWith.current = { voice, rate: voiceSettings.rate };
+  const reader = useRef<ReadAloud | null>(null);
+  const follower = useRef(new Follower());
+  const finishedTimer = useRef<number | undefined>(undefined);
 
   const text = useRef("");
   const version = useRef(0);
@@ -271,7 +291,54 @@ export function ChapterEditor({
   const dimmingRef = useRef(dimming);
   dimmingRef.current = dimming;
   const dimExt = (on: boolean) => (on ? paragraphDimming() : []);
+  const readerHost: ReaderHost = {
+    text: () => view.current?.state.doc.toString() ?? "",
+    show: (sentence) => {
+      const v = view.current;
+      if (!v) return;
+      v.dispatch({ effects: readAloudShown.of(sentence && { from: sentence.from, to: sentence.to }) });
+      if (sentence) setFollowPaused(!follower.current.show(v, sentence));
+    },
+    changed: (state, error) => {
+      window.clearTimeout(finishedTimer.current);
+      setReaderState(state);
+      setReaderError(error);
+      if (state !== "speaking" && state !== "paused") setFollowPaused(false);
+      if (state === "finished") {
+        finishedTimer.current = window.setTimeout(
+          () => setReaderState((current) => (current === "finished" ? "idle" : current)),
+          FINISHED_SHOWN,
+        );
+      }
+    },
+  };
+  const startReading = () => {
+    const v = view.current;
+    if (!v || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    reader.current ??= new ReadAloud(readerHost, window.speechSynthesis as unknown as Synth, () => speakWith.current);
+    follower.current.attach(v);
+    const selection = v.state.selection.main;
+    if (selection.empty) reader.current.start(selection.head);
+    else reader.current.start(selection.from, selection.to);
+  };
+  const startReadingRef = useRef(startReading);
+  startReadingRef.current = startReading;
+  const changeVoice = (update: Partial<VoiceSettings>) => {
+    setVoiceSettings((current) => {
+      const next = { ...current, ...update, rate: clampRate(update.rate ?? current.rate) };
+      saveVoiceSettings(next);
+      return next;
+    });
+  };
+  useEffect(() => () => {
+    reader.current?.stop();
+    follower.current.destroy();
+    window.clearTimeout(finishedTimer.current);
+  }, []);
   const [extensions] = useState(() => [
+    readingField,
+    // Reading keeps its place while the writer types.
+    EditorView.updateListener.of((update) => { if (update.docChanged) reader.current?.map(update.changes); }),
     ...proseExtensions,
     wikilinks({ entries: () => linkHost.current.entries, open: (n) => linkHost.current.onOpenLink(n) }),
     sceneBreakKeymap,
@@ -405,6 +472,7 @@ export function ChapterEditor({
         return true;
       },
       addNote: () => noteHost.current.add(),
+      readAloud: () => startReadingRef.current(),
     };
     return () => {
       controls.current = null;
@@ -1006,6 +1074,8 @@ export function ChapterEditor({
           onChange={handleChange}
           extensions={extensions}
           onCreateEditor={(v) => {
+            // A new editor (restore, the other version, an accepted draft) ends any reading.
+            if (view.current !== v) reader.current?.stop();
             view.current = v;
             setNoteText(v.state.doc.toString());
             v.dispatch({ effects: [
@@ -1023,6 +1093,32 @@ export function ChapterEditor({
         />
       )}
     </article>
+    {(readerState !== "idle" || readerError) && (
+      <ReadAloudPlayer
+        state={readerState}
+        error={readerError}
+        followPaused={followPaused}
+        voices={voiceList.voices}
+        voice={voice}
+        rate={voiceSettings.rate}
+        onBack={() => reader.current?.back()}
+        onPause={() => reader.current?.pause()}
+        onResume={() => reader.current?.resume()}
+        onForward={() => reader.current?.forward()}
+        onStop={() => {
+          reader.current?.stop();
+          setReaderError(null);
+        }}
+        onFollow={() => {
+          const v = view.current;
+          const current = reader.current?.current;
+          if (v && current) follower.current.show(v, current, true);
+          setFollowPaused(false);
+        }}
+        onVoice={(voiceURI) => changeVoice({ voiceURI })}
+        onRate={(rate) => changeVoice({ rate })}
+      />
+    )}
     </>
   );
 }
