@@ -3476,6 +3476,214 @@ select {
   }
 }
 
+/* ---------- where to submit ---------- */
+
+.recipient-view {
+  flex: 1;
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 4rem;
+}
+.recipient-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.recipient-header h1 {
+  margin: 0 0 0.75rem;
+  font: 500 1.8rem/1.3 var(--font-prose);
+}
+.recipient-tabs,
+.recipient-actions,
+.recipient-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.recipient-tabs .btn {
+  font-size: 0.875rem;
+}
+.recipient-layout {
+  display: grid;
+  grid-template-columns: minmax(18rem, 1fr) minmax(19rem, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+.recipient-list,
+.recipient-copy ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.recipient-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 0.4rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--rule);
+}
+.recipient-row.is-closed {
+  opacity: 0.58;
+}
+.recipient-row.is-dragging {
+  position: relative;
+  z-index: 1;
+  opacity: 0.85;
+  background: var(--shade);
+}
+.recipient-drag {
+  align-self: start;
+}
+.recipient-content,
+.recipient-open {
+  display: grid;
+  justify-items: start;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.recipient-open {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wick);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.recipient-open:hover strong,
+.recipient-open[aria-pressed="true"] strong {
+  color: var(--lamp);
+}
+.recipient-meta,
+.recipient-wants,
+.recipient-closed,
+.recipient-contact,
+.recipient-content > a {
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.recipient-closed {
+  color: var(--rose);
+}
+.recipient-empty {
+  max-width: 34rem;
+  padding: 1rem;
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+  color: var(--text-soft);
+  line-height: 1.6;
+}
+.recipient-form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: rgb(var(--tint-rgb) / 0.025);
+}
+.recipient-form h2 {
+  margin: 0;
+  font: 500 1.25rem/1.3 var(--font-prose);
+  overflow-wrap: anywhere;
+}
+.recipient-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+.recipient-form input:not([type="checkbox"]),
+.recipient-form select,
+.recipient-form textarea,
+.recipient-response select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--night);
+  color: var(--wick);
+  font: inherit;
+}
+.recipient-form input[type="checkbox"],
+.recipient-copy input[type="checkbox"] {
+  accent-color: var(--lamp);
+}
+.recipient-form fieldset,
+.recipient-copy fieldset {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.recipient-form fieldset legend,
+.recipient-copy legend {
+  padding: 0 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+.recipient-form fieldset label,
+.recipient-form > label:has(input[type="checkbox"]),
+.recipient-copy label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+.recipient-sample,
+.recipient-response {
+  display: flex;
+  gap: 0.6rem;
+  align-items: end;
+}
+.recipient-sample > label,
+.recipient-response > label {
+  flex: 1;
+}
+.recipient-response select {
+  width: auto;
+}
+.recipient-form textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+.recipient-copy {
+  display: grid;
+  gap: 1rem;
+}
+.recipient-copy fieldset {
+  max-height: 14rem;
+  overflow: auto;
+}
+.recipient-copy p {
+  color: var(--text-soft);
+}
+@media (max-width: 800px) {
+  .recipient-view {
+    padding: 1rem 1rem 4rem;
+  }
+  .recipient-layout {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+}
+@media (max-width: 600px) {
+  .recipient-header {
+    flex-direction: column;
+  }
+  .recipient-actions {
+    width: 100%;
+  }
+}
+
 /* ---------- Claude setup and usage ---------- */
 
 .claude-setup p,

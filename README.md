@@ -420,6 +420,13 @@ app and private API protected.
   In **Write**, scene labels show each passage's card; click a label to see its notes beside
   the page. Turn **Scene labels** on or off under **More** on this device. Press
   ⌘/Ctrl+Shift+Enter to insert a scene break in the chapter's usual style.
+- **Submissions:** **Where to submit** keeps an ordered list of agents, publishers, magazines and
+  competitions you might send the novel to. Record their contact details, requested query,
+  synopsis or sample, usual reply time, exclusivity, and submission notes. Drag the handle or use
+  Space and the arrow keys to reorder the list. **Copy from another novel** brings selected
+  contacts into this one. Closed contacts stay visible but dimmed. Contact links open only for
+  HTTPS websites and email addresses. The list is available offline; changing it needs a
+  connection.
 - **Timeline:** see scene cards in story order without changing the manuscript. Each row shows
   its reading order, point of view and location; **By point of view** puts them in labelled lanes
   on wider screens. Flashbacks are marked **Told earlier**, and gaps longer than a day are labelled.

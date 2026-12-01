@@ -21,6 +21,7 @@ import { TimelineView } from "./TimelineView";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
+import { SubmissionsView } from "./SubmissionsView";
 import { LinkPeek } from "./LinkPeek";
 import { loadBible } from "../sync";
 import { cache } from "../local";
@@ -41,14 +42,15 @@ import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
-type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "analytics";
-const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "analytics"];
+type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "submissions" | "analytics";
+const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "submissions", "analytics"];
 const VIEW_LABELS = [
   ["write", "Write"],
   ["board", "Corkboard"],
   ["scenes", "Scenes"],
   ["timeline", "Timeline"],
   ["bible", "Story Guide"],
+  ["submissions", "Submissions"],
   ["analytics", "Analytics"],
 ] as const;
 
@@ -1423,7 +1425,9 @@ export function ProjectView({ projectId, chapterId }: Props) {
           </div>
         </header>
 
-        {view === "analytics" ? (
+        {view === "submissions" ? (
+          <SubmissionsView projectId={projectId} offline={offline || disconnected} />
+        ) : view === "analytics" ? (
           <AnalyticsView
             projectId={projectId}
             onOpenChapter={(chapterId) => {

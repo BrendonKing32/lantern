@@ -1,4 +1,4 @@
-import type { BibleEntry, BibleKind, BookCheckEvent, Dialect, SceneMeta } from "../shared/types";
+import type { BibleEntry, BibleKind, BookCheckEvent, Dialect, Recipient, SceneMeta } from "../shared/types";
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
@@ -97,6 +97,16 @@ export const api = {
   updateMilestone: (id: string, patch: { name?: string; note?: string }) =>
     request(schema.milestone, "PATCH", `/api/milestones/${id}`, patch),
   deleteMilestone: (id: string, confirmedLinks?: string[]) => request(schema.ok, "DELETE", `/api/milestones/${id}${confirmedLinks ? `?confirmedLinks=${encodeURIComponent(JSON.stringify(confirmedLinks))}` : ""}`),
+  recipients: (projectId: string) => request(array(schema.recipient), "GET", `/api/projects/${projectId}/recipients`),
+  createRecipient: (projectId: string, input: Partial<Omit<Recipient, "id" | "project_id" | "position" | "created_at" | "updated_at">> & Pick<Recipient, "kind" | "name">) =>
+    request(schema.recipient, "POST", `/api/projects/${projectId}/recipients`, input),
+  updateRecipient: (id: string, patch: Partial<Pick<Recipient, "kind" | "name" | "organisation" | "submit_at" | "wants_query" | "wants_synopsis" | "sample_unit" | "sample_amount" | "response_days" | "no_reply_means_no" | "exclusive" | "closed" | "notes">>) =>
+    request(schema.recipient, "PATCH", `/api/recipients/${id}`, patch),
+  reorderRecipients: (projectId: string, ids: string[]) =>
+    request(schema.ok, "PUT", `/api/projects/${projectId}/recipients/order`, { ids }),
+  copyRecipients: (projectId: string, fromProjectId: string, ids: string[]) =>
+    request(array(schema.recipient), "POST", `/api/projects/${projectId}/recipients/copy`, { from_project_id: fromProjectId, ids }),
+  deleteRecipient: (id: string) => request(schema.ok, "DELETE", `/api/recipients/${id}`),
   renameProject: (id: string, title: string) => request(schema.projectRef, "PATCH", `/api/projects/${id}`, { title }),
   setArchived: (id: string, archived: boolean) =>
     request(schema.projectArchived, "PATCH", `/api/projects/${id}`, { archived }),

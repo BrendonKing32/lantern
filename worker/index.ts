@@ -60,6 +60,7 @@ import {
   updateShare,
 } from "./handlers/sharing";
 import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
+import { copyRecipients, createRecipient, deleteRecipient, listRecipients, reorderRecipients, updateRecipient } from "./handlers/recipients";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
 export type { Env } from "./env";
@@ -70,6 +71,12 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects", listProjects],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
+  ["GET", "/api/projects/:id/recipients", listRecipients],
+  ["POST", "/api/projects/:id/recipients", createRecipient],
+  ["PUT", "/api/projects/:id/recipients/order", reorderRecipients],
+  ["POST", "/api/projects/:id/recipients/copy", copyRecipients],
+  ["PATCH", "/api/recipients/:id", updateRecipient],
+  ["DELETE", "/api/recipients/:id", deleteRecipient],
   ["POST", "/api/projects/:id/milestones", createMilestone],
   ["GET", "/api/milestones/:id/chapters", listMilestoneChapters],
   ["GET", "/api/milestones/:id/chapters/:chapterId", getMilestoneChapter],

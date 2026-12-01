@@ -49,6 +49,7 @@ function fakeDatabase() {
     claude_drafts: [{ chapter_id: "c1", project_id: "p1", version: 1, ops: "[]" }],
     milestones: [{ id: "m1", project_id: "p1", name: "First draft", complete: 1 }],
     milestone_chapters: [{ milestone_id: "m1", chapter_id: "c1", version: 2 }],
+    recipients: [{ id: "r1", project_id: "p1", kind: "agent", name: "Mira Agency", position: 0 }],
     daily_words: [],
     writing_activity: [],
     settings: [],
@@ -109,6 +110,8 @@ describe("scheduled backups", () => {
       INSERT INTO share_comments (id, share_id, chapter_id, body, created_at) VALUES ('f', 's', 'c', 'Note', '2026');
       INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, created_at, updated_at, share_id, reader_name)
         VALUES ('r', 'p', 'c', 'Quote', '', '', 'Passage', 'reader', '2026', '2026', 's', 'Sam');
+      INSERT INTO recipients (id, project_id, kind, name, position, created_at, updated_at)
+        VALUES ('r1', 'p', 'agent', 'Mira Agency', 0, '2026', '2026');
     `);
     const backups = fakeBucket();
     await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
@@ -118,6 +121,7 @@ describe("scheduled backups", () => {
     expect(db.raw.prepare("SELECT milestone_id FROM project_shares WHERE id = 's'").get()).toEqual({ milestone_id: "m" });
     expect(db.raw.prepare("SELECT body FROM share_comments WHERE id = 'f'").get()).toEqual({ body: "Note" });
     expect(db.raw.prepare("SELECT share_id, reader_name FROM margin_notes WHERE id = 'r'").get()).toEqual({ share_id: "s", reader_name: "Sam" });
+    expect(db.raw.prepare("SELECT id, name FROM recipients WHERE id = 'r1'").get()).toEqual({ id: "r1", name: "Mira Agency" });
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     db.raw.close();
   });
@@ -148,6 +152,7 @@ describe("scheduled backups", () => {
     expect(sql).toContain(`INSERT INTO "claude_drafts" ("chapter_id", "project_id", "version", "ops") VALUES ('c1', 'p1', 1, '[]');`);
     expect(sql).toContain(`INSERT INTO "milestones" ("id", "project_id", "name", "complete") VALUES ('m1', 'p1', 'First draft', 1);`);
     expect(sql).toContain(`INSERT INTO "milestone_chapters" ("milestone_id", "chapter_id", "version") VALUES ('m1', 'c1', 2);`);
+    expect(sql).toContain(`INSERT INTO "recipients" ("id", "project_id", "kind", "name", "position") VALUES ('r1', 'p1', 'agent', 'Mira Agency', 0);`);
     expect(sql).toContain(`INSERT INTO "scenes" ("id", "project_id", "chapter_id", "title", "summary", "pov", "location", "status", "position", "created_at", "updated_at") VALUES ('s1', 'p1', 'c1', 'The meeting', 'Mara learns the truth.', 'Mara', 'The station', 'planned', 0, '2026-01-01', '2026-01-01');`);
     expect(sql).toContain(`INSERT INTO "project_shares" ("id", "project_id", "owner_email", "token_hash", "created_at", "revoked_at") VALUES ('share1', 'p1', 'author@example.test', 'hashed-token', '2026-01-01', NULL);`);
     expect(sql).toContain(`INSERT INTO "share_comments" ("id", "share_id", "chapter_id", "display_name", "body", "created_at") VALUES ('comment1', 'share1', 'c1', 'Reader', 'A private note', '2026-01-01');`);

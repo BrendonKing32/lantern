@@ -176,6 +176,33 @@ export interface MilestoneChapter {
   word_count: number;
 }
 
+export type RecipientKind = "agent" | "publisher" | "magazine" | "competition" | "other";
+export type RecipientSampleUnit = "" | "chapters" | "pages" | "words";
+
+export interface Recipient {
+  id: string;
+  project_id: string;
+  kind: RecipientKind;
+  name: string;
+  organisation: string;
+  submit_at: string;
+  wants_query: boolean;
+  wants_synopsis: boolean;
+  sample_unit: RecipientSampleUnit;
+  sample_amount: number | null;
+  response_days: number | null;
+  no_reply_means_no: boolean;
+  exclusive: boolean;
+  closed: boolean;
+  notes: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export const RECIPIENT_KINDS: RecipientKind[] = ["agent", "publisher", "magazine", "competition", "other"];
+export const RECIPIENT_SAMPLE_UNITS: RecipientSampleUnit[] = ["", "chapters", "pages", "words"];
+
 export interface ChapterWithContent extends ChapterMeta {
   content: string;
 }

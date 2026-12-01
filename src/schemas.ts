@@ -27,6 +27,9 @@ import {
   type ProjectAnalytics,
   type ProjectDetail,
   type ProjectSummary,
+  type Recipient,
+  RECIPIENT_KINDS,
+  RECIPIENT_SAMPLE_UNITS,
   type SaveResult,
   type SceneMeta,
   type SceneListing,
@@ -82,6 +85,27 @@ export const importResult = object({ projectId: string, firstChapterId: string, 
 export const milestone: Check<Milestone> = object({
   id: string, project_id: string, name: string, note: string,
   word_count: number, chapter_count: number, created_at: string,
+});
+
+export const recipient: Check<Recipient> = object({
+  id: string,
+  project_id: string,
+  kind: literal(...RECIPIENT_KINDS),
+  name: string,
+  organisation: string,
+  submit_at: string,
+  wants_query: boolean,
+  wants_synopsis: boolean,
+  sample_unit: literal(...RECIPIENT_SAMPLE_UNITS),
+  sample_amount: nullable(number),
+  response_days: nullable(number),
+  no_reply_means_no: boolean,
+  exclusive: boolean,
+  closed: boolean,
+  notes: string,
+  position: number,
+  created_at: string,
+  updated_at: string,
 });
 
 const milestoneChapterFields = {
