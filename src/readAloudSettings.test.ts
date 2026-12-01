@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  VOICE_WAIT, chooseVoice, clampRate, createVoiceStore, localVoices, readAloudUnavailable, readVoiceSettings, saveVoiceSettings, voiceLabel,
+  VOICE_WAIT, chooseVoice, clampRate, createOnlineSetting, createVoiceStore, localVoices, readAloudUnavailable, readVoiceSettings,
+  saveVoiceSettings, sortVoices, usableVoices, voiceLabel,
 } from "./readAloudSettings";
 
 const voice = (name: string, lang: string, over: Partial<SpeechSynthesisVoice> = {}) =>
@@ -68,8 +69,24 @@ describe("voices", () => {
     expect(chooseVoice([], { voiceURI: null, rate: 1 }, "british")).toBeNull();
   });
 
-  it("labels a voice with its language", () => {
+  it("labels a voice with its language, and says when it's online", () => {
     expect(voiceLabel(daniel)).toBe("Daniel · British English");
+    expect(voiceLabel(google)).toBe("Google UK English · British English · online");
+  });
+
+  it("offers online voices only when they are turned on, after the device's own", () => {
+    const all = sortVoices([amelie, google, samantha, daniel]);
+    expect(all).toEqual([daniel, samantha, amelie, google]);
+    expect(usableVoices(all, false)).toEqual([daniel, samantha, amelie]);
+    expect(usableVoices(all, true)).toEqual(all);
+  });
+
+  it("prefers a voice on the device unless an online one was chosen", () => {
+    const all = usableVoices(sortVoices([amelie, google, daniel]), true);
+    expect(chooseVoice(all, { voiceURI: null, rate: 1 }, "british")).toBe(daniel);
+    expect(chooseVoice(all, { voiceURI: "Google UK English", rate: 1 }, "british")).toBe(google);
+    expect(chooseVoice([google], { voiceURI: null, rate: 1 }, "american")).toBe(google);
+    expect(chooseVoice(usableVoices([google], false), { voiceURI: "Google UK English", rate: 1 }, "british")).toBeNull();
   });
 
   it("waits for voices to arrive before counting the list as empty", () => {
@@ -87,17 +104,43 @@ describe("voices", () => {
     expect(readAloudUnavailable(store.get())).toBe("Loading this device's speech voices…");
     voices = [google, daniel];
     onChange();
-    expect(store.get()).toEqual({ supported: true, voices: [daniel], ready: true });
+    expect(store.get()).toEqual({ supported: true, voices: [daniel, google], ready: true });
     expect(readAloudUnavailable(store.get())).toBeNull();
     expect(seen).toHaveBeenCalled();
   });
 
-  it("says why when there are no local voices or no speech at all", () => {
+  it("says why when there are no voices or no speech at all", () => {
     vi.useFakeTimers();
-    const store = createVoiceStore({ getVoices: () => [google], addEventListener: () => {}, removeEventListener: () => {} });
+    const onlineOnly = createVoiceStore({ getVoices: () => [google], addEventListener: () => {}, removeEventListener: () => {} });
+    expect(readAloudUnavailable(onlineOnly.get())).toBeNull();
+    const store = createVoiceStore({ getVoices: () => [], addEventListener: () => {}, removeEventListener: () => {} });
     store.get();
     vi.advanceTimersByTime(VOICE_WAIT);
-    expect(readAloudUnavailable(store.get())).toBe("This browser has no speech voices on this device.");
+    expect(readAloudUnavailable(store.get())).toBe("This browser has no speech voices.");
     expect(readAloudUnavailable(createVoiceStore(undefined).get())).toBe("This browser can't read aloud.");
+  });
+});
+
+describe("online voices setting", () => {
+  it("is off until turned on, and is kept on this device", () => {
+    vi.stubGlobal("localStorage", storage());
+    const setting = createOnlineSetting();
+    const seen = vi.fn();
+    setting.subscribe(seen);
+    expect(setting.get()).toBe(false);
+    setting.set(true);
+    expect(setting.get()).toBe(true);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(createOnlineSetting().get()).toBe(true);
+    setting.set(false);
+    expect(createOnlineSetting().get()).toBe(false);
+  });
+
+  it("carries on when storage is unavailable", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } });
+    const setting = createOnlineSetting();
+    expect(setting.get()).toBe(false);
+    expect(() => setting.set(true)).not.toThrow();
+    expect(setting.get()).toBe(true);
   });
 });

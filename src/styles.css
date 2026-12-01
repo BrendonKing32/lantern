@@ -4219,6 +4219,14 @@ select {
   gap: 0.3rem;
   color: var(--wick);
 }
+.read-aloud-voice-menu .read-aloud-online {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.read-aloud-voice-menu .read-aloud-online input {
+  accent-color: var(--lamp);
+}
 .read-aloud-voice-menu select,
 .read-aloud-voice-menu input[type="range"] {
   width: 100%;

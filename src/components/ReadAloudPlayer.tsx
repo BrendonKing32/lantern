@@ -9,6 +9,10 @@ interface Props {
   voices: SpeechSynthesisVoice[];
   voice: SpeechSynthesisVoice | null;
   rate: number;
+  /** **Online voices** is on: voices that send the text to the browser's speech service may be used. */
+  online: boolean;
+  /** The browser has online voices, so the setting is worth offering. */
+  hasOnline: boolean;
   onBack: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -17,6 +21,7 @@ interface Props {
   onFollow: () => void;
   onVoice: (voiceURI: string) => void;
   onRate: (rate: number) => void;
+  onOnline: (on: boolean) => void;
 }
 
 const STATE_TEXT: Record<ReaderState, string> = { idle: "", speaking: "Reading", paused: "Paused", finished: "Finished" };
@@ -26,8 +31,8 @@ const glyph = (g: string) => <span className="read-aloud-glyph" aria-hidden="tru
 
 /** The controls shown while the chapter is read aloud. */
 export function ReadAloudPlayer({
-  state, error, followPaused, voices, voice, rate,
-  onBack, onPause, onResume, onForward, onStop, onFollow, onVoice, onRate,
+  state, error, followPaused, voices, voice, rate, online, hasOnline,
+  onBack, onPause, onResume, onForward, onStop, onFollow, onVoice, onRate, onOnline,
 }: Props) {
   const reading = state === "speaking" || state === "paused";
   return (
@@ -62,12 +67,17 @@ export function ReadAloudPlayer({
           </button>
         )}
       </div>
-      <details className="read-aloud-voice">
+      <details className="read-aloud-voice" open={voices.length === 0 && hasOnline ? true : undefined}>
         <summary className="btn btn-quiet">Voice</summary>
         <div className="read-aloud-voice-menu">
           <label>
             <span>Voice</span>
-            <select className="theme-picker" value={voice?.voiceURI ?? ""} onChange={(e) => onVoice(e.target.value)}>
+            <select
+              className="theme-picker"
+              value={voice?.voiceURI ?? ""}
+              disabled={voices.length === 0}
+              onChange={(e) => onVoice(e.target.value)}
+            >
               {voices.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>{voiceLabel(v)}</option>
               ))}
@@ -84,7 +94,17 @@ export function ReadAloudPlayer({
               onChange={(e) => onRate(Number(e.target.value))}
             />
           </label>
-          <p className="read-aloud-hint">Only voices on this device are used, so your text never leaves it. Kept on this device.</p>
+          {hasOnline && (
+            <label className="read-aloud-online">
+              <input type="checkbox" checked={online} onChange={(e) => onOnline(e.target.checked)} />
+              <span>Online voices</span>
+            </label>
+          )}
+          <p className="read-aloud-hint">
+            {online
+              ? "Online voices often sound more natural, but they send the text being read to your browser's speech service (Google, Microsoft or Apple) and need a connection. Kept on this device."
+              : "Only voices on this device are used, so your text never leaves it. Kept on this device."}
+          </p>
         </div>
       </details>
     </div>

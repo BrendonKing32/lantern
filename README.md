@@ -450,7 +450,11 @@ app and private API protected.
   **Pause** stops at the sentence and **Resume** starts it again, and **Stop** ends reading. Keep
   writing while you listen: reading keeps its place. **Voice** chooses the voice and speed, kept
   on this device. Lantern uses only the speech voices on your device, so the text never leaves it,
-  and it works offline. Browsers without local voices can't read aloud.
+  and it works offline. For more natural voices, download an Enhanced or Premium voice in your
+  system's spoken-content settings. Where the browser also has online voices (Chrome's "Google …"
+  voices, Edge's "… Online (Natural)" voices), **Voice → Online voices** lets you use them too:
+  they often sound better, but they send the text being read to the browser's speech service and
+  need a connection. It's off unless you turn it on, and kept on this device.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
   drafts saved on this device. Choose whether to match case, then open a result to jump to it
   in the chapter editor. Search shows up to 500 matches at a time. **Replace across the book**

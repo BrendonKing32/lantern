@@ -4,14 +4,25 @@ import type { ReaderState } from "../readAloud";
 import { ReadAloudPlayer } from "./ReadAloudPlayer";
 
 const daniel = { name: "Daniel", lang: "en-GB", voiceURI: "daniel", localService: true, default: false } as SpeechSynthesisVoice;
+const google = { name: "Google UK English", lang: "en-GB", voiceURI: "google", localService: false, default: false } as SpeechSynthesisVoice;
 const noop = () => {};
 
-function render(state: ReaderState, over: { error?: string | null; followPaused?: boolean } = {}) {
+interface Over {
+  error?: string | null;
+  followPaused?: boolean;
+  voices?: SpeechSynthesisVoice[];
+  online?: boolean;
+  hasOnline?: boolean;
+}
+
+function render(state: ReaderState, over: Over = {}) {
+  const voices = over.voices ?? [daniel];
   return renderToStaticMarkup(
     <ReadAloudPlayer
       state={state} error={over.error ?? null} followPaused={over.followPaused ?? false}
-      voices={[daniel]} voice={daniel} rate={1.2}
+      voices={voices} voice={voices[0] ?? null} rate={1.2} online={over.online ?? false} hasOnline={over.hasOnline ?? false}
       onBack={noop} onPause={noop} onResume={noop} onForward={noop} onStop={noop} onFollow={noop} onVoice={noop} onRate={noop}
+      onOnline={noop}
     />,
   );
 }
@@ -45,5 +56,22 @@ describe("read aloud player", () => {
     const failed = render("idle", { error: "Reading stopped: the speech voice failed." });
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("the speech voice failed");
+  });
+
+  it("offers Online voices only when the browser has some, and says what they send", () => {
+    expect(render("speaking")).not.toContain("Online voices");
+    const off = render("speaking", { hasOnline: true });
+    expect(off).toContain("Online voices");
+    expect(off).not.toContain("checked");
+    expect(off).toContain("your text never leaves it");
+    const on = render("speaking", { hasOnline: true, online: true, voices: [daniel, google] });
+    expect(on).toContain("checked");
+    expect(on).toContain("Google UK English · British English · online");
+    expect(on).toContain("send the text being read to your browser");
+  });
+
+  it("opens the voice menu when only online voices could read", () => {
+    const html = render("idle", { voices: [], hasOnline: true, error: "This device has no speech voices of its own." });
+    expect(html).toMatch(/<details class="read-aloud-voice" open/);
   });
 });
