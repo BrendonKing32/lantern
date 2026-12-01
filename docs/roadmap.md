@@ -99,6 +99,8 @@ spreadsheet.
 
 ### 7. Structure and pacing
 
+Spec: [`structure-pacing.md`](design/structure-pacing.md).
+
 **Why:** analytics today are about writing habits. Revision needs analytics about the book.
 
 - Chapter and scene lengths across the book, with outliers marked.
