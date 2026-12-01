@@ -28,6 +28,14 @@ const REASON: Record<SnapshotReason, string> = {
   sent: "Sent",
 };
 
+/** When copies are kept, which differs between chapters and letters. */
+const KEPT: Record<Props["noun"], string> = {
+  chapter:
+    "Lantern keeps a copy at most every 10 minutes while you write, and always before a restore, a whole-book replacement or accepting an AI draft.",
+  letter:
+    "Lantern keeps a copy at most every 10 minutes while you write, and always before a restore or before keeping this device's version over another.",
+};
+
 function when(iso: string): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -144,9 +152,7 @@ export function HistoryPanel({ documentId, title, noun, listHistory, readSnapsho
         </>
       ) : (
         <div className="history-body">
-          <p className="history-note">
-            Lantern keeps a copy at most every 10 minutes while you write, and always before a restore or conflict overwrite.
-          </p>
+          <p className="history-note">{KEPT[noun]}</p>
           {error && (
             <p className="history-note history-error" role="alert">
               {error}
