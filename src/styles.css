@@ -3776,6 +3776,71 @@ select {
   text-decoration: underline dotted var(--lamp);
   text-underline-offset: 0.2em;
 }
+.cm-editor .cm-reading {
+  background: color-mix(in srgb, var(--lamp) 12%, transparent);
+  text-decoration: underline 2px var(--lamp);
+  text-underline-offset: 0.25em;
+}
+.read-aloud-player {
+  position: fixed;
+  inset: auto 0 3.4rem;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem;
+  padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule);
+  background: var(--shade);
+  box-shadow: 0 -8px 24px rgb(var(--shadow-rgb) / 0.18);
+}
+.read-aloud-status {
+  color: var(--text-soft);
+  margin-right: 0.25rem;
+}
+.read-aloud-voice {
+  position: relative;
+}
+.read-aloud-voice summary {
+  list-style: none;
+}
+.read-aloud-voice summary::-webkit-details-marker {
+  display: none;
+}
+.read-aloud-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  display: grid;
+  gap: 0.75rem;
+  width: min(20rem, calc(100vw - 1rem));
+  padding: 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.6rem;
+  background: var(--shade);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / 0.22);
+}
+.read-aloud-popover label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--text-soft);
+}
+.read-aloud-popover select,
+.read-aloud-popover input {
+  width: 100%;
+}
+.focus-mode .read-aloud-player {
+  bottom: 3.6rem;
+  background: linear-gradient(to top, var(--night) 60%, var(--shade));
+}
+@media (max-width: 600px) {
+  .read-aloud-player {
+    inset-inline: 0;
+    justify-content: flex-start;
+  }
+}
 .cm-note-marker.cm-note-reader { font-size: 0.85em; }
 .margin-note-list { list-style: none; padding: 0; margin: 0; }
 .notes-stops { display: block; padding-left: 0; color: var(--text-soft); text-align: left; }

@@ -3,7 +3,19 @@ import { describe, expect, it, vi } from "vitest";
 import { makeAnchor } from "../shared/anchors";
 import type { MarginNote } from "../shared/types";
 import { countWords } from "../shared/wordcount";
-import { noteDecorations, noteRanges, notesChanged } from "./noteDecorations";
+import { isNoteShortcut, noteDecorations, noteRanges, notesChanged } from "./noteDecorations";
+
+describe("note shortcut", () => {
+  const key = (over: Partial<KeyboardEvent>) =>
+    ({ code: "KeyM", key: "m", altKey: true, shiftKey: false, metaKey: false, ctrlKey: true, ...over }) as KeyboardEvent;
+
+  it("matches the physical key with Ctrl or Command and Alt", () => {
+    expect(isNoteShortcut(key({}))).toBe(true);
+    expect(isNoteShortcut(key({ ctrlKey: false, metaKey: true, key: "µ" }))).toBe(true);
+    expect(isNoteShortcut(key({ altKey: false }))).toBe(false);
+    expect(isNoteShortcut(key({ shiftKey: true }))).toBe(false);
+  });
+});
 
 describe("margin note decorations", () => {
   it("adds, reanchors and removes marks and margin markers without changing chapter length or words", () => {

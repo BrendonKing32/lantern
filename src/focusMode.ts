@@ -1,5 +1,6 @@
 import { EditorState, RangeSetBuilder, type Extension, type Text, type Transaction } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { readAloudShown } from "./readAloudEditor";
 
 /**
  * Focus mode: the page alone, for long writing sessions. The workspace hides
@@ -68,6 +69,12 @@ export function isFocusShortcut(e: Pick<KeyboardEvent, "code" | "key" | "altKey"
   // On a Mac, Option changes e.key (⌥F types “ƒ”), so match the physical key too.
   const isF = e.code === "KeyF" || e.key.toLowerCase() === "f";
   return isF && e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey);
+}
+
+/** Ctrl+Alt+P (⌘⌥P on a Mac), to start or control read aloud. */
+export function isReadAloudShortcut(e: Pick<KeyboardEvent, "code" | "key" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): boolean {
+  const isP = e.code === "KeyP" || e.key.toLowerCase() === "p";
+  return isP && e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey);
 }
 
 /**
@@ -144,15 +151,20 @@ export function activeParagraph(doc: Text, from: number, to: number): { first: n
 
 const dimmed = Decoration.line({ class: "cm-dimmed" });
 
-function dimDecorations(view: EditorView): DecorationSet {
+function dimDecorations(view: EditorView, reading: () => { from: number; to: number } | null): DecorationSet {
   const { doc, selection } = view.state;
   const { first, last } = activeParagraph(doc, selection.main.from, selection.main.to);
+  const sentence = reading();
+  const readingFirst = sentence ? doc.lineAt(sentence.from).number : -1;
+  const readingLast = sentence ? doc.lineAt(sentence.to).number : -1;
   const builder = new RangeSetBuilder<Decoration>();
   // Only the lines on screen are decorated, so long chapters stay quick.
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to; ) {
       const line = doc.lineAt(pos);
-      if (line.number < first || line.number > last) builder.add(line.from, line.from, dimmed);
+      if ((line.number < first || line.number > last) && (line.number < readingFirst || line.number > readingLast)) {
+        builder.add(line.from, line.from, dimmed);
+      }
       pos = line.to + 1;
     }
   }
@@ -160,15 +172,20 @@ function dimDecorations(view: EditorView): DecorationSet {
 }
 
 /** Dims every paragraph but the one being written. */
-export function paragraphDimming(): Extension {
+export function paragraphDimming(reading: () => { from: number; to: number } | null = () => null): Extension {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
       constructor(view: EditorView) {
-        this.decorations = dimDecorations(view);
+        this.decorations = dimDecorations(view, reading);
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) this.decorations = dimDecorations(update.view);
+        const readingChanged = update.transactions.some((transaction) =>
+          transaction.effects.some((effect) => effect.is(readAloudShown)),
+        );
+        if (update.docChanged || update.selectionSet || update.viewportChanged || readingChanged) {
+          this.decorations = dimDecorations(update.view, reading);
+        }
       }
     },
     { decorations: (plugin) => plugin.decorations },

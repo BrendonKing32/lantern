@@ -23,6 +23,10 @@ import { NotesPanel } from "./NotesPanel";
 import { revisedWords } from "../revisedWords";
 import { waitForChapterActivity } from "../chapterActivity";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
+import { ReadAloud, type ReaderState, type VoiceSettings } from "../readAloud";
+import { chooseVoice, clampRate, localVoices, readVoiceSettings, saveVoiceSettings } from "../readAloudSettings";
+import { readAloudDecorations, readAloudShown } from "../readAloudEditor";
+import { ReadAloudPlayer } from "./ReadAloudPlayer";
 import type { BibleEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
 
@@ -72,6 +76,7 @@ interface Props {
   typewriter?: boolean;
   /** Dim every paragraph but the one being written (focus mode). */
   dimming?: boolean;
+  onReadAloudAvailability: (available: boolean, supported: boolean) => void;
   onCloseHistory: () => void;
   /** Filled in by the editor so other panels can read the text and point into it. */
   controls?: { current: EditorControls | null };
@@ -90,6 +95,17 @@ export interface EditorControls {
   /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
   returnTo: (place: EditorPlace) => boolean;
   addNote?: () => void;
+  readAloud?: {
+    start: () => void;
+    startFromCaret: () => void;
+    pause: () => void;
+    resume: () => void;
+    back: () => void;
+    forward: () => void;
+    stop: () => void;
+    state: () => ReaderState;
+    available: () => boolean;
+  };
 }
 
 export interface EditorPlace {
@@ -146,6 +162,7 @@ export function ChapterEditor({
   readOnly,
   typewriter = false,
   dimming = false,
+  onReadAloudAvailability,
   controls,
 }: Props) {
   const [initialDoc, setInitialDoc] = useState<string | null>(null);
@@ -165,6 +182,14 @@ export function ChapterEditor({
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
   const noteLoad = useRef(new NoteLoadGate());
+  const [readerState, setReaderState] = useState<ReaderState>("idle");
+  const [readError, setReadError] = useState<string | null>(null);
+  const [playerOpen, setPlayerOpen] = useState(false);
+  const [playerFinished, setPlayerFinished] = useState(false);
+  const [followPaused, setFollowPaused] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voiceSettings, setVoiceSettings] = useState(readVoiceSettings);
+  const [speechAvailable, setSpeechAvailable] = useState(false);
 
   const text = useRef("");
   const version = useRef(0);
@@ -190,6 +215,17 @@ export function ChapterEditor({
   const linkHost = useRef({ entries, onOpenLink });
   linkHost.current = { entries, onOpenLink };
   const view = useRef<EditorView | null>(null);
+  const readAloudRef = useRef<ReadAloud | null>(null);
+  const voiceSettingsRef = useRef(voiceSettings);
+  voiceSettingsRef.current = voiceSettings;
+  const dialectRef = useRef(dialect);
+  dialectRef.current = dialect;
+  const availabilityCallback = useRef(onReadAloudAvailability);
+  availabilityCallback.current = onReadAloudAvailability;
+  const speechAvailableRef = useRef(speechAvailable);
+  speechAvailableRef.current = speechAvailable;
+  const manualScrollAt = useRef(0);
+  const playerTimer = useRef<number | undefined>(undefined);
   const noteHost = useRef({
     notes,
     add: () => {},
@@ -205,7 +241,17 @@ export function ChapterEditor({
       setNoteAnchor(null);
       setNoteSelectionError(null);
       const editor = view.current;
-      const selection = editor?.state.selection.main;
+      let selection = editor?.state.selection.main;
+      const reader = readAloudRef.current;
+      const current = reader?.current;
+      if (reader?.state === "speaking") reader.pause();
+      if (editor && selection?.empty && current && reader?.state !== "idle") {
+        editor.dispatch({
+          selection: EditorSelection.range(current.from, current.to),
+          effects: EditorView.scrollIntoView(current.from, { y: "center" }),
+        });
+        selection = editor.state.selection.main;
+      }
       if (!editor || !selection || selection.empty) {
         setNoteSelectionError("Select a passage in the chapter, then choose Add note.");
       } else if (selection.to - selection.from > 2000) {
@@ -250,7 +296,6 @@ export function ChapterEditor({
   // Grammar checking sits in a compartment so it can be switched without
   // recreating the editor. The latest setting is read when an editor is made.
   const grammarSlot = useRef(new Compartment());
-  const dialectRef = useRef(dialect);
   dialectRef.current = dialect;
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
@@ -270,7 +315,7 @@ export function ChapterEditor({
   const dimSlot = useRef(new Compartment());
   const dimmingRef = useRef(dimming);
   dimmingRef.current = dimming;
-  const dimExt = (on: boolean) => (on ? paragraphDimming() : []);
+  const dimExt = (on: boolean) => (on ? paragraphDimming(() => readAloudRef.current?.current ?? null) : []);
   const [extensions] = useState(() => [
     ...proseExtensions,
     wikilinks({ entries: () => linkHost.current.entries, open: (n) => linkHost.current.onOpenLink(n) }),
@@ -281,12 +326,151 @@ export function ChapterEditor({
       open: (id) => noteHost.current.open(id),
       changed: (content) => noteHost.current.changed(content),
     }),
+    readAloudDecorations({
+      map: (changes) => readAloudRef.current?.map(changes),
+      manualScroll: () => { manualScrollAt.current = Date.now(); },
+    }),
     sceneSlot.current.of([]),
     grammarSlot.current.of(proofing(grammarOnRef.current)),
     readingSlot.current.of(readingMode(readOnlyRef.current)),
     typewriterSlot.current.of(typewriterExt(typewriterRef.current)),
     dimSlot.current.of(dimExt(dimmingRef.current)),
   ]);
+  const voicesRef = useRef(voices);
+  voicesRef.current = voices;
+
+  useEffect(() => {
+    const supported = typeof window !== "undefined" && "speechSynthesis" in window
+      && typeof SpeechSynthesisUtterance !== "undefined";
+    if (!supported || initialDoc === null || !view.current) {
+      setSpeechAvailable(false);
+      availabilityCallback.current(false, supported);
+      return;
+    }
+
+    const synth = window.speechSynthesis;
+    let active = true;
+    let emptyTimer: number | undefined;
+    const updateVoices = () => {
+      if (!active) return;
+      const current = localVoices(synth);
+      voicesRef.current = current;
+      setVoices(current);
+      setSpeechAvailable(current.length > 0);
+      availabilityCallback.current(current.length > 0, true);
+      if (current.length) window.clearTimeout(emptyTimer);
+    };
+    updateVoices();
+    emptyTimer = window.setTimeout(() => {
+      if (voicesRef.current.length === 0) {
+        setSpeechAvailable(false);
+        availabilityCallback.current(false, true);
+      }
+    }, 2000);
+    synth.addEventListener("voiceschanged", updateVoices);
+
+    let instance: ReadAloud;
+    instance = new ReadAloud({
+      text: () => view.current?.state.doc.toString() ?? text.current,
+      show: (sentence) => {
+        if (readAloudRef.current !== instance) return;
+        view.current?.dispatch({ effects: readAloudShown.of(sentence) });
+      },
+      changed: (state, error, finished) => {
+        if (readAloudRef.current !== instance) return;
+        setReaderState(state);
+        setReadError(error ?? null);
+        if (state === "speaking") {
+          window.clearTimeout(playerTimer.current);
+          playerTimer.current = undefined;
+          setPlayerOpen(true);
+          setPlayerFinished(false);
+          const sentence = instance.current;
+          const editor = view.current;
+          if (sentence && editor) {
+            const fromCoords = editor.coordsAtPos(sentence.from);
+            const toCoords = editor.coordsAtPos(sentence.to);
+            const rect = editor.scrollDOM.getBoundingClientRect();
+            if (fromCoords && toCoords && (fromCoords.top < rect.top || toCoords.bottom > rect.bottom)) {
+              if (Date.now() - manualScrollAt.current < 5000) {
+                setFollowPaused(true);
+              } else {
+                setFollowPaused(false);
+                editor.dispatch({ effects: EditorView.scrollIntoView(sentence.from, { y: "center" }) });
+              }
+            }
+          }
+        } else if (error) {
+          window.clearTimeout(playerTimer.current);
+          playerTimer.current = undefined;
+          setPlayerOpen(true);
+          setPlayerFinished(false);
+        } else if (finished) {
+          setPlayerOpen(true);
+          setPlayerFinished(true);
+          window.clearTimeout(playerTimer.current);
+          playerTimer.current = window.setTimeout(() => {
+            setPlayerOpen(false);
+            setPlayerFinished(false);
+          }, 3000);
+        } else if (state === "idle") {
+          window.clearTimeout(playerTimer.current);
+          playerTimer.current = undefined;
+          setPlayerOpen(false);
+          setPlayerFinished(false);
+          setFollowPaused(false);
+        }
+      },
+    }, synth, () => {
+      const chosen = chooseVoice(voicesRef.current, voiceSettingsRef.current, dialectRef.current);
+      return {
+        ...voiceSettingsRef.current,
+        voiceURI: chosen?.voiceURI ?? null,
+      };
+    });
+    readAloudRef.current = instance;
+    return () => {
+      active = false;
+      synth.removeEventListener("voiceschanged", updateVoices);
+      window.clearTimeout(emptyTimer);
+      window.clearTimeout(playerTimer.current);
+      playerTimer.current = undefined;
+      readAloudRef.current = null;
+      instance.stop();
+      setReaderState("idle");
+      setReadError(null);
+      setPlayerOpen(false);
+      setPlayerFinished(false);
+      setFollowPaused(false);
+    };
+  }, [chapterId, editorKey, initialDoc !== null]);
+
+  const updateVoiceSettings = (settings: VoiceSettings) => {
+    const next = { ...settings, rate: clampRate(settings.rate) };
+    voiceSettingsRef.current = next;
+    setVoiceSettings(next);
+    saveVoiceSettings(next);
+  };
+  const scrollToReading = () => {
+    const sentence = readAloudRef.current?.current;
+    const editor = view.current;
+    if (!sentence || !editor) return;
+    manualScrollAt.current = 0;
+    setFollowPaused(false);
+    editor.dispatch({ effects: EditorView.scrollIntoView(sentence.from, { y: "center" }) });
+  };
+  const addNoteOnReading = () => {
+    const sentence = readAloudRef.current?.current;
+    const editor = view.current;
+    if (!sentence || !editor) return;
+    readAloudRef.current?.pause();
+    editor.dispatch({
+      selection: EditorSelection.range(sentence.from, sentence.to),
+      effects: EditorView.scrollIntoView(sentence.from, { y: "center" }),
+    });
+    noteHost.current.add();
+  };
+
   useEffect(() => {
     view.current?.dispatch({ effects: notesChanged.of(notes) });
   }, [notes]);
@@ -405,6 +589,26 @@ export function ChapterEditor({
         return true;
       },
       addNote: () => noteHost.current.add(),
+      readAloud: {
+        start: () => {
+          const editor = view.current;
+          if (!editor || !speechAvailableRef.current) return;
+          const selection = editor.state.selection.main;
+          readAloudRef.current?.start(selection.empty ? selection.head : selection.from, selection.empty ? undefined : selection.to);
+        },
+        startFromCaret: () => {
+          const editor = view.current;
+          if (!editor || !speechAvailableRef.current) return;
+          readAloudRef.current?.start(editor.state.selection.main.head);
+        },
+        pause: () => readAloudRef.current?.pause(),
+        resume: () => readAloudRef.current?.resume(),
+        back: () => readAloudRef.current?.back(),
+        forward: () => readAloudRef.current?.forward(),
+        stop: () => readAloudRef.current?.stop(),
+        state: () => readAloudRef.current?.state ?? "idle",
+        available: () => speechAvailableRef.current,
+      },
     };
     return () => {
       controls.current = null;
@@ -1023,6 +1227,26 @@ export function ChapterEditor({
         />
       )}
     </article>
+    {playerOpen && (
+      <ReadAloudPlayer
+        state={readerState}
+        error={readError}
+        finished={playerFinished}
+        followPaused={followPaused}
+        voices={voices}
+        settings={voiceSettings}
+        selectedVoiceURI={chooseVoice(voices, voiceSettings, dialect)?.voiceURI ?? null}
+        onBack={() => readAloudRef.current?.back()}
+        onPause={() => readAloudRef.current?.pause()}
+        onResume={() => readAloudRef.current?.resume()}
+        onForward={() => readAloudRef.current?.forward()}
+        onStop={() => readAloudRef.current?.stop()}
+        onFollow={scrollToReading}
+        onSettings={updateVoiceSettings}
+        onAddNote={addNoteOnReading}
+        editor={() => view.current?.focus()}
+      />
+    )}
     </>
   );
 }

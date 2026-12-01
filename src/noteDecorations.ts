@@ -3,6 +3,11 @@ import { Decoration, EditorView, GutterMarker, ViewPlugin, gutter, keymap, type 
 import { createAnchorMatcher } from "../shared/anchors";
 import type { MarginNote } from "../shared/types";
 
+export function isNoteShortcut(e: Pick<KeyboardEvent, "code" | "key" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): boolean {
+  const isM = e.code === "KeyM" || e.key.toLowerCase() === "m";
+  return isM && e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey);
+}
+
 export const notesChanged = StateEffect.define<readonly MarginNote[]>();
 
 class NoteMarker extends GutterMarker {

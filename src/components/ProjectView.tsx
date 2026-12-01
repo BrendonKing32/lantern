@@ -32,7 +32,8 @@ import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
-import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
+import { dimmingEnabled, focusRemembered, isFocusShortcut, isReadAloudShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
+import { isNoteShortcut } from "../noteDecorations";
 import { DIALECTS } from "../../shared/types";
 import type { Act, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
@@ -338,6 +339,10 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   const [checkTab, setCheckTab] = useState<CheckTab>("chapter");
   const editorControls = useRef<EditorControls | null>(null);
+  const [readAloudAvailability, setReadAloudAvailability] = useState({ available: false, supported: false });
+  const onReadAloudAvailability = useCallback((available: boolean, supported: boolean) => {
+    setReadAloudAvailability({ available, supported });
+  }, []);
   const closeCheck = useCallback(() => setCheckOpen(false), []);
   const closePeek = useCallback(() => setPeek(null), []);
   useEffect(() => {
@@ -644,6 +649,24 @@ export function ProjectView({ projectId, chapterId }: Props) {
   enterFocusRef.current = enterFocus;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isNoteShortcut(e)) {
+        const player = view === "write" && selected ? editorControls.current?.readAloud : undefined;
+        if (!e.defaultPrevented && (player?.state() === "speaking" || player?.state() === "paused")) {
+          e.preventDefault();
+          editorControls.current?.addNote?.();
+        }
+        return;
+      }
+      if (isReadAloudShortcut(e)) {
+        const player = view === "write" && selected ? editorControls.current?.readAloud : undefined;
+        if (player?.available()) {
+          e.preventDefault();
+          if (player.state() === "speaking") player.pause();
+          else if (player.state() === "paused") player.resume();
+          else player.startFromCaret();
+        }
+        return;
+      }
       if (isFocusShortcut(e)) {
         e.preventDefault();
         if (focus) leaveFocus();
@@ -655,7 +678,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focus, leaveFocus, peek, scenePeek]);
+  }, [focus, leaveFocus, peek, scenePeek, view, selected]);
   // The foot bar shows while the mouse moves and fades once writing resumes.
   const [stirred, setStirred] = useState(false);
   useEffect(() => {
@@ -1346,6 +1369,21 @@ export function ProjectView({ projectId, chapterId }: Props) {
                       Add note
                     </button>
                     <button
+                      className="btn btn-quiet"
+                      disabled={!selected || !readAloudAvailability.available}
+                      title={!readAloudAvailability.supported
+                        ? "This browser can't read aloud."
+                        : !readAloudAvailability.available
+                          ? "This browser has no speech voices on this device."
+                          : "Read the chapter from the caret (Ctrl+Alt+P)"}
+                      onClick={() => {
+                        closeMoreMenu();
+                        editorControls.current?.readAloud?.start();
+                      }}
+                    >
+                      Read aloud
+                    </button>
+                    <button
                       className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
                       aria-pressed={checkOpen}
                       title="Check this chapter against the story guide"
@@ -1518,6 +1556,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             readOnly={readOnly && !focus}
             typewriter={focus && typewriterOn}
             dimming={focus && dimmingOn}
+            onReadAloudAvailability={onReadAloudAvailability}
             controls={editorControls}
           />
         )}

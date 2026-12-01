@@ -1,7 +1,7 @@
 import { EditorSelection, EditorState, Text, type TransactionSpec } from "@codemirror/state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  activeParagraph, dimmingEnabled, focusRemembered, isFocusShortcut, setDimmingEnabled, recentres, rememberFocus, setTypewriterEnabled, typewriterEnabled, typewriterScrolling,
+  activeParagraph, dimmingEnabled, focusRemembered, isFocusShortcut, isReadAloudShortcut, setDimmingEnabled, recentres, rememberFocus, setTypewriterEnabled, typewriterEnabled, typewriterScrolling,
 } from "./focusMode";
 
 const key = (over: Partial<KeyboardEvent>) =>
@@ -23,6 +23,23 @@ describe("focus shortcut", () => {
   it("is Ctrl+Alt+F, or ⌘⌥F where Option changes the typed letter", () => {
     expect(isFocusShortcut(key({}))).toBe(true);
     expect(isFocusShortcut(key({ ctrlKey: false, metaKey: true, key: "ƒ" }))).toBe(true);
+  });
+
+  describe("read-aloud shortcut", () => {
+    const key = (over: Partial<KeyboardEvent>) =>
+      ({ code: "KeyP", key: "p", altKey: true, shiftKey: false, metaKey: false, ctrlKey: true, ...over }) as KeyboardEvent;
+
+    it("is Ctrl+Alt+P, or ⌘⌥P where Option changes the typed letter", () => {
+      expect(isReadAloudShortcut(key({}))).toBe(true);
+      expect(isReadAloudShortcut(key({ ctrlKey: false, metaKey: true, key: "π" }))).toBe(true);
+    });
+
+    it("leaves other key combinations alone", () => {
+      expect(isReadAloudShortcut(key({ ctrlKey: false }))).toBe(false);
+      expect(isReadAloudShortcut(key({ altKey: false }))).toBe(false);
+      expect(isReadAloudShortcut(key({ shiftKey: true }))).toBe(false);
+      expect(isReadAloudShortcut(key({ code: "KeyQ", key: "q" }))).toBe(false);
+    });
   });
 
   it("leaves plain Alt+F, Ctrl+F (find) and Ctrl+Shift+Alt+F alone", () => {

@@ -444,6 +444,13 @@ app and private API protected.
   passage, but not edit what a reader wrote. An MCP connection can read notes;
   a read-and-edit connection can also add them. Notes need a connection and stay
   private: they are not part of the chapter, its word count, search, exports or review links.
+- **Read aloud:** choose **More → Read aloud** to read from the caret, or read just a selection.
+  **Back**, **Pause**/**Resume**, **Forward** and **Stop** control the player; **Voice** and speed
+  are kept on this device. Only voices that run on this device are used, so the chapter text never
+  leaves it. Keep writing while listening. Choose **Add note** in the player to pause and anchor a
+  note to the sentence being read. ⌘/Ctrl+Alt+P starts, pauses or resumes; while focus is in the
+  player, Space pauses or resumes, ← and → skip a sentence, and Esc stops and returns to the page.
+  ⌘/Ctrl+Alt+M or **More → Add note** uses the sentence being read when the selection is empty.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
   drafts saved on this device. Choose whether to match case, then open a result to jump to it
   in the chapter editor. Search shows up to 500 matches at a time. **Replace across the book**
