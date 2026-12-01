@@ -69,9 +69,14 @@ the README (**Using it → History**) and `worker/handlers/history.ts`.
 
 | Step | File |
 |---|---|
-| 1 | `0027_recipients.sql` |
-| 2 | `0028_letters.sql` |
-| 3 | `0029_submissions.sql` |
+| 1 | `0028_recipients.sql` |
+| 2 | `0029_letters.sql` |
+| 3 | `0030_submissions.sql` |
+
+`0027` is taken by the research attachments spec (`attachments.md`), which comes first. Steps 1
+and 2 can be built in either order: if the step you are building finds its number already used
+by another migration, take the next free number, keep the order 1, 2, 3 for this spec's files,
+and say so in the pull request. Never renumber a migration that has shipped.
 
 Step 4 needs no migration. Each migration starts with a one-line comment saying why it exists.
 Each step adds its tables to `TABLES` in `worker/backups.ts`.
@@ -80,7 +85,7 @@ Each step adds its tables to `TABLES` in `worker/backups.ts`.
 
 ## 4. Step 1: where to submit
 
-### 4.1 Data (`0027_recipients.sql`)
+### 4.1 Data (`0028_recipients.sql`)
 
 ```sql
 -- Keep the agents, publishers and magazines a writer may submit a novel to.
@@ -158,7 +163,7 @@ Limits, checked by the Worker: `name` 1 to 200 characters, `organisation` and `s
 
 ## 5. Step 2: query letter and synopsis
 
-### 5.1 Data (`0028_letters.sql`)
+### 5.1 Data (`0029_letters.sql`)
 
 ```sql
 -- Keep a novel's query letters and synopses, with their own History, apart from the chapters.
@@ -255,6 +260,9 @@ Letters save like chapters, simplified:
   copies (rate-limited auto, always for restore and conflict), refuse to save when the copy fails,
   50,000-character limit, soft delete, no daily words.
 - The generalised `snapshotBeforeSave` still passes every chapter History test unchanged.
+- After the refactor, a chapter save still refuses, leaving the chapter's text and version
+  unchanged, when its History copy can't be written (R2 put or D1 insert failing). The same test
+  for a letter save.
 - Letters never appear in the chapter list, the book word count, book export, **Search**, review
   links, milestones or the checks.
 - The editor: word and page counts, local draft written before saving, offline then reconnect,
@@ -265,7 +273,7 @@ Letters save like chapters, simplified:
 
 ## 6. Step 3: submissions, replies and reminders
 
-### 6.1 Data (`0029_submissions.sql`)
+### 6.1 Data (`0030_submissions.sql`)
 
 ```sql
 -- Record each time a novel is sent out, what went, and every reply.
