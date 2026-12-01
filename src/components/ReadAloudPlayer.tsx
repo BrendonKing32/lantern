@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import type { ReaderState } from "../readAloud";
 import { MAX_RATE, MIN_RATE, voiceLabel } from "../readAloudSettings";
 
@@ -19,9 +20,35 @@ interface Props {
   onForward: () => void;
   onStop: () => void;
   onFollow: () => void;
+  /** Pause and open a new note on the sentence being read. */
+  onAddNote: () => void;
+  /** Put focus back on the page. */
+  onLeave: () => void;
   onVoice: (voiceURI: string) => void;
   onRate: (rate: number) => void;
   onOnline: (on: boolean) => void;
+}
+
+export type PlayerKey = "toggle" | "back" | "forward" | "stop" | "close-voice" | null;
+
+/**
+ * What a key does while focus is in the player: Space pauses or resumes,
+ * ← and → go back and forward, Escape stops (or first closes the voice menu).
+ * Keys typed into the voice list and speed slider are left to them.
+ */
+export function playerKey(
+  e: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">,
+  target: { tagName: string } | null,
+  voiceOpen: boolean,
+): PlayerKey {
+  if (e.altKey || e.ctrlKey || e.metaKey) return null;
+  if (e.key === "Escape") return voiceOpen ? "close-voice" : "stop";
+  const tag = target?.tagName;
+  if (tag === "SELECT" || tag === "INPUT") return null;
+  if (e.key === " " || e.key === "Spacebar") return "toggle";
+  if (e.key === "ArrowLeft") return "back";
+  if (e.key === "ArrowRight") return "forward";
+  return null;
 }
 
 const STATE_TEXT: Record<ReaderState, string> = { idle: "", speaking: "Reading", paused: "Paused", finished: "Finished" };
@@ -32,11 +59,42 @@ const glyph = (g: string) => <span className="read-aloud-glyph" aria-hidden="tru
 /** The controls shown while the chapter is read aloud. */
 export function ReadAloudPlayer({
   state, error, followPaused, voices, voice, rate, online, hasOnline,
-  onBack, onPause, onResume, onForward, onStop, onFollow, onVoice, onRate, onOnline,
+  onBack, onPause, onResume, onForward, onStop, onFollow, onAddNote, onLeave, onVoice, onRate, onOnline,
 }: Props) {
   const reading = state === "speaking" || state === "paused";
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const voiceMenu = e.currentTarget.querySelector<HTMLDetailsElement>(".read-aloud-voice");
+    const action = playerKey(e, e.target as HTMLElement, Boolean(voiceMenu?.open));
+    if (!action) return;
+    // Handled here: Space shouldn't also press the focused button, nor Escape leave focus mode.
+    e.preventDefault();
+    if (action === "close-voice") {
+      voiceMenu!.open = false;
+      voiceMenu!.querySelector("summary")?.focus();
+    } else if (action === "stop") {
+      onStop();
+      onLeave();
+    } else if (!reading) {
+      return;
+    } else if (action === "toggle") {
+      if (state === "paused") onResume();
+      else onPause();
+    } else if (action === "back") {
+      onBack();
+    } else {
+      onForward();
+    }
+  };
   return (
-    <div className="read-aloud" role="region" aria-label="Read aloud">
+    <div
+      className="read-aloud"
+      role="region"
+      aria-label="Read aloud"
+      aria-keyshortcuts="Space ArrowLeft ArrowRight Escape"
+      onKeyDown={onKeyDown}
+      // Space presses a button on key up; it was handled on key down.
+      onKeyUp={(e) => { if (e.key === " " && playerKey(e, e.target as HTMLElement, false)) e.preventDefault(); }}
+    >
       {error ? (
         <p className="read-aloud-error" role="alert">{error}</p>
       ) : (
@@ -60,6 +118,9 @@ export function ReadAloudPlayer({
         </button>
         <button className="btn btn-quiet" aria-label="Stop" onClick={onStop}>
           {glyph("■")}<span className="read-aloud-label">Stop</span>
+        </button>
+        <button className="btn btn-quiet" disabled={!reading} title="Pause and add a note on the sentence being read (Ctrl+Alt+M)" onClick={onAddNote}>
+          Add note
         </button>
         {followPaused && reading && (
           <button className="btn btn-quiet" title="Bring the sentence being read back into view" onClick={onFollow}>

@@ -455,6 +455,10 @@ app and private API protected.
   voices, Edge's "… Online (Natural)" voices), **Voice → Online voices** lets you use them too:
   they often sound better, but they send the text being read to the browser's speech service and
   need a connection. It's off unless you turn it on, and kept on this device.
+  **Add note** in the player pauses and opens a note on the sentence being read; so do
+  **More → Add note** and ⌘/Ctrl+Alt+M when nothing is selected. Press ⌘/Ctrl+Alt+P to start
+  reading from the caret, or to pause and resume. With focus in the player, Space pauses or
+  resumes, ← and → go back and forward, and Escape stops and returns you to the page.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
   drafts saved on this device. Choose whether to match case, then open a result to jump to it
   in the chapter editor. Search shows up to 500 matches at a time. **Replace across the book**

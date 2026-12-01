@@ -109,3 +109,24 @@ export class Follower {
     this.detach = null;
   }
 }
+
+/** Ctrl+Alt+P (⌘⌥P on a Mac): start reading, or pause and resume. */
+export function isReadAloudShortcut(e: Pick<KeyboardEvent, "code" | "key" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): boolean {
+  // On a Mac, Option changes e.key (⌥P types “π”), so match the physical key too.
+  const isP = e.code === "KeyP" || e.key.toLowerCase() === "p";
+  return isP && e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey);
+}
+
+/**
+ * Where **Add note** should anchor while reading aloud: the sentence being
+ * read when the player asks, or when nothing is selected; otherwise null,
+ * so the selection is noted as usual.
+ */
+export function noteTarget(
+  selection: { empty: boolean },
+  reading: { from: number; to: number } | null,
+  fromPlayer: boolean,
+): { from: number; to: number } | null {
+  if (!reading || reading.to <= reading.from) return null;
+  return fromPlayer || selection.empty ? reading : null;
+}

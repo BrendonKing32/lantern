@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ReaderState } from "../readAloud";
-import { ReadAloudPlayer } from "./ReadAloudPlayer";
+import { ReadAloudPlayer, playerKey } from "./ReadAloudPlayer";
 
 const daniel = { name: "Daniel", lang: "en-GB", voiceURI: "daniel", localService: true, default: false } as SpeechSynthesisVoice;
 const google = { name: "Google UK English", lang: "en-GB", voiceURI: "google", localService: false, default: false } as SpeechSynthesisVoice;
@@ -21,8 +21,8 @@ function render(state: ReaderState, over: Over = {}) {
     <ReadAloudPlayer
       state={state} error={over.error ?? null} followPaused={over.followPaused ?? false}
       voices={voices} voice={voices[0] ?? null} rate={1.2} online={over.online ?? false} hasOnline={over.hasOnline ?? false}
-      onBack={noop} onPause={noop} onResume={noop} onForward={noop} onStop={noop} onFollow={noop} onVoice={noop} onRate={noop}
-      onOnline={noop}
+      onBack={noop} onPause={noop} onResume={noop} onForward={noop} onStop={noop} onFollow={noop} onAddNote={noop} onLeave={noop}
+      onVoice={noop} onRate={noop} onOnline={noop}
     />,
   );
 }
@@ -37,6 +37,7 @@ describe("read aloud player", () => {
     expect(html).not.toContain("Resume");
     expect(html).toContain("Daniel · British English");
     expect(html).toContain("Speed 1.2×");
+    expect(html).toContain(">Add note</button>");
   });
 
   it("offers Resume when paused", () => {
@@ -73,5 +74,26 @@ describe("read aloud player", () => {
   it("opens the voice menu when only online voices could read", () => {
     const html = render("idle", { voices: [], hasOnline: true, error: "This device has no speech voices of its own." });
     expect(html).toMatch(/<details class="read-aloud-voice" open/);
+  });
+});
+
+describe("player keys", () => {
+  const key = (k: string, over: Partial<KeyboardEvent> = {}) =>
+    ({ key: k, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...over }) as KeyboardEvent;
+  const button = { tagName: "BUTTON" };
+  it("pauses or resumes on Space, moves on arrows, stops on Escape", () => {
+    expect(playerKey(key(" "), button, false)).toBe("toggle");
+    expect(playerKey(key("ArrowLeft"), button, false)).toBe("back");
+    expect(playerKey(key("ArrowRight"), button, false)).toBe("forward");
+    expect(playerKey(key("Escape"), button, false)).toBe("stop");
+  });
+  it("closes the voice menu before stopping", () => {
+    expect(playerKey(key("Escape"), { tagName: "SELECT" }, true)).toBe("close-voice");
+  });
+  it("leaves keys in the voice list and speed slider, and modified keys, alone", () => {
+    expect(playerKey(key("ArrowLeft"), { tagName: "INPUT" }, true)).toBeNull();
+    expect(playerKey(key(" "), { tagName: "SELECT" }, true)).toBeNull();
+    expect(playerKey(key("ArrowLeft", { altKey: true }), button, false)).toBeNull();
+    expect(playerKey(key("a"), button, false)).toBeNull();
   });
 });
