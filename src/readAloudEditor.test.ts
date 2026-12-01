@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
-import { Follower, HAND_SCROLL_HOLD, readAloudShown, readingField, readingRange } from "./readAloudEditor";
+import { Follower, HAND_SCROLL_HOLD, isReadAloudShortcut, noteTarget, readAloudShown, readingField, readingRange } from "./readAloudEditor";
 
 function decorated(state: EditorState): [number, number][] {
   const out: [number, number][] = [];
@@ -53,5 +53,30 @@ describe("following the page", () => {
     (follower as unknown as { handAt: number }).handAt = now;
     follower.resume();
     expect(follower.following()).toBe(true);
+  });
+});
+
+describe("read aloud shortcut", () => {
+  const key = (over: Partial<KeyboardEvent>) =>
+    ({ code: "KeyP", key: "p", altKey: true, shiftKey: false, metaKey: false, ctrlKey: true, ...over }) as KeyboardEvent;
+  it("matches Ctrl+Alt+P and ⌘⌥P, by the physical key on a Mac", () => {
+    expect(isReadAloudShortcut(key({}))).toBe(true);
+    expect(isReadAloudShortcut(key({ ctrlKey: false, metaKey: true, key: "π" }))).toBe(true);
+    expect(isReadAloudShortcut(key({ altKey: false }))).toBe(false);
+    expect(isReadAloudShortcut(key({ shiftKey: true }))).toBe(false);
+    expect(isReadAloudShortcut(key({ ctrlKey: false }))).toBe(false);
+    expect(isReadAloudShortcut(key({ code: "KeyO", key: "o" }))).toBe(false);
+  });
+});
+
+describe("where a note goes while listening", () => {
+  const sentence = { from: 5, to: 9 };
+  it("notes the sentence being read from the player, or when nothing is selected", () => {
+    expect(noteTarget({ empty: false }, sentence, true)).toEqual(sentence);
+    expect(noteTarget({ empty: true }, sentence, false)).toEqual(sentence);
+  });
+  it("notes the selection when there is one, and nothing special when not reading", () => {
+    expect(noteTarget({ empty: false }, sentence, false)).toBeNull();
+    expect(noteTarget({ empty: true }, null, true)).toBeNull();
   });
 });

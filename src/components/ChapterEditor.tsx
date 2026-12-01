@@ -24,7 +24,7 @@ import { revisedWords } from "../revisedWords";
 import { waitForChapterActivity } from "../chapterActivity";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
 import { ReadAloud, type ReaderHost, type ReaderState, type Synth } from "../readAloud";
-import { Follower, readAloudShown, readingField } from "../readAloudEditor";
+import { Follower, noteTarget, readAloudShown, readingField, readingRange } from "../readAloudEditor";
 import { chooseVoice, clampRate, deviceVoices, readVoiceSettings, saveVoiceSettings, type VoiceSettings } from "../readAloudSettings";
 import { ReadAloudPlayer } from "./ReadAloudPlayer";
 import type { BibleEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
@@ -96,6 +96,8 @@ export interface EditorControls {
   addNote?: () => void;
   /** Read the chapter aloud from the caret, or just the selection. */
   readAloud?: () => void;
+  /** The shortcut: start reading, or pause and resume while reading. */
+  toggleReadAloud?: () => void;
 }
 
 /** How long "Finished" stays in the player before it closes. */
@@ -212,19 +214,25 @@ export function ChapterEditor({
   const view = useRef<EditorView | null>(null);
   const noteHost = useRef({
     notes,
-    add: () => {},
+    add: (_fromPlayer?: boolean) => {},
     open: (_id: string) => {},
     changed: (_text: string) => {},
   });
   noteHost.current = {
     notes,
-    add: () => {
+    add: (fromPlayer = false) => {
       onOpenNotes();
       setDraftOpen(false);
       setSelectedNote(null);
       setNoteAnchor(null);
       setNoteSelectionError(null);
       const editor = view.current;
+      // While listening, a note goes on the sentence being read: reading pauses there.
+      const sentence = editor && noteTarget(editor.state.selection.main, readingRange(editor.state), fromPlayer);
+      if (editor && sentence) {
+        reader.current?.pause();
+        editor.dispatch({ selection: EditorSelection.range(sentence.from, sentence.to) });
+      }
       const selection = editor?.state.selection.main;
       if (!editor || !selection || selection.empty) {
         setNoteSelectionError("Select a passage in the chapter, then choose Add note.");
@@ -473,6 +481,12 @@ export function ChapterEditor({
       },
       addNote: () => noteHost.current.add(),
       readAloud: () => startReadingRef.current(),
+      toggleReadAloud: () => {
+        const r = reader.current;
+        if (r?.state === "speaking") r.pause();
+        else if (r?.state === "paused") r.resume();
+        else startReadingRef.current();
+      },
     };
     return () => {
       controls.current = null;
@@ -1114,6 +1128,12 @@ export function ChapterEditor({
           const current = reader.current?.current;
           if (v && current) follower.current.show(v, current, true);
           setFollowPaused(false);
+        }}
+        onAddNote={() => noteHost.current.add(true)}
+        onLeave={() => {
+          const v = view.current;
+          if (v && !readOnlyRef.current) v.focus();
+          else (document.activeElement as HTMLElement | null)?.blur();
         }}
         onVoice={(voiceURI) => changeVoice({ voiceURI })}
         onRate={(rate) => changeVoice({ rate })}
