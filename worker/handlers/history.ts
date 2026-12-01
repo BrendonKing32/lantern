@@ -14,25 +14,35 @@ const SNAPSHOT_INTERVAL_MS = 10 * 60 * 1000;
  */
 export async function snapshotBeforeSave(
   env: Env,
-  row: ChapterMeta,
+  row: Pick<ChapterMeta, "id" | "project_id" | "version">,
   reason: SnapshotReason,
   contentOverride?: string,
+  options: {
+    table?: "chapter_snapshots" | "letter_snapshots";
+    foreignKey?: "chapter_id" | "letter_id";
+    key?: (projectId: string, id: string, snapshotId: string) => string;
+    textKey?: (projectId: string, id: string) => string;
+  } = {},
 ): Promise<string> {
+  const table = options.table ?? "chapter_snapshots";
+  const foreignKey = options.foreignKey ?? "chapter_id";
+  const key = options.key ?? snapshotKey;
+  const textKey = options.textKey ?? chapterKey;
   if (reason === "auto") {
     const last = await env.DB.prepare(
-      "SELECT created_at FROM chapter_snapshots WHERE chapter_id = ? ORDER BY created_at DESC LIMIT 1",
+      `SELECT created_at FROM ${table} WHERE ${foreignKey} = ? ORDER BY created_at DESC LIMIT 1`,
     )
       .bind(row.id)
       .first<{ created_at: string }>();
     if (last && Date.now() - Date.parse(last.created_at) < SNAPSHOT_INTERVAL_MS) return "";
   }
-  const obj = contentOverride === undefined ? await env.BUCKET.get(chapterKey(row.project_id, row.id)) : null;
+  const obj = contentOverride === undefined ? await env.BUCKET.get(textKey(row.project_id, row.id)) : null;
   const text = contentOverride ?? (obj ? await obj.text() : "");
   if (!text.trim()) return text;
   const id = newId();
-  await env.BUCKET.put(snapshotKey(row.project_id, row.id, id), text, MARKDOWN);
+  await env.BUCKET.put(key(row.project_id, row.id, id), text, MARKDOWN);
   await env.DB.prepare(
-    "INSERT INTO chapter_snapshots (id, chapter_id, version, word_count, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    `INSERT INTO ${table} (id, ${foreignKey}, version, word_count, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
   )
     .bind(id, row.id, row.version, countWords(text), reason, now())
     .run();

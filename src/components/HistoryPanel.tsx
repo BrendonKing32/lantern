@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
-import { api, describeError } from "../api";
+import { describeError } from "../api";
 import { isNetworkError } from "../sync";
 import { countWords } from "../../shared/wordcount";
 import type { Snapshot, SnapshotReason, SnapshotWithContent } from "../../shared/types";
 import { HistoryComparison } from "./HistoryComparison";
 
 interface Props {
-  chapterId: string;
+  documentId: string;
   title: string;
+  noun: "chapter" | "letter";
+  listHistory: (id: string) => Promise<Snapshot[]>;
+  readSnapshot: (id: string, snapshotId: string) => Promise<SnapshotWithContent>;
   /** The text in the editor now, read when needed so typing doesn't re-render this. */
   currentText: () => string;
   canRestore: boolean;
@@ -22,6 +25,7 @@ const REASON: Record<SnapshotReason, string> = {
   replace: "Before a find and replace",
   claude: "Before AI changes",
   move: "Before moving a scene",
+  sent: "Sent",
 };
 
 function when(iso: string): string {
@@ -42,7 +46,7 @@ function delta(then: number, now: number): string {
   return `${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} than now`;
 }
 
-export function HistoryPanel({ chapterId, title, currentText, canRestore, onRestore, onClose }: Props) {
+export function HistoryPanel({ documentId, title, noun, listHistory, readSnapshot, currentText, canRestore, onRestore, onClose }: Props) {
   const [list, setList] = useState<Snapshot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<SnapshotWithContent | null>(null);
@@ -56,8 +60,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
 
   useEffect(() => {
     let live = true;
-    api
-      .listHistory(chapterId)
+    listHistory(documentId)
       .then((l) => live && setList(l))
       .catch((e) =>
         live && setError(isNetworkError(e) ? "History needs a connection. Your writing is still safe on this device." : describeError(e)),
@@ -65,7 +68,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
     return () => {
       live = false;
     };
-  }, [chapterId]);
+  }, [documentId, listHistory]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,7 +86,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
   const open = async (s: Snapshot) => {
     setOpening(s.id);
     try {
-      setPreview(await api.getSnapshot(chapterId, s.id));
+      setPreview(await readSnapshot(documentId, s.id));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -93,7 +96,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
 
   const restore = () => {
     if (!preview) return;
-    if (!confirm("Put this version back? What's in the chapter now is kept in history, so you can switch back.")) return;
+    if (!confirm(`Put this version back? What's in the ${noun} now is kept in history, so you can switch back.`)) return;
     onRestore(preview.content);
   };
 
@@ -132,7 +135,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
           </div>
           <footer className="history-restore">
             <p className="history-note">
-              {canRestore ? "Restoring replaces the chapter. What's there now is kept in history." : "Choose a version in the notice first."}
+              {canRestore ? `Restoring replaces the ${noun}. What's there now is kept in history.` : "Choose a version in the notice first."}
             </p>
             <button className="btn" onClick={restore} disabled={!canRestore}>
               Restore this version
@@ -142,7 +145,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
       ) : (
         <div className="history-body">
           <p className="history-note">
-            Lantern keeps a copy at most every 10 minutes while you write, and always before a restore, a whole-book replacement or accepting an AI draft.
+            Lantern keeps a copy at most every 10 minutes while you write, and always before a restore or conflict overwrite.
           </p>
           {error && (
             <p className="history-note history-error" role="alert">

@@ -1,4 +1,4 @@
-import type { BibleEntry, BibleKind, BookCheckEvent, Dialect, SceneMeta } from "../shared/types";
+import type { BibleEntry, BibleKind, BookCheckEvent, Dialect, LetterKind, SceneMeta } from "../shared/types";
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
@@ -97,6 +97,18 @@ export const api = {
   updateMilestone: (id: string, patch: { name?: string; note?: string }) =>
     request(schema.milestone, "PATCH", `/api/milestones/${id}`, patch),
   deleteMilestone: (id: string, confirmedLinks?: string[]) => request(schema.ok, "DELETE", `/api/milestones/${id}${confirmedLinks ? `?confirmedLinks=${encodeURIComponent(JSON.stringify(confirmedLinks))}` : ""}`),
+  letters: (projectId: string) => request(array(schema.letterMeta), "GET", `/api/projects/${projectId}/letters`),
+  letter: (id: string) => request(schema.letterWithContent, "GET", `/api/letters/${id}`),
+  createLetter: (projectId: string, kind: LetterKind, name: string) =>
+    request(schema.letterMeta, "POST", `/api/projects/${projectId}/letters`, { kind, name }),
+  updateLetter: (id: string, patch: { name?: string; position?: number }) =>
+    request(schema.letterMeta, "PATCH", `/api/letters/${id}`, patch),
+  saveLetter: (id: string, content: string, baseVersion: number, snapshot?: "restore" | "conflict") =>
+    request(schema.saveResult, "PUT", `/api/letters/${id}/text`, { content, base_version: baseVersion, snapshot }),
+  deleteLetter: (id: string) => request(schema.ok, "DELETE", `/api/letters/${id}`),
+  listLetterHistory: (id: string) => request(array(schema.snapshot), "GET", `/api/letters/${id}/history`),
+  getLetterSnapshot: (id: string, snapshotId: string) =>
+    request(schema.snapshotWithContent, "GET", `/api/letters/${id}/history/${snapshotId}`),
   renameProject: (id: string, title: string) => request(schema.projectRef, "PATCH", `/api/projects/${id}`, { title }),
   setArchived: (id: string, archived: boolean) =>
     request(schema.projectArchived, "PATCH", `/api/projects/${id}`, { archived }),

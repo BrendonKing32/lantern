@@ -378,6 +378,13 @@ app and private API protected.
   including unsaved writing on this device. Open a chapter to compare its text, restore it, or add a
   deleted chapter back. **Export** saves the milestone in any of the usual formats.
   An MCP connection can read milestones but can't change them.
+- **Query and synopsis:** keep these documents with the novel, apart from the chapters. Start a
+  query letter or synopsis, see its word count (and about how many pages for a synopsis), and open
+  **History** to restore an earlier version. Copy puts plain text and formatted text on the
+  clipboard; **Export Word** saves a synopsis or other letter without a title page. Letter words
+  don't appear in the book's word count, exports, Search, review links, milestones or checks, and
+  don't count toward daily words. Drafts are kept on this device and wait for a connection if
+  you're offline.
 - **AI draft:** **Review draft** compares pending connector edits from any AI client with your chapter.
   If you wrote more since the draft began, the comparison shows the edits that still fit
   your current text and lists the ones that don't. Save your writing, then accept the

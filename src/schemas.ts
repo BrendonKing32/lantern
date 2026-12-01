@@ -21,6 +21,9 @@ import {
   type DeletedProject,
   type Dialect,
   type MarginNote,
+  type LetterMeta,
+  type LetterWithContent,
+  type LetterKind,
   type Outline,
   type Milestone,
   type MilestoneChapter,
@@ -129,6 +132,20 @@ export const projectDetail: Check<ProjectDetail> = object({
 export const outline: Check<Outline> = object({ acts: array(act), chapters: array(chapterMeta) });
 
 export const chapterWithContent: Check<ChapterWithContent> = object({ ...chapterFields, content: string });
+
+const letterFields = {
+  id: string,
+  project_id: string,
+  kind: literal("query", "synopsis", "other") as Check<LetterKind>,
+  name: string,
+  word_count: number,
+  version: number,
+  position: number,
+  created_at: string,
+  updated_at: string,
+};
+export const letterMeta: Check<LetterMeta> = object(letterFields);
+export const letterWithContent: Check<LetterWithContent> = object({ ...letterFields, content: string });
 
 export const bibleEntry: Check<BibleEntry> = object({
   id: string,
@@ -333,7 +350,7 @@ const snapshotFields = {
   id: string,
   version: number,
   word_count: number,
-  reason: literal("auto", "restore", "conflict", "replace", "claude", "move"),
+  reason: literal("auto", "restore", "conflict", "replace", "claude", "move", "sent"),
   created_at: string,
 };
 

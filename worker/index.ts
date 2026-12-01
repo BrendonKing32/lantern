@@ -33,6 +33,16 @@ import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
 import { createNote, deleteNote, listNotes, updateNote } from "./handlers/notes";
 import {
+  createLetter,
+  deleteLetter,
+  getLetter,
+  getLetterSnapshot,
+  listLetterHistory,
+  listLetters,
+  saveLetter,
+  updateLetter,
+} from "./handlers/letters";
+import {
   createProject,
   deleteProject,
   getProject,
@@ -70,11 +80,19 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects", listProjects],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
+  ["GET", "/api/projects/:id/letters", listLetters],
+  ["POST", "/api/projects/:id/letters", createLetter],
   ["POST", "/api/projects/:id/milestones", createMilestone],
   ["GET", "/api/milestones/:id/chapters", listMilestoneChapters],
   ["GET", "/api/milestones/:id/chapters/:chapterId", getMilestoneChapter],
   ["PATCH", "/api/milestones/:id", updateMilestone],
   ["DELETE", "/api/milestones/:id", deleteMilestone],
+  ["GET", "/api/letters/:id/history", listLetterHistory],
+  ["GET", "/api/letters/:id/history/:snapshotId", getLetterSnapshot],
+  ["GET", "/api/letters/:id", getLetter],
+  ["PUT", "/api/letters/:id/text", saveLetter],
+  ["PATCH", "/api/letters/:id", updateLetter],
+  ["DELETE", "/api/letters/:id", deleteLetter],
   ["GET", "/api/stats", getStats],
   ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
   ["GET", "/api/ai/status", getAiStatus],

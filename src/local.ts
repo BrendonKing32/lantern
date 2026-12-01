@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, LetterMeta, LetterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
 export interface Draft {
@@ -346,4 +346,13 @@ export const cache = {
   scenes: (projectId: string) =>
     run<SceneListing>("cache", "readonly", (s) => s.get(`scenes:${projectId}`)).then((v) => v ?? null),
   setScenes: (projectId: string, list: SceneListing) => run("cache", "readwrite", (s) => s.put(list, `scenes:${projectId}`)),
+  letters: (projectId: string) =>
+    run<LetterMeta[]>("cache", "readonly", (s) => s.get(`letters:${projectId}`)).then((v) => v ?? null),
+  setLetters: (projectId: string, list: LetterMeta[]) =>
+    run("cache", "readwrite", (s) => s.put(list, `letters:${projectId}`)),
+  letter: (id: string) =>
+    run<LetterWithContent>("cache", "readonly", (s) => s.get(`letter:${id}`)).then((v) => v ?? null),
+  setLetter: (letter: LetterWithContent) =>
+    run("cache", "readwrite", (s) => s.put(letter, `letter:${letter.id}`)),
+  forgetLetter: (id: string) => run("cache", "readwrite", (s) => s.delete(`letter:${id}`)),
 };

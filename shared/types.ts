@@ -180,6 +180,24 @@ export interface ChapterWithContent extends ChapterMeta {
   content: string;
 }
 
+export type LetterKind = "query" | "synopsis" | "other";
+
+export interface LetterMeta {
+  id: string;
+  project_id: string;
+  kind: LetterKind;
+  name: string;
+  word_count: number;
+  version: number;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LetterWithContent extends LetterMeta {
+  content: string;
+}
+
 export interface MarginNote {
   id: string;
   project_id: string;
@@ -300,7 +318,7 @@ export interface ClaudeDraft {
  * Why a copy was kept. "claude": the text as it was before Claude edited it through the connector,
  * or before the author accepted Claude's draft.
  */
-export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude" | "move";
+export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude" | "move" | "sent";
 
 export interface Snapshot {
   id: string;

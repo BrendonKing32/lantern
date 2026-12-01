@@ -1,4 +1,4 @@
-import type { ChapterMeta, ProjectInfo } from "../shared/types";
+import type { ChapterMeta, LetterMeta, ProjectInfo } from "../shared/types";
 import { countWords } from "../shared/wordcount";
 import type { Env } from "./env";
 import { HttpError, newId, now } from "./http";
@@ -15,6 +15,10 @@ export const chapterKey = (projectId: string, chapterId: string) =>
   `projects/${projectId}/chapters/${chapterId}.md`;
 export const snapshotKey = (projectId: string, chapterId: string, snapshotId: string) =>
   `projects/${projectId}/chapters/${chapterId}/history/${snapshotId}.md`;
+export const letterKey = (projectId: string, letterId: string) =>
+  `projects/${projectId}/letters/${letterId}.md`;
+export const letterSnapshotKey = (projectId: string, letterId: string, snapshotId: string) =>
+  `projects/${projectId}/letters/${letterId}/history/${snapshotId}.md`;
 export const claudeDraftKey = (projectId: string, chapterId: string) =>
   `projects/${projectId}/chapters/${chapterId}/claude-draft.md`;
 export const milestoneKey = (projectId: string, milestoneId: string, chapterId: string) =>
@@ -26,6 +30,26 @@ export function chapterPut(env: Env, row: Pick<ChapterMeta, "project_id" | "id">
     ...MARKDOWN,
     customMetadata: { version: String(version) },
   });
+}
+
+export function letterPut(env: Env, row: Pick<LetterMeta, "project_id" | "id">, text: string, version: number) {
+  return env.BUCKET.put(letterKey(row.project_id, row.id), text, {
+    ...MARKDOWN,
+    customMetadata: { version: String(version) },
+  });
+}
+
+export async function getLetterRow(env: Env, id: string): Promise<LetterMeta> {
+  const row = await env.DB.prepare(
+    `SELECT id, project_id, kind, name, word_count, version, position, created_at, updated_at
+       FROM letters
+      WHERE id = ? AND deleted_at IS NULL
+        AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`,
+  )
+    .bind(id)
+    .first<LetterMeta>();
+  if (!row) throw new HttpError(404, "Letter not found");
+  return row;
 }
 
 export function chapterTextVersion(object: R2ObjectBody | null, fallback: number): number | null {

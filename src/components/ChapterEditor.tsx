@@ -1034,8 +1034,11 @@ export function ChapterEditor({
     <>
     {historyOpen && initialDoc !== null && (
       <HistoryPanel
-        chapterId={chapterId}
+        documentId={chapterId}
         title={title}
+        noun="chapter"
+        listHistory={api.listHistory}
+        readSnapshot={api.getSnapshot}
         currentText={() => text.current}
         canRestore={!conflict}
         onRestore={restore}

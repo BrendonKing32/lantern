@@ -41,26 +41,26 @@ function block(b: Block): string {
   return para(style, b.runs.length ? b.runs : "");
 }
 
-function documentXml(book: Book): string {
-  const body: string[] = [
+function documentXml(book: Book, titlePage: boolean): string {
+  const body: string[] = titlePage ? [
     // Title page.
     para("TitleLength", aboutWords(book.words)),
     para("Title", book.title),
     book.author ? para("Byline", `by ${book.author}`) : "",
-  ];
+  ] : [];
   for (const ch of book.chapters) {
     if (ch.part) body.push(para("PartTitle", ch.part));
-    body.push(para("ChapterTitle", ch.title));
+    body.push(para(titlePage ? "ChapterTitle" : "LetterTitle", ch.title));
     body.push(...ch.blocks.map(block));
   }
-  body.push(para("SceneBreak", "END"));
+  if (titlePage) body.push(para("SceneBreak", "END"));
+  const header = titlePage ? '<w:headerReference w:type="default" r:id="rHeader"/>' : "";
+  const titlePageSection = titlePage ? "<w:titlePg/>" : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document ${W}><w:body>${body.join("")}<w:sectPr>
-<w:headerReference w:type="default" r:id="rHeader"/>
+<w:document ${W}><w:body>${body.join("")}<w:sectPr>${header}
 <w:pgSz w:w="12240" w:h="15840"/>
 <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>
-<w:titlePg/>
-</w:sectPr></w:body></w:document>`;
+${titlePageSection}</w:sectPr></w:body></w:document>`;
 }
 
 function headerXml(book: Book): string {
@@ -87,6 +87,7 @@ ${style("Byline", "Byline", CENTER)}
 ${style("TitleLength", "Word Count", '<w:jc w:val="right"/><w:ind w:firstLine="0"/>')}
 ${style("PartTitle", "Part Title", `<w:pageBreakBefore/>${CENTER}<w:spacing w:before="4320"/><w:outlineLvl w:val="0"/>`, '<w:sz w:val="32"/><w:szCs w:val="32"/>')}
 ${style("ChapterTitle", "Chapter Title", `<w:pageBreakBefore/><w:keepNext/>${CENTER}<w:spacing w:before="2880" w:after="480"/><w:outlineLvl w:val="0"/>`)}
+${style("LetterTitle", "Letter Title", `<w:keepNext/>${CENTER}<w:spacing w:after="480"/><w:outlineLvl w:val="0"/>`, '<w:sz w:val="28"/><w:szCs w:val="28"/>')}
 ${style("Subheading", "Subheading", `<w:keepNext/>${CENTER}<w:outlineLvl w:val="1"/>`, "<w:b/>")}
 ${style("Subheading2", "Subheading 2", `<w:keepNext/>${CENTER}<w:outlineLvl w:val="2"/>`, "<w:i/>")}
 ${style("SceneBreak", "Scene Break", CENTER)}
@@ -127,12 +128,13 @@ function coreXml(book: Book): string {
 </cp:coreProperties>`;
 }
 
-export function buildDocx(book: Book): Uint8Array {
+export function buildDocx(book: Book, options: { titlePage?: boolean } = {}): Uint8Array {
+  const titlePage = options.titlePage ?? true;
   const files: Zippable = {
     "[Content_Types].xml": strToU8(CONTENT_TYPES),
     "_rels/.rels": strToU8(ROOT_RELS),
     "docProps/core.xml": strToU8(coreXml(book)),
-    "word/document.xml": strToU8(documentXml(book)),
+    "word/document.xml": strToU8(documentXml(book, titlePage)),
     "word/styles.xml": strToU8(STYLES),
     "word/header1.xml": strToU8(headerXml(book)),
     "word/_rels/document.xml.rels": strToU8(DOC_RELS),

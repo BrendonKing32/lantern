@@ -21,6 +21,7 @@ import { TimelineView } from "./TimelineView";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
+import { LetterEditor } from "./LetterEditor";
 import { LinkPeek } from "./LinkPeek";
 import { loadBible } from "../sync";
 import { cache } from "../local";
@@ -41,14 +42,15 @@ import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
-type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "analytics";
-const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "analytics"];
+type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "letters" | "analytics";
+const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "letters", "analytics"];
 const VIEW_LABELS = [
   ["write", "Write"],
   ["board", "Corkboard"],
   ["scenes", "Scenes"],
   ["timeline", "Timeline"],
   ["bible", "Story Guide"],
+  ["letters", "Query and synopsis"],
   ["analytics", "Analytics"],
 ] as const;
 
@@ -1443,6 +1445,15 @@ export function ProjectView({ projectId, chapterId }: Props) {
             returnChapter={selected ?? null}
             onReturn={returnToChapter}
             offline={offline}
+          />
+        ) : view === "letters" ? (
+          <LetterEditor
+            projectId={projectId}
+            projectTitle={detail.project.title}
+            entries={entries}
+            grammarOn={grammarOn}
+            dialect={detail.project.dialect}
+            offline={offline || disconnected}
           />
         ) : board ? (
           <Corkboard
