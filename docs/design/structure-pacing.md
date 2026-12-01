@@ -155,9 +155,9 @@ attribute words.
 ## 6. Step 3: dialogue and narration
 
 Extend the structure response with integer `dialogue_words` and `narration_words` per chapter.
-Compute them from the same saved chapter text used for step 1. Move or share the pure
-`dialogueRanges` heuristic in `src/dialogue.ts` so the Worker and grammar checker use the same
-implementation; preserve the grammar checker's current behavior and tests.
+Compute them from the same saved chapter text used for step 1. Move the pure `dialogueRanges`
+heuristic and its helpers from `src/dialogue.ts` to `shared/dialogue.ts` so the Worker and grammar
+checker use the same implementation; preserve the grammar checker's current behavior and tests.
 
 Refactor the existing word counter to expose its exact Markdown-cleaning and word-tokenization
 steps without changing `countWords`. Apply those same cleaning steps to the whole chapter, then
@@ -182,8 +182,10 @@ limitations.
 ## 7. Step 4: revision status at a glance
 
 Keep the chapter `revision_status` from step 1. Extend the response with a separate list of
-visible scene cards containing `id`, `title`, nullable `chapter_id`, `status`, `in_text` and
-`unconfirmed`, including assigned but unmatched and unassigned cards. Order assigned cards by
+visible scene cards containing `id`, `title`, nullable `chapter_id`, `status`, `matched` and
+`unconfirmed`, including assigned but unmatched and unassigned cards. `matched` means the card
+is matched to a passage in this snapshot, not merely that its stored `in_text` flag is set.
+Order assigned cards by
 chapter then card position, unassigned cards last by position; break ties by ID. Use the same
 read-only scene snapshot as step 1. Do not duplicate passage rows in status totals.
 
