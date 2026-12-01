@@ -210,6 +210,7 @@ function LetterDocument({ letter: initial, projectTitle, entries, grammarOn, dia
   const dirty = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const saving = useRef(false);
+  const busyRetries = useRef(0);
   const editorView = useRef<EditorView | null>(null);
   const storageProblem = "This browser won't keep unsaved writing on this device, so the letter can't be edited here.";
   const host = useRef({ entries, dialect, projectId: initial.project_id });
@@ -313,6 +314,7 @@ function LetterDocument({ letter: initial, projectTitle, entries, grammarOn, dia
     setStatus("Saving");
     try {
       const result = await api.saveLetter(initial.id, sent, baseVersion.current);
+      busyRetries.current = 0;
       applySaved(result, sent);
       setError(null);
     } catch (e) {
@@ -323,6 +325,16 @@ function LetterDocument({ letter: initial, projectTitle, entries, grammarOn, dia
         setStatus("Choose a version");
       } else if (isNetworkError(e)) {
         setStatus("Not saved yet: offline");
+      } else if (e instanceof ApiError && e.status === 423) {
+        if (busyRetries.current < 3) {
+          busyRetries.current++;
+          setStatus("Saving");
+          timer.current = window.setTimeout(() => void saveRef.current(), 1000);
+        } else {
+          busyRetries.current = 0;
+          setStatus("Not saved");
+          setError("Another save is finishing. Your draft is safe on this device; try again shortly.");
+        }
       } else {
         setStatus("Not saved");
         setError(describeError(e));
@@ -360,6 +372,7 @@ function LetterDocument({ letter: initial, projectTitle, entries, grammarOn, dia
   const change = (next: string) => {
     contentRef.current = next;
     dirty.current = true;
+    busyRetries.current = 0;
     setContent(next);
     try {
       localStorage.setItem(draftKey(initial.id), JSON.stringify({

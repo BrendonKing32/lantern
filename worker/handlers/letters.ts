@@ -1,11 +1,13 @@
 import { countWords } from "../../shared/wordcount";
 import type { LetterKind, LetterMeta, Snapshot, SnapshotReason } from "../../shared/types";
 import { getLetterRow, letterKey, letterPut, letterSnapshotKey, requireProject } from "../db";
+import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
 import { snapshotBeforeSave } from "./history";
 
 const LETTER_KINDS = new Set<LetterKind>(["query", "synopsis", "other"]);
 const MAX_LETTER_LENGTH = 50_000;
+const WRITE_LOCK_MS = 5 * 60 * 1000;
 const SNAPSHOT_OPTIONS = {
   table: "letter_snapshots" as const,
   foreignKey: "letter_id" as const,
@@ -22,6 +24,13 @@ function letterName(value: unknown): string {
 
 function validPosition(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+async function letterWriteInProgress(env: Env, id: string): Promise<boolean> {
+  const lock = await env.DB.prepare(
+    "SELECT write_token, write_until FROM letters WHERE id = ?",
+  ).bind(id).first<{ write_token: string | null; write_until: string | null }>();
+  return Boolean(lock?.write_token && lock.write_until && lock.write_until > now());
 }
 
 export const listLetters: Handler = async (_req, env, p) => {
@@ -76,8 +85,9 @@ export const updateLetter: Handler = async (req, env, p) => {
   const position = b.position === undefined ? row.position : b.position as number;
   const ts = now();
   const result = await env.DB.prepare(
-    "UPDATE letters SET name = ?, position = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-  ).bind(name, position, ts, row.id).run();
+    `UPDATE letters SET name = ?, position = ?, updated_at = ?
+      WHERE id = ? AND deleted_at IS NULL AND (write_token IS NULL OR write_until <= ?)`,
+  ).bind(name, position, ts, row.id, ts).run();
   if (!result.meta.changes) throw new HttpError(409, "Letter changed; reload and try again");
   await env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(ts, row.project_id).run();
   return json({ ...row, name, position, updated_at: ts });
@@ -95,23 +105,33 @@ export const saveLetter: Handler = async (req, env, p) => {
   }
   const reason: SnapshotReason = b.snapshot === "restore" || b.snapshot === "conflict" ? b.snapshot : "auto";
   const row = await getLetterRow(env, p.id);
+  if (await letterWriteInProgress(env, row.id)) {
+    throw new HttpError(423, "A letter is being saved. Try again shortly.");
+  }
   if (row.version !== b.base_version) {
     const obj = await env.BUCKET.get(letterKey(row.project_id, row.id));
     throw new HttpError(409, "conflict", { version: row.version, content: obj ? await obj.text() : "" });
   }
   const ts = now();
   const words = countWords(b.content);
+  const writeToken = newId();
+  const writeUntil = new Date(Date.now() + WRITE_LOCK_MS).toISOString();
   const claim = await env.DB.prepare(
-    "UPDATE letters SET version = version + 1, word_count = ?, updated_at = ? WHERE id = ? AND version = ? AND deleted_at IS NULL",
-  ).bind(words, ts, row.id, b.base_version).run();
+    `UPDATE letters SET version = version + 1, word_count = ?, updated_at = ?, write_token = ?, write_until = ?
+      WHERE id = ? AND version = ? AND deleted_at IS NULL AND (write_token IS NULL OR write_until <= ?)`,
+  ).bind(words, ts, writeToken, writeUntil, row.id, b.base_version, ts).run();
   if (!claim.meta.changes) {
+    if (await letterWriteInProgress(env, row.id)) {
+      throw new HttpError(423, "A letter is being saved. Try again shortly.");
+    }
     const current = await getLetterRow(env, row.id);
     const obj = await env.BUCKET.get(letterKey(current.project_id, current.id));
     throw new HttpError(409, "conflict", { version: current.version, content: obj ? await obj.text() : "" });
   }
   const rollback = () => env.DB.prepare(
-    "UPDATE letters SET version = ?, word_count = ?, updated_at = ? WHERE id = ? AND version = ?",
-  ).bind(row.version, row.word_count, row.updated_at, row.id, row.version + 1).run();
+    `UPDATE letters SET version = ?, word_count = ?, updated_at = ?, write_token = NULL, write_until = NULL
+      WHERE id = ? AND version = ? AND write_token = ?`,
+  ).bind(row.version, row.word_count, row.updated_at, row.id, row.version + 1, writeToken).run();
   try {
     await snapshotBeforeSave(env, row, reason, undefined, SNAPSHOT_OPTIONS);
   } catch (e) {
@@ -126,6 +146,9 @@ export const saveLetter: Handler = async (req, env, p) => {
     console.error("letter save failed", e);
     throw new HttpError(500, "Could not save the letter. Try again.");
   }
+  await env.DB.prepare(
+    "UPDATE letters SET write_token = NULL, write_until = NULL WHERE id = ? AND version = ? AND write_token = ?",
+  ).bind(row.id, row.version + 1, writeToken).run();
   await env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(ts, row.project_id).run();
   return json({ version: row.version + 1, word_count: words, updated_at: ts });
 };
@@ -134,8 +157,9 @@ export const deleteLetter: Handler = async (_req, env, p) => {
   const row = await getLetterRow(env, p.id);
   const ts = now();
   const result = await env.DB.prepare(
-    "UPDATE letters SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-  ).bind(ts, ts, row.id).run();
+    `UPDATE letters SET deleted_at = ?, updated_at = ?
+      WHERE id = ? AND deleted_at IS NULL AND (write_token IS NULL OR write_until <= ?)`,
+  ).bind(ts, ts, row.id, ts).run();
   if (!result.meta.changes) throw new HttpError(409, "Letter changed; reload and try again");
   await env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(ts, row.project_id).run();
   return json({ ok: true });

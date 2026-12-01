@@ -109,6 +109,36 @@ describe("letters", () => {
     }
   });
 
+  it("does not let a later write claim a version while an earlier R2 write is pending", async () => {
+    const letter = await create();
+    const put = bucket.put.bind(bucket);
+    let startWrite!: () => void;
+    let finishWrite!: () => void;
+    const started = new Promise<void>((resolve) => { startWrite = resolve; });
+    const blocked = new Promise<void>((resolve) => { finishWrite = resolve; });
+    bucket.put = async (key, value, options) => {
+      if (key === `projects/p/letters/${letter.id}.md` && value === "First version") {
+        startWrite();
+        await blocked;
+      }
+      return put(key, value, options);
+    };
+
+    const first = request("PUT", `/api/letters/${letter.id}/text`, {
+      content: "First version", base_version: 0,
+    });
+    await started;
+    const second = await request("PUT", `/api/letters/${letter.id}/text`, {
+      content: "Second version", base_version: 1,
+    });
+    expect(second.status).toBe(423);
+    finishWrite();
+    expect((await first).status).toBe(200);
+    expect(await (await request("GET", `/api/letters/${letter.id}`)).json()).toMatchObject({
+      version: 1, content: "First version",
+    });
+  });
+
   it("renames and changes position", async () => {
     const letter = await create();
     const changed = await (await request("PATCH", `/api/letters/${letter.id}`, {

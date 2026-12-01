@@ -9,7 +9,9 @@ CREATE TABLE letters (
   position    INTEGER NOT NULL,
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL,
-  deleted_at  TEXT
+  deleted_at  TEXT,
+  write_token TEXT,
+  write_until TEXT
 );
 CREATE INDEX idx_letters_project ON letters(project_id, position);
 
