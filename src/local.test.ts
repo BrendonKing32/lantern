@@ -159,12 +159,25 @@ describe("draft storage", () => {
       id, project_id: "p", title: id, synopsis: "", position: 0, word_count: 0,
       version: 0, updated_at: "", act_id: null, revision_status: "drafting" as const,
     });
+
     await cache.setProject({
       project: { id: "p", title: "Book", created_at: "", updated_at: "", target_words: null, target_date: null, dialect: "american" },
       chapters: [chapter("a"), chapter("b")], acts: [],
     });
     await Promise.all([cache.setChapterStatus("p", "a", "revising"), cache.setChapterStatus("p", "b", "done")]);
     expect((await cache.project("p"))?.chapters.map((c) => c.revision_status)).toEqual(["revising", "done"]);
+  });
+
+  it("round-trips an offline attachment list for one novel", async () => {
+    const { cache } = await import("./local");
+    const attachments = [{
+      id: "a1", project_id: "p1", entry_id: "e1", scene_id: null, name: "Map.jpg", caption: "",
+      kind: "image" as const, content_type: "image/jpeg", bytes: 42, width: 640, height: 480,
+      has_thumb: true, position: 0, created_at: "now", updated_at: "now",
+    }];
+    await cache.setAttachments("p1", attachments);
+    await expect(cache.attachments("p1")).resolves.toEqual(attachments);
+    await expect(cache.attachments("p2")).resolves.toBeNull();
   });
 
   it("sends a persisted offline count once and leaves it queued after failure", async () => {

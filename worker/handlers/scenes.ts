@@ -358,7 +358,7 @@ export const deleteScene: Handler = async (_req, env, p) => {
         AND (moving_until IS NULL OR moving_until <= ?)))`).bind(scene.id, scene.chapter_id, now()),
     env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(now(), scene.project_id),
   ]);
-  if (!result[0].meta.changes) {
+  if (!result[1].meta.changes) {
     if (scene.chapter_id) await assertChapterUnlocked(env, scene.chapter_id);
     throw new HttpError(409, sceneListError);
   }

@@ -88,6 +88,8 @@ async function requireOwner(env: Env, projectId: string, owner: Owner): Promise<
     ).bind(owner.entryId, projectId).first<{ id: string }>()
     : await env.DB.prepare(
       `SELECT s.id FROM scenes s WHERE s.id = ? AND s.project_id = ?
+        AND (s.chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters c
+          WHERE c.id = s.chapter_id AND c.project_id = s.project_id AND c.deleted_at IS NULL))
         AND s.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`,
     ).bind(owner.sceneId, projectId).first<{ id: string }>();
   if (!row) throw new HttpError(404, "Attachment owner not found");
@@ -121,7 +123,9 @@ async function ownerProjectId(env: Env, owner: Owner): Promise<string> {
     ).bind(owner.entryId).first<{ project_id: string }>()
     : await env.DB.prepare(
       `SELECT s.project_id FROM scenes s
-        WHERE s.id = ? AND s.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`,
+        WHERE s.id = ? AND s.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
+          AND (s.chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters c
+            WHERE c.id = s.chapter_id AND c.project_id = s.project_id AND c.deleted_at IS NULL))`,
     ).bind(owner.sceneId).first<{ project_id: string }>();
   if (!row) throw new HttpError(404, "Attachment owner not found");
   return row.project_id;
@@ -131,8 +135,12 @@ async function findAttachment(env: Env, id: string): Promise<Attachment> {
   const row = await env.DB.prepare(
     `SELECT ${ATTACHMENT_COLS} FROM attachments a
       WHERE a.id = ? AND a.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
-        AND (a.entry_id IS NULL OR a.entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
-        AND (a.scene_id IS NULL OR a.scene_id IN (SELECT id FROM scenes))`,
+        AND (a.entry_id IS NULL OR EXISTS (SELECT 1 FROM bible_entries b
+          WHERE b.id = a.entry_id AND b.project_id = a.project_id AND b.deleted_at IS NULL))
+        AND (a.scene_id IS NULL OR EXISTS (SELECT 1 FROM scenes s
+          WHERE s.id = a.scene_id AND s.project_id = a.project_id
+            AND (s.chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters c
+              WHERE c.id = s.chapter_id AND c.project_id = s.project_id AND c.deleted_at IS NULL))))`,
   ).bind(id).first<AttachmentRow>();
   if (!row) throw new HttpError(404, "Attachment not found");
   return toAttachment(row);
@@ -151,8 +159,12 @@ export const listAttachments: Handler = async (_req, env, p) => {
   const { results } = await env.DB.prepare(
     `SELECT ${ATTACHMENT_COLS} FROM attachments a
       WHERE a.project_id = ?
-        AND (a.entry_id IS NULL OR a.entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
-        AND (a.scene_id IS NULL OR a.scene_id IN (SELECT id FROM scenes))
+        AND (a.entry_id IS NULL OR EXISTS (SELECT 1 FROM bible_entries b
+          WHERE b.id = a.entry_id AND b.project_id = a.project_id AND b.deleted_at IS NULL))
+        AND (a.scene_id IS NULL OR EXISTS (SELECT 1 FROM scenes s
+          WHERE s.id = a.scene_id AND s.project_id = a.project_id
+            AND (s.chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters c
+              WHERE c.id = s.chapter_id AND c.project_id = s.project_id AND c.deleted_at IS NULL))))
       ORDER BY a.entry_id, a.scene_id, a.position, a.id`,
   ).bind(p.id).all<AttachmentRow>();
   return json(results.map(toAttachment));
@@ -176,17 +188,17 @@ export const uploadAttachment: Handler = async (req, env, p) => {
   await requireOwner(env, p.id, owner);
   const file = form.get("file");
   if (!(file instanceof File)) throw new HttpError(400, "file is required");
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const contentType = fileType(bytes.subarray(0, 16));
-  if (bytes.byteLength > MAX_FILE_BYTES) {
-    throw new HttpError(413, `That file is ${formatBytes(bytes.byteLength)}. Attachments can be up to 20 MB.`);
+  const contentType = fileType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+  if (file.size > MAX_FILE_BYTES) {
+    throw new HttpError(413, `That file is ${formatBytes(file.size)}. Attachments can be up to 20 MB.`);
   }
   const used = await env.DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS used FROM attachments")
     .first<{ used: number }>();
   const total = used?.used ?? 0;
-  if (total + bytes.byteLength > MAX_TOTAL_BYTES) {
+  if (total + file.size > MAX_TOTAL_BYTES) {
     throw new HttpError(413, `Attachments are using ${formatBytes(total)} of 1 GB. Remove some to make room.`);
   }
+  const bytes = new Uint8Array(await file.arrayBuffer());
 
   const isImage = contentType.startsWith("image/");
   let thumbBytes: Uint8Array | null = null;
@@ -199,12 +211,12 @@ export const uploadAttachment: Handler = async (req, env, p) => {
     const thumb = form.get("thumb");
     if (thumb !== null && !(thumb instanceof File)) throw new HttpError(400, "thumb must be an image file");
     if (thumb instanceof File) {
-      thumbBytes = new Uint8Array(await thumb.arrayBuffer());
-      if (thumbBytes.byteLength > MAX_THUMB_BYTES) throw new HttpError(400, "The thumbnail must be no larger than 300 KB");
-      thumbType = imageType(thumbBytes.subarray(0, 16));
+      if (thumb.size > MAX_THUMB_BYTES) throw new HttpError(400, "The thumbnail must be no larger than 300 KB");
+      thumbType = imageType(new Uint8Array(await thumb.slice(0, 16).arrayBuffer()));
       if (thumbType !== "image/jpeg" && thumbType !== "image/webp") {
         throw new HttpError(400, "The thumbnail must be JPEG or WebP");
       }
+      thumbBytes = new Uint8Array(await thumb.arrayBuffer());
     }
   }
   const captionValue = form.get("caption");
@@ -215,9 +227,9 @@ export const uploadAttachment: Handler = async (req, env, p) => {
   const id = newId();
   const ts = now();
   const positionQuery = owner.entryId
-    ? "SELECT COALESCE(MAX(position), -1) + 1 FROM attachments WHERE entry_id = ?"
-    : "SELECT COALESCE(MAX(position), -1) + 1 FROM attachments WHERE scene_id = ?";
-  const positionArgs = owner.entryId ? [owner.entryId] : [owner.sceneId];
+    ? "SELECT COALESCE(MAX(position), -1) + 1 FROM attachments WHERE entry_id = ? AND project_id = ?"
+    : "SELECT COALESCE(MAX(position), -1) + 1 FROM attachments WHERE scene_id = ? AND project_id = ?";
+  const positionArgs = owner.entryId ? [owner.entryId, p.id] : [owner.sceneId, p.id];
   const ownerGuard = owner.entryId
     ? `EXISTS (SELECT 1 FROM bible_entries WHERE id = ? AND project_id = ? AND deleted_at IS NULL)`
     : `EXISTS (SELECT 1 FROM scenes WHERE id = ? AND project_id = ?)`;
@@ -233,17 +245,33 @@ export const uploadAttachment: Handler = async (req, env, p) => {
         customMetadata: { name },
       });
     }
-    const inserted = await env.DB.prepare(
-      `INSERT INTO attachments
-        (id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, has_thumb,
-          position, created_at, updated_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (${positionQuery}), ?, ?
-       WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL)
-         AND ${ownerGuard}`,
-    ).bind(id, p.id, owner.entryId, owner.sceneId, name, caption, contentType, bytes.byteLength,
-      width, height, thumbBytes ? 1 : 0, ...positionArgs, ts, ts, p.id, ownerId, p.id).run();
-    if (!inserted.meta.changes) throw new HttpError(404, "Attachment owner not found");
-    await env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(ts, p.id).run();
+    const written = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO attachments
+          (id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, has_thumb,
+            position, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (${positionQuery}), ?, ?
+         WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL)
+           AND ${ownerGuard}
+           AND (SELECT COALESCE(SUM(bytes), 0) FROM attachments) + ? <= ?`,
+      ).bind(
+        id, p.id, owner.entryId, owner.sceneId, name, caption, contentType, bytes.byteLength,
+        width, height, thumbBytes ? 1 : 0, ...positionArgs, ts, ts, p.id, ownerId, p.id, bytes.byteLength, MAX_TOTAL_BYTES,
+      ),
+      env.DB.prepare(
+        "UPDATE projects SET updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM attachments WHERE id = ?)",
+      ).bind(ts, p.id, id),
+    ]);
+    if (!written[0].meta.changes) {
+      const currentUsage = await env.DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS used FROM attachments")
+        .first<{ used: number }>();
+      const nowUsed = currentUsage?.used ?? 0;
+      if (nowUsed + bytes.byteLength > MAX_TOTAL_BYTES) {
+        throw new HttpError(413, `Attachments are using ${formatBytes(nowUsed)} of 1 GB. Remove some to make room.`);
+      }
+      await requireOwner(env, p.id, owner);
+      throw new HttpError(404, "Attachment owner not found");
+    }
   } catch (error) {
     await removeObjects(env, p.id, id);
     throw error;
@@ -325,10 +353,10 @@ export const reorderAttachments: Handler = async (req, env) => {
   const owner = ownerFromBody(input);
   const projectId = await ownerProjectId(env, owner);
   await requireOwner(env, projectId, owner);
-  const condition = owner.entryId ? "entry_id = ?" : "scene_id = ?";
+  const condition = owner.entryId ? "entry_id = ? AND project_id = ?" : "scene_id = ? AND project_id = ?";
   const ownerId = owner.entryId ?? owner.sceneId;
   const { results } = await env.DB.prepare(`SELECT id FROM attachments WHERE ${condition} ORDER BY position, id`)
-    .bind(ownerId).all<{ id: string }>();
+    .bind(ownerId, projectId).all<{ id: string }>();
   const current = results.map((row) => row.id);
   const ids = input.ids as string[];
   if (current.length !== ids.length || current.some((id) => !ids.includes(id))) {
@@ -336,7 +364,7 @@ export const reorderAttachments: Handler = async (req, env) => {
   }
   const statements = ids.map((id, position) =>
     env.DB.prepare(`UPDATE attachments SET position = ? WHERE id = ? AND ${condition}`)
-      .bind(position, id, ownerId));
+      .bind(position, id, ownerId, projectId));
   statements.push(env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(now(), projectId));
   await env.DB.batch(statements);
   return json({ ok: true });
@@ -361,7 +389,7 @@ export async function deleteAttachmentObjects(
 export async function sweepAttachmentObjects(env: Env, currentTime = Date.now()): Promise<void> {
   const prefix = "projects/";
   let cursor: string | undefined;
-  const stale: string[] = [];
+  const candidates: Array<{ key: string; id: string }> = [];
   do {
     const page = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
     for (const object of page.objects) {
@@ -369,11 +397,19 @@ export async function sweepAttachmentObjects(env: Env, currentTime = Date.now())
       if (!match || !(object.uploaded instanceof Date) ||
         currentTime - object.uploaded.getTime() <= 24 * 60 * 60 * 1000) continue;
       const id = match[2].endsWith(".thumb") ? match[2].slice(0, -6) : match[2];
-      const row = await env.DB.prepare("SELECT id FROM attachments WHERE id = ?").bind(id).first<{ id: string }>();
-      if (!row) stale.push(object.key);
+      candidates.push({ key: object.key, id });
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
+  const stale: string[] = [];
+  for (let index = 0; index < candidates.length; index += 500) {
+    const batch = candidates.slice(index, index + 500);
+    const placeholders = batch.map(() => "?").join(", ");
+    const { results } = await env.DB.prepare(`SELECT id FROM attachments WHERE id IN (${placeholders})`)
+      .bind(...batch.map((candidate) => candidate.id)).all<{ id: string }>();
+    const stored = new Set(results.map((row) => row.id));
+    stale.push(...batch.filter((candidate) => !stored.has(candidate.id)).map((candidate) => candidate.key));
+  }
   for (let index = 0; index < stale.length; index += 1000) {
     await env.BUCKET.delete(stale.slice(index, index + 1000));
   }
