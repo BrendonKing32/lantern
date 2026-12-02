@@ -29,6 +29,9 @@ import {
   type ProjectAnalytics,
   type ProjectDetail,
   type ProjectSummary,
+  type Letter,
+  type LetterWithContent,
+  LETTER_KINDS,
   type Recipient,
   RECIPIENT_KINDS,
   SAMPLE_UNITS,
@@ -190,6 +193,20 @@ export const recipient: Check<Recipient> = object({
   created_at: string,
   updated_at: string,
 });
+
+const letterFields = {
+  id: string,
+  project_id: string,
+  kind: literal(...LETTER_KINDS),
+  name: string,
+  word_count: number,
+  version: number,
+  position: number,
+  created_at: string,
+  updated_at: string,
+};
+export const letter: Check<Letter> = object(letterFields);
+export const letterWithContent: Check<LetterWithContent> = object({ ...letterFields, content: string });
 
 export const bibleEntryDraft: Check<BibleEntryDraft> = object({
   name: string,
@@ -383,7 +400,7 @@ const snapshotFields = {
   id: string,
   version: number,
   word_count: number,
-  reason: literal("auto", "restore", "conflict", "replace", "claude", "move"),
+  reason: literal("auto", "restore", "conflict", "replace", "claude", "move", "sent"),
   created_at: string,
 };
 

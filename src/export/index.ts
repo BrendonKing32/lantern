@@ -113,6 +113,19 @@ export async function exportBook(detail: ProjectDetail, format: ExportFormat, au
   download(blob, `${slug(title)}${milestoneName ? ` – ${slug(milestoneName)}` : ""}.${ext}`);
 }
 
+/** A synopsis or other letter as a Word file: one section with the letter's name, no title page. */
+export function exportLetter(novelTitle: string, letterName: string, author: string, markdown: string) {
+  const book: Book = {
+    id: letterName,
+    title: novelTitle,
+    author: author.trim(),
+    words: countWords(markdown),
+    chapters: [parseChapter(letterName, markdown)],
+    titlePage: false,
+  };
+  download(new Blob([buildDocx(book) as BlobPart], { type: FORMATS.docx.type }), `${slug(novelTitle)} – ${slug(letterName)}.docx`);
+}
+
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

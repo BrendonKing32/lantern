@@ -27,6 +27,7 @@ import {
 } from "./handlers/claude";
 import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/acts";
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
+import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
 import { copyRecipients, createRecipient, deleteRecipient, listRecipients, reorderRecipients, updateRecipient } from "./handlers/recipients";
 import { listClaudeChanges } from "./handlers/claudeChanges";
 import { acceptClaudeDraft, discardClaudeDraft, getClaudeDraft } from "./handlers/claudeDrafts";
@@ -122,6 +123,14 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/recipients/copy", copyRecipients],
   ["PATCH", "/api/recipients/:id", updateRecipient],
   ["DELETE", "/api/recipients/:id", deleteRecipient],
+  ["GET", "/api/projects/:id/letters", listLetters],
+  ["POST", "/api/projects/:id/letters", createLetter],
+  ["GET", "/api/letters/:id/history/:snapshotId", getLetterSnapshot],
+  ["GET", "/api/letters/:id/history", listLetterHistory],
+  ["PUT", "/api/letters/:id/text", saveLetterText],
+  ["GET", "/api/letters/:id", getLetter],
+  ["PATCH", "/api/letters/:id", updateLetter],
+  ["DELETE", "/api/letters/:id", deleteLetter],
   ["PUT", "/api/goal", setGoal],
   ["PUT", "/api/streak-revision", setStreakRevision],
   ["PUT", "/api/projects/:id/target", setTarget],

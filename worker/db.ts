@@ -23,6 +23,10 @@ export const attachmentKey = (projectId: string, id: string) =>
   `projects/${projectId}/attachments/${id}`;
 export const attachmentThumbKey = (projectId: string, id: string) =>
   `projects/${projectId}/attachments/${id}.thumb`;
+export const letterKey = (projectId: string, letterId: string) =>
+  `projects/${projectId}/letters/${letterId}.md`;
+export const letterSnapshotKey = (projectId: string, letterId: string, snapshotId: string) =>
+  `projects/${projectId}/letters/${letterId}/history/${snapshotId}.md`;
 export const MARKDOWN = { httpMetadata: { contentType: "text/markdown; charset=utf-8" } };
 
 export function chapterPut(env: Env, row: Pick<ChapterMeta, "project_id" | "id">, text: string, version: number) {

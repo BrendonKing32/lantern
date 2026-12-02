@@ -2,19 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { RECIPIENT_KINDS, type ProjectSummary, type Recipient, type RecipientFields, type RecipientKind, type SampleUnit } from "../../shared/types";
+import { RECIPIENT_KINDS, type Dialect, type ProjectSummary, type Recipient, type RecipientFields, type RecipientKind, type SampleUnit } from "../../shared/types";
 import { DEFAULT_RESPONSE_DAYS } from "../../shared/recipients";
 import { api, describeError } from "../api";
 import { cache } from "../local";
+import { LetterEditor } from "./LetterEditor";
 import { KIND_NAMES, OFFLINE_RECIPIENTS, blankRecipient, replyControls, submitHref, toDays, wantsLine } from "../recipients";
 
 interface Props {
   projectId: string;
+  /** The novel's title and dialect, for letters' exports and grammar. */
+  novelTitle?: string;
+  dialect?: Dialect;
   offline: boolean;
 }
 
+type Tab = "where" | "letters";
+
 /** The novel's submissions: for now, the **Where to submit** list. */
-export function SubmissionsView({ projectId, offline }: Props) {
+export function SubmissionsView({ projectId, novelTitle = "", dialect = "american", offline }: Props) {
+  const [tab, setTab] = useState<Tab>("where");
   const [recipients, setRecipientsState] = useState<Recipient[] | null>(null);
   const [cached, setCached] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -73,23 +80,22 @@ export function SubmissionsView({ projectId, offline }: Props) {
     });
   };
 
-  if (loadError && !recipients) {
-    return (
-      <div className="screen-message" role="alert">
-        <p>The submission list didn't load.</p>
-        <p className="screen-message-detail">{loadError}</p>
-      </div>
-    );
-  }
-  if (!recipients) return <div className="screen-message">Loading the submission list…</div>;
-
   return (
     <section className="submissions" aria-label="Submissions">
-      <div className="submissions-tabs" role="tablist" aria-label="Submissions">
-        <button className="btn btn-quiet is-on" role="tab" aria-selected="true">
-          Where to submit
-        </button>
-      </div>
+      <SubmissionTabs tab={tab} onTab={setTab} />
+      {tab === "letters" ? (
+        <LetterEditor projectId={projectId} novelTitle={novelTitle} dialect={dialect} offline={offline} />
+      ) : !recipients ? (
+        loadError ? (
+          <div className="screen-message" role="alert">
+            <p>The submission list didn't load.</p>
+            <p className="screen-message-detail">{loadError}</p>
+          </div>
+        ) : (
+          <div className="screen-message">Loading the submission list…</div>
+        )
+      ) : (
+      <>
       <WhereToSubmit
         recipients={recipients}
         locked={locked}
@@ -99,6 +105,8 @@ export function SubmissionsView({ projectId, offline }: Props) {
         onOpen={setEditing}
         onReorder={reorder}
       />
+      </>
+      )}
       {editing && (
         <RecipientForm
           recipient={editing === "new" ? null : editing}
@@ -108,10 +116,10 @@ export function SubmissionsView({ projectId, offline }: Props) {
             const ok = await run(async () => {
               if (editing === "new") {
                 const added = await api.createRecipient(projectId, fields);
-                setRecipients([...recipients, added]);
+                setRecipients([...(recipients ?? []), added]);
               } else {
                 const saved = await api.updateRecipient(editing.id, fields);
-                setRecipients(recipients.map((r) => (r.id === saved.id ? saved : r)));
+                setRecipients((recipients ?? []).map((r) => (r.id === saved.id ? saved : r)));
               }
             });
             if (ok) setEditing(null);
@@ -120,7 +128,7 @@ export function SubmissionsView({ projectId, offline }: Props) {
           onDelete={async (r) => {
             if (!confirm(`Remove ${r.name} from this novel's list?`)) return;
             if (await run(() => api.deleteRecipient(r.id))) {
-              setRecipients(recipients.filter((x) => x.id !== r.id));
+              setRecipients((recipients ?? []).filter((x) => x.id !== r.id));
               setEditing(null);
             }
           }}
@@ -133,13 +141,25 @@ export function SubmissionsView({ projectId, offline }: Props) {
           onCopy={async (from, ids) => {
             const ok = await run(async () => {
               const copies = await api.copyRecipients(projectId, from, ids);
-              setRecipients([...recipients, ...copies]);
+              setRecipients([...(recipients ?? []), ...copies]);
             });
             if (ok) setCopying(false);
           }}
         />
       )}
     </section>
+  );
+}
+
+export function SubmissionTabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+  return (
+    <div className="submissions-tabs" role="tablist" aria-label="Submissions">
+      {([["where", "Where to submit"], ["letters", "Query and synopsis"]] as const).map(([id, label]) => (
+        <button key={id} className={`btn btn-quiet${tab === id ? " is-on" : ""}`} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 

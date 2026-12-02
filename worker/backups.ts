@@ -24,6 +24,8 @@ const TABLES = [
   "grammar_words",
   "grammar_ignored",
   "recipients",
+  "letters",
+  "letter_snapshots",
 ] as const;
 
 const BACKUP_PREFIX = "backups/";
@@ -90,6 +92,8 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
 
   const sql = [
     "-- Lantern D1 backup. Restore only after downloading and reviewing this file.",
+    "DELETE FROM \"letter_snapshots\";",
+    "DELETE FROM \"letters\";",
     "DELETE FROM \"recipients\";",
     "DELETE FROM \"grammar_ignored\";",
     "DELETE FROM \"grammar_words\";",

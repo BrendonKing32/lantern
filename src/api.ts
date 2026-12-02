@@ -1,4 +1,4 @@
-import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, RecipientFields, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, LetterKind, RecipientFields, SceneMeta } from "../shared/types";
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
@@ -136,6 +136,18 @@ export const api = {
   reorderAttachments: (owner: { entry_id?: string; scene_id?: string }, ids: string[]) =>
     request(schema.ok, "PUT", "/api/attachments/order", { ...owner, ids }),
   deleteAttachment: (id: string) => request(schema.ok, "DELETE", `/api/attachments/${id}`),
+  letters: (projectId: string) => request(array(schema.letter), "GET", `/api/projects/${projectId}/letters`),
+  letter: (id: string) => request(schema.letterWithContent, "GET", `/api/letters/${id}`),
+  createLetter: (projectId: string, kind: LetterKind, name: string) =>
+    request(schema.letter, "POST", `/api/projects/${projectId}/letters`, { kind, name }),
+  updateLetter: (id: string, patch: { name?: string; position?: number }) =>
+    request(schema.letter, "PATCH", `/api/letters/${id}`, patch),
+  saveLetter: (id: string, content: string, baseVersion: number, snapshot?: "restore" | "conflict") =>
+    request(schema.letter, "PUT", `/api/letters/${id}/text`, { content, base_version: baseVersion, ...(snapshot ? { snapshot } : {}) }),
+  deleteLetter: (id: string) => request(schema.ok, "DELETE", `/api/letters/${id}`),
+  letterHistory: (id: string) => request(array(schema.snapshot), "GET", `/api/letters/${id}/history`),
+  letterSnapshot: (id: string, snapshotId: string) =>
+    request(schema.snapshotWithContent, "GET", `/api/letters/${id}/history/${snapshotId}`),
   recipients: (projectId: string) => request(array(schema.recipient), "GET", `/api/projects/${projectId}/recipients`),
   createRecipient: (projectId: string, fields: Partial<RecipientFields> & { name: string }) =>
     request(schema.recipient, "POST", `/api/projects/${projectId}/recipients`, fields),

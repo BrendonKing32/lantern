@@ -85,6 +85,26 @@ export interface Recipient {
 /** The fields a writer can set on a recipient. */
 export type RecipientFields = Omit<Recipient, "id" | "project_id" | "position" | "created_at" | "updated_at">;
 
+export const LETTER_KINDS = ["query", "synopsis", "other"] as const;
+export type LetterKind = (typeof LETTER_KINDS)[number];
+
+/** A query letter, synopsis or other short document kept with a novel, apart from its chapters. */
+export interface Letter {
+  id: string;
+  project_id: string;
+  kind: LetterKind;
+  name: string;
+  word_count: number;
+  version: number;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LetterWithContent extends Letter {
+  content: string;
+}
+
 /** An AI-suggested Bible entry, shown for author review before it is saved. */
 export interface BibleEntryDraft {
   name: string;
@@ -356,7 +376,8 @@ export interface ClaudeDraft {
  * Why a copy was kept. "claude": the text as it was before Claude edited it through the connector,
  * or before the author accepted Claude's draft.
  */
-export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude" | "move";
+/** Why a History copy was kept. Letters use auto, restore, conflict and sent. */
+export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude" | "move" | "sent";
 
 export interface Snapshot {
   id: string;
