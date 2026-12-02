@@ -136,6 +136,7 @@ export const api = {
   reorderAttachments: (owner: { entry_id?: string; scene_id?: string }, ids: string[]) =>
     request(schema.ok, "PUT", "/api/attachments/order", { ...owner, ids }),
   deleteAttachment: (id: string) => request(schema.ok, "DELETE", `/api/attachments/${id}`),
+  bookStructure: (projectId: string) => request(schema.bookStructure, "GET", `/api/projects/${projectId}/structure`),
   createEntry: (projectId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.bibleEntry, "POST", `/api/projects/${projectId}/bible`, entry),
   updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>

@@ -55,6 +55,53 @@ export interface AttachmentUsage {
   per_file: number;
 }
 
+/** On the Book page, a chapter or scene unusual for this book: twice or half the median. */
+export type Length = "short" | "long" | null;
+
+/** A passage of chapter text on the Book page, named after its in-text card when it has one. */
+export interface StructureScene {
+  passage_index: number;
+  words: number;
+  length: Length;
+  /** The in-text card on this passage, or null. */
+  card_id: string | null;
+  title: string | null;
+  status: SceneStatus | null;
+}
+
+export interface StructureChapter {
+  id: string;
+  title: string;
+  act_id: string | null;
+  revision_status: ChapterRevisionStatus;
+  /** chapters.word_count, so the page agrees with the chapter list. */
+  words: number;
+  /** Null also for empty chapters. */
+  length: Length;
+  /** One per passage, in order. */
+  scenes: StructureScene[];
+  /** Cards in this chapter not tied to a passage, any status. */
+  not_in_text: number;
+}
+
+/** The manuscript measured as it stands: the **Book** tab of **Analytics**. */
+export interface BookStructure {
+  words: number;
+  median_chapter: number | null;
+  median_scene: number | null;
+  /** Whether the book has enough chapters (5) or scenes (8) with text for marks. */
+  marks_chapters: boolean;
+  marks_scenes: boolean;
+  /** In order; chapters with no act are not an act. */
+  acts: { id: string; title: string; words: number }[];
+  chapters: StructureChapter[];
+  status: Record<ChapterRevisionStatus, { chapters: number; words: number }>;
+  /** Count of all cards, in the text or not. */
+  scene_status: Record<SceneStatus, number>;
+  /** Cards with no chapter, any status. */
+  unassigned: number;
+}
+
 /** An AI-suggested Bible entry, shown for author review before it is saved. */
 export interface BibleEntryDraft {
   name: string;

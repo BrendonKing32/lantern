@@ -1,0 +1,206 @@
+import { useEffect, useState } from "react";
+import type { BookStructure as Structure, StructureChapter } from "../../shared/types";
+import { api, describeError } from "../api";
+import {
+  STATUS_NAMES,
+  actGroups,
+  countOf,
+  markLabel,
+  minimumNote,
+  sceneCardLine,
+  sceneCount,
+  sceneName,
+  share,
+  statusLine,
+} from "../bookStructure";
+
+interface Props {
+  projectId: string;
+  offline: boolean;
+  onOpenChapter: (chapterId: string) => void;
+  onOpenPassage: (chapterId: string, passageIndex: number) => void;
+}
+
+/** The Book tab of Analytics: the manuscript measured as it stands. Read-only. */
+export function BookStructure({ projectId, offline, onOpenChapter, onOpenPassage }: Props) {
+  const [structure, setStructure] = useState<Structure | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (offline) return;
+    let alive = true;
+    setError(null);
+    api.bookStructure(projectId).then(
+      (value) => alive && setStructure(value),
+      (err) => alive && setError(describeError(err)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [projectId, offline]);
+
+  if (offline) return <div className="screen-message">The Book page needs a connection.</div>;
+  if (error) {
+    return (
+      <div className="screen-message" role="alert">
+        <p>The Book page didn't load.</p>
+        <p className="screen-message-detail">{error}</p>
+      </div>
+    );
+  }
+  if (!structure) return <div className="screen-message">Measuring the book…</div>;
+  return <BookStructureView structure={structure} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} />;
+}
+
+interface ViewProps {
+  structure: Structure;
+  onOpenChapter: (chapterId: string) => void;
+  onOpenPassage: (chapterId: string, passageIndex: number) => void;
+  /** Chapters shown expanded at first (for tests). */
+  initiallyOpen?: string[];
+}
+
+export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, initiallyOpen = [] }: ViewProps) {
+  const [open, setOpen] = useState<Set<string>>(() => new Set(initiallyOpen));
+  if (!s.chapters.some((c) => c.words > 0)) {
+    return <p className="book-empty">Write a chapter to see the book's shape here.</p>;
+  }
+  const longest = Math.max(1, ...s.chapters.map((c) => c.words));
+  const note = minimumNote(s);
+  const toggle = (id: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  return (
+    <div className="book-structure">
+      <p className="book-summary">
+        <strong>{s.words.toLocaleString("en-US")}</strong> words in <strong>{s.chapters.length}</strong>{" "}
+        {s.chapters.length === 1 ? "chapter" : "chapters"} and <strong>{sceneCount(s)}</strong> {sceneCount(s) === 1 ? "scene" : "scenes"} · Based on saved text
+      </p>
+
+      <section className="book-panel" aria-labelledby="book-lengths">
+        <h3 id="book-lengths">Lengths</h3>
+        {note && <p className="book-note">{note}</p>}
+        <div className="book-lengths">
+          {s.median_chapter !== null && (
+            <div className="book-median" style={{ left: `${(s.median_chapter / longest) * 100}%` }} aria-hidden="true" />
+          )}
+          {s.median_chapter !== null && (
+            <p className="book-median-label">Typical chapter: {countOf(s.median_chapter, "word")}</p>
+          )}
+          {actGroups(s).map((group, g) => (
+            <div key={group.act?.id ?? `none-${g}`} className="book-act">
+              {group.act && (
+                <h4 className="book-act-head">
+                  {group.act.title} · {countOf(group.act.words, "word")} · {share(group.act.words, s.words)}%
+                </h4>
+              )}
+              <ol className="book-rows">
+                {group.chapters.map((c) => (
+                  <ChapterRow
+                    key={c.id}
+                    chapter={c}
+                    structure={s}
+                    longest={longest}
+                    open={open.has(c.id)}
+                    onToggle={() => toggle(c.id)}
+                    onOpenChapter={onOpenChapter}
+                    onOpenPassage={onOpenPassage}
+                  />
+                ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="book-panel" aria-labelledby="book-status">
+        <h3 id="book-status">Revision status</h3>
+        <div className="book-strip" role="list" aria-label="Chapters by revision status, sized by words">
+          {s.chapters.map((c) => (
+            <button
+              key={c.id}
+              role="listitem"
+              className={`book-strip-part is-${c.revision_status}${c.words ? "" : " is-empty"}`}
+              style={{ flexGrow: c.words || 0, flexBasis: c.words ? 0 : "2px" }}
+              title={`${c.title} · ${STATUS_NAMES[c.revision_status]} · ${countOf(c.words, "word")}`}
+              aria-label={`${c.title}: ${STATUS_NAMES[c.revision_status]}`}
+              onClick={() => onOpenChapter(c.id)}
+            />
+          ))}
+        </div>
+        <ul className="book-totals">
+          {(["done", "revising", "drafting"] as const).map((status) => (
+            <li key={status}>
+              <span className={`book-key is-${status}`} aria-hidden="true" />
+              {statusLine(s, status)}
+            </li>
+          ))}
+        </ul>
+        <p className="book-note">{sceneCardLine(s)}</p>
+      </section>
+    </div>
+  );
+}
+
+interface RowProps {
+  chapter: StructureChapter;
+  structure: Structure;
+  longest: number;
+  open: boolean;
+  onToggle: () => void;
+  onOpenChapter: (chapterId: string) => void;
+  onOpenPassage: (chapterId: string, passageIndex: number) => void;
+}
+
+function ChapterRow({ chapter: c, structure: s, longest, open, onToggle, onOpenChapter, onOpenPassage }: RowProps) {
+  const mark = markLabel(c.words, s.median_chapter, c.length, "chapter");
+  const sceneTotal = Math.max(1, c.scenes.reduce((n, scene) => n + scene.words, 0));
+  return (
+    <li className={`book-row${c.length ? ` is-${c.length}` : ""}`}>
+      <div className="book-row-head">
+        <button className="book-row-toggle" aria-expanded={open} onClick={onToggle}>
+          <span className="book-row-title">{c.title}</span>
+          <span className="book-row-words">{c.words.toLocaleString("en-US")}</span>
+          {mark && <span className="book-mark">{mark}</span>}
+        </button>
+        <button className="btn btn-quiet book-open" onClick={() => onOpenChapter(c.id)}>
+          Open
+        </button>
+      </div>
+      <div className="book-bar" style={{ width: `${(c.words / longest) * 100}%` }} aria-hidden="true">
+        {c.scenes.map((scene) => (
+          <span
+            key={scene.passage_index}
+            className={`book-seg${scene.length ? ` is-${scene.length}` : ""}`}
+            style={{ flexGrow: scene.words }}
+            title={[sceneName(scene), countOf(scene.words, "word"), markLabel(scene.words, s.median_scene, scene.length, "scene")].filter(Boolean).join(" · ")}
+          />
+        ))}
+      </div>
+      {open && (
+        <ol className="book-scenes">
+          {c.scenes.map((scene) => {
+            const sceneMark = markLabel(scene.words, s.median_scene, scene.length, "scene");
+            return (
+              <li key={scene.passage_index}>
+                <button className="book-scene" onClick={() => onOpenPassage(c.id, scene.passage_index)}>
+                  <span className="book-row-title">{sceneName(scene)}</span>
+                  <span className="book-row-words">{scene.words.toLocaleString("en-US")}</span>
+                  {sceneMark && <span className="book-mark">{sceneMark}</span>}
+                  {scene.status && <span className="book-scene-status">{scene.status}</span>}
+                  <span className="visually-hidden"> ({share(scene.words, sceneTotal)}% of the chapter)</span>
+                </button>
+              </li>
+            );
+          })}
+          {c.not_in_text > 0 && <li className="book-note">+{c.not_in_text} not in the text</li>}
+        </ol>
+      )}
+    </li>
+  );
+}

@@ -29,6 +29,7 @@ import {
   type ProjectAnalytics,
   type ProjectDetail,
   type ProjectSummary,
+  type BookStructure,
   type SaveResult,
   type SceneMeta,
   type SceneListing,
@@ -165,6 +166,38 @@ export const attachmentUsage: Check<AttachmentUsage> = object({
   used: number,
   limit: number,
   per_file: number,
+});
+
+const length = nullable(literal("short", "long"));
+const sceneStatus = literal("planned", "drafted", "revising", "done");
+const statusTotal = object({ chapters: number, words: number });
+export const bookStructure: Check<BookStructure> = object({
+  words: number,
+  median_chapter: nullable(number),
+  median_scene: nullable(number),
+  marks_chapters: boolean,
+  marks_scenes: boolean,
+  acts: array(object({ id: string, title: string, words: number })),
+  chapters: array(object({
+    id: string,
+    title: string,
+    act_id: nullable(string),
+    revision_status: literal("drafting", "revising", "done"),
+    words: number,
+    length,
+    scenes: array(object({
+      passage_index: number,
+      words: number,
+      length,
+      card_id: nullable(string),
+      title: nullable(string),
+      status: nullable(sceneStatus),
+    })),
+    not_in_text: number,
+  })),
+  status: object({ drafting: statusTotal, revising: statusTotal, done: statusTotal }),
+  scene_status: object({ planned: number, drafted: number, revising: number, done: number }),
+  unassigned: number,
 });
 
 export const bibleEntryDraft: Check<BibleEntryDraft> = object({
