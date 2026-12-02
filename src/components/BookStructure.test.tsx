@@ -8,9 +8,10 @@ import { markLabel, sceneCardLine, statusLine } from "../bookStructure";
 const chapter = (id: string, words: number, over: Partial<StructureChapter> = {}): StructureChapter => ({
   id, title: `Chapter ${id}`, act_id: null, revision_status: "drafting", words, length: null, not_in_text: 0,
   scenes: [
-    { passage_index: 0, words: Math.ceil(words / 2), length: null, card_id: "k", title: "The quay", status: "drafted" },
-    { passage_index: 1, words: Math.floor(words / 2), length: null, card_id: null, title: null, status: null },
+    { passage_index: 0, words: Math.ceil(words / 2), length: null, card_id: "k", title: "The quay", status: "drafted", pov: "Mara", location: "Harbour", dialogue_words: 0 },
+    { passage_index: 1, words: Math.floor(words / 2), length: null, card_id: null, title: null, status: null, pov: "", location: "", dialogue_words: 0 },
   ],
+  dialogue_words: 0,
   ...over,
 });
 const structure = (over: Partial<Structure> = {}): Structure => ({
@@ -26,6 +27,7 @@ const structure = (over: Partial<Structure> = {}): Structure => ({
   status: { drafting: { chapters: 3, words: 900 }, revising: { chapters: 1, words: 300 }, done: { chapters: 1, words: 300 } },
   scene_status: { planned: 20, drafted: 64, revising: 22, done: 12 },
   unassigned: 4,
+  pov: [], locations: [], carded_words: 0, no_pov_words: 0, no_location_words: 0, uncarded_words: 0, dialogue_words: 0,
   ...over,
 });
 const view = (s: Structure, open: string[] = []) =>
@@ -42,7 +44,7 @@ describe("Book tab", () => {
     expect(html).toContain("Typical chapter: 300 words");
     expect(html).toContain('class="book-median"');
     // Bars are split into scenes.
-    expect(html.match(/class="book-seg/g)).toHaveLength(10);
+    expect(html.match(/class="book-seg(?! is-dialogue| is-narration)/g)).toHaveLength(10);
   });
 
   it("expands a chapter into its scenes, with cards not in the text", () => {
@@ -107,5 +109,71 @@ describe("Analytics tabs", () => {
     const html = renderToStaticMarkup(<AnalyticsView projectId="p" offline={false} onOpenChapter={() => {}} onOpenPassage={() => {}} />);
     expect(html).toMatch(/aria-selected="true"[^>]*>Writing</);
     expect(html).toContain("Loading analytics…");
+  });
+});
+
+describe("point of view, locations and dialogue panels", () => {
+  const row = (name: string, words: number, over: Partial<Structure["pov"][number]> = {}) => ({
+    name, words, scenes: 2, not_in_text: 0, chapters: ["a"], absence: null, ...over,
+  });
+  const book = (over: Partial<Structure> = {}) => structure({ carded_words: 1000, uncarded_words: 0, ...over });
+
+  it("shows each point of view's share, presence strip and a long absence", () => {
+    const html = view(book({
+      pov: [
+        row("Mara", 520, { scenes: 38, not_in_text: 3, chapters: ["a", "e"], absence: { words: 1100, after_chapter: "a", before_chapter: "e" } }),
+        row("Tom", 300, { absence: { words: 100, after_chapter: "a", before_chapter: null } }),
+      ],
+      no_pov_words: 180,
+    }));
+    expect(html).toContain("Mara · 520 words · 52% · 38 scenes");
+    expect(html).toContain("+3 not in the text");
+    expect(html.match(/book-presence-cell is-on/g)?.length).toBe(3); // Mara in a and e, Tom in a
+    expect(html).toContain("Not seen for 1,100 words, between Chapter a and Chapter e");
+    expect(html).not.toContain("Not seen for 100 words");
+    expect(html).toContain("No point of view · 180 words · 18%");
+  });
+
+  it("says how much the cards cover, and nothing at 100%", () => {
+    expect(view(book({ pov: [row("Mara", 500)], carded_words: 620, uncarded_words: 380 })))
+      .toContain("Scene cards cover 62% of the book.");
+    expect(view(book({ pov: [row("Mara", 500)] }))).not.toContain("Scene cards cover");
+  });
+
+  it("lists ten locations, then Show all, without presence strips", () => {
+    const locations = Array.from({ length: 23 }, (_, i) => row(`Place ${i}`, 100 - i));
+    const html = view(book({ locations }));
+    expect(html).toContain("Place 9 ·");
+    expect(html).not.toContain("Place 10 ·");
+    expect(html).toContain("Show all 23");
+    expect(html).not.toContain("book-presence");
+  });
+
+  it("has empty states for points of view and locations", () => {
+    const html = view(book());
+    expect(html).toContain("Give scene cards a point of view in <strong>Scenes</strong>");
+    expect(html).toContain("Give scene cards a location in <strong>Scenes</strong>");
+  });
+
+  it("shows each chapter's dialogue share, the book line and the quotation-mark note", () => {
+    const s = book({ dialogue_words: 450 });
+    s.chapters[0] = { ...s.chapters[0], dialogue_words: 102 };
+    const html = view(s);
+    expect(html).toContain("Dialogue is text inside quotation marks.");
+    expect(html).toContain("34% dialogue");
+    expect(html).toContain("Book: 30%");
+    expect(html).not.toContain("marks speech another way");
+  });
+
+  it("lists a chapter's scenes' dialogue shares when expanded", () => {
+    const s = book();
+    s.chapters[0].scenes[0] = { ...s.chapters[0].scenes[0], dialogue_words: 75 };
+    expect(renderToStaticMarkup(<BookStructureView structure={s} onOpenChapter={() => {}} onOpenPassage={() => {}} initiallyOpen={["a"]} />))
+      .toContain("50% dialogue");
+  });
+
+  it("explains when a long book has almost no quoted dialogue", () => {
+    expect(view(book({ words: 6000, dialogue_words: 100 }))).toContain("If your book marks speech another way, this panel won");
+    expect(view(book({ words: 4000, dialogue_words: 0 }))).not.toContain("marks speech another way");
   });
 });

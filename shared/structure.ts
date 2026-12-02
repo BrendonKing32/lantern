@@ -1,7 +1,8 @@
-import type { Act, BookStructure, ChapterMeta, Length, SceneMeta, StructureChapter } from "./types";
+import type { Act, BookStructure, ChapterMeta, Length, SceneMeta, ShareRow, StructureChapter } from "./types";
 import type { Passage } from "./scenes";
+import { dialogueWords } from "./dialogue";
 
-export type { BookStructure, Length, StructureChapter, StructureScene } from "./types";
+export type { BookStructure, Length, ShareRow, StructureChapter, StructureScene } from "./types";
 
 export interface StructureInput {
   acts: Act[];
@@ -44,7 +45,7 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
   const marksChapters = chapterWords.filter((w) => w > 0).length >= MIN_CHAPTERS;
   const marksScenes = sceneWords.filter((w) => w > 0).length >= MIN_SCENES;
 
-  const measured: StructureChapter[] = chapters.map(({ chapter, passages }) => ({
+  const measured: StructureChapter[] = chapters.map(({ chapter, text, passages }) => ({
     id: chapter.id,
     title: chapter.title,
     act_id: chapter.act_id,
@@ -60,9 +61,13 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
         card_id: card?.id ?? null,
         title: card?.title ?? null,
         status: card?.status ?? null,
+        pov: card?.pov.trim() ?? "",
+        location: card?.location.trim() ?? "",
+        dialogue_words: dialogueWords(text.slice(p.start, p.end)),
       };
     }),
     not_in_text: scenes.filter((s) => s.chapter_id === chapter.id && !onPassage(s)).length,
+    dialogue_words: dialogueWords(text),
   }));
 
   const status: BookStructure["status"] = {
@@ -77,7 +82,20 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
   const sceneStatus: BookStructure["scene_status"] = { planned: 0, drafted: 0, revising: 0, done: 0 };
   for (const s of scenes) sceneStatus[s.status]++;
 
+  // Every passage in reading order, for shares and absences.
+  const passages = measured.flatMap((c) => c.scenes.map((scene) => ({ chapter: c.id, scene })));
+  const carded = passages.filter((p) => p.scene.card_id !== null);
+  const notInText = scenes.filter((s) => !onPassage(s));
+  const sum = (list: { scene: { words: number } }[]) => list.reduce((n, p) => n + p.scene.words, 0);
+
   return {
+    pov: shareRows(passages, notInText, "pov", true),
+    locations: shareRows(passages, notInText, "location", false),
+    carded_words: sum(carded),
+    no_pov_words: sum(carded.filter((p) => !p.scene.pov)),
+    no_location_words: sum(carded.filter((p) => !p.scene.location)),
+    uncarded_words: sum(passages.filter((p) => p.scene.card_id === null)),
+    dialogue_words: measured.reduce((n, c) => n + c.dialogue_words, 0),
     words: measured.reduce((n, c) => n + c.words, 0),
     median_chapter: medianChapter,
     median_scene: medianScene,
@@ -91,4 +109,68 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
     scene_status: sceneStatus,
     unassigned: scenes.filter((s) => s.chapter_id === null).length,
   };
+}
+
+/** Names are one when they match ignoring case and surrounding spaces. */
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+type Placed = { chapter: string; scene: StructureChapter["scenes"][number] };
+
+/** Each point of view's (or location's) words, scenes, chapters and, for points of view, longest absence. */
+function shareRows(passages: Placed[], notInText: SceneMeta[], field: "pov" | "location", absences: boolean): ShareRow[] {
+  const groups = new Map<string, { spellings: Map<string, { words: number; order: number }>; at: number[]; not_in_text: number }>();
+  let order = 0;
+  const group = (name: string) => {
+    const key = nameKey(name);
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { spellings: new Map(), at: [], not_in_text: 0 }));
+    return g;
+  };
+  const spell = (g: ReturnType<typeof group>, name: string, words: number) => {
+    const s = g.spellings.get(name) ?? { words: 0, order: order++ };
+    s.words += words;
+    g.spellings.set(name, s);
+  };
+  passages.forEach((p, i) => {
+    const name = p.scene[field];
+    if (!name) return;
+    const g = group(name);
+    g.at.push(i);
+    spell(g, name, p.scene.words);
+  });
+  for (const card of notInText) {
+    const name = card[field].trim();
+    if (!name) continue;
+    const g = group(name);
+    g.not_in_text++;
+    spell(g, name, 0);
+  }
+
+  const rows: ShareRow[] = [...groups.values()].map((g) => {
+    const name = [...g.spellings].sort((a, b) => b[1].words - a[1].words || a[1].order - b[1].order)[0][0];
+    const words = g.at.reduce((n, i) => n + passages[i].scene.words, 0);
+    return {
+      name,
+      words,
+      scenes: g.at.length,
+      not_in_text: g.not_in_text,
+      chapters: [...new Set(g.at.map((i) => passages[i].chapter))],
+      absence: absences ? longestAbsence(passages, g.at) : null,
+    };
+  });
+  return rows.sort((a, b) => b.words - a.words);
+}
+
+/** The longest run of words between passages at `at`, including from the book's start and to its end. */
+function longestAbsence(passages: Placed[], at: number[]): ShareRow["absence"] {
+  if (!at.length) return null;
+  const run = (from: number, to: number) => passages.slice(from, to).reduce((n, p) => n + p.scene.words, 0);
+  let best: NonNullable<ShareRow["absence"]> = { words: run(0, at[0]), after_chapter: null, before_chapter: passages[at[0]].chapter };
+  const consider = (words: number, after: string | null, before: string | null) => {
+    if (words > best.words) best = { words, after_chapter: after, before_chapter: before };
+  };
+  for (let k = 1; k < at.length; k++) consider(run(at[k - 1] + 1, at[k]), passages[at[k - 1]].chapter, passages[at[k]].chapter);
+  const last = at[at.length - 1];
+  consider(run(last + 1, passages.length), passages[last].chapter, null);
+  return best;
 }

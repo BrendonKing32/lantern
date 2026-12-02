@@ -4452,3 +4452,49 @@ select {
   border-color: var(--rule);
   background: var(--shade);
 }
+.book-shares {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.book-share {
+  display: grid;
+  gap: 0.3rem;
+}
+.book-share-line {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.book-note-inline {
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+.book-presence {
+  display: flex;
+  gap: 1px;
+  height: 0.45rem;
+}
+.book-presence-cell {
+  min-width: 1px;
+  border-radius: 1px;
+  background: rgb(var(--tint-rgb) / 0.07);
+}
+.book-presence-cell.is-on {
+  background: var(--lamp);
+}
+.book-absence {
+  justify-self: start;
+  padding-left: 0;
+  font-size: 0.8125rem;
+}
+.book-dialogue-bar {
+  width: 100%;
+}
+.book-seg.is-dialogue {
+  background: var(--lamp);
+}
+.book-seg.is-narration {
+  background: rgb(var(--lamp-rgb) / 0.2);
+}

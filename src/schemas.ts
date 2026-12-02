@@ -171,6 +171,14 @@ export const attachmentUsage: Check<AttachmentUsage> = object({
 const length = nullable(literal("short", "long"));
 const sceneStatus = literal("planned", "drafted", "revising", "done");
 const statusTotal = object({ chapters: number, words: number });
+const shareRow = object({
+  name: string,
+  words: number,
+  scenes: number,
+  not_in_text: number,
+  chapters: array(string),
+  absence: nullable(object({ words: number, after_chapter: nullable(string), before_chapter: nullable(string) })),
+});
 export const bookStructure: Check<BookStructure> = object({
   words: number,
   median_chapter: nullable(number),
@@ -192,12 +200,23 @@ export const bookStructure: Check<BookStructure> = object({
       card_id: nullable(string),
       title: nullable(string),
       status: nullable(sceneStatus),
+      pov: string,
+      location: string,
+      dialogue_words: number,
     })),
     not_in_text: number,
+    dialogue_words: number,
   })),
   status: object({ drafting: statusTotal, revising: statusTotal, done: statusTotal }),
   scene_status: object({ planned: number, drafted: number, revising: number, done: number }),
   unassigned: number,
+  pov: array(shareRow),
+  locations: array(shareRow),
+  carded_words: number,
+  no_pov_words: number,
+  no_location_words: number,
+  uncarded_words: number,
+  dialogue_words: number,
 });
 
 export const bibleEntryDraft: Check<BibleEntryDraft> = object({

@@ -552,6 +552,15 @@ app and private API protected.
   the text; select a scene to open the chapter there, or **Open** for the chapter. **Revision
   status** shows every chapter in a strip sized by words (outlined for Drafting, half filled for
   Revising, filled for Done), with chapter and word totals per status, and counts scene cards by status.
+  **Point of view** and **Locations** come from scene cards tied to passages: each one's words,
+  share and scenes (names match ignoring capitals and spaces), cards with it not in the text, and
+  the words in carded passages with none. Shares are of the words in passages with cards, and the
+  panel says how much of the book cards cover. Under each point of view, a strip shows the
+  chapters it appears in; when it goes unseen for more than a quarter of the book, Lantern says
+  where (select it to open the chapter after the gap). **Locations** lists the ten largest, then
+  **Show all**. **Dialogue** shows each chapter's share of text inside quotation marks, against a
+  line for the whole book; select a chapter for its scenes. Lantern finds dialogue only by
+  quotation marks, so speech marked with dashes, or not marked, isn't counted.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this
