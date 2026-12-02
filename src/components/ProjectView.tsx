@@ -36,7 +36,8 @@ import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { DIALECTS } from "../../shared/types";
-import type { Act, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
+import type { Act, Attachment, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
@@ -323,6 +324,31 @@ export function ProjectView({ projectId, chapterId }: Props) {
     loadBible(projectId)
       .then(({ data }) => setEntriesState(data))
       .catch(() => {});
+  }, [projectId]);
+  // Attachments on story guide entries and scene cards: one list per novel, kept for offline.
+  const [attachments, setAttachmentsState] = useState<Attachment[]>([]);
+  const setOwnerAttachments = useCallback(
+    (owner: AttachmentOwner, next: Attachment[]) =>
+      setAttachmentsState((list) => {
+        const all = replaceOwner(list, owner, next);
+        void cache.setAttachments(projectId, all);
+        return all;
+      }),
+    [projectId],
+  );
+  useEffect(() => {
+    let live = true;
+    setAttachmentsState([]);
+    api
+      .listAttachments(projectId)
+      .then((list) => {
+        if (!live) return;
+        setAttachmentsState(list);
+        void cache.setAttachments(projectId, list);
+      })
+      .catch(() => cache.attachments(projectId).then((list) => { if (live && list) setAttachmentsState(list); }))
+      .catch(() => {});
+    return () => { live = false; };
   }, [projectId]);
   const index = useMemo(() => entryIndex(entries), [entries]);
   const openLink = useCallback((name: string) => {
@@ -1443,6 +1469,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
             returnChapter={selected ?? null}
             onReturn={returnToChapter}
             offline={offline}
+            attachments={attachments}
+            onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
           />
         ) : board ? (
           <Corkboard
@@ -1568,6 +1596,10 @@ export function ProjectView({ projectId, chapterId }: Props) {
             name={peek}
             entry={index.get(linkKey(peek)) ?? null}
             offline={offline}
+            attachments={(() => {
+              const entry = index.get(linkKey(peek));
+              return entry ? ownerAttachments(attachments, { entry_id: entry.id }) : [];
+            })()}
             onEdit={(e) => {
               setEntryId(e.id);
               setView("bible");

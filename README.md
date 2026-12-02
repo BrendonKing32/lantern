@@ -488,6 +488,15 @@ app and private API protected.
   a name with no entry are dotted. Click a link to see the entry beside the page, or add it.
   Each entry lists the chapters that mention it, linked or not. Exports show links as plain
   text (`[[Mara|her]]` becomes "her"); the Markdown export keeps them as written.
+  **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
+  (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
+  1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file
+  exactly as uploaded. Select an image to see it full size (← and → go through the entry's
+  images); PDFs open in a new tab. Each tile's ⋯ menu edits its caption, moves it left or right,
+  downloads it or removes it. Attachments are private like notes: they aren't in exports, review
+  links, search or anything sent to Claude, but they are in the nightly backup. The entry list
+  shows a paperclip and count, and the link peek beside the page shows an entry's images and lists
+  its PDFs. Attaching and changes need a connection; images already seen still show offline.
 - **Continuity check:** while writing, **Check** sends the chapter on screen to Claude with
   the story guide entries it links to or names, the names of the other entries, and the synopses
   of earlier chapters. Claude returns contradictions with the story guide or earlier chapters,

@@ -4264,3 +4264,235 @@ select {
     min-width: 2.5rem;
   }
 }
+
+/* Research attachments: tiles on story guide entries and scene cards, the peek and the viewer */
+.entry-attachments {
+  margin-top: 1.5rem;
+}
+.entry-attachments h3 {
+  margin: 0 0 0.5rem;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.attachment-strip {
+  border: 1px dashed transparent;
+  border-radius: 10px;
+}
+.attachment-strip.is-drop {
+  border-color: var(--text-faint);
+  background: rgb(var(--tint-rgb) / 0.03);
+}
+.attachment-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.attachment-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 7.5rem;
+  min-width: 0;
+}
+.attachment-open {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 100%;
+  height: 6rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: rgb(var(--tint-rgb) / 0.03);
+  color: var(--text-soft);
+  cursor: pointer;
+}
+.attachment-open:hover,
+.attachment-open:focus-visible {
+  border-color: var(--text-faint);
+}
+.attachment-open img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.attachment-pdf .attachment-open {
+  padding: 0.4rem;
+}
+.attachment-doc {
+  width: 1.6rem;
+  height: 1.6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.attachment-name,
+.attachment-caption {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-caption {
+  color: var(--text-soft);
+}
+.attachment-size {
+  color: var(--text-faint);
+  font-size: 0.7rem;
+}
+.attachment-menu {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.2rem;
+}
+.attachment-menu summary {
+  background: rgb(var(--shadow-rgb) / 0.55);
+  color: var(--wick);
+}
+.attachment-menu .chapter-actions-menu {
+  min-width: 9rem;
+}
+.attachment-menu-link {
+  display: block;
+  min-height: 2.25rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  color: var(--wick);
+  text-decoration: none;
+}
+.attachment-menu-link:hover,
+.attachment-menu-link:focus-visible {
+  background: rgb(var(--tint-rgb) / 0.08);
+}
+.attachment-pending {
+  justify-content: center;
+  min-height: 6rem;
+  padding: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.attachment-pending progress {
+  width: 100%;
+  accent-color: var(--lamp);
+}
+.attachment-refused {
+  color: var(--rose);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.attachment-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+.attachment-note {
+  margin: 0.4rem 0 0;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+.attachment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: 0.4rem;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+.paperclip {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+.peek-images {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.peek-images .attachment-open {
+  height: 4.5rem;
+}
+.peek-more {
+  margin: 0 0 0.75rem;
+}
+.peek-pdfs {
+  margin: 0 0 1.25rem;
+  padding-left: 1.1rem;
+  font-size: 0.875rem;
+}
+.peek-pdfs a {
+  color: var(--wick);
+  overflow-wrap: anywhere;
+}
+.attachment-viewer {
+  width: min(64rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--shade);
+  color: var(--wick);
+  box-shadow: 0 24px 60px rgb(var(--shadow-rgb) / 0.55);
+}
+.attachment-viewer::backdrop {
+  background: rgb(var(--shadow-rgb) / 0.75);
+}
+.attachment-viewer-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem 1rem 0;
+}
+.attachment-viewer-image {
+  max-width: 100%;
+  max-height: calc(100dvh - 10rem);
+  object-fit: contain;
+  border-radius: 6px;
+}
+.attachment-viewer-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.attachment-viewer-name,
+.attachment-viewer-count {
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+.attachment-viewer-pdf a {
+  color: var(--wick);
+}
+.attachment-viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.8rem 1rem 1rem;
+}
+.attachment-viewer-actions a.btn {
+  text-decoration: none;
+}
