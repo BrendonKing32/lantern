@@ -502,6 +502,15 @@ app and private API protected.
   links, search or anything sent to Claude, but they are in the nightly backup. The entry list
   shows a paperclip and count, and the link peek beside the page shows an entry's images and lists
   its PDFs. Attaching and changes need a connection; images already seen still show offline.
+- **Submissions:** the **Submissions** view keeps the novel's **Where to submit** list: the agents,
+  publishers, magazines and competitions you might send it to. **Add** one with how to reach them
+  (a web address or email address becomes a link), what they want (**Query letter**, **Synopsis**,
+  and a **Sample** of chapters, pages or words), how long they **Usually replies in**, and your
+  notes; agents start at 8 weeks and publishers and magazines at 90 days. Mark one **Closed to
+  submissions** to keep it on the list, dimmed. Drag the handle (or Space and the arrow keys) to
+  put the list in your order. **Copy from another novel** copies recipients from your other novels;
+  the copies are separate. The list is private and in the nightly backup. It shows offline, but
+  changing it needs a connection.
 - **Continuity check:** while writing, **Check** sends the chapter on screen to Claude with
   the story guide entries it links to or names, the names of the other entries, and the synopses
   of earlier chapters. Claude returns contradictions with the story guide or earlier chapters,

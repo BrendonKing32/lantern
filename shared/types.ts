@@ -55,6 +55,36 @@ export interface AttachmentUsage {
   per_file: number;
 }
 
+export const RECIPIENT_KINDS = ["agent", "publisher", "magazine", "competition", "other"] as const;
+export type RecipientKind = (typeof RECIPIENT_KINDS)[number];
+export const SAMPLE_UNITS = ["", "chapters", "pages", "words"] as const;
+export type SampleUnit = (typeof SAMPLE_UNITS)[number];
+
+/** An agent, publisher, magazine or competition the novel may go to: the **Where to submit** list. */
+export interface Recipient {
+  id: string;
+  project_id: string;
+  kind: RecipientKind;
+  name: string;
+  organisation: string;
+  submit_at: string;
+  wants_query: boolean;
+  wants_synopsis: boolean;
+  sample_unit: SampleUnit;
+  sample_amount: number | null;
+  response_days: number | null;
+  no_reply_means_no: boolean;
+  exclusive: boolean;
+  closed: boolean;
+  notes: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The fields a writer can set on a recipient. */
+export type RecipientFields = Omit<Recipient, "id" | "project_id" | "position" | "created_at" | "updated_at">;
+
 /** An AI-suggested Bible entry, shown for author review before it is saved. */
 export interface BibleEntryDraft {
   name: string;

@@ -1,4 +1,4 @@
-import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, RecipientFields, SceneMeta } from "../shared/types";
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
@@ -136,6 +136,16 @@ export const api = {
   reorderAttachments: (owner: { entry_id?: string; scene_id?: string }, ids: string[]) =>
     request(schema.ok, "PUT", "/api/attachments/order", { ...owner, ids }),
   deleteAttachment: (id: string) => request(schema.ok, "DELETE", `/api/attachments/${id}`),
+  recipients: (projectId: string) => request(array(schema.recipient), "GET", `/api/projects/${projectId}/recipients`),
+  createRecipient: (projectId: string, fields: Partial<RecipientFields> & { name: string }) =>
+    request(schema.recipient, "POST", `/api/projects/${projectId}/recipients`, fields),
+  updateRecipient: (id: string, patch: Partial<RecipientFields>) =>
+    request(schema.recipient, "PATCH", `/api/recipients/${id}`, patch),
+  reorderRecipients: (projectId: string, ids: string[]) =>
+    request(schema.ok, "PUT", `/api/projects/${projectId}/recipients/order`, { ids }),
+  deleteRecipient: (id: string) => request(schema.ok, "DELETE", `/api/recipients/${id}`),
+  copyRecipients: (projectId: string, fromProjectId: string, ids: string[]) =>
+    request(array(schema.recipient), "POST", `/api/projects/${projectId}/recipients/copy`, { from_project_id: fromProjectId, ids }),
   createEntry: (projectId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.bibleEntry, "POST", `/api/projects/${projectId}/bible`, entry),
   updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>
