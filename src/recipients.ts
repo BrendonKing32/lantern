@@ -1,5 +1,6 @@
 import { DEFAULT_RESPONSE_DAYS } from "../shared/recipients";
-import type { Recipient, RecipientFields, RecipientKind, SampleUnit } from "../shared/types";
+import { describeSample } from "../shared/submissions";
+import type { Recipient, RecipientFields, RecipientKind } from "../shared/types";
 
 export const KIND_NAMES: Record<RecipientKind, string> = {
   agent: "Agent",
@@ -28,13 +29,8 @@ export const blankRecipient = (): RecipientFields => ({
   notes: "",
 });
 
-const UNIT_ONE: Record<Exclude<SampleUnit, "">, string> = { chapters: "chapter", pages: "page", words: "word" };
-
 /** "First 3 chapters", "First 10,000 words", or "" for no sample. */
-export function sampleText(unit: SampleUnit, amount: number | null): string {
-  if (!unit || !amount) return "";
-  return `First ${amount === 1 ? "" : `${amount.toLocaleString("en-US")} `}${amount === 1 ? UNIT_ONE[unit] : unit}`;
-}
+export const sampleText = describeSample;
 
 /** "8 weeks" when the days are whole weeks, else "10 days". */
 export function replyTime(days: number): string {

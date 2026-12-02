@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
 export interface Draft {
@@ -347,6 +347,9 @@ export const cache = {
     run<Attachment[]>("cache", "readonly", (s) => s.get(`attachments:${projectId}`)).then((v) => v ?? null),
   setAttachments: (projectId: string, list: Attachment[]) =>
     run("cache", "readwrite", (s) => s.put(list, `attachments:${projectId}`)),
+  submissions: (projectId: string) =>
+    run<Submission[]>("cache", "readonly", (s) => s.get(`submissions:${projectId}`)).then((v) => v ?? null),
+  setSubmissions: (projectId: string, list: Submission[]) => run("cache", "readwrite", (s) => s.put(list, `submissions:${projectId}`)),
   letters: (projectId: string) =>
     run<Letter[]>("cache", "readonly", (s) => s.get(`letters:${projectId}`)).then((v) => v ?? null),
   setLetters: (projectId: string, list: Letter[]) => run("cache", "readwrite", (s) => s.put(list, `letters:${projectId}`)),

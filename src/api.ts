@@ -1,4 +1,17 @@
-import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, LetterKind, RecipientFields, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, LetterKind, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
+
+/** What the writer chooses when recording a submission. */
+export interface SubmissionInput {
+  recipient_id: string;
+  sent_on: string;
+  reply_due?: string | null;
+  exclusive?: boolean;
+  milestone_id?: string | null;
+  sample?: string;
+  letter_ids?: string[];
+  follows_id?: string | null;
+  note?: string;
+}
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
@@ -136,6 +149,18 @@ export const api = {
   reorderAttachments: (owner: { entry_id?: string; scene_id?: string }, ids: string[]) =>
     request(schema.ok, "PUT", "/api/attachments/order", { ...owner, ids }),
   deleteAttachment: (id: string) => request(schema.ok, "DELETE", `/api/attachments/${id}`),
+  submissions: (projectId: string) => request(array(schema.submission), "GET", `/api/projects/${projectId}/submissions`),
+  checkSubmission: (projectId: string, input: SubmissionInput) =>
+    request(schema.submissionWarnings, "POST", `/api/projects/${projectId}/submissions?check=1`, input),
+  createSubmission: (projectId: string, input: SubmissionInput) =>
+    request(schema.recordedSubmission, "POST", `/api/projects/${projectId}/submissions`, input),
+  updateSubmission: (id: string, patch: { sent_on?: string; reply_due?: string | null; exclusive?: boolean; sample?: string; note?: string }) =>
+    request(schema.submission, "PATCH", `/api/submissions/${id}`, patch),
+  deleteSubmission: (id: string) => request(schema.ok, "DELETE", `/api/submissions/${id}`),
+  addReply: (id: string, reply: { kind: ReplyKind; on_day: string; note?: string; reply_due?: string | null }) =>
+    request(schema.submission, "POST", `/api/submissions/${id}/replies`, reply),
+  deleteReply: (id: string) => request(schema.submission, "DELETE", `/api/replies/${id}`),
+  submissionsDue: (today: string) => request(array(schema.submissionsDue), "GET", `/api/submissions/due?today=${encodeURIComponent(today)}`),
   letters: (projectId: string) => request(array(schema.letter), "GET", `/api/projects/${projectId}/letters`),
   letter: (id: string) => request(schema.letterWithContent, "GET", `/api/letters/${id}`),
   createLetter: (projectId: string, kind: LetterKind, name: string) =>

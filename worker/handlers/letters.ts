@@ -5,6 +5,7 @@ import { letterKey, letterSnapshotKey, MARKDOWN, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
 import { keepSnapshot, type SnapshotTarget } from "./history";
+import { letterWasSent } from "./submissions";
 
 const COLS = "id, project_id, kind, name, word_count, version, position, created_at, updated_at";
 /** The longest letter, in characters. */
@@ -144,6 +145,9 @@ export const saveLetterText: Handler = async (req, env, p) => {
 
 export const deleteLetter: Handler = async (_req, env, p) => {
   const row = await requireLetter(env, p.id);
+  if (await letterWasSent(env, row.id)) {
+    throw new HttpError(409, `${row.name} was sent with a submission; its History copy is part of that record. Rename it instead.`);
+  }
   const ts = now();
   // The text and History stay in R2.
   await env.DB.batch([
