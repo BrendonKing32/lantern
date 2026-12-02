@@ -260,9 +260,10 @@ Letters save like chapters, simplified:
   copies (rate-limited auto, always for restore and conflict), refuse to save when the copy fails,
   50,000-character limit, soft delete, no daily words.
 - The generalised `snapshotBeforeSave` still passes every chapter History test unchanged.
-- After the refactor, a chapter save still refuses, leaving the chapter's text and version
-  unchanged, when its History copy can't be written (R2 put or D1 insert failing). The same test
-  for a letter save.
+- After the refactor, chapter saves behave as before when their History copy can't be written
+  (R2 put or D1 insert failing): a restore or replacement refuses, leaving the chapter's text and
+  version unchanged, while the writer's own typing (an automatic copy) is still saved. A letter
+  save refuses whatever its reason (section 5.2), leaving the letter unchanged.
 - Letters never appear in the chapter list, the book word count, book export, **Search**, review
   links, milestones or the checks.
 - The editor: word and page counts, local draft written before saving, offline then reconnect,
