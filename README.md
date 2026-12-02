@@ -420,6 +420,11 @@ app and private API protected.
   moving needs a connection, and **Undo** or **History** can reverse a move. To take a scene
   out of a chapter without placing it in another, cut its text in the editor. Edit summaries,
   POV and locations without changing chapter text.
+  **Edit** on a card also shows its **Attachments**, which work as they do in the Story Guide.
+  A card with an image shows its first image at its top right; select it to see the card's
+  images full size. A card with only PDFs shows a paperclip and count, as do scenes on the
+  **Corkboard** and in **Timeline**. Attachments stay with the card when it moves, and deleting
+  the card deletes them, after the confirm says so.
   In **Write**, scene labels show each passage's card; click a label to see its notes beside
   the page. Turn **Scene labels** on or off under **More** on this device. Press
   ⌘/Ctrl+Shift+Enter to insert a scene break in the chapter's usual style.

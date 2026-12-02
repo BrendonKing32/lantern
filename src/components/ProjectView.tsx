@@ -36,7 +36,7 @@ import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { DIALECTS } from "../../shared/types";
-import { ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
+import { attachmentCounts, deleteConfirm, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Act, Attachment, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
@@ -336,6 +336,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
       }),
     [projectId],
   );
+  const sceneAttachmentCounts = useMemo(() => attachmentCounts(attachments.filter((a) => a.scene_id)), [attachments]);
   useEffect(() => {
     let live = true;
     setAttachmentsState([]);
@@ -948,9 +949,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
   };
 
   const deleteScene = async (scene: SceneMeta) => {
-    if (!confirm(`Delete the scene plan “${scene.title}”?`)) return;
+    const files = ownerAttachments(attachments, { scene_id: scene.id }).length;
+    if (!confirm(deleteConfirm(`Delete the scene plan “${scene.title}”?`, files))) return;
     try {
       await api.deleteScene(scene.id);
+      // The Worker deletes a card's attachments with it.
+      if (files) setOwnerAttachments({ scene_id: scene.id }, []);
       await reloadScenes();
     } catch (e) {
       alert(describeError(e));
@@ -1485,6 +1489,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onStatus={(id, value) => void setChapterStatus(id, value)}
             offline={offline || disconnected}
             onAdd={addChapter}
+            attachmentCounts={sceneAttachmentCounts}
           />
         ) : view === "scenes" || view === "timeline" ? (
           scenesError ? (
@@ -1493,7 +1498,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
               <p className="screen-message-detail">{scenesError}</p>
             </div>
           ) : scenes ? (
-            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline}
+            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
               onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} /> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void undoSceneMove()}>Undo</button>
@@ -1513,6 +1518,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
               onMove={(chapterId, sceneIds, movedId) => void reorderScenes(chapterId, sceneIds, movedId)}
               onMoveAcross={(scene, chapterId, beforePassageIndex) => void moveAcrossChapters(scene, chapterId, beforePassageIndex)}
               onOpen={openScene}
+              attachments={attachments}
+              onAttachments={(sceneId, next) => setOwnerAttachments({ scene_id: sceneId }, next)}
             />
             </>
           ) : <div className="screen-message">Loading scene plans…</div>

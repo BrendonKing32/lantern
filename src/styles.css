@@ -4496,3 +4496,31 @@ select {
 .attachment-viewer-actions a.btn {
   text-decoration: none;
 }
+/* A card's first image, at its top right. Fixed size, cropped to fill. */
+.scene-card:has(.scene-thumb) {
+  position: relative;
+}
+.scene-card-head:has(.scene-thumb) {
+  padding-right: 3.75rem;
+}
+.scene-thumb {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: rgb(var(--tint-rgb) / 0.03);
+  cursor: pointer;
+}
+.scene-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scene-card-head .attachment-count {
+  margin-left: auto;
+}

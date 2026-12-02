@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import type { ChapterMeta, SceneMeta } from "../../shared/types";
+import { AttachmentCount } from "./AttachmentStrip";
 import { DAY } from "../../shared/storyTime";
 import { arrangeTimeline, findClashes } from "../timeline";
 
@@ -9,6 +10,8 @@ interface Props {
   offline: boolean;
   onCard: (scene: SceneMeta) => void;
   onOpen: (scene: SceneMeta) => void;
+  /** How many attachments each scene card has. */
+  attachmentCounts?: Map<string, number>;
 }
 
 function gapLabel(minutes: number): string {
@@ -17,7 +20,7 @@ function gapLabel(minutes: number): string {
   return years >= 2 ? `${years} years later` : `${days} ${days === 1 ? "day" : "days"} later`;
 }
 
-export function TimelineView({ scenes, chapters, offline, onCard, onOpen }: Props) {
+export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attachmentCounts }: Props) {
   const [byPov, setByPov] = useState(false);
   const timeline = arrangeTimeline(scenes, chapters.map((chapter) => chapter.id));
   const clashes = findClashes(timeline);
@@ -51,7 +54,7 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen }: Prop
           <div className="timeline-slot"><article className={`scene-card timeline-row${clashing.has(scene.id) ? " timeline-clash" : ""}`} style={{ gridColumn: byPov ? timeline.lanes.indexOf(scene.pov.trim()) + 1 : undefined }}>
             <p className="scene-meta">{scene.story_time}</p>
             {clashing.has(scene.id) && <p className="scene-meta">Timeline clash</p>}
-            <h3><button className="btn btn-quiet" onClick={() => onCard(scene)}>{scene.title}</button></h3>
+            <h3><button className="btn btn-quiet" onClick={() => onCard(scene)}>{scene.title}</button>{attachmentCounts?.get(scene.id) ? <AttachmentCount count={attachmentCounts.get(scene.id)!} /> : null}</h3>
             {scene.summary && <p className="scene-summary">{scene.summary}</p>}
             <p className="scene-meta">{chapterNumber(scene) ? `Ch ${chapterNumber(scene)} \u00b7 scene ${sceneNumber(scene)}` : "Not in a chapter"}</p>
             <p className="scene-meta">{[scene.pov ? `POV: ${scene.pov}` : "No point of view", scene.location].filter(Boolean).join(" \u00b7 ")}</p>
