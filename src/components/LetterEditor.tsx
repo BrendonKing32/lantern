@@ -193,7 +193,7 @@ interface DocumentProps extends Omit<Props, "projectId"> {
   onMeta: (letter: LetterMeta) => void;
 }
 
-function LetterDocument({ letter: initial, projectTitle, entries, grammarOn, dialect, offline, onMeta }: DocumentProps) {
+export function LetterDocument({ letter: initial, projectTitle, entries, grammarOn, dialect, offline, onMeta }: DocumentProps) {
   const [letter, setLetter] = useState<LetterWithContent | null>(null);
   const [content, setContent] = useState("");
   const [status, setStatus] = useState("Opening");
