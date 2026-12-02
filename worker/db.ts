@@ -19,6 +19,10 @@ export const claudeDraftKey = (projectId: string, chapterId: string) =>
   `projects/${projectId}/chapters/${chapterId}/claude-draft.md`;
 export const milestoneKey = (projectId: string, milestoneId: string, chapterId: string) =>
   `projects/${projectId}/milestones/${milestoneId}/${chapterId}.md`;
+export const attachmentKey = (projectId: string, id: string) =>
+  `projects/${projectId}/attachments/${id}`;
+export const attachmentThumbKey = (projectId: string, id: string) =>
+  `projects/${projectId}/attachments/${id}.thumb`;
 export const MARKDOWN = { httpMetadata: { contentType: "text/markdown; charset=utf-8" } };
 
 export function chapterPut(env: Env, row: Pick<ChapterMeta, "project_id" | "id">, text: string, version: number) {
