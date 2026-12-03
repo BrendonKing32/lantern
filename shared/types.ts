@@ -29,6 +29,32 @@ export interface BibleEntry {
   updated_at: string;
 }
 
+export type AttachmentKind = "image" | "pdf";
+
+export interface Attachment {
+  id: string;
+  project_id: string;
+  entry_id: string | null;
+  scene_id: string | null;
+  name: string;
+  caption: string;
+  kind: AttachmentKind;
+  content_type: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  has_thumb: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AttachmentUsage {
+  used: number;
+  limit: number;
+  per_file: number;
+}
+
 /** An AI-suggested Bible entry, shown for author review before it is saved. */
 export interface BibleEntryDraft {
   name: string;

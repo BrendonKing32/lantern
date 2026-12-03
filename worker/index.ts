@@ -4,6 +4,17 @@ import { AiError } from "./ai";
 import { authorize } from "./auth";
 import { createBackup } from "./backups";
 import { ChangelogError } from "./changelog";
+import {
+  attachmentUsage,
+  deleteAttachment,
+  getAttachment,
+  getAttachmentThumb,
+  listAttachments,
+  reorderAttachments,
+  sweepAttachmentObjects,
+  updateAttachment,
+  uploadAttachment,
+} from "./handlers/attachments";
 import type { Env } from "./env";
 import { HttpError, json, type Handler, type Params } from "./http";
 import {
@@ -82,6 +93,14 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/milestones", listMilestones],
   ["GET", "/api/projects/:id/letters", listLetters],
   ["POST", "/api/projects/:id/letters", createLetter],
+  ["GET", "/api/projects/:id/attachments", listAttachments],
+  ["POST", "/api/projects/:id/attachments", uploadAttachment],
+  ["GET", "/api/attachments/usage", attachmentUsage],
+  ["GET", "/api/attachments/:id/thumb", getAttachmentThumb],
+  ["GET", "/api/attachments/:id", getAttachment],
+  ["PATCH", "/api/attachments/:id", updateAttachment],
+  ["PUT", "/api/attachments/order", reorderAttachments],
+  ["DELETE", "/api/attachments/:id", deleteAttachment],
   ["POST", "/api/projects/:id/milestones", createMilestone],
   ["GET", "/api/milestones/:id/chapters", listMilestoneChapters],
   ["GET", "/api/milestones/:id/chapters/:chapterId", getMilestoneChapter],
@@ -223,7 +242,9 @@ export default {
     ctx.waitUntil(
       cleanupIncompleteMilestones(env).catch((e) => {
         console.error("scheduled milestone cleanup failed", e);
-      }).then(() => createBackup(env)).catch((e) => {
+      }).then(() => sweepAttachmentObjects(env).catch((e) => {
+        console.error("scheduled attachment cleanup failed", e);
+      })).then(() => createBackup(env)).catch((e) => {
         console.error("scheduled backup failed", e);
         throw e;
       }),
