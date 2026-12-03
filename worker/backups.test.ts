@@ -69,6 +69,22 @@ function fakeDatabase() {
       created_at: "2026-01-01",
       updated_at: "2026-01-01",
     }],
+    attachments: [{
+      id: "attachment1",
+      project_id: "p1",
+      entry_id: "entry1",
+      scene_id: null,
+      name: "Map",
+      caption: "Private map",
+      content_type: "image/jpeg",
+      bytes: 42,
+      width: 640,
+      height: 480,
+      has_thumb: 1,
+      position: 0,
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+    }],
     project_shares: [{
       id: "share1",
       project_id: "p1",
@@ -105,6 +121,9 @@ describe("scheduled backups", () => {
     db.raw.exec(`
       INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
       INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c', 'p', 'Chapter', 0, '2026', '2026');
+      INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES ('e', 'p', 'place', 'Place', '2026', '2026');
+      INSERT INTO attachments (id, project_id, entry_id, name, caption, content_type, bytes, width, height, has_thumb, position, created_at, updated_at)
+        VALUES ('a', 'p', 'e', 'Map', 'Private map', 'image/jpeg', 42, 640, 480, 1, 0, '2026', '2026');
       INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Draft', '2026', 1);
       INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, milestone_id) VALUES ('s', 'p', 'writer', 'hash', '2026', 'm');
       INSERT INTO share_comments (id, share_id, chapter_id, body, created_at) VALUES ('f', 's', 'c', 'Note', '2026');
@@ -122,6 +141,7 @@ describe("scheduled backups", () => {
     expect(db.raw.prepare("SELECT body FROM share_comments WHERE id = 'f'").get()).toEqual({ body: "Note" });
     expect(db.raw.prepare("SELECT share_id, reader_name FROM margin_notes WHERE id = 'r'").get()).toEqual({ share_id: "s", reader_name: "Sam" });
     expect(db.raw.prepare("SELECT id, name FROM recipients WHERE id = 'r1'").get()).toEqual({ id: "r1", name: "Mira Agency" });
+    expect(db.raw.prepare("SELECT caption FROM attachments WHERE id = 'a'").get()).toEqual({ caption: "Private map" });
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     db.raw.close();
   });
@@ -130,7 +150,8 @@ describe("scheduled backups", () => {
     const manuscriptKey = "projects/p1/chapters/c1.md";
     const draftKey = "projects/p1/chapters/c1/claude-draft.md";
     const milestoneKey = "projects/p1/milestones/m1/c1.md";
-    const manuscripts = fakeBucket([manuscriptKey, draftKey, milestoneKey]);
+    const attachmentKey = "projects/p1/attachments/attachment1";
+    const manuscripts = fakeBucket([manuscriptKey, draftKey, milestoneKey, attachmentKey]);
     const expiredKey = "backups/2026-09-01T03-17-00-000Z/manifest.json";
     const backups = fakeBucket([expiredKey]);
     const env = {
@@ -147,6 +168,7 @@ describe("scheduled backups", () => {
     expect(backups.contents.has(`${backupRoot}r2/${manuscriptKey}`)).toBe(true);
     expect(backups.contents.has(`${backupRoot}r2/${draftKey}`)).toBe(true);
     expect(backups.contents.has(`${backupRoot}r2/${milestoneKey}`)).toBe(true);
+    expect(backups.contents.has(`${backupRoot}r2/${attachmentKey}`)).toBe(true);
     const sql = backups.contents.get(`${backupRoot}database.sql`)?.value as string;
     expect(sql).toContain("'Writer''s book'");
     expect(sql).toContain(`INSERT INTO "claude_drafts" ("chapter_id", "project_id", "version", "ops") VALUES ('c1', 'p1', 1, '[]');`);
@@ -156,6 +178,11 @@ describe("scheduled backups", () => {
     expect(sql).toContain(`INSERT INTO "scenes" ("id", "project_id", "chapter_id", "title", "summary", "pov", "location", "status", "position", "created_at", "updated_at") VALUES ('s1', 'p1', 'c1', 'The meeting', 'Mara learns the truth.', 'Mara', 'The station', 'planned', 0, '2026-01-01', '2026-01-01');`);
     expect(sql).toContain(`INSERT INTO "project_shares" ("id", "project_id", "owner_email", "token_hash", "created_at", "revoked_at") VALUES ('share1', 'p1', 'author@example.test', 'hashed-token', '2026-01-01', NULL);`);
     expect(sql).toContain(`INSERT INTO "share_comments" ("id", "share_id", "chapter_id", "display_name", "body", "created_at") VALUES ('comment1', 'share1', 'c1', 'Reader', 'A private note', '2026-01-01');`);
+    expect(sql).toContain(`INSERT INTO "attachments" ("id", "project_id", "entry_id", "scene_id", "name", "caption", "content_type", "bytes", "width", "height", "has_thumb", "position", "created_at", "updated_at") VALUES ('attachment1', 'p1', 'entry1', NULL, 'Map', 'Private map', 'image/jpeg', 42, 640, 480, 1, 0, '2026-01-01', '2026-01-01');`);
+    expect(sql.indexOf('DELETE FROM "attachments"')).toBeLessThan(sql.indexOf('DELETE FROM "scenes"'));
+    expect(sql.indexOf('INSERT INTO "scenes"')).toBeLessThan(sql.indexOf('INSERT INTO "attachments"'));
+    const manifest = JSON.parse(backups.contents.get(`${backupRoot}manifest.json`)?.value as string);
+    expect(manifest.attachment_count).toBe(1);
     expect(sql.indexOf('INSERT INTO "project_shares"')).toBeLessThan(sql.indexOf('INSERT INTO "share_comments"'));
     expect(manifestsLast(backups.put.mock.calls.map(([key]) => String(key)))).toBe(true);
     expect(backups.contents.has(expiredKey)).toBe(false);

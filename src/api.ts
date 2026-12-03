@@ -1,4 +1,4 @@
-import type { BibleEntry, BibleKind, BookCheckEvent, Dialect, Recipient, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, Recipient, SceneMeta } from "../shared/types";
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
@@ -112,6 +112,40 @@ export const api = {
     request(schema.projectArchived, "PATCH", `/api/projects/${id}`, { archived }),
   deleteProject: (id: string) => request(schema.ok, "DELETE", `/api/projects/${id}`),
   bible: (projectId: string) => request(array(schema.bibleEntry), "GET", `/api/projects/${projectId}/bible`),
+  listAttachments: (projectId: string) =>
+    request(array(schema.attachment), "GET", `/api/projects/${projectId}/attachments`),
+  attachmentUsage: () => request(schema.attachmentUsage, "GET", "/api/attachments/usage"),
+  uploadAttachment: async (
+    projectId: string,
+    owner: { entry_id?: string; scene_id?: string },
+    file: File,
+    thumb?: Blob,
+    size?: { width: number; height: number },
+    caption?: string,
+  ): Promise<Attachment> => {
+    const form = new FormData();
+    form.append("file", file);
+    if (thumb) form.append("thumb", thumb);
+    if (owner.entry_id) form.append("entry_id", owner.entry_id);
+    if (owner.scene_id) form.append("scene_id", owner.scene_id);
+    if (size) {
+      form.append("width", String(size.width));
+      form.append("height", String(size.height));
+    }
+    if (caption !== undefined) form.append("caption", caption);
+    const res = await fetch(`/api/projects/${projectId}/attachments`, {
+      method: "POST",
+      credentials: "same-origin",
+      body: form,
+    });
+    if (!res.ok) throw await errorFrom(res);
+    return parse(res.status, await res.text(), schema.attachment);
+  },
+  updateAttachment: (id: string, caption: string) =>
+    request(schema.attachment, "PATCH", `/api/attachments/${id}`, { caption }),
+  reorderAttachments: (owner: { entry_id?: string; scene_id?: string }, ids: string[]) =>
+    request(schema.ok, "PUT", "/api/attachments/order", { ...owner, ids }),
+  deleteAttachment: (id: string) => request(schema.ok, "DELETE", `/api/attachments/${id}`),
   createEntry: (projectId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.bibleEntry, "POST", `/api/projects/${projectId}/bible`, entry),
   updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>
@@ -271,6 +305,9 @@ export const api = {
   postPassageComment: (token: string, input: TextAnchor & { chapterId: string; displayName: string; body: string }) =>
     request(schema.ok, "POST", `/api/share/${encodeURIComponent(token)}/passages`, input),
 };
+
+export const attachmentUrl = (id: string) => `/api/attachments/${encodeURIComponent(id)}`;
+export const attachmentThumbUrl = (id: string) => `${attachmentUrl(id)}/thumb`;
 
 export function describeError(e: unknown): string {
   if (e instanceof ApiError) {

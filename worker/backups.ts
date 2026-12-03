@@ -10,6 +10,7 @@ const TABLES = [
   "ai_calls",
   "book_checks",
   "scenes",
+  "attachments",
   "milestones",
   "milestone_chapters",
   "recipients",
@@ -72,6 +73,7 @@ function insertStatements(table: string, rows: Record<string, unknown>[]): strin
 interface DatabaseExport {
   sql: string;
   chapterCount: number;
+  attachmentCount: number;
 }
 
 // D1 runs a batch as one transaction, so every table is read from the same state.
@@ -94,6 +96,7 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
     "DELETE FROM \"claude_drafts\";",
     "DELETE FROM \"claude_changes\";",
     "DELETE FROM \"book_checks\";",
+    "DELETE FROM \"attachments\";",
     "DELETE FROM \"scenes\";",
     "DELETE FROM \"share_progress_requests\";",
     "DELETE FROM \"share_progress\";",
@@ -115,7 +118,11 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
     ...TABLES.flatMap((table) => insertStatements(table, rows.get(table) ?? [])),
     "",
   ].join("\n");
-  return { sql, chapterCount: rows.get("chapters")?.length ?? 0 };
+  return {
+    sql,
+    chapterCount: rows.get("chapters")?.length ?? 0,
+    attachmentCount: rows.get("attachments")?.length ?? 0,
+  };
 }
 
 async function listObjects(bucket: R2Bucket): Promise<R2Object[]> {
@@ -207,6 +214,7 @@ export async function createBackup(env: BackupEnv): Promise<void> {
       r2_objects_file: `${prefix}r2-objects.json`,
       r2_object_count: objects.length,
       chapter_count: database.chapterCount,
+      attachment_count: database.attachmentCount,
     }),
     { httpMetadata: { contentType: "application/json; charset=utf-8" } },
   );

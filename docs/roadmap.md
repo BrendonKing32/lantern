@@ -57,6 +57,8 @@ continuity check already looks for timeline problems, but it has to guess from t
 
 ### 3. Writing on phones
 
+Spec: [`phone-writing.md`](design/phone-writing.md).
+
 **Why:** chapters open read-only on phones today, so the ten minutes on a train go unused.
 
 - An editor sized for a phone: plain text with the keyboard up, the save state visible, and no
@@ -77,6 +79,8 @@ Spec: [`read-aloud.md`](design/read-aloud.md).
 
 ### 5. Research attachments
 
+Spec: [`attachments.md`](design/attachments.md).
+
 **Why:** maps, photos and source documents live in folders outside the book today.
 
 - Attach images and PDFs to story guide entries and scene cards, stored in R2 beside the
@@ -85,6 +89,8 @@ Spec: [`read-aloud.md`](design/read-aloud.md).
 - Attachments are private, like notes: never in exports, review links or search.
 
 ### 6. Submission tracker
+
+Spec: [`submissions.md`](design/submissions.md).
 
 **Why:** querying agents or submitting to magazines is a project of its own, usually kept in a
 spreadsheet.
@@ -96,6 +102,8 @@ spreadsheet.
 - Store the query letter and synopsis with the novel, with word counts and History.
 
 ### 7. Structure and pacing
+
+Spec: [`structure-pacing.md`](design/structure-pacing.md).
 
 **Why:** analytics today are about writing habits. Revision needs analytics about the book.
 
