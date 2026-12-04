@@ -160,6 +160,7 @@ export const api = {
   addReply: (id: string, reply: { kind: ReplyKind; on_day: string; note?: string; reply_due?: string | null }) =>
     request(schema.submission, "POST", `/api/submissions/${id}/replies`, reply),
   deleteReply: (id: string) => request(schema.submission, "DELETE", `/api/replies/${id}`),
+  backupStatus: () => request(schema.backupStatus, "GET", "/api/backups/status"),
   submissionsDue: (today: string) => request(array(schema.submissionsDue), "GET", `/api/submissions/due?today=${encodeURIComponent(today)}`),
   letters: (projectId: string) => request(array(schema.letter), "GET", `/api/projects/${projectId}/letters`),
   letter: (id: string) => request(schema.letterWithContent, "GET", `/api/letters/${id}`),

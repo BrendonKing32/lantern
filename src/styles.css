@@ -1729,6 +1729,20 @@ select {
   font: 400 0.8125rem var(--font-ui);
 }
 
+/* ---------- backups ---------- */
+
+.backup-line {
+  margin: 2.5rem 0 0;
+  color: var(--text-faint);
+  font: 400 0.8125rem var(--font-ui);
+}
+.backup-warn {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--rose);
+  border-radius: 8px;
+  color: var(--text-soft);
+}
+
 /* ---------- offline ---------- */
 
 .offline-note {

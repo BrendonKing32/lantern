@@ -190,9 +190,15 @@ async function deleteExpiredBackups(bucket: R2Bucket, now: Date): Promise<void> 
   }
 }
 
-export async function createBackup(env: BackupEnv): Promise<void> {
-  const started = new Date();
-  const backupId = started.toISOString().replace(/[:.]/g, "-");
+export interface BackupResult {
+  objectCount: number;
+  chapterCount: number;
+}
+
+export const backupIdFor = (started: Date) => started.toISOString().replace(/[:.]/g, "-");
+
+export async function createBackup(env: BackupEnv, started = new Date()): Promise<BackupResult> {
+  const backupId = backupIdFor(started);
   const prefix = `${BACKUP_PREFIX}${backupId}/`;
   // Snapshot protocol: export D1, copy R2, then export D1 and list R2 again. If the
   // database export is identical and every object kept the version that was copied,
@@ -227,4 +233,56 @@ export async function createBackup(env: BackupEnv): Promise<void> {
     { httpMetadata: { contentType: "application/json; charset=utf-8" } },
   );
   await deleteExpiredBackups(env.BACKUPS, started);
+  return { objectCount: objects.length, chapterCount: database.chapterCount };
+}
+
+/**
+ * The nightly backup, with its outcome recorded in `backup_runs` for the shelf. The record is
+ * written after the run, so it never changes the database while the backup compares exports.
+ * A failed run is recorded and then rethrown, so it still shows as a failed cron invocation.
+ */
+export async function runScheduledBackup(env: BackupEnv, started = new Date()): Promise<void> {
+  let result: BackupResult | null = null;
+  let failure: unknown = null;
+  try {
+    result = await createBackup(env, started);
+  } catch (e) {
+    failure = e;
+  }
+  try {
+    await recordBackupRun(env.DB, started, new Date(), result, failure);
+  } catch (e) {
+    console.error("couldn't record the backup run", e);
+  }
+  if (failure) throw failure;
+}
+
+async function recordBackupRun(
+  db: D1Database,
+  started: Date,
+  finished: Date,
+  result: BackupResult | null,
+  failure: unknown,
+): Promise<void> {
+  const reason = result ? null : failure instanceof ConcurrentChangeError ? "changed" : "failed";
+  const cutoff = new Date(started.getTime() - RETENTION_DAYS * DAY_MS).toISOString();
+  await db.batch([
+    db.prepare(
+      `INSERT OR REPLACE INTO backup_runs (id, started_at, finished_at, complete, reason, object_count, chapter_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      backupIdFor(started),
+      started.toISOString(),
+      finished.toISOString(),
+      result ? 1 : 0,
+      reason,
+      result?.objectCount ?? null,
+      result?.chapterCount ?? null,
+    ),
+    // Keep a month of runs, and always the latest complete one, however old.
+    db.prepare(
+      `DELETE FROM backup_runs WHERE started_at < ?
+         AND id NOT IN (SELECT id FROM backup_runs WHERE complete = 1 ORDER BY started_at DESC LIMIT 1)`,
+    ).bind(cutoff),
+  ]);
 }

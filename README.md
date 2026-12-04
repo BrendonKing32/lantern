@@ -135,8 +135,15 @@ and lists the bucket again, and it writes the manifest only if the second export
 is identical to the first and every object (chapters and history alike) still
 has the version that was copied, with none added or removed. Any change to a
 database row or a manuscript object during the run leaves it incomplete; the
-next scheduled run tries again. Check the Worker logs for `scheduled backup
-failed`; an incomplete run has no manifest and should not be used for recovery.
+next scheduled run tries again. An incomplete run has no manifest and should
+not be used for recovery.
+
+The foot of the shelf says when the last complete backup ran. If none has completed
+for two days, it turns into a warning that says why: no run at all (check the
+Worker's **Triggers** and that `lantern-backups` exists), something changed while it
+copied, or a failure. For a failure, open the Worker's **Logs** in the Cloudflare
+dashboard (`[observability]` in `wrangler.toml` keeps them) and look for
+`scheduled backup failed`.
 
 The backup bucket is separate but in the same Cloudflare account, so it helps
 recover from accidental changes or loss of the primary bucket/database; it
@@ -665,3 +672,5 @@ app and private API protected.
   move to the **Archived** section at the bottom, where the arrow button puts them back.
 - **Delete a novel:** the trash button, on the shelf or in Archived. It moves to **Deleted**
   at the bottom of the shelf, where the arrow button restores it with all its chapters.
+- **Backups:** the last line on the shelf says when Lantern last made a complete backup. If
+  two days pass without one, the line is outlined and says what went wrong and where to look.
