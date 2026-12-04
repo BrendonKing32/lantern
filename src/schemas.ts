@@ -7,6 +7,8 @@ import {
   type AiStatus,
   type Attachment,
   type AttachmentUsage,
+  type BackupRun,
+  type BackupStatus,
   type BibleEntry,
   type BibleEntryDraft,
   type BookCheckEvent,
@@ -248,6 +250,20 @@ export const submission: Check<Submission> = object({
 
 export const submissionWarnings = object({ warnings: array(string) });
 export const recordedSubmission = object({ submission, warnings: array(string) });
+export const backupRun: Check<BackupRun> = object({
+  id: string,
+  started_at: string,
+  finished_at: string,
+  complete: boolean,
+  reason: nullable(literal("changed", "failed")),
+  object_count: nullable(number),
+  chapter_count: nullable(number),
+});
+export const backupStatus: Check<BackupStatus> = object({
+  last_run: nullable(backupRun),
+  last_complete: nullable(backupRun),
+  first_project_at: nullable(string),
+});
 export const submissionsDue: Check<SubmissionsDue> = object({ project_id: string, overdue: number, to_send: number });
 
 const length = nullable(literal("short", "long"));

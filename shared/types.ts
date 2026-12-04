@@ -154,6 +154,27 @@ export interface SubmissionsDue {
   to_send: number;
 }
 
+/** One nightly backup, as recorded when it ended. */
+export interface BackupRun {
+  /** Its directory in the backup bucket, which is also its restore id. */
+  id: string;
+  started_at: string;
+  finished_at: string;
+  complete: boolean;
+  /** Why it stopped short: Lantern changed while it copied, or something failed. */
+  reason: "changed" | "failed" | null;
+  object_count: number | null;
+  chapter_count: number | null;
+}
+
+/** For the shelf: how the backups have gone. */
+export interface BackupStatus {
+  last_run: BackupRun | null;
+  last_complete: BackupRun | null;
+  /** When the first novel was made, so a new install isn't warned before its first night. */
+  first_project_at: string | null;
+}
+
 /** On the Book page, a chapter or scene unusual for this book: twice or half the median. */
 export type Length = "short" | "long" | null;
 

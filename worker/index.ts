@@ -2,7 +2,8 @@
 // Handlers live in ./handlers, one module per feature area.
 import { AiError } from "./ai";
 import { authorize } from "./auth";
-import { createBackup } from "./backups";
+import { runScheduledBackup } from "./backups";
+import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
 import { ChangelogError } from "./changelog";
 import {
   attachmentUsage,
@@ -129,6 +130,9 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/submissions", listSubmissions],
   ["POST", "/api/projects/:id/submissions", createSubmission],
   ["GET", "/api/submissions/due", submissionsDue],
+  ["GET", "/api/backups/status", backupStatus],
+  ["GET", "/api/backups/:id", getBackup],
+  ["POST", "/api/backups/:id/restore-files", restoreBackupFiles],
   ["PATCH", "/api/submissions/:id", updateSubmission],
   ["DELETE", "/api/submissions/:id", deleteSubmission],
   ["POST", "/api/submissions/:id/replies", addReply],
@@ -252,7 +256,7 @@ export default {
         console.error("scheduled milestone cleanup failed", e);
       }).then(() => sweepAttachmentObjects(env).catch((e) => {
         console.error("scheduled attachment cleanup failed", e);
-      })).then(() => createBackup(env)).catch((e) => {
+      })).then(() => runScheduledBackup(env)).catch((e) => {
         console.error("scheduled backup failed", e);
         throw e;
       }),

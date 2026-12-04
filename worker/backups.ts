@@ -190,9 +190,15 @@ async function deleteExpiredBackups(bucket: R2Bucket, now: Date): Promise<void> 
   }
 }
 
-export async function createBackup(env: BackupEnv): Promise<void> {
-  const started = new Date();
-  const backupId = started.toISOString().replace(/[:.]/g, "-");
+export interface BackupResult {
+  objectCount: number;
+  chapterCount: number;
+}
+
+export const backupIdFor = (started: Date) => started.toISOString().replace(/[:.]/g, "-");
+
+export async function createBackup(env: BackupEnv, started = new Date()): Promise<BackupResult> {
+  const backupId = backupIdFor(started);
   const prefix = `${BACKUP_PREFIX}${backupId}/`;
   // Snapshot protocol: export D1, copy R2, then export D1 and list R2 again. If the
   // database export is identical and every object kept the version that was copied,
@@ -227,4 +233,121 @@ export async function createBackup(env: BackupEnv): Promise<void> {
     { httpMetadata: { contentType: "application/json; charset=utf-8" } },
   );
   await deleteExpiredBackups(env.BACKUPS, started);
+  return { objectCount: objects.length, chapterCount: database.chapterCount };
+}
+
+// ---------- restore ----------
+
+export const BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
+
+export interface BackupContents {
+  id: string;
+  created_at: string;
+  chapter_count: number;
+  attachment_count: number;
+  /** Every manuscript object the backup holds, in the order it lists them. */
+  keys: string[];
+}
+
+export class BackupUnreadableError extends Error {}
+
+// Keys come from the backup's own list, but a restore writes to the live bucket, so only
+// keys shaped like Lantern's own (under projects/, no empty or dot segments) are accepted.
+function restorableKey(key: unknown): key is string {
+  return typeof key === "string" && key.startsWith("projects/") &&
+    key.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
+/** A complete backup's contents, or null when there is no complete backup with that id. */
+export async function readBackup(bucket: R2Bucket, id: string): Promise<BackupContents | null> {
+  if (!BACKUP_ID.test(id)) return null;
+  const prefix = `${BACKUP_PREFIX}${id}/`;
+  const manifestObject = await bucket.get(`${prefix}manifest.json`);
+  if (!manifestObject) return null;
+  const manifest = JSON.parse(await manifestObject.text()) as Record<string, unknown>;
+  const listObject = await bucket.get(`${prefix}r2-objects.json`);
+  if (!listObject) throw new BackupUnreadableError(`Backup ${id} has a manifest but no object list.`);
+  const keys: unknown = JSON.parse(await listObject.text());
+  if (!Array.isArray(keys) || !keys.every(restorableKey)) {
+    throw new BackupUnreadableError(`Backup ${id} lists an object Lantern doesn't restore.`);
+  }
+  if (keys.length !== manifest.r2_object_count) {
+    throw new BackupUnreadableError(`Backup ${id} lists ${keys.length} objects but its manifest says ${String(manifest.r2_object_count)}.`);
+  }
+  return {
+    id,
+    created_at: String(manifest.created_at),
+    chapter_count: Number(manifest.chapter_count ?? 0),
+    attachment_count: Number(manifest.attachment_count ?? 0),
+    keys,
+  };
+}
+
+/**
+ * Copy part of a backup's manuscript objects back into the live bucket, metadata and all
+ * (chapter versions, content types, attachment names), overwriting what's there. Objects the
+ * backup doesn't hold are left alone. Restoring the same part twice gives the same result.
+ */
+export async function restoreObjects(env: BackupEnv, backup: BackupContents, offset: number, limit: number): Promise<number> {
+  const keys = backup.keys.slice(offset, offset + limit);
+  for (const key of keys) {
+    const object = await env.BACKUPS.get(`${BACKUP_PREFIX}${backup.id}/r2/${key}`);
+    if (!object?.body) throw new BackupUnreadableError(`Backup ${backup.id} is missing ${key}.`);
+    await env.BUCKET.put(key, object.body, {
+      httpMetadata: object.httpMetadata,
+      customMetadata: object.customMetadata,
+    });
+  }
+  return keys.length;
+}
+
+/**
+ * The nightly backup, with its outcome recorded in `backup_runs` for the shelf. The record is
+ * written after the run, so it never changes the database while the backup compares exports.
+ * A failed run is recorded and then rethrown, so it still shows as a failed cron invocation.
+ */
+export async function runScheduledBackup(env: BackupEnv, started = new Date()): Promise<void> {
+  let result: BackupResult | null = null;
+  let failure: unknown = null;
+  try {
+    result = await createBackup(env, started);
+  } catch (e) {
+    failure = e;
+  }
+  try {
+    await recordBackupRun(env.DB, started, new Date(), result, failure);
+  } catch (e) {
+    console.error("couldn't record the backup run", e);
+  }
+  if (failure) throw failure;
+}
+
+async function recordBackupRun(
+  db: D1Database,
+  started: Date,
+  finished: Date,
+  result: BackupResult | null,
+  failure: unknown,
+): Promise<void> {
+  const reason = result ? null : failure instanceof ConcurrentChangeError ? "changed" : "failed";
+  const cutoff = new Date(started.getTime() - RETENTION_DAYS * DAY_MS).toISOString();
+  await db.batch([
+    db.prepare(
+      `INSERT OR REPLACE INTO backup_runs (id, started_at, finished_at, complete, reason, object_count, chapter_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      backupIdFor(started),
+      started.toISOString(),
+      finished.toISOString(),
+      result ? 1 : 0,
+      reason,
+      result?.objectCount ?? null,
+      result?.chapterCount ?? null,
+    ),
+    // Keep a month of runs, and always the latest complete one, however old.
+    db.prepare(
+      `DELETE FROM backup_runs WHERE started_at < ?
+         AND id NOT IN (SELECT id FROM backup_runs WHERE complete = 1 ORDER BY started_at DESC LIMIT 1)`,
+    ).bind(cutoff),
+  ]);
 }

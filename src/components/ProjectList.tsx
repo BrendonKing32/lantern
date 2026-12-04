@@ -8,7 +8,8 @@ import { TodayPanel } from "./TodayPanel";
 import { ClaudePanel } from "./ClaudePanel";
 import { LanternMark } from "./LanternMark";
 import { ago } from "../when";
-import type { DeletedProject, ProjectSummary, SubmissionsDue } from "../../shared/types";
+import type { BackupStatus, DeletedProject, ProjectSummary, SubmissionsDue } from "../../shared/types";
+import { backupNotice } from "../backupStatus";
 import { localDay } from "../when";
 
 /** "2 replies overdue · 1 to send", or "" with nothing due. */
@@ -31,6 +32,7 @@ export function ProjectList() {
   const [claudeOpen, setClaudeOpen] = useState(false);
   const [deleted, setDeleted] = useState<DeletedProject[]>([]);
   const [due, setDue] = useState<SubmissionsDue[]>([]);
+  const [backups, setBackups] = useState<BackupStatus | null>(null);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--glow", "0.35");
@@ -44,6 +46,8 @@ export function ProjectList() {
     api.deletedProjects().then(setDeleted).catch(() => {});
     // Submission reminders, online only; offline the line is simply absent.
     api.submissionsDue(localDay()).then(setDue).catch(() => {});
+    // How the nightly backups have gone, online only.
+    api.backupStatus().then(setBackups).catch(() => {});
   }, []);
 
   const setArchived = async (p: ProjectSummary, archived: boolean) => {
@@ -211,8 +215,15 @@ export function ProjectList() {
       )}
 
       {!projects && !error && <p className="shelf-empty">Opening your shelf…</p>}
+
+      {backups && !offline && <BackupLine status={backups} />}
     </div>
   );
+}
+
+export function BackupLine({ status }: { status: BackupStatus }) {
+  const { warn, text } = backupNotice(status);
+  return <p className={warn ? "backup-line backup-warn" : "backup-line"}>{text}</p>;
 }
 
 interface BookProps {

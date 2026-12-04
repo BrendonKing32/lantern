@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBackup } from "./backups";
+import { createBackup, runScheduledBackup } from "./backups";
+import { backupStatus } from "./handlers/backups";
+import type { Env } from "./env";
+import type { BackupStatus } from "../shared/types";
 import { sqliteD1 } from "./testing/d1";
 
 function fakeBucket(initialKeys: string[] = []) {
@@ -278,6 +281,95 @@ describe("scheduled backups", () => {
     await expectIncomplete(({ BUCKET }) => {
       BUCKET.contents.delete("projects/p1/chapters/c1/history/h1.md");
     }, "changed during backup");
+  });
+});
+
+describe("backup run record", () => {
+  const night = (day: string) => new Date(`${day}T03:17:00.000Z`);
+
+  async function status(db: ReturnType<typeof sqliteD1>): Promise<BackupStatus> {
+    const res = await backupStatus(new Request("http://x/api/backups/status"), { DB: db } as unknown as Env);
+    return res.json();
+  }
+
+  function seed(db: ReturnType<typeof sqliteD1>) {
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026-11-01T00:00:00.000Z', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c', 'p', 'Chapter', 0, '2026', '2026');
+    `);
+  }
+
+  it("records a complete run with what it copied", async () => {
+    const db = sqliteD1();
+    seed(db);
+    const env = { DB: db as unknown as D1Database, BUCKET: fakeBucket(["projects/p/chapters/c.md"]), BACKUPS: fakeBucket() };
+
+    await runScheduledBackup(env, night("2026-12-04"));
+
+    expect(await status(db)).toEqual({
+      last_run: {
+        id: "2026-12-04T03-17-00-000Z",
+        started_at: "2026-12-04T03:17:00.000Z",
+        finished_at: expect.any(String),
+        complete: true,
+        reason: null,
+        object_count: 1,
+        chapter_count: 1,
+      },
+      last_complete: expect.objectContaining({ id: "2026-12-04T03-17-00-000Z" }),
+      first_project_at: "2026-11-01T00:00:00.000Z",
+    });
+  });
+
+  it("records a run stopped by a change, and still reports the failure", async () => {
+    const db = sqliteD1();
+    seed(db);
+    const bucket = fakeBucket(["projects/p/chapters/c.md"]);
+    const env = { DB: db as unknown as D1Database, BUCKET: bucket, BACKUPS: fakeBucket() };
+    await runScheduledBackup(env, night("2026-12-04"));
+    bucket.beforeGet = (key) => bucket.store(key, "written during the backup");
+
+    await expect(runScheduledBackup(env, night("2026-12-05"))).rejects.toThrow("changed during backup");
+
+    const result = await status(db);
+    expect(result.last_run).toMatchObject({ id: "2026-12-05T03-17-00-000Z", complete: false, reason: "changed", object_count: null });
+    expect(result.last_complete).toMatchObject({ id: "2026-12-04T03-17-00-000Z" });
+  });
+
+  it("records any other failure as failed", async () => {
+    const db = sqliteD1();
+    const backups = fakeBucket();
+    backups.put.mockRejectedValue(new Error("bucket unavailable"));
+    const env = { DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups };
+
+    await expect(runScheduledBackup(env, night("2026-12-04"))).rejects.toThrow("bucket unavailable");
+
+    expect((await status(db)).last_run).toMatchObject({ complete: false, reason: "failed" });
+    expect((await status(db)).last_complete).toBeNull();
+  });
+
+  it("keeps the record out of the backup itself", async () => {
+    const db = sqliteD1();
+    const backups = fakeBucket();
+    const env = { DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups };
+    await runScheduledBackup(env, night("2026-12-04"));
+    await runScheduledBackup(env, night("2026-12-05"));
+
+    const sql = [...backups.contents].find(([key]) => key.startsWith("backups/2026-12-05") && key.endsWith("/database.sql"))?.[1].value;
+    expect(sql).not.toContain("backup_runs");
+  });
+
+  it("keeps a month of runs and always the latest complete one", async () => {
+    const db = sqliteD1();
+    const backups = fakeBucket();
+    await runScheduledBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups }, night("2026-10-01"));
+    backups.put.mockRejectedValue(new Error("bucket unavailable"));
+    for (const day of ["2026-10-02", "2026-11-20", "2026-12-04"]) {
+      await runScheduledBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups }, night(day)).catch(() => {});
+    }
+
+    const ids = db.raw.prepare("SELECT id FROM backup_runs ORDER BY started_at").all().map((row) => row.id);
+    expect(ids).toEqual(["2026-10-01T03-17-00-000Z", "2026-11-20T03-17-00-000Z", "2026-12-04T03-17-00-000Z"]);
   });
 });
 
