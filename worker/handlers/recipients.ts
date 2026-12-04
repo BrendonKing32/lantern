@@ -72,7 +72,7 @@ function settleSample(r: Pick<RecipientFields, "sample_unit" | "sample_amount">)
   return r;
 }
 
-async function listRows(env: Env, projectId: string): Promise<Recipient[]> {
+export async function listRows(env: Env, projectId: string): Promise<Recipient[]> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLS} FROM recipients WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, created_at`,
   )

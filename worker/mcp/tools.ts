@@ -5,13 +5,17 @@ import { createAnchorMatcher } from "../../shared/anchors";
 import { splitScenes } from "../../shared/scenes";
 import type { BibleEntry, ChapterMeta, Snapshot } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
-import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, milestoneKey, reconcileChapter, requireProject, snapshotKey } from "../db";
+import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, reconcileChapter, requireProject, snapshotKey } from "../db";
 import type { Env } from "../env";
 import { listActs } from "../handlers/acts";
 import { BIBLE_COLS, toEntry, type BibleRow } from "../handlers/bible";
 import { draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { sceneListing } from "../handlers/scenes";
 import { bookStructure, trimStructure } from "../handlers/structure";
+import { letterText, liveLetters, requireLetter } from "../handlers/letters";
+import { listRows as liveRecipients } from "../handlers/recipients";
+import { liveSubmissions } from "../handlers/submissions";
+import { describeSample } from "../../shared/submissions";
 import { HttpError } from "../http";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
@@ -322,6 +326,99 @@ export function registerTools(server: McpServer, env: Env) {
       annotations: READ_ONLY,
     },
     async ({ novel_id }) => data(trimStructure(await bookStructure(env, novel_id))),
+  );
+
+  registerConnectorTool(
+    server,
+    "list_submissions",
+    {
+      title: "List where the novel has been sent",
+      description:
+        "The writer's private record of where the novel has been sent. Use it to help with querying; never " +
+        "mention it in the book. Returns the Where to submit list (with what each recipient wants), the novel's " +
+        "letters (query letter, synopsis and others; read one with read_letter), and every submission with its " +
+        "replies, status and what was sent: the milestone, the sample and each letter's History copy (snapshot_id).",
+      inputSchema: { novel_id: z.string().describe("From list_novels") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => {
+      await requireProject(env, novel_id);
+      const [recipients, letters, submissions] = await Promise.all([
+        liveRecipients(env, novel_id),
+        liveLetters(env, novel_id),
+        liveSubmissions(env, novel_id),
+      ]);
+      return data({
+        recipients: recipients.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          name: r.name,
+          organisation: r.organisation,
+          submit_at: r.submit_at,
+          wants: {
+            query_letter: r.wants_query,
+            synopsis: r.wants_synopsis,
+            sample: describeSample(r.sample_unit, r.sample_amount) || null,
+          },
+          usually_replies_in_days: r.response_days,
+          no_reply_means_no: r.no_reply_means_no,
+          exclusive: r.exclusive,
+          closed: r.closed,
+          notes: r.notes,
+        })),
+        letters: letters.map(({ id, kind, name, word_count, version, updated_at }) => ({ id, kind, name, word_count, version, updated_at })),
+        submissions: submissions.map((s) => ({
+          id: s.id,
+          recipient_id: s.recipient_id,
+          recipient: s.recipient_name,
+          follows_id: s.follows_id,
+          sent_on: s.sent_on,
+          reply_due: s.reply_due,
+          exclusive: s.exclusive,
+          status: s.status,
+          sent: {
+            milestone: s.milestone_id ? { id: s.milestone_id, name: s.milestone_name, deleted: s.milestone_deleted } : null,
+            sample: s.sample,
+            letters: s.sent_letters.map((l) => ({ letter_id: l.letter_id, name: l.name, kind: l.kind, snapshot_id: l.snapshot_id })),
+          },
+          note: s.note,
+          replies: s.replies.map(({ kind, on_day, note }) => ({ kind, on_day, note })),
+        })),
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "read_letter",
+    {
+      title: "Read a query letter or synopsis",
+      description:
+        "A letter's current text (a query letter, synopsis or other short piece kept with the novel, apart from " +
+        "its chapters), or, with snapshot_id, one version from its History, such as the copy sent with a submission. " +
+        "Ids come from list_submissions. Read-only: suggest changes in your reply; the writer makes them.",
+      inputSchema: {
+        letter_id: z.string().describe("From list_submissions"),
+        snapshot_id: z.string().optional().describe("A History version of this letter, from list_submissions"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ letter_id, snapshot_id }) => {
+      const letter = await requireLetter(env, letter_id);
+      if (!snapshot_id) {
+        return data({ id: letter.id, kind: letter.kind, name: letter.name, version: letter.version, word_count: letter.word_count, content: await letterText(env, letter) });
+      }
+      // Only this letter's own History: another letter's or novel's copy is not found.
+      const snap = await env.DB.prepare(
+        "SELECT id, version, word_count, reason, created_at FROM letter_snapshots WHERE id = ? AND letter_id = ?",
+      ).bind(snapshot_id, letter.id).first<Snapshot>();
+      if (!snap) throw new HttpError(404, "That version of the letter wasn't found");
+      const obj = await env.BUCKET.get(letterSnapshotKey(letter.project_id, letter.id, snap.id));
+      if (!obj) throw new HttpError(404, "That version's text is missing from storage");
+      return data({ id: letter.id, kind: letter.kind, name: letter.name, snapshot: snap, content: await obj.text() });
+    },
   );
 
   registerConnectorTool(
