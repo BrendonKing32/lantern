@@ -39,6 +39,7 @@ import {
   type Recipient,
   RECIPIENT_KINDS,
   SAMPLE_UNITS,
+  type BookStructure,
   type SaveResult,
   type SceneMeta,
   type SceneListing,
@@ -248,6 +249,57 @@ export const submission: Check<Submission> = object({
 export const submissionWarnings = object({ warnings: array(string) });
 export const recordedSubmission = object({ submission, warnings: array(string) });
 export const submissionsDue: Check<SubmissionsDue> = object({ project_id: string, overdue: number, to_send: number });
+
+const length = nullable(literal("short", "long"));
+const sceneStatus = literal("planned", "drafted", "revising", "done");
+const statusTotal = object({ chapters: number, words: number });
+const shareRow = object({
+  name: string,
+  words: number,
+  scenes: number,
+  not_in_text: number,
+  chapters: array(string),
+  absence: nullable(object({ words: number, after_chapter: nullable(string), before_chapter: nullable(string) })),
+});
+export const bookStructure: Check<BookStructure> = object({
+  words: number,
+  median_chapter: nullable(number),
+  median_scene: nullable(number),
+  marks_chapters: boolean,
+  marks_scenes: boolean,
+  acts: array(object({ id: string, title: string, words: number })),
+  chapters: array(object({
+    id: string,
+    title: string,
+    act_id: nullable(string),
+    revision_status: literal("drafting", "revising", "done"),
+    words: number,
+    length,
+    scenes: array(object({
+      passage_index: number,
+      words: number,
+      length,
+      card_id: nullable(string),
+      title: nullable(string),
+      status: nullable(sceneStatus),
+      pov: string,
+      location: string,
+      dialogue_words: number,
+    })),
+    not_in_text: number,
+    dialogue_words: number,
+  })),
+  status: object({ drafting: statusTotal, revising: statusTotal, done: statusTotal }),
+  scene_status: object({ planned: number, drafted: number, revising: number, done: number }),
+  unassigned: number,
+  pov: array(shareRow),
+  locations: array(shareRow),
+  carded_words: number,
+  no_pov_words: number,
+  no_location_words: number,
+  uncarded_words: number,
+  dialogue_words: number,
+});
 
 export const bibleEntryDraft: Check<BibleEntryDraft> = object({
   name: string,

@@ -4902,3 +4902,237 @@ select {
     padding-left: 0.4rem;
   }
 }
+
+/* Analytics tabs, and the Book page: lengths and revision status */
+.analytics-tabs {
+  display: flex;
+  gap: 0.4rem;
+  width: min(980px, calc(100% - 2rem));
+  margin: 1.25rem auto 0;
+}
+.analytics-tabs-wrap .analytics {
+  margin-top: 1rem;
+}
+.book-summary {
+  margin: 0 0 1rem;
+  color: var(--text-soft);
+}
+.book-summary strong {
+  color: var(--wick);
+  font-variant-numeric: tabular-nums;
+}
+.book-panel {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--night);
+}
+.book-panel h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+.book-note,
+.book-median-label {
+  margin: 0.25rem 0 0.6rem;
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+.book-empty {
+  color: var(--text-soft);
+}
+.book-lengths {
+  position: relative;
+}
+.book-median {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--mark);
+  pointer-events: none;
+}
+.book-act-head {
+  margin: 1rem 0 0.4rem;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.book-rows,
+.book-scenes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.book-row {
+  padding: 0.35rem 0;
+}
+.book-row-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.book-row-toggle,
+.book-scene {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  min-width: 0;
+  padding: 0.2rem 0.3rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--wick);
+  text-align: left;
+  cursor: pointer;
+}
+.book-row-toggle:hover,
+.book-scene:hover,
+.book-row-toggle:focus-visible,
+.book-scene:focus-visible {
+  background: rgb(var(--tint-rgb) / 0.05);
+}
+.book-row-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.book-row-words {
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.book-mark {
+  color: var(--lamp);
+  font-size: 0.8125rem;
+}
+.book-scene-status {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  text-transform: capitalize;
+}
+.book-open {
+  flex: none;
+}
+.book-bar {
+  display: flex;
+  gap: 2px;
+  min-width: 2px;
+  height: 0.7rem;
+  margin: 0.25rem 0 0;
+}
+.book-seg {
+  min-width: 2px;
+  border-radius: 2px;
+  background: rgb(var(--lamp-rgb) / 0.45);
+}
+.book-row.is-long .book-seg,
+.book-row.is-short .book-seg {
+  background: rgb(var(--lamp-rgb) / 0.7);
+}
+/* A marked scene is outlined, not recoloured. */
+.book-seg.is-long,
+.book-seg.is-short {
+  outline: 1.5px solid var(--wick);
+  outline-offset: -1.5px;
+}
+.book-scenes {
+  margin: 0.4rem 0 0.2rem 1rem;
+}
+.book-strip {
+  display: flex;
+  gap: 2px;
+  height: 1.6rem;
+  margin-bottom: 0.75rem;
+}
+.book-strip-part,
+.book-key {
+  min-width: 2px;
+  padding: 0;
+  border: 1.5px solid var(--lamp);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.book-strip-part.is-revising,
+.book-key.is-revising {
+  background: linear-gradient(to top, rgb(var(--lamp-rgb) / 0.75) 50%, transparent 50%);
+}
+.book-strip-part.is-done,
+.book-key.is-done {
+  background: var(--lamp);
+}
+.book-strip-part.is-empty {
+  border-width: 1px;
+  border-color: var(--mark);
+}
+.book-totals {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.book-totals li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.book-key {
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.8rem;
+  cursor: default;
+}
+.analytics-tabs .btn.is-on {
+  color: var(--lamp);
+  border-color: var(--rule);
+  background: var(--shade);
+}
+.book-shares {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.book-share {
+  display: grid;
+  gap: 0.3rem;
+}
+.book-share-line {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.book-note-inline {
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+.book-presence {
+  display: flex;
+  gap: 1px;
+  height: 0.45rem;
+}
+.book-presence-cell {
+  min-width: 1px;
+  border-radius: 1px;
+  background: rgb(var(--tint-rgb) / 0.07);
+}
+.book-presence-cell.is-on {
+  background: var(--lamp);
+}
+.book-absence {
+  justify-self: start;
+  padding-left: 0;
+  font-size: 0.8125rem;
+}
+.book-dialogue-bar {
+  width: 100%;
+}
+.book-seg.is-dialogue {
+  background: var(--lamp);
+}
+.book-seg.is-narration {
+  background: rgb(var(--lamp-rgb) / 0.2);
+}
