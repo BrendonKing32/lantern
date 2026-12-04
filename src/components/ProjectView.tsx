@@ -1458,7 +1458,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
         </header>
 
         {view === "submissions" ? (
-          <SubmissionsView projectId={projectId} offline={offline || disconnected} />
+          <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected} />
         ) : view === "analytics" ? (
           <AnalyticsView
             projectId={projectId}

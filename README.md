@@ -514,6 +514,16 @@ app and private API protected.
   put the list in your order. **Copy from another novel** copies recipients from your other novels;
   the copies are separate. The list is private and in the nightly backup. It shows offline, but
   changing it needs a connection.
+  **Query and synopsis** keeps the novel's query letter, synopsis and other short pieces (a bio,
+  a pitch), apart from the chapters: they're not in the book's word count, exports, **Search**,
+  review links, milestones or the checks, and writing them adds nothing to daily words.
+  **Start a query letter** or **Start a synopsis**, or **New letter** for anything else. Letters
+  save as you write and keep **History** like chapters do; under the editor is the word count,
+  and for a synopsis about how many single-spaced pages it fills. **Copy** puts a letter on the
+  clipboard with its italics and bold, ready to paste into an email or a form; **Export** saves a
+  synopsis as a Word file. Double-click a letter's name to rename it. Writing works offline and
+  saves when you reconnect; if the letter changed on another device meanwhile, Lantern asks which
+  version to keep, and keeps the other in **History**.
 - **Continuity check:** while writing, **Check** sends the chapter on screen to Claude with
   the story guide entries it links to or names, the names of the other entries, and the synopses
   of earlier chapters. Claude returns contradictions with the story guide or earlier chapters,

@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Recipient, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
 export interface Draft {
@@ -347,6 +347,12 @@ export const cache = {
     run<Attachment[]>("cache", "readonly", (s) => s.get(`attachments:${projectId}`)).then((v) => v ?? null),
   setAttachments: (projectId: string, list: Attachment[]) =>
     run("cache", "readwrite", (s) => s.put(list, `attachments:${projectId}`)),
+  letters: (projectId: string) =>
+    run<Letter[]>("cache", "readonly", (s) => s.get(`letters:${projectId}`)).then((v) => v ?? null),
+  setLetters: (projectId: string, list: Letter[]) => run("cache", "readwrite", (s) => s.put(list, `letters:${projectId}`)),
+  letter: (id: string) =>
+    run<LetterWithContent>("cache", "readonly", (s) => s.get(`letter:${id}`)).then((v) => v ?? null),
+  setLetter: (letter: LetterWithContent) => run("cache", "readwrite", (s) => s.put(letter, `letter:${letter.id}`)),
   recipients: (projectId: string) =>
     run<Recipient[]>("cache", "readonly", (s) => s.get(`recipients:${projectId}`)).then((v) => v ?? null),
   setRecipients: (projectId: string, list: Recipient[]) =>

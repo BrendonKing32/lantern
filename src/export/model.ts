@@ -34,6 +34,8 @@ export interface Book {
   author: string;
   words: number;
   chapters: Chapter[];
+  /** False for a single document such as a synopsis: no title page and no END. Default true. */
+  titlePage?: boolean;
 }
 
 type Style = Omit<Run, "text" | "br">;

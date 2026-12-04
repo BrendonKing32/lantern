@@ -5,7 +5,7 @@ import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { api, ApiError, describeError } from "../api";
 import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
-import { HistoryPanel } from "./HistoryPanel";
+import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
 import { basicSetup, proseExtensions } from "../editorSetup";
 import { entriesChanged, wikilinks } from "../wikilinkEditor";
@@ -1034,7 +1034,7 @@ export function ChapterEditor({
     <>
     {historyOpen && initialDoc !== null && (
       <HistoryPanel
-        chapterId={chapterId}
+        source={chapterHistory(chapterId)}
         title={title}
         currentText={() => text.current}
         canRestore={!conflict}
