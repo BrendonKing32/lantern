@@ -47,7 +47,7 @@ const sentLettersQuery = (env: Env, projectId: string) =>
       WHERE l.project_id = ? AND ls.reason = 'sent'`,
   ).bind(projectId);
 
-async function liveSubmissions(env: Env, projectId: string): Promise<Submission[]> {
+export async function liveSubmissions(env: Env, projectId: string): Promise<Submission[]> {
   const [rows, replies, letters] = await env.DB.batch([
     env.DB.prepare(
       `SELECT ${COLS} FROM submissions s JOIN recipients r ON r.id = s.recipient_id

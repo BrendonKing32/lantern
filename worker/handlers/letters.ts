@@ -39,19 +39,24 @@ export async function requireLetter(env: Env, id: string): Promise<Letter> {
   return row;
 }
 
-async function letterText(env: Env, row: Letter): Promise<string> {
+export async function letterText(env: Env, row: Letter): Promise<string> {
   const obj = await env.BUCKET.get(letterKey(row.project_id, row.id));
   return obj ? await obj.text() : "";
 }
 
-export const listLetters: Handler = async (_req, env, p) => {
-  await requireProject(env, p.id);
+/** A novel's live letters, in order. */
+export async function liveLetters(env: Env, projectId: string): Promise<Letter[]> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLS} FROM letters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, created_at`,
   )
-    .bind(p.id)
+    .bind(projectId)
     .all<Letter>();
-  return json(results);
+  return results;
+}
+
+export const listLetters: Handler = async (_req, env, p) => {
+  await requireProject(env, p.id);
+  return json(await liveLetters(env, p.id));
 };
 
 export const getLetter: Handler = async (_req, env, p) => {
