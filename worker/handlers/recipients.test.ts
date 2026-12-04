@@ -72,6 +72,18 @@ describe("where to submit", () => {
       .toEqual({ closed: 1, sample_amount: null, notes: "Likes ghosts" });
     expect((await request("PATCH", `/api/recipients/${r.id}`, { sample_unit: "words" })).status).toBe(400);
     expect((await request("PATCH", `/api/recipients/${r.id}`, { name: " " })).status).toBe(400);
+  });
+
+  it("keeps the sample amount when only the unit changes", async () => {
+    const r = await add("p", { name: "Ada", sample_unit: "chapters", sample_amount: 3 });
+    const res = await request("PATCH", `/api/recipients/${r.id}`, { sample_unit: "pages" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ sample_unit: "pages", sample_amount: 3 });
+    expect(db.raw.prepare("SELECT sample_unit, sample_amount FROM recipients WHERE id = ?").get(r.id))
+      .toEqual({ sample_unit: "pages", sample_amount: 3 });
+  });
+
+  it("refuses a missing recipient", async () => {
     expect((await request("PATCH", "/api/recipients/missing", { name: "X" })).status).toBe(404);
   });
 
