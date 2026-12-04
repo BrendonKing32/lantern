@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "../api";
+import { useModalDialog } from "../modalDialog";
 import type { AiStatus } from "../../shared/types";
 
 const money = (usd: number) => (usd > 0 && usd < 0.01 ? "under $0.01" : `$${usd.toFixed(2)}`);
@@ -32,11 +33,9 @@ export function ClaudePanel({ onClose }: { onClose: () => void }) {
       })
       .catch((e) => setError(describeError(e)));
 
+  const handleClose = useModalDialog(ref, onClose);
   useEffect(() => {
-    const d = ref.current;
-    d?.showModal();
     void load();
-    return () => d?.close();
   }, []);
 
   const test = async () => {
@@ -60,7 +59,7 @@ export function ClaudePanel({ onClose }: { onClose: () => void }) {
 
   const s = status;
   return (
-    <dialog ref={ref} className="export claude" onClose={onClose} aria-labelledby="claude-title">
+    <dialog ref={ref} className="export claude" onClose={handleClose} aria-labelledby="claude-title">
       <h2 id="claude-title">Claude</h2>
 
       {error && (
