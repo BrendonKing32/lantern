@@ -29,6 +29,10 @@ import {
   type ProjectAnalytics,
   type ProjectDetail,
   type ProjectSummary,
+  type Submission,
+  type SubmissionReply,
+  type SubmissionsDue,
+  REPLY_KINDS,
   type Letter,
   type LetterWithContent,
   LETTER_KINDS,
@@ -208,6 +212,43 @@ const letterFields = {
 };
 export const letter: Check<Letter> = object(letterFields);
 export const letterWithContent: Check<LetterWithContent> = object({ ...letterFields, content: string });
+
+export const submissionReply: Check<SubmissionReply> = object({
+  id: string,
+  submission_id: string,
+  kind: literal(...REPLY_KINDS),
+  on_day: string,
+  note: string,
+  created_at: string,
+});
+
+export const submission: Check<Submission> = object({
+  id: string,
+  project_id: string,
+  recipient_id: string,
+  recipient_name: string,
+  follows_id: nullable(string),
+  sent_on: string,
+  reply_due: nullable(string),
+  exclusive: boolean,
+  milestone_id: nullable(string),
+  milestone_name: string,
+  milestone_deleted: boolean,
+  sample: string,
+  query_snapshot_id: nullable(string),
+  synopsis_snapshot_id: nullable(string),
+  other_snapshot_ids: array(string),
+  note: string,
+  status: literal("waiting", "requested", "answered", "rejected", "offer", "no_reply", "withdrawn"),
+  created_at: string,
+  updated_at: string,
+  replies: array(submissionReply),
+  sent_letters: array(object({ snapshot_id: string, letter_id: string, name: string, kind: literal(...LETTER_KINDS) })),
+});
+
+export const submissionWarnings = object({ warnings: array(string) });
+export const recordedSubmission = object({ submission, warnings: array(string) });
+export const submissionsDue: Check<SubmissionsDue> = object({ project_id: string, overdue: number, to_send: number });
 
 const length = nullable(literal("short", "long"));
 const sceneStatus = literal("planned", "drafted", "revising", "done");

@@ -8,6 +8,7 @@ import { grammar, grammarEnabled } from "../grammar";
 import { cache } from "../local";
 import { KIND_NAMES, clearDraft, copyLetter, draftsAvailable, lengthLine, readDraft, writeDraft } from "../letters";
 import { HistoryPanel, type HistorySource } from "./HistoryPanel";
+import { sentLabels } from "../submissionText";
 
 /** How long after the writer pauses a letter is saved. */
 const SAVE_DELAY = 1000;
@@ -224,6 +225,12 @@ function LetterPane({ letter, projectId, novelTitle, dialect, offline, onChanged
   const [historyOpen, setHistoryOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [entries, setEntries] = useState<BibleEntry[]>([]);
+  // "Sent to … on …" for History copies kept by submissions.
+  const [sent, setSent] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (!historyOpen) return;
+    api.submissions(projectId).then((list) => setSent(sentLabels(list)), () => {});
+  }, [historyOpen, projectId]);
   const canKeepDrafts = useMemo(draftsAvailable, []);
   const text = useRef("");
   const base = useRef(letter.version);
@@ -403,6 +410,7 @@ function LetterPane({ letter, projectId, novelTitle, dialect, offline, onChanged
   };
 
   const history: HistorySource = {
+    reasonLabel: (snap) => (snap.reason === "sent" ? sent.get(snap.id) ?? "Sent" : null),
     key: letter.id,
     list: () => api.letterHistory(letter.id),
     read: (snapshotId) => api.letterSnapshot(letter.id, snapshotId),

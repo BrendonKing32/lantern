@@ -8,7 +8,17 @@ import { TodayPanel } from "./TodayPanel";
 import { ClaudePanel } from "./ClaudePanel";
 import { LanternMark } from "./LanternMark";
 import { ago } from "../when";
-import type { DeletedProject, ProjectSummary } from "../../shared/types";
+import type { DeletedProject, ProjectSummary, SubmissionsDue } from "../../shared/types";
+import { localDay } from "../when";
+
+/** "2 replies overdue · 1 to send", or "" with nothing due. */
+export function dueLine(due: SubmissionsDue | undefined): string {
+  if (!due) return "";
+  return [
+    due.overdue ? `${due.overdue} ${due.overdue === 1 ? "reply" : "replies"} overdue` : "",
+    due.to_send ? `${due.to_send} to send` : "",
+  ].filter(Boolean).join(" · ");
+}
 
 const lastEdited = (iso: string) => ago("Edited", iso);
 
@@ -20,6 +30,7 @@ export function ProjectList() {
   const [offline, setOffline] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
   const [deleted, setDeleted] = useState<DeletedProject[]>([]);
+  const [due, setDue] = useState<SubmissionsDue[]>([]);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--glow", "0.35");
@@ -31,6 +42,8 @@ export function ProjectList() {
       .catch((e) => setError(describeError(e)));
     // Deleted novels are only listed online; offline the section just stays hidden.
     api.deletedProjects().then(setDeleted).catch(() => {});
+    // Submission reminders, online only; offline the line is simply absent.
+    api.submissionsDue(localDay()).then(setDue).catch(() => {});
   }, []);
 
   const setArchived = async (p: ProjectSummary, archived: boolean) => {
@@ -120,7 +133,7 @@ export function ProjectList() {
       {active.length > 0 && (
         <ul className="books">
           {active.map((p) => (
-            <Book key={p.id} project={p} onArchive={() => setArchived(p, true)} onDelete={() => remove(p)} />
+            <Book key={p.id} project={p} due={dueLine(due.find((d) => d.project_id === p.id))} onArchive={() => setArchived(p, true)} onDelete={() => remove(p)} />
           ))}
         </ul>
       )}
@@ -204,12 +217,14 @@ export function ProjectList() {
 
 interface BookProps {
   project: ProjectSummary;
+  /** Submission reminders, opening the novel at Submissions. */
+  due?: string;
   onArchive?: () => void;
   onRestore?: () => void;
   onDelete: () => void;
 }
 
-function Book({ project: p, onArchive, onRestore, onDelete }: BookProps) {
+function Book({ project: p, due, onArchive, onRestore, onDelete }: BookProps) {
   return (
     <li className="book-item">
       <a className="book" href={`#/p/${p.id}`}>
@@ -219,6 +234,20 @@ function Book({ project: p, onArchive, onRestore, onDelete }: BookProps) {
           {p.chapter_count === 1 ? "chapter" : "chapters"}
         </span>
         <span className="book-meta book-edited">{lastEdited(p.updated_at)}</span>
+        {due && (
+          <span
+            className="book-due"
+            onClick={() => {
+              try {
+                sessionStorage.setItem(`lantern:open-view:${p.id}`, "submissions");
+              } catch {
+                /* opens at the last view instead */
+              }
+            }}
+          >
+            {due}
+          </span>
+        )}
         <span className="book-meta">Continue writing →</span>
       </a>
       <span className="book-tools">

@@ -4,7 +4,7 @@ import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate } from "../router";
 import { forgetChapter, loadProject, loadScenes } from "../sync";
-import { ago } from "../when";
+import { ago, localDay } from "../when";
 import { RestoreIcon } from "./ProjectList";
 import { LanternMark } from "./LanternMark";
 import { TargetMeter } from "./TargetMeter";
@@ -54,6 +54,9 @@ const VIEW_LABELS = [
   ["submissions", "Submissions"],
   ["analytics", "Analytics"],
 ] as const;
+
+/** Where the shelf asks a novel to open, once. */
+export const openViewKey = (projectId: string) => `lantern:open-view:${projectId}`;
 
 // With no daily goal, session words at which the lamp reaches full brightness.
 const FULL_GLOW_WORDS = 1000;
@@ -194,6 +197,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [comparison, setComparison] = useState<{ milestone: Milestone; activeText: { id: string; text: string } | null } | null>(null);
   const addedMilestoneChapters = useRef(new Map<string, ChapterMeta>());
   const [milestones, setMilestones] = useState<Milestone[]>([]);
+  // Overdue replies for this novel, shown on the Submissions button. Absent offline.
+  const [overdueCount, setOverdueCount] = useState(0);
+  useEffect(() => {
+    api.submissionsDue(localDay()).then(
+      (due) => setOverdueCount(due.find((d) => d.project_id === projectId)?.overdue ?? 0),
+      () => setOverdueCount(0),
+    );
+  }, [projectId]);
   const [milestonesError, setMilestonesError] = useState<string | null>(null);
   const refreshMilestones = useCallback(async () => {
     try {
@@ -270,6 +281,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
   // Write (the editor), the corkboard or the story guide. Remembered per novel for this tab.
   const viewKey = `lantern:view:${projectId}`;
   const [view, setViewState] = useState<View>(() => {
+    // A one-time request from the shelf, such as opening at Submissions.
+    try {
+      const once = sessionStorage.getItem(openViewKey(projectId)) as View | null;
+      sessionStorage.removeItem(openViewKey(projectId));
+      if (once && VIEWS.includes(once)) return once;
+    } catch {
+      /* open as usual */
+    }
     if (!chapterId) return "write";
     try {
       const v = sessionStorage.getItem(viewKey) as View | null;
@@ -1122,6 +1141,9 @@ export function ProjectView({ projectId, chapterId }: Props) {
       onClick={() => setView(v)}
     >
       {label}
+      {v === "submissions" && overdueCount > 0 && (
+        <span className="view-count" aria-label={`, ${overdueCount} ${overdueCount === 1 ? "reply" : "replies"} overdue`}>{overdueCount}</span>
+      )}
     </button>
   ));
   const searchButton = (
@@ -1458,7 +1480,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
         </header>
 
         {view === "submissions" ? (
-          <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected} />
+          <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected}
+            onOverdue={setOverdueCount}
+            onOpenMilestone={(id) => {
+              void api.milestones(projectId).then((list) => {
+                const milestone = list.find((m) => m.id === id);
+                if (milestone) setComparison({ milestone, activeText: null });
+              }, (e) => alert(describeError(e)));
+            }} />
         ) : view === "analytics" ? (
           <AnalyticsView
             projectId={projectId}

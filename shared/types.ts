@@ -105,6 +105,55 @@ export interface LetterWithContent extends Letter {
   content: string;
 }
 
+export const REPLY_KINDS = ["request", "rejection", "offer", "no_reply", "withdrawn", "nudge"] as const;
+export type ReplyKind = (typeof REPLY_KINDS)[number];
+export type SubmissionStatus = "waiting" | "requested" | "answered" | "rejected" | "offer" | "no_reply" | "withdrawn";
+
+/** Something recorded against a submission. */
+export interface SubmissionReply {
+  id: string;
+  submission_id: string;
+  kind: ReplyKind;
+  on_day: string;
+  note: string;
+  created_at: string;
+}
+
+/** One sending of the novel to one recipient on one day: a record of what was sent. */
+export interface Submission {
+  id: string;
+  project_id: string;
+  recipient_id: string;
+  recipient_name: string;
+  follows_id: string | null;
+  sent_on: string;
+  reply_due: string | null;
+  exclusive: boolean;
+  milestone_id: string | null;
+  milestone_name: string;
+  /** Whether the milestone still exists. */
+  milestone_deleted: boolean;
+  sample: string;
+  query_snapshot_id: string | null;
+  synopsis_snapshot_id: string | null;
+  other_snapshot_ids: string[];
+  note: string;
+  status: SubmissionStatus;
+  created_at: string;
+  updated_at: string;
+  /** Live replies, in day order. */
+  replies: SubmissionReply[];
+  /** Each letter as sent: its History copy and the letter it came from. */
+  sent_letters: { snapshot_id: string; letter_id: string; name: string; kind: LetterKind }[];
+}
+
+/** For the shelf: each novel's overdue replies and requests not yet answered. */
+export interface SubmissionsDue {
+  project_id: string;
+  overdue: number;
+  to_send: number;
+}
+
 /** On the Book page, a chapter or scene unusual for this book: twice or half the median. */
 export type Length = "short" | "long" | null;
 

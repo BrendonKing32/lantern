@@ -81,7 +81,7 @@ async function listRows(env: Env, projectId: string): Promise<Recipient[]> {
   return results.map(toRecipient);
 }
 
-async function requireRecipient(env: Env, id: string): Promise<Recipient> {
+export async function requireRecipient(env: Env, id: string): Promise<Recipient> {
   const row = await env.DB.prepare(
     `SELECT ${COLS} FROM recipients
       WHERE id = ? AND deleted_at IS NULL
@@ -175,6 +175,9 @@ export const reorderRecipients: Handler = async (req, env, p) => {
 
 export const deleteRecipient: Handler = async (_req, env, p) => {
   const current = await requireRecipient(env, p.id);
+  const used = await env.DB.prepare("SELECT 1 AS used FROM submissions WHERE recipient_id = ? AND deleted_at IS NULL LIMIT 1")
+    .bind(current.id).first<{ used: number }>();
+  if (used) throw new HttpError(409, `${current.name} has submissions recorded. Mark them Closed to submissions instead.`);
   const ts = now();
   await env.DB.batch([
     env.DB.prepare("UPDATE recipients SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL").bind(ts, current.id),

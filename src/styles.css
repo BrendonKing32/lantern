@@ -4772,6 +4772,137 @@ select {
   }
 }
 
+/* Submissions: the record, replies and reminders */
+.submission-tab .book-panel h3 {
+  margin-bottom: 0.5rem;
+}
+.submission-alerts {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.submission-alerts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 0.75rem;
+}
+.submission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.submission-actions input[type="date"] {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: rgb(var(--tint-rgb) / 0.03);
+  color: var(--wick);
+  font: inherit;
+}
+.submissions-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.submission {
+  border-top: 1px solid var(--rule);
+}
+.submission.is-follow-up {
+  margin-left: 1.25rem;
+  border-top-style: dashed;
+}
+.submission-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto;
+  gap: 0.15rem 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--wick);
+  text-align: left;
+  cursor: pointer;
+}
+.submission-row:hover,
+.submission-row:focus-visible {
+  background: rgb(var(--tint-rgb) / 0.04);
+}
+.submission-date,
+.submission-what,
+.submission-note {
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+.submission-who {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.submission-status {
+  color: var(--lamp);
+  font-size: 0.875rem;
+}
+.submission-what,
+.submission-note {
+  grid-column: 2 / -1;
+}
+.submission-detail {
+  padding: 0 0.4rem 0.8rem 7.75rem;
+}
+.submission-replies,
+.submission-sent {
+  margin: 0 0 0.5rem;
+  padding-left: 1rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.submission-warnings {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.8rem 0.6rem 1.6rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--lamp);
+  border-radius: 8px;
+  color: var(--wick);
+  font-size: 0.875rem;
+}
+.recipient-record {
+  flex: none;
+  align-self: center;
+}
+.view-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--lamp);
+  color: var(--lamp-ink);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.book-due {
+  grid-column: 1 / -1;
+  color: var(--lamp);
+  font-size: 0.8125rem;
+}
+@media (max-width: 600px) {
+  .submission-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .submission-date {
+    grid-column: 1 / -1;
+  }
+  .submission-detail {
+    padding-left: 0.4rem;
+  }
+}
+
 /* Analytics tabs, and the Book page: lengths and revision status */
 .analytics-tabs {
   display: flex;

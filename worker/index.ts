@@ -28,6 +28,7 @@ import {
 import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/acts";
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
+import { addReply, createSubmission, deleteReply, deleteSubmission, listSubmissions, submissionsDue, updateSubmission } from "./handlers/submissions";
 import { copyRecipients, createRecipient, deleteRecipient, listRecipients, reorderRecipients, updateRecipient } from "./handlers/recipients";
 import { getStructure } from "./handlers/structure";
 import { listClaudeChanges } from "./handlers/claudeChanges";
@@ -125,6 +126,13 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/recipients/copy", copyRecipients],
   ["PATCH", "/api/recipients/:id", updateRecipient],
   ["DELETE", "/api/recipients/:id", deleteRecipient],
+  ["GET", "/api/projects/:id/submissions", listSubmissions],
+  ["POST", "/api/projects/:id/submissions", createSubmission],
+  ["GET", "/api/submissions/due", submissionsDue],
+  ["PATCH", "/api/submissions/:id", updateSubmission],
+  ["DELETE", "/api/submissions/:id", deleteSubmission],
+  ["POST", "/api/submissions/:id/replies", addReply],
+  ["DELETE", "/api/replies/:id", deleteReply],
   ["GET", "/api/projects/:id/letters", listLetters],
   ["POST", "/api/projects/:id/letters", createLetter],
   ["GET", "/api/letters/:id/history/:snapshotId", getLetterSnapshot],

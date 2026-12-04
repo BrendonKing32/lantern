@@ -505,7 +505,25 @@ app and private API protected.
   links, search or anything sent to Claude, but they are in the nightly backup. The entry list
   shows a paperclip and count, and the link peek beside the page shows an entry's images and lists
   its PDFs. Attaching and changes need a connection; images already seen still show offline.
-- **Submissions:** the **Submissions** view keeps the novel's **Where to submit** list: the agents,
+- **Submissions:** the **Submissions** view opens on the **Submissions** tab, the record of
+  everywhere the novel has gone. **Record a submission** (there, or on a **Where to submit** row)
+  notes who it went to, the day, which milestone it sent, which letters went (those the recipient
+  wants are checked), the sample ("First 3 chapters", filled in from what they want), when a reply
+  is due (from how long they usually take, or **No reminder**) and whether it's exclusive. Lantern
+  saves any unsaved letter first and keeps a copy of each letter as it was that day, so later
+  edits never change the record; before **Record** it warns about an exclusive elsewhere, an open
+  submission to the same place, or an earlier no. **Export the sample** builds the sample from the
+  milestone as a Word file: whole chapters, or whole paragraphs up to the pages (250 words each)
+  or words asked for. **Record a reply** notes a request, a no, an offer, no reply or a withdrawal;
+  after an offer Lantern lists your other open submissions so you can tell each one. A reply that's
+  overdue appears under **Overdue** (with **Nudged**, which moves the reminder four weeks on, and
+  **Change date**), and a request for more under **To send** with **Record sending**. Lantern never
+  marks anything as no reply by itself. Overdue replies and requests also show as a line under the
+  novel on the shelf, and the overdue count on the **Submissions** button. Select a submission to
+  see its replies and what was sent. A recipient or letter used by a submission can't be deleted;
+  mark the recipient **Closed to submissions** or rename the letter instead. Deleting a milestone
+  leaves its submissions with its name.
+  The **Where to submit** list: the agents,
   publishers, magazines and competitions you might send it to. **Add** one with how to reach them
   (a web address or email address becomes a link), what they want (**Query letter**, **Synopsis**,
   and a **Sample** of chapters, pages or words), how long they **Usually replies in**, and your

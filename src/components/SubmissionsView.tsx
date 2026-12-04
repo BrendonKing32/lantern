@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -7,6 +7,7 @@ import { DEFAULT_RESPONSE_DAYS } from "../../shared/recipients";
 import { api, describeError } from "../api";
 import { cache } from "../local";
 import { LetterEditor } from "./LetterEditor";
+import { SubmissionsTab, type RecordRequest } from "./SubmissionsTab";
 import { KIND_NAMES, OFFLINE_RECIPIENTS, blankRecipient, replyControls, submitHref, toDays, wantsLine } from "../recipients";
 
 interface Props {
@@ -15,13 +16,18 @@ interface Props {
   novelTitle?: string;
   dialect?: Dialect;
   offline: boolean;
+  /** Open a milestone's comparison, from a submission's What was sent. */
+  onOpenMilestone?: (milestoneId: string) => void;
+  onOverdue?: (count: number) => void;
 }
 
-type Tab = "where" | "letters";
+type Tab = "submissions" | "where" | "letters";
 
 /** The novel's submissions: for now, the **Where to submit** list. */
-export function SubmissionsView({ projectId, novelTitle = "", dialect = "american", offline }: Props) {
-  const [tab, setTab] = useState<Tab>("where");
+export function SubmissionsView({ projectId, novelTitle = "", dialect = "american", offline, onOpenMilestone = () => {}, onOverdue }: Props) {
+  const [tab, setTab] = useState<Tab>("submissions");
+  const [record, setRecord] = useState<RecordRequest | null>(null);
+  const recordOpened = useCallback(() => setRecord(null), []);
   const [recipients, setRecipientsState] = useState<Recipient[] | null>(null);
   const [cached, setCached] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -85,6 +91,17 @@ export function SubmissionsView({ projectId, novelTitle = "", dialect = "america
       <SubmissionTabs tab={tab} onTab={setTab} />
       {tab === "letters" ? (
         <LetterEditor projectId={projectId} novelTitle={novelTitle} dialect={dialect} offline={offline} />
+      ) : tab === "submissions" && recipients ? (
+        <SubmissionsTab
+          projectId={projectId}
+          novelTitle={novelTitle}
+          offline={offline}
+          recipients={recipients}
+          record={record}
+          onRecordOpened={recordOpened}
+          onOpenMilestone={onOpenMilestone}
+          onOverdue={onOverdue}
+        />
       ) : !recipients ? (
         loadError ? (
           <div className="screen-message" role="alert">
@@ -104,6 +121,10 @@ export function SubmissionsView({ projectId, novelTitle = "", dialect = "america
         onCopy={() => setCopying(true)}
         onOpen={setEditing}
         onReorder={reorder}
+        onRecord={(r) => {
+          setRecord({ recipientId: r.id });
+          setTab("submissions");
+        }}
       />
       </>
       )}
@@ -154,7 +175,7 @@ export function SubmissionsView({ projectId, novelTitle = "", dialect = "america
 export function SubmissionTabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
   return (
     <div className="submissions-tabs" role="tablist" aria-label="Submissions">
-      {([["where", "Where to submit"], ["letters", "Query and synopsis"]] as const).map(([id, label]) => (
+      {([["submissions", "Submissions"], ["where", "Where to submit"], ["letters", "Query and synopsis"]] as const).map(([id, label]) => (
         <button key={id} className={`btn btn-quiet${tab === id ? " is-on" : ""}`} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}>
           {label}
         </button>
@@ -171,10 +192,11 @@ interface WhereProps {
   onCopy: () => void;
   onOpen: (r: Recipient) => void;
   onReorder: (ids: string[]) => void;
+  onRecord?: (r: Recipient) => void;
 }
 
 /** The **Where to submit** tab: what's on the list, and the ways to add to it. */
-export function WhereToSubmit({ recipients, locked, error, onAdd, onCopy, onOpen, onReorder }: WhereProps) {
+export function WhereToSubmit({ recipients, locked, error, onAdd, onCopy, onOpen, onReorder, onRecord }: WhereProps) {
   return (
     <>
       <div className="submissions-bar">
@@ -197,7 +219,7 @@ export function WhereToSubmit({ recipients, locked, error, onAdd, onCopy, onOpen
           <strong>Copy from another novel</strong>.
         </p>
       ) : (
-        <RecipientList recipients={recipients} locked={locked} onOpen={onOpen} onReorder={onReorder} />
+        <RecipientList recipients={recipients} locked={locked} onOpen={onOpen} onReorder={onReorder} onRecord={onRecord} />
       )}
     </>
   );
@@ -208,9 +230,10 @@ interface ListProps {
   locked: boolean;
   onOpen: (r: Recipient) => void;
   onReorder: (ids: string[]) => void;
+  onRecord?: (r: Recipient) => void;
 }
 
-export function RecipientList({ recipients, locked, onOpen, onReorder }: ListProps) {
+export function RecipientList({ recipients, locked, onOpen, onReorder, onRecord }: ListProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -225,7 +248,7 @@ export function RecipientList({ recipients, locked, onOpen, onReorder }: ListPro
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <ol className="recipients" aria-label="Where to submit (drag to reorder)">
           {recipients.map((r) => (
-            <RecipientRow key={r.id} recipient={r} locked={locked} onOpen={onOpen} />
+            <RecipientRow key={r.id} recipient={r} locked={locked} onOpen={onOpen} onRecord={onRecord} />
           ))}
         </ol>
       </SortableContext>
@@ -233,7 +256,7 @@ export function RecipientList({ recipients, locked, onOpen, onReorder }: ListPro
   );
 }
 
-function RecipientRow({ recipient: r, locked, onOpen }: { recipient: Recipient; locked: boolean; onOpen: (r: Recipient) => void }) {
+function RecipientRow({ recipient: r, locked, onOpen, onRecord }: { recipient: Recipient; locked: boolean; onOpen: (r: Recipient) => void; onRecord?: (r: Recipient) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: r.id, disabled: locked });
   const href = submitHref(r.submit_at);
   const wants = wantsLine(r);
@@ -262,6 +285,11 @@ function RecipientRow({ recipient: r, locked, onOpen }: { recipient: Recipient; 
             r.submit_at
           )}
         </span>
+      )}
+      {onRecord && (
+        <button className="btn btn-quiet recipient-record" disabled={locked} onClick={() => onRecord(r)}>
+          Record a submission
+        </button>
       )}
     </li>
   );
