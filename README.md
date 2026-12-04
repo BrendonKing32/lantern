@@ -200,6 +200,9 @@ When you connect, you choose what it may do:
   the client can continue from the `next_offset` value. Long chapter, History and milestone
   reads are sliced; continue from the offset in the reply. Searches cover at most 20 chapters
   and 50 matches per call; the client continues from `next_offset` when it appears.
+  `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
+  scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
+  without sending any chapter text.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
@@ -560,10 +563,30 @@ app and private API protected.
   version from History doesn't count; your edits after a restore do.
   The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward my streak**
   to count a day when either net words or revised words meet the goal; it's off by default.
-- **Analytics:** open **Analytics** in a novel to see the last 30 days of net writing and revision,
+- **Analytics:** open **Analytics** in a novel. It has two tabs, and remembers the last one on this
+  device. **Writing** shows the last 30 days of net writing and revision,
   active writing days, local writing-time patterns, chapter progress, and stalled chapters.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
+  **Book** measures the manuscript as it stands, from saved text (unsaved drafts aren't counted) and
+  scene cards; it needs a connection and changes nothing. **Lengths** lists every chapter in reading
+  order, under its act with the act's share of the book, as a bar split into its scenes (the
+  passages between scene breaks). A dashed line marks your typical (median) chapter. A chapter or
+  scene at twice the typical length or more is marked **Long**, and at half or less **Short**, with
+  how many times typical it is; chapters are marked once the book has 5 chapters with text, scenes
+  once it has 8. Select a chapter to list its scenes (named after their scene cards) and cards not in
+  the text; select a scene to open the chapter there, or **Open** for the chapter. **Revision
+  status** shows every chapter in a strip sized by words (outlined for Drafting, half filled for
+  Revising, filled for Done), with chapter and word totals per status, and counts scene cards by status.
+  **Point of view** and **Locations** come from scene cards tied to passages: each one's words,
+  share and scenes (names match ignoring capitals and spaces), cards with it not in the text, and
+  the words in carded passages with none. Shares are of the words in passages with cards, and the
+  panel says how much of the book cards cover. Under each point of view, a strip shows the
+  chapters it appears in; when it goes unseen for more than a quarter of the book, Lantern says
+  where (select it to open the chapter after the gap). **Locations** lists the ten largest, then
+  **Show all**. **Dialogue** shows each chapter's share of text inside quotation marks, against a
+  line for the whole book; select a chapter for its scenes. Lantern finds dialogue only by
+  quotation marks, so speech marked with dashes, or not marked, isn't counted.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this

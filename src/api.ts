@@ -146,6 +146,7 @@ export const api = {
   deleteRecipient: (id: string) => request(schema.ok, "DELETE", `/api/recipients/${id}`),
   copyRecipients: (projectId: string, fromProjectId: string, ids: string[]) =>
     request(array(schema.recipient), "POST", `/api/projects/${projectId}/recipients/copy`, { from_project_id: fromProjectId, ids }),
+  bookStructure: (projectId: string) => request(schema.bookStructure, "GET", `/api/projects/${projectId}/structure`),
   createEntry: (projectId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.bibleEntry, "POST", `/api/projects/${projectId}/bible`, entry),
   updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>

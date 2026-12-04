@@ -12,7 +12,7 @@ import type { EditorView } from "@codemirror/view";
 import type { Lint, WorkerLinter } from "harper.js";
 import { findLinks } from "../shared/wikilinks";
 import type { BibleEntry, Dialect as GrammarDialect } from "../shared/types";
-import { dialogueRanges, inRanges } from "./dialogue";
+import { dialogueRanges, inRanges } from "../shared/dialogue";
 import { addDictionaryWord, addIgnoredProblem, grammarLists } from "./grammarLists";
 
 const ENABLED_KEY = "lantern-grammar";

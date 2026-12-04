@@ -85,6 +85,84 @@ export interface Recipient {
 /** The fields a writer can set on a recipient. */
 export type RecipientFields = Omit<Recipient, "id" | "project_id" | "position" | "created_at" | "updated_at">;
 
+/** On the Book page, a chapter or scene unusual for this book: twice or half the median. */
+export type Length = "short" | "long" | null;
+
+/** A passage of chapter text on the Book page, named after its in-text card when it has one. */
+export interface StructureScene {
+  passage_index: number;
+  words: number;
+  length: Length;
+  /** The in-text card on this passage, or null. */
+  card_id: string | null;
+  title: string | null;
+  status: SceneStatus | null;
+  /** The card's point of view and location, trimmed, or "" with no card. */
+  pov: string;
+  location: string;
+  dialogue_words: number;
+}
+
+export interface StructureChapter {
+  id: string;
+  title: string;
+  act_id: string | null;
+  revision_status: ChapterRevisionStatus;
+  /** chapters.word_count, so the page agrees with the chapter list. */
+  words: number;
+  /** Null also for empty chapters. */
+  length: Length;
+  /** One per passage, in order. */
+  scenes: StructureScene[];
+  /** Cards in this chapter not tied to a passage, any status. */
+  not_in_text: number;
+  dialogue_words: number;
+}
+
+/** One point of view's or location's part of the book, from scene cards. */
+export interface ShareRow {
+  /** The spelling used on the most words (ties: the first in reading order). */
+  name: string;
+  /** Words of its passages. */
+  words: number;
+  /** Passages with it. */
+  scenes: number;
+  /** Cards with it not tied to a passage, any status. */
+  not_in_text: number;
+  /** Chapter ids where it has at least one passage, in reading order. */
+  chapters: string[];
+  /** Longest run between two of its passages, or from the start or to the end of the book. Points of view only. */
+  absence: { words: number; after_chapter: string | null; before_chapter: string | null } | null;
+}
+
+/** The manuscript measured as it stands: the **Book** tab of **Analytics**. */
+export interface BookStructure {
+  words: number;
+  median_chapter: number | null;
+  median_scene: number | null;
+  /** Whether the book has enough chapters (5) or scenes (8) with text for marks. */
+  marks_chapters: boolean;
+  marks_scenes: boolean;
+  /** In order; chapters with no act are not an act. */
+  acts: { id: string; title: string; words: number }[];
+  chapters: StructureChapter[];
+  status: Record<ChapterRevisionStatus, { chapters: number; words: number }>;
+  /** Count of all cards, in the text or not. */
+  scene_status: Record<SceneStatus, number>;
+  /** Cards with no chapter, any status. */
+  unassigned: number;
+  /** By words, descending. */
+  pov: ShareRow[];
+  locations: ShareRow[];
+  /** Words in passages with a card: the base for shares. */
+  carded_words: number;
+  /** Words in carded passages with no point of view / location, and in passages with no card. */
+  no_pov_words: number;
+  no_location_words: number;
+  uncarded_words: number;
+  dialogue_words: number;
+}
+
 /** An AI-suggested Bible entry, shown for author review before it is saved. */
 export interface BibleEntryDraft {
   name: string;

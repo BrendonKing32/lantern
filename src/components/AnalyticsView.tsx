@@ -1,15 +1,78 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, describeError } from "../api";
 import type { ProjectAnalytics } from "../../shared/types";
+import { BookStructure } from "./BookStructure";
 
 interface Props {
   projectId: string;
   onOpenChapter: (chapterId: string) => void;
+  onOpenPassage: (chapterId: string, passageIndex: number) => void;
+  offline: boolean;
+}
+
+export type AnalyticsTab = "writing" | "book";
+const TAB_KEY = "lantern:analytics-tab";
+
+/** The last tab chosen on this device. */
+export function rememberedTab(): AnalyticsTab {
+  try {
+    return localStorage.getItem(TAB_KEY) === "book" ? "book" : "writing";
+  } catch {
+    return "writing";
+  }
+}
+
+function rememberTab(tab: AnalyticsTab) {
+  try {
+    localStorage.setItem(TAB_KEY, tab);
+  } catch {
+    /* only a convenience */
+  }
+}
+
+/** Analytics: **Writing** (habits) and **Book** (the manuscript's shape). */
+export function AnalyticsView({ projectId, onOpenChapter, onOpenPassage, offline }: Props) {
+  const [tab, setTab] = useState<AnalyticsTab>(rememberedTab);
+  const choose = (next: AnalyticsTab) => {
+    setTab(next);
+    rememberTab(next);
+  };
+  return (
+    <div className="analytics-tabs-wrap">
+      <div className="analytics-tabs" role="tablist" aria-label="Analytics">
+        {(["writing", "book"] as const).map((t) => (
+          <button
+            key={t}
+            role="tab"
+            id={`analytics-tab-${t}`}
+            aria-selected={tab === t}
+            aria-controls="analytics-panel"
+            className={`btn btn-quiet${tab === t ? " is-on" : ""}`}
+            onClick={() => choose(t)}
+          >
+            {t === "writing" ? "Writing" : "Book"}
+          </button>
+        ))}
+      </div>
+      <div id="analytics-panel" role="tabpanel" aria-labelledby={`analytics-tab-${tab}`}>
+        {tab === "writing" ? (
+          <WritingAnalytics projectId={projectId} onOpenChapter={onOpenChapter} />
+        ) : (
+          <section className="analytics" aria-label="Book structure">
+            <header className="analytics-head">
+              <h2>Book</h2>
+            </header>
+            <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} />
+          </section>
+        )}
+      </div>
+    </div>
+  );
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function AnalyticsView({ projectId, onOpenChapter }: Props) {
+function WritingAnalytics({ projectId, onOpenChapter }: { projectId: string; onOpenChapter: (chapterId: string) => void }) {
   const [analytics, setAnalytics] = useState<ProjectAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
