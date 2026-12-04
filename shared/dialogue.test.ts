@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dialogueRanges, inRanges } from "./dialogue";
+import { dialogueRanges, dialogueWords, inRanges } from "./dialogue";
 
 const quoted = (text: string) => dialogueRanges(text).map((r) => text.slice(r.from, r.to));
 
@@ -37,5 +37,21 @@ describe("inRanges", () => {
     expect(inRanges(ranges, 6, 7)).toBe(false);
     expect(inRanges(ranges, 0, 1)).toBe(false);
     expect(inRanges([], 0, 1)).toBe(false);
+  });
+});
+
+describe("dialogueWords", () => {
+  it("counts words inside curly and straight quotes", () => {
+    expect(dialogueWords("“Come here now,” she said. \"Run,\" he said.")).toBe(4);
+  });
+  it("doesn't take an apostrophe for a quote", () => {
+    expect(dialogueWords("She didn't go. The dogs' bowls were empty.")).toBe(0);
+  });
+  it("counts a speech left open to the end of its paragraph, and stops there", () => {
+    expect(dialogueWords("“It was long ago, and far away.\n“Then the war came.”\nShe stopped.")).toBe(11);
+  });
+  it("is 0 with no dialogue", () => {
+    expect(dialogueWords("The sea was grey.")).toBe(0);
+    expect(dialogueWords("")).toBe(0);
   });
 });

@@ -5,6 +5,8 @@
 // there, which suits the convention of opening, but not closing, each paragraph
 // of a long speech.
 
+import { countWords } from "./wordcount";
+
 export interface TextRange {
   from: number;
   to: number;
@@ -84,4 +86,9 @@ export function inRanges(ranges: TextRange[], from: number, to: number): boolean
     else return to <= r.to;
   }
   return false;
+}
+
+/** Words inside quoted speech in `text`, counted with countWords. Quotation marks add no words. */
+export function dialogueWords(text: string): number {
+  return dialogueRanges(text).reduce((n, r) => n + countWords(text.slice(r.from, r.to)), 0);
 }

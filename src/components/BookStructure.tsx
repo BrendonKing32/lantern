@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
-import type { BookStructure as Structure, StructureChapter } from "../../shared/types";
+import type { BookStructure as Structure, ShareRow, StructureChapter } from "../../shared/types";
 import { api, describeError } from "../api";
 import {
   STATUS_NAMES,
+  absenceLine,
   actGroups,
   countOf,
+  coverage,
+  dialogueShare,
+  littleDialogue,
+  shareLine,
   markLabel,
   minimumNote,
   sceneCardLine,
@@ -143,7 +148,155 @@ export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, 
         </ul>
         <p className="book-note">{sceneCardLine(s)}</p>
       </section>
+
+      <SharePanel structure={s} kind="pov" onOpenChapter={onOpenChapter} />
+      <SharePanel structure={s} kind="location" onOpenChapter={onOpenChapter} />
+      <DialoguePanel structure={s} onOpenPassage={onOpenPassage} initiallyOpen={initiallyOpen} />
     </div>
+  );
+}
+
+const LOCATIONS_SHOWN = 10;
+
+function CoverageLine({ structure: s }: { structure: Structure }) {
+  const covered = coverage(s);
+  if (covered >= 100) return null;
+  return (
+    <p className="book-note">
+      Scene cards cover {covered}% of the book. Tie cards to passages in <strong>Scenes</strong> to measure the rest.
+    </p>
+  );
+}
+
+interface ShareProps {
+  structure: Structure;
+  kind: "pov" | "location";
+  onOpenChapter: (chapterId: string) => void;
+}
+
+/** Each point of view's (or location's) share of the carded words. */
+function SharePanel({ structure: s, kind, onOpenChapter }: ShareProps) {
+  const [all, setAll] = useState(false);
+  const rows = kind === "pov" ? s.pov : s.locations;
+  const heading = kind === "pov" ? "Point of view" : "Locations";
+  const none = kind === "pov" ? s.no_pov_words : s.no_location_words;
+  const shown = kind === "location" && !all ? rows.slice(0, LOCATIONS_SHOWN) : rows;
+  const id = `book-${kind}`;
+  return (
+    <section className="book-panel" aria-labelledby={id}>
+      <h3 id={id}>{heading}</h3>
+      {rows.length === 0 ? (
+        <p className="book-note">
+          Give scene cards {kind === "pov" ? "a point of view" : "a location"} in <strong>Scenes</strong> to see each one's share of the book.
+        </p>
+      ) : (
+        <>
+          <CoverageLine structure={s} />
+          <ul className="book-shares">
+            {shown.map((row) => (
+              <ShareRowView key={row.name} row={row} structure={s} presence={kind === "pov"} onOpenChapter={onOpenChapter} />
+            ))}
+            {none > 0 && (
+              <li className="book-share">
+                <span className="book-share-line">
+                  {kind === "pov" ? "No point of view" : "No location"} · {countOf(none, "word")} · {Math.round((none / Math.max(1, s.carded_words)) * 100)}%
+                </span>
+              </li>
+            )}
+          </ul>
+          {kind === "location" && rows.length > LOCATIONS_SHOWN && !all && (
+            <button className="btn btn-quiet" onClick={() => setAll(true)}>
+              Show all {rows.length}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ShareRowView({ row, structure: s, presence, onOpenChapter }: { row: ShareRow; structure: Structure; presence: boolean; onOpenChapter: (id: string) => void }) {
+  const absence = presence ? absenceLine(s, row.absence) : "";
+  const inChapter = new Set(row.chapters);
+  return (
+    <li className="book-share">
+      <span className="book-share-line">
+        {shareLine(row, s.carded_words)}
+        {row.not_in_text > 0 && <span className="book-note-inline"> · +{row.not_in_text} not in the text</span>}
+      </span>
+      {presence && (
+        <span className="book-presence" role="img" aria-label={`${row.name} appears in ${row.chapters.length} of ${s.chapters.length} chapters`}>
+          {s.chapters.map((c) => (
+            <span
+              key={c.id}
+              className={`book-presence-cell${inChapter.has(c.id) ? " is-on" : ""}`}
+              style={{ flexGrow: c.words || 0, flexBasis: c.words ? 0 : "1px" }}
+              title={`${c.title}${inChapter.has(c.id) ? "" : `: no ${row.name}`}`}
+            />
+          ))}
+        </span>
+      )}
+      {absence && row.absence && (
+        <button
+          className="btn btn-quiet book-absence"
+          onClick={() => onOpenChapter(row.absence!.before_chapter ?? row.absence!.after_chapter!)}
+        >
+          {absence}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** How much of each chapter is inside quotation marks. */
+function DialoguePanel({ structure: s, onOpenPassage, initiallyOpen }: { structure: Structure; onOpenPassage: (chapterId: string, index: number) => void; initiallyOpen: string[] }) {
+  const [open, setOpen] = useState<string | null>(initiallyOpen[0] ?? null);
+  const book = dialogueShare(s.dialogue_words, s.words);
+  return (
+    <section className="book-panel" aria-labelledby="book-dialogue">
+      <h3 id="book-dialogue">Dialogue</h3>
+      <p className="book-note">Dialogue is text inside quotation marks.</p>
+      {littleDialogue(s) && (
+        <p className="book-note">
+          Lantern finds dialogue by quotation marks. If your book marks speech another way, this panel won't see it.
+        </p>
+      )}
+      <div className="book-lengths">
+        <div className="book-median" style={{ left: `${book}%` }} aria-hidden="true" />
+        <p className="book-median-label">Book: {book}%</p>
+        <ol className="book-rows">
+          {s.chapters.map((c) => {
+            const pct = dialogueShare(c.dialogue_words, c.words);
+            return (
+              <li key={c.id} className="book-row">
+                <div className="book-row-head">
+                  <button className="book-row-toggle" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>
+                    <span className="book-row-title">{c.title}</span>
+                    <span className="book-row-words">{c.words ? `${pct}% dialogue` : "No text"}</span>
+                  </button>
+                </div>
+                <div className="book-bar book-dialogue-bar" aria-hidden="true">
+                  <span className="book-seg is-dialogue" style={{ flexGrow: pct }} />
+                  <span className="book-seg is-narration" style={{ flexGrow: 100 - pct }} />
+                </div>
+                {open === c.id && (
+                  <ol className="book-scenes">
+                    {c.scenes.map((scene) => (
+                      <li key={scene.passage_index}>
+                        <button className="book-scene" onClick={() => onOpenPassage(c.id, scene.passage_index)}>
+                          <span className="book-row-title">{sceneName(scene)}</span>
+                          <span className="book-row-words">{dialogueShare(scene.dialogue_words, scene.words)}% dialogue</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
   );
 }
 

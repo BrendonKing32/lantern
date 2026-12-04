@@ -67,6 +67,10 @@ export interface StructureScene {
   card_id: string | null;
   title: string | null;
   status: SceneStatus | null;
+  /** The card's point of view and location, trimmed, or "" with no card. */
+  pov: string;
+  location: string;
+  dialogue_words: number;
 }
 
 export interface StructureChapter {
@@ -82,6 +86,23 @@ export interface StructureChapter {
   scenes: StructureScene[];
   /** Cards in this chapter not tied to a passage, any status. */
   not_in_text: number;
+  dialogue_words: number;
+}
+
+/** One point of view's or location's part of the book, from scene cards. */
+export interface ShareRow {
+  /** The spelling used on the most words (ties: the first in reading order). */
+  name: string;
+  /** Words of its passages. */
+  words: number;
+  /** Passages with it. */
+  scenes: number;
+  /** Cards with it not tied to a passage, any status. */
+  not_in_text: number;
+  /** Chapter ids where it has at least one passage, in reading order. */
+  chapters: string[];
+  /** Longest run between two of its passages, or from the start or to the end of the book. Points of view only. */
+  absence: { words: number; after_chapter: string | null; before_chapter: string | null } | null;
 }
 
 /** The manuscript measured as it stands: the **Book** tab of **Analytics**. */
@@ -100,6 +121,16 @@ export interface BookStructure {
   scene_status: Record<SceneStatus, number>;
   /** Cards with no chapter, any status. */
   unassigned: number;
+  /** By words, descending. */
+  pov: ShareRow[];
+  locations: ShareRow[];
+  /** Words in passages with a card: the base for shares. */
+  carded_words: number;
+  /** Words in carded passages with no point of view / location, and in passages with no card. */
+  no_pov_words: number;
+  no_location_words: number;
+  uncarded_words: number;
+  dialogue_words: number;
 }
 
 /** An AI-suggested Bible entry, shown for author review before it is saved. */

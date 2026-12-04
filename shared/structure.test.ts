@@ -53,7 +53,7 @@ describe("measureBook", () => {
         card("plan2"),
       ],
     });
-    expect(book.chapters[0].scenes).toEqual([
+    expect(book.chapters[0].scenes).toMatchObject([
       { passage_index: 0, words: 3, length: null, card_id: null, title: null, status: null },
       { passage_index: 1, words: 5, length: null, card_id: "second", title: "The quay", status: "revising" },
       { passage_index: 2, words: 2, length: null, card_id: null, title: null, status: null },
@@ -104,5 +104,55 @@ describe("measureBook", () => {
     expect(book.median_scene).toBe(50);
     expect(book.chapters[4].scenes.map((s) => s.length)).toEqual(["long", "long"]);
     expect(book.chapters[5].scenes.map((s) => s.length)).toEqual(["short", "short"]);
+  });
+});
+
+describe("points of view, locations and dialogue", () => {
+  // Five chapters of one 10-word passage each, unless a chapter's text says otherwise.
+  const book = (cards: SceneMeta[], texts: string[] = Array(5).fill(words(10))) => measureBook({
+    acts: [],
+    chapters: texts.map((t, i) => entry(chapter(`c${i}`, 10), t)),
+    scenes: cards,
+  });
+  const at = (i: number, over: Partial<SceneMeta> = {}) =>
+    card(`k${i}`, { chapter_id: `c${i}`, in_text: true, passage_index: 0, ...over });
+
+  it("groups names ignoring case and spaces, spelled as on the most words", () => {
+    const b = book([at(0, { pov: "mara " }), at(1, { pov: "Mara" }), at(2, { pov: "Mara" }), at(3, { pov: "Tom", location: "Harbour" })]);
+    expect(b.pov.map((r) => [r.name, r.words, r.scenes])).toEqual([["Mara", 30, 3], ["Tom", 10, 1]]);
+    expect(b.pov[0].chapters).toEqual(["c0", "c1", "c2"]);
+    expect(b.carded_words).toBe(40);
+    expect(b.no_pov_words).toBe(0);
+    expect(b.no_location_words).toBe(30);
+    expect(b.uncarded_words).toBe(10);
+    expect(b.locations.map((r) => [r.name, r.words, r.absence])).toEqual([["Harbour", 10, null]]);
+  });
+
+  it("breaks a spelling tie by reading order, and counts cards not in the text", () => {
+    const b = book([
+      at(0, { pov: "MARA" }), at(1, { pov: "Mara" }),
+      card("planned", { chapter_id: "c2", pov: "mara", status: "done" }),
+      card("loose", { chapter_id: null, pov: "Wren", location: "Attic" }),
+    ]);
+    expect(b.pov.map((r) => [r.name, r.words, r.not_in_text])).toEqual([["MARA", 20, 1], ["Wren", 0, 1]]);
+    expect(b.pov[1].absence).toBeNull();
+    expect(b.pov[1].chapters).toEqual([]);
+    expect(b.locations).toEqual([expect.objectContaining({ name: "Attic", not_in_text: 1, scenes: 0 })]);
+  });
+
+  it("finds the longest absence at the start, in the middle and at the end", () => {
+    expect(book([at(3, { pov: "Mara" }), at(4, { pov: "Mara" })]).pov[0].absence)
+      .toEqual({ words: 30, after_chapter: null, before_chapter: "c3" });
+    expect(book([at(0, { pov: "Mara" }), at(4, { pov: "Mara" })]).pov[0].absence)
+      .toEqual({ words: 30, after_chapter: "c0", before_chapter: "c4" });
+    expect(book([at(0, { pov: "Mara" }), at(1, { pov: "Mara" })]).pov[0].absence)
+      .toEqual({ words: 30, after_chapter: "c1", before_chapter: null });
+  });
+
+  it("counts dialogue per scene, chapter and book", () => {
+    const b = book([], [`“Come here,” she said.\n\n***\n\nThe sea was grey.`, "No speech at all.", `"Run," he said.`, "", ""]);
+    expect(b.chapters[0].scenes.map((s) => s.dialogue_words)).toEqual([2, 0]);
+    expect(b.chapters.map((c) => c.dialogue_words)).toEqual([2, 0, 1, 0, 0]);
+    expect(b.dialogue_words).toBe(3);
   });
 });

@@ -54,3 +54,32 @@ export function minimumNote(s: BookStructure): string {
 }
 
 export { plural as countOf };
+
+/** "Mara · 41,300 words · 52% · 38 scenes", with shares of the words in carded passages. */
+export function shareLine(row: { name: string; words: number; scenes: number }, carded: number): string {
+  return `${row.name} · ${plural(row.words, "word")} · ${share(row.words, carded)}% · ${plural(row.scenes, "scene")}`;
+}
+
+/** How much of the book's passages scene cards cover, as a whole percentage. */
+export const coverage = (s: BookStructure) => share(s.carded_words, s.carded_words + s.uncarded_words);
+
+/**
+ * "Not seen for 23,800 words, between Chapter 8 and Chapter 15", or "" when the absence
+ * is no more than a quarter of the book.
+ */
+export function absenceLine(s: BookStructure, absence: { words: number; after_chapter: string | null; before_chapter: string | null } | null): string {
+  if (!absence || absence.words * 4 <= s.words) return "";
+  const title = (id: string | null) => s.chapters.find((c) => c.id === id)?.title ?? "";
+  const where = absence.after_chapter && absence.before_chapter
+    ? `between ${title(absence.after_chapter)} and ${title(absence.before_chapter)}`
+    : absence.before_chapter
+      ? `from the start until ${title(absence.before_chapter)}`
+      : `after ${title(absence.after_chapter)}`;
+  return `Not seen for ${plural(absence.words, "word")}, ${where}`;
+}
+
+/** Dialogue as a whole percentage of `words`. */
+export const dialogueShare = (dialogue: number, words: number) => share(Math.min(dialogue, words), words);
+
+/** Whether to explain that dialogue is found by quotation marks: under 2% in a book over 5,000 words. */
+export const littleDialogue = (s: BookStructure) => s.words > 5000 && s.dialogue_words * 50 < s.words;
