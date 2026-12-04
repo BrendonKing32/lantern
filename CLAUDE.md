@@ -15,7 +15,7 @@ npm run dev                      # Vite UI with hot reload on :5173, proxies /ap
 npm test                         # Vitest (all unit + Worker tests)
 npx vitest run src/sync.test.ts  # one file
 npx vitest run -t "name"         # tests matching a name
-npm run test:e2e                 # Playwright smoke tests in e2e/ (starts `npm run dev` itself)
+npm run test:e2e                 # Playwright tests in e2e/ (starts Vite on :5174 and a real Worker with empty local D1/R2 on :8788)
 npm run typecheck                # tsc for app (tsconfig.app.json) and Worker (tsconfig.worker.json)
 npx vite build
 ```
@@ -38,6 +38,7 @@ To try the MCP connector locally: `npx wrangler dev --local-upstream 127.0.0.1:8
 
 ## Conventions
 
+- **Browser tests** (`e2e/`) run against the real Worker from `scripts/e2e-api.mjs`, so they cover the actual save path. Use the helpers in `e2e/lantern.ts` to make novels through the API, and `e2e/connector.ts` to make AI drafts through the MCP connector as a client would.
 - **Tests sit beside the code** (`foo.ts` → `foo.test.ts`). Worker tests use the real-SQLite D1 double and in-memory R2 in `worker/testing/d1.ts`, which applies every migration — test the real SQL, not mocks. `cloudflare:workers` is aliased to `test/cloudflare-workers.ts` in Vitest.
 - **Migrations**: numbered SQL files in `migrations/`, applied in order. Never edit a shipped migration; add a new one starting with a one-line comment saying why.
 - **Shared type changes**: a change in `shared/types.ts` needs the matching change in `src/schemas.ts`, or the client rejects the response.
