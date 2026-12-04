@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createMcpServer } from "../mcp/server";
 import worker, { type Env } from "../index";
 import { memoryR2, sqliteD1 } from "../testing/d1";
 import type { BookStructure } from "../../shared/types";
@@ -47,5 +50,46 @@ describe("GET /api/projects/:id/structure", () => {
   it("is 404 for a missing or trashed novel", async () => {
     expect((await request("GET", "/api/projects/gone/structure")).status).toBe(404);
     expect((await request("GET", "/api/projects/nope/structure")).status).toBe(404);
+  });
+});
+
+describe("get_book_structure", () => {
+  const tool = async (args: Record<string, unknown>) => {
+    const server = createMcpServer(env);
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(clientSide);
+    return await client.callTool({ name: "get_book_structure", arguments: args }) as { isError?: boolean; content: { text: string }[] };
+  };
+
+  it("returns the route's numbers, trimmed, with no chapter text", async () => {
+    await request("PUT", "/api/chapters/a", { content: "“Come here,” she said.\n\n***\n\nThe sea was grey and cold.", baseVersion: 0 });
+    await request("PUT", "/api/chapters/b", { content: "Rain fell on the roof.", baseVersion: 0 });
+    const card = await (await request("POST", "/api/projects/p/scenes", { chapterId: "a" })).json() as { id: string };
+    await request("PATCH", `/api/scenes/${card.id}`, { title: "The quay", pov: "Mara", location: "Harbour", link: { passage_index: 1 } });
+
+    const route = await (await request("GET", "/api/projects/p/structure")).json() as BookStructure;
+    const result = await tool({ novel_id: "p" });
+    expect(result.isError).toBeFalsy();
+    const out = JSON.parse(result.content[0].text);
+    expect(out.words).toBe(route.words);
+    expect(out.pov).toEqual(route.pov);
+    expect(out.dialogue_words).toBe(2);
+    expect(out.chapters.map((c: { words: number }) => c.words)).toEqual(route.chapters.map((c) => c.words));
+    expect(Object.keys(out.chapters[0]).sort()).toEqual(
+      ["act_id", "dialogue_words", "id", "length", "not_in_text", "revision_status", "scenes", "title", "words"],
+    );
+    expect(out.chapters[0].scenes[1]).toEqual({
+      passage_index: 1, title: "The quay", words: 6, length: null, pov: "Mara", location: "Harbour", status: "drafted", dialogue_words: 0,
+    });
+    expect(result.content[0].text).not.toContain("The sea was grey");
+  });
+
+  it("refuses an unknown or trashed novel", async () => {
+    for (const novel_id of ["nope", "gone"]) {
+      const result = await tool({ novel_id });
+      expect(result.isError).toBe(true);
+    }
   });
 });

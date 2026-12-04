@@ -11,6 +11,7 @@ import { listActs } from "../handlers/acts";
 import { BIBLE_COLS, toEntry, type BibleRow } from "../handlers/bible";
 import { draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { sceneListing } from "../handlers/scenes";
+import { bookStructure, trimStructure } from "../handlers/structure";
 import { HttpError } from "../http";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
@@ -305,6 +306,22 @@ export function registerTools(server: McpServer, env: Env) {
         unassigned_scenes: scenesByChapter.get(null) ?? [],
       });
     },
+  );
+
+  registerConnectorTool(
+    server,
+    "get_book_structure",
+    {
+      title: "Get the book's structure",
+      description:
+        "Measurements of the whole book: chapter and scene lengths with unusually long or short ones " +
+        "marked, revision status, each point of view's and location's share of the words, and dialogue " +
+        "per chapter. Computed from saved text and scene cards; reads no chapter text into the reply.",
+      inputSchema: { novel_id: z.string().describe("From list_novels") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => data(trimStructure(await bookStructure(env, novel_id))),
   );
 
   registerConnectorTool(

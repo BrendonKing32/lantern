@@ -200,6 +200,9 @@ When you connect, you choose what it may do:
   the client can continue from the `next_offset` value. Long chapter, History and milestone
   reads are sliced; continue from the offset in the reply. Searches cover at most 20 chapters
   and 50 matches per call; the client continues from `next_offset` when it appears.
+  `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
+  scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
+  without sending any chapter text.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
