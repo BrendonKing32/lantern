@@ -42,15 +42,17 @@ don't need a design spec.
 
 ### 1. Backups the writer can see
 
+**Shipped** (#219).
+
 **Why:** a failed nightly backup only shows up as `scheduled backup failed` in the Worker logs.
 Nobody reads those until they need a backup.
 
 - Record each backup run's outcome in D1 and show **Last complete backup** in the app, with a
   warning when the last complete one is more than two days old.
 - Turn on Workers observability in `wrangler.toml` so failures can be found and alerted on.
-- Replace or sit beside `scripts/restore-r2-backup.ps1` with a Node restore script that runs on
-  any machine, and test it against the in-memory R2 double. Do one restore drill into a scratch
-  database and bucket, and write the steps into the README's **Restore** section.
+- Replace `scripts/restore-r2-backup.ps1` with a restore that runs on any machine and keeps each
+  file's metadata (the Worker copies the files; `scripts/restore-backup.mjs` drives it). Do one
+  restore drill, and write the steps into the README's **Restore** section.
 
 ### 2. A copy outside Cloudflare
 

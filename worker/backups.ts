@@ -236,6 +236,71 @@ export async function createBackup(env: BackupEnv, started = new Date()): Promis
   return { objectCount: objects.length, chapterCount: database.chapterCount };
 }
 
+// ---------- restore ----------
+
+export const BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
+
+export interface BackupContents {
+  id: string;
+  created_at: string;
+  chapter_count: number;
+  attachment_count: number;
+  /** Every manuscript object the backup holds, in the order it lists them. */
+  keys: string[];
+}
+
+export class BackupUnreadableError extends Error {}
+
+// Keys come from the backup's own list, but a restore writes to the live bucket, so only
+// keys shaped like Lantern's own (under projects/, no empty or dot segments) are accepted.
+function restorableKey(key: unknown): key is string {
+  return typeof key === "string" && key.startsWith("projects/") &&
+    key.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
+/** A complete backup's contents, or null when there is no complete backup with that id. */
+export async function readBackup(bucket: R2Bucket, id: string): Promise<BackupContents | null> {
+  if (!BACKUP_ID.test(id)) return null;
+  const prefix = `${BACKUP_PREFIX}${id}/`;
+  const manifestObject = await bucket.get(`${prefix}manifest.json`);
+  if (!manifestObject) return null;
+  const manifest = JSON.parse(await manifestObject.text()) as Record<string, unknown>;
+  const listObject = await bucket.get(`${prefix}r2-objects.json`);
+  if (!listObject) throw new BackupUnreadableError(`Backup ${id} has a manifest but no object list.`);
+  const keys: unknown = JSON.parse(await listObject.text());
+  if (!Array.isArray(keys) || !keys.every(restorableKey)) {
+    throw new BackupUnreadableError(`Backup ${id} lists an object Lantern doesn't restore.`);
+  }
+  if (keys.length !== manifest.r2_object_count) {
+    throw new BackupUnreadableError(`Backup ${id} lists ${keys.length} objects but its manifest says ${String(manifest.r2_object_count)}.`);
+  }
+  return {
+    id,
+    created_at: String(manifest.created_at),
+    chapter_count: Number(manifest.chapter_count ?? 0),
+    attachment_count: Number(manifest.attachment_count ?? 0),
+    keys,
+  };
+}
+
+/**
+ * Copy part of a backup's manuscript objects back into the live bucket, metadata and all
+ * (chapter versions, content types, attachment names), overwriting what's there. Objects the
+ * backup doesn't hold are left alone. Restoring the same part twice gives the same result.
+ */
+export async function restoreObjects(env: BackupEnv, backup: BackupContents, offset: number, limit: number): Promise<number> {
+  const keys = backup.keys.slice(offset, offset + limit);
+  for (const key of keys) {
+    const object = await env.BACKUPS.get(`${BACKUP_PREFIX}${backup.id}/r2/${key}`);
+    if (!object?.body) throw new BackupUnreadableError(`Backup ${backup.id} is missing ${key}.`);
+    await env.BUCKET.put(key, object.body, {
+      httpMetadata: object.httpMetadata,
+      customMetadata: object.customMetadata,
+    });
+  }
+  return keys.length;
+}
+
 /**
  * The nightly backup, with its outcome recorded in `backup_runs` for the shelf. The record is
  * written after the run, so it never changes the database while the backup compares exports.

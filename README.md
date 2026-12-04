@@ -151,20 +151,55 @@ doesn't protect against loss of the entire Cloudflare account.
 
 ### Restore
 
-Stop writing in Lantern while restoring. Choose a backup directory containing
-`manifest.json` in the R2 dashboard, then use its timestamp as `<backup-id>`.
-The D1 SQL restore replaces the app's current rows, so review the file and make
-sure the database migrations are already applied:
+Stop writing in Lantern while restoring, on every device. Choose a backup folder
+in `lantern-backups` that contains `manifest.json`, and use its name as
+`<backup-id>`. A restore has two steps: the database, then the manuscript files.
 
-```powershell
-npx wrangler r2 object get lantern-backups/backups/<backup-id>/database.sql --file .\database.sql
-npx wrangler d1 execute lantern-db --remote --file .\database.sql
-.\scripts\restore-r2-backup.ps1 -BackupId <backup-id>
+**1. The database.** The SQL file replaces the app's current rows, so review it
+first, and make sure the database migrations are already applied:
+
+```sh
+npx wrangler r2 object get lantern-backups/backups/<backup-id>/database.sql --remote --file database.sql
+npx wrangler d1 execute lantern-db --remote --file database.sql
 ```
 
-The PowerShell script restores the listed manuscript, history and attachment
-objects into `lantern-manuscripts`, overwriting matching keys without deleting
-any others. Attachments are restored with the manuscript.
+**2. The files.** `scripts/restore-backup.mjs` asks the Worker to copy the
+backup's files back into `lantern-manuscripts`: chapters, History, AI drafts,
+milestones, attachments and letters. The Worker does the copying, so each file
+keeps its stored chapter version, content type and name (`wrangler r2 object put`
+can't keep those). Files that match overwrite the current ones; files made since
+the backup are left alone. The script runs on any machine with Node.
+
+The script has to get past Cloudflare Access, which needs a service token:
+
+1. In **Zero Trust → Access → Service auth → Service Tokens**, create a token and
+   copy its Client ID and Client Secret.
+2. In Lantern's Access application, add a policy with the action **Service Auth**
+   that includes that service token.
+3. Run the script with the token's values:
+
+```sh
+LANTERN_ACCESS_CLIENT_ID=<client-id> LANTERN_ACCESS_CLIENT_SECRET=<client-secret> \
+  node scripts/restore-backup.mjs --url https://lantern.bkbuilds.dev --backup <backup-id>
+```
+
+In PowerShell, set the two values with `$env:LANTERN_ACCESS_CLIENT_ID = "<client-id>"`
+(and the same for the secret), then run the `node` line.
+
+Leave out `--backup` to use the last complete backup shown on the shelf. It shows
+what the backup holds and asks you to type the backup id before it
+changes anything. It restores in batches and can be run again if it stops partway.
+The token can reach Lantern's whole private API, so delete it (or the policy) once
+you're done.
+
+A restore replaces what's there without a History copy. The nightly backup before
+it still holds that state as of that night, if you need to go back.
+
+**Practise first.** The same steps work locally, with no token: start the Worker
+with `mkdir -p dist && npx wrangler dev --test-scheduled`, write a little, open
+`http://127.0.0.1:8787/cdn-cgi/handler/scheduled` to make a backup, change the
+chapter, then run the script with `--url http://127.0.0.1:8787` and use `--local`
+in place of `--remote` for the database step.
 
 ## Claude (optional)
 
