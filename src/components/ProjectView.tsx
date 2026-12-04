@@ -912,8 +912,10 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   const openScene = (scene: SceneMeta) => {
     if (!scene.chapter_id || scene.passage_index === null) return;
-    const chapter = scene.chapter_id;
-    const index = scene.passage_index;
+    openPassage(scene.chapter_id, scene.passage_index);
+  };
+  /** Open a chapter in Write at one of its passages. */
+  const openPassage = (chapter: string, index: number) => {
     setView("write");
     select(chapter);
     const start = Date.now();
@@ -1460,6 +1462,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
         ) : view === "analytics" ? (
           <AnalyticsView
             projectId={projectId}
+            offline={offline || disconnected}
+            onOpenPassage={openPassage}
             onOpenChapter={(chapterId) => {
               setView("write");
               void select(chapterId);
