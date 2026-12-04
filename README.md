@@ -423,6 +423,11 @@ app and private API protected.
   moving needs a connection, and **Undo** or **History** can reverse a move. To take a scene
   out of a chapter without placing it in another, cut its text in the editor. Edit summaries,
   POV and locations without changing chapter text.
+  **Edit** on a card also shows its **Attachments**, which work as they do in the Story Guide.
+  A card with an image shows its first image at its top right; select it to see the card's
+  images full size. A card with only PDFs shows a paperclip and count, as do scenes on the
+  **Corkboard** and in **Timeline**. Attachments stay with the card when it moves, and deleting
+  the card deletes them, after the confirm says so.
   In **Write**, scene labels show each passage's card; click a label to see its notes beside
   the page. Turn **Scene labels** on or off under **More** on this device. Press
   ⌘/Ctrl+Shift+Enter to insert a scene break in the chapter's usual style.
@@ -491,6 +496,24 @@ app and private API protected.
   a name with no entry are dotted. Click a link to see the entry beside the page, or add it.
   Each entry lists the chapters that mention it, linked or not. Exports show links as plain
   text (`[[Mara|her]]` becomes "her"); the Markdown export keeps them as written.
+  **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
+  (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
+  1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file
+  exactly as uploaded. Select an image to see it full size (← and → go through the entry's
+  images); PDFs open in a new tab. Each tile's ⋯ menu edits its caption, moves it left or right,
+  downloads it or removes it. Attachments are private like notes: they aren't in exports, review
+  links, search or anything sent to Claude, but they are in the nightly backup. The entry list
+  shows a paperclip and count, and the link peek beside the page shows an entry's images and lists
+  its PDFs. Attaching and changes need a connection; images already seen still show offline.
+- **Submissions:** the **Submissions** view keeps the novel's **Where to submit** list: the agents,
+  publishers, magazines and competitions you might send it to. **Add** one with how to reach them
+  (a web address or email address becomes a link), what they want (**Query letter**, **Synopsis**,
+  and a **Sample** of chapters, pages or words), how long they **Usually replies in**, and your
+  notes; agents start at 8 weeks and publishers and magazines at 90 days. Mark one **Closed to
+  submissions** to keep it on the list, dimmed. Drag the handle (or Space and the arrow keys) to
+  put the list in your order. **Copy from another novel** copies recipients from your other novels;
+  the copies are separate. The list is private and in the nightly backup. It shows offline, but
+  changing it needs a connection.
 - **Continuity check:** while writing, **Check** sends the chapter on screen to Claude with
   the story guide entries it links to or names, the names of the other entries, and the synopses
   of earlier chapters. Claude returns contradictions with the story guide or earlier chapters,

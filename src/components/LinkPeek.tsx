@@ -1,28 +1,36 @@
 import { useEffect, useState } from "react";
-import { BIBLE_KINDS, type BibleEntry, type BibleKind } from "../../shared/types";
+import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind } from "../../shared/types";
 import { KIND_ONE } from "./BibleView";
+import { attachmentThumbUrl, attachmentUrl } from "../api";
+import { describeAttachment, peekAttachments } from "../attachments";
+import { AttachmentViewer } from "./AttachmentViewer";
 
 interface Props {
   name: string;
   entry: BibleEntry | null;
   offline: boolean;
+  /** The entry's attachments, in position order, from the project view's list. */
+  attachments?: Attachment[];
   onEdit: (entry: BibleEntry) => void;
   onCreate: (name: string, kind: BibleKind) => Promise<void>;
   onClose: () => void;
 }
 
 /** The story guide entry behind a [[link]], shown beside the page while writing. */
-export function LinkPeek({ name, entry, offline, onEdit, onCreate, onClose }: Props) {
+export function LinkPeek({ name, entry, offline, attachments = [], onEdit, onCreate, onClose }: Props) {
   const [kind, setKind] = useState<BibleKind>("character");
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const shown = peekAttachments(attachments);
 
   useEffect(() => {
+    if (viewing) return; // Esc closes the viewer first.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, viewing]);
 
   return (
     <aside className="history peek" aria-label={entry ? `Story Guide: ${entry.name}` : `No entry for ${name}`}>
@@ -39,6 +47,40 @@ export function LinkPeek({ name, entry, offline, onEdit, onCreate, onClose }: Pr
             <h3 className="peek-name">{entry.name}</h3>
             {entry.aliases.length > 0 && <p className="peek-aka">Also called {entry.aliases.join(", ")}</p>}
             <div className="peek-body">{entry.body.trim() || <span className="peek-empty">No notes yet.</span>}</div>
+            {shown.images.length > 0 && (
+              <ul className="peek-images" aria-label="Images">
+                {shown.images.map((a) => (
+                  <li key={a.id}>
+                    <button type="button" className="attachment-open" onClick={() => setViewing(a.id)} title={describeAttachment(a)}>
+                      <img src={a.has_thumb ? attachmentThumbUrl(a.id) : attachmentUrl(a.id)} alt={describeAttachment(a)} loading="lazy" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {shown.more > 0 && (
+              <button type="button" className="btn btn-quiet peek-more" onClick={() => onEdit(entry)}>
+                and {shown.more} more
+              </button>
+            )}
+            {shown.pdfs.length > 0 && (
+              <ul className="peek-pdfs" aria-label="Documents">
+                {shown.pdfs.map((a) => (
+                  <li key={a.id}>
+                    <a href={attachmentUrl(a.id)} target="_blank" rel="noopener" title="Opens in a new tab">
+                      {a.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {viewing && (
+              <AttachmentViewer
+                attachments={attachments.filter((a) => a.kind === "image")}
+                startId={viewing}
+                onClose={() => setViewing(null)}
+              />
+            )}
             <button className="btn btn-lamp" onClick={() => onEdit(entry)}>
               Edit in the story guide
             </button>

@@ -29,6 +29,9 @@ import {
   type ProjectAnalytics,
   type ProjectDetail,
   type ProjectSummary,
+  type Recipient,
+  RECIPIENT_KINDS,
+  SAMPLE_UNITS,
   type BookStructure,
   type SaveResult,
   type SceneMeta,
@@ -166,6 +169,27 @@ export const attachmentUsage: Check<AttachmentUsage> = object({
   used: number,
   limit: number,
   per_file: number,
+});
+
+export const recipient: Check<Recipient> = object({
+  id: string,
+  project_id: string,
+  kind: literal(...RECIPIENT_KINDS),
+  name: string,
+  organisation: string,
+  submit_at: string,
+  wants_query: boolean,
+  wants_synopsis: boolean,
+  sample_unit: literal(...SAMPLE_UNITS),
+  sample_amount: nullable(number),
+  response_days: nullable(number),
+  no_reply_means_no: boolean,
+  exclusive: boolean,
+  closed: boolean,
+  notes: string,
+  position: number,
+  created_at: string,
+  updated_at: string,
 });
 
 const length = nullable(literal("short", "long"));

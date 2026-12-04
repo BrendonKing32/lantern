@@ -3,7 +3,11 @@ import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor, useS
 import { SortableContext, arrayMove, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { ReactNode } from "react";
-import type { Act, ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { Act, Attachment, ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { attachmentThumbUrl, attachmentUrl } from "../api";
+import { firstImage, ownerAttachments } from "../attachments";
+import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
+import { AttachmentViewer } from "./AttachmentViewer";
 import { actRows } from "../acts";
 import { formatStoryTime, parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { arrangeTimeline, findClashes } from "../timeline";
@@ -35,6 +39,9 @@ interface Props {
   onOpen: (scene: SceneMeta) => void;
   moving?: boolean;
   selectedId?: string | null;
+  /** Every attachment in the novel; each card shows its own. */
+  attachments?: Attachment[];
+  onAttachments?: (sceneId: string, next: Attachment[]) => void;
 }
 
 type BoardItem = { scene: SceneMeta; index: number } | { placeholder: ScenePlaceholder };
@@ -127,8 +134,10 @@ function SortableScene({ scene, disabled, selected, children }: { scene: SceneMe
   </li>;
 }
 
-export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId }: Props) {
+export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ sceneId: string; id: string } | null>(null);
+  const cardAttachments = (scene: SceneMeta) => ownerAttachments(attachments, { scene_id: scene.id });
   const [draft, setDraft] = useState<ScenePatch>({});
   const [busy, setBusy] = useState(false);
   const [moveHint, setMoveHint] = useState<string | null>(null);
@@ -314,6 +323,18 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         <label>Chapter
                           {chapterPicker(draft.chapter_id ?? null, (chapterId) => setDraft({ ...draft, chapter_id: chapterId }), scene.in_text)}
                         </label>
+                        {onAttachments && (
+                          <section className="entry-attachments" aria-label="Attachments">
+                            <h3>Attachments</h3>
+                            <AttachmentStrip
+                              projectId={projectId}
+                              owner={{ scene_id: scene.id }}
+                              attachments={cardAttachments(scene)}
+                              offline={offline}
+                              onChange={(next) => onAttachments(scene.id, next)}
+                            />
+                          </section>
+                        )}
                         <div className="scene-actions">
                           <button className="btn btn-lamp" disabled={busy || offline || !draft.title?.trim()} onClick={() => void save(scene)}>Save</button>
                           <button className="btn btn-quiet" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
@@ -326,6 +347,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                           <span className={`scene-status ${scene.in_text ? "scene-drafted" : "scene-planned"}`}>{scene.in_text ? "In the text" : "Planned"}</span>
                           <span className={`scene-status scene-${scene.status}`}>{scene.status}</span>
                           <h3>{scene.title}</h3>
+                          <CardAttachment attachments={cardAttachments(scene)} onView={(id) => setViewing({ sceneId: scene.id, id })} />
                         </div>
                         {scene.in_text && <><p className="scene-meta">{scene.word_count.toLocaleString()} words</p><p className="scene-excerpt">{scene.excerpt}</p></>}
                         {scene.merged_into && <p className="scene-meta">Merged into {scene.merged_into}</p>}
@@ -362,6 +384,25 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
         );
       })}
       </DndContext>
+      {viewing && (
+        <AttachmentViewer
+          attachments={attachments.filter((a) => a.scene_id === viewing.sceneId && a.kind === "image").sort((a, b) => a.position - b.position)}
+          startId={viewing.id}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </section>
+  );
+}
+
+/** A card's first image as a small thumbnail, or a paperclip and count when it has only PDFs. */
+function CardAttachment({ attachments, onView }: { attachments: Attachment[]; onView: (id: string) => void }) {
+  if (!attachments.length) return null;
+  const image = firstImage(attachments);
+  if (!image) return <AttachmentCount count={attachments.length} />;
+  return (
+    <button type="button" className="scene-thumb" title="View attachments" aria-label="View attachments" onClick={() => onView(image.id)}>
+      <img src={image.has_thumb ? attachmentThumbUrl(image.id) : attachmentUrl(image.id)} alt="" loading="lazy" />
+    </button>
   );
 }

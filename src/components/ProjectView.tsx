@@ -21,6 +21,7 @@ import { TimelineView } from "./TimelineView";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
+import { SubmissionsView } from "./SubmissionsView";
 import { LinkPeek } from "./LinkPeek";
 import { loadBible } from "../sync";
 import { cache } from "../local";
@@ -36,19 +37,21 @@ import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { DIALECTS } from "../../shared/types";
-import type { Act, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { attachmentCounts, deleteConfirm, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
+import type { Act, Attachment, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
-type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "analytics";
-const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "analytics"];
+type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "submissions" | "analytics";
+const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "submissions", "analytics"];
 const VIEW_LABELS = [
   ["write", "Write"],
   ["board", "Corkboard"],
   ["scenes", "Scenes"],
   ["timeline", "Timeline"],
   ["bible", "Story Guide"],
+  ["submissions", "Submissions"],
   ["analytics", "Analytics"],
 ] as const;
 
@@ -323,6 +326,32 @@ export function ProjectView({ projectId, chapterId }: Props) {
     loadBible(projectId)
       .then(({ data }) => setEntriesState(data))
       .catch(() => {});
+  }, [projectId]);
+  // Attachments on story guide entries and scene cards: one list per novel, kept for offline.
+  const [attachments, setAttachmentsState] = useState<Attachment[]>([]);
+  const setOwnerAttachments = useCallback(
+    (owner: AttachmentOwner, next: Attachment[]) =>
+      setAttachmentsState((list) => {
+        const all = replaceOwner(list, owner, next);
+        void cache.setAttachments(projectId, all);
+        return all;
+      }),
+    [projectId],
+  );
+  const sceneAttachmentCounts = useMemo(() => attachmentCounts(attachments.filter((a) => a.scene_id)), [attachments]);
+  useEffect(() => {
+    let live = true;
+    setAttachmentsState([]);
+    api
+      .listAttachments(projectId)
+      .then((list) => {
+        if (!live) return;
+        setAttachmentsState(list);
+        void cache.setAttachments(projectId, list);
+      })
+      .catch(() => cache.attachments(projectId).then((list) => { if (live && list) setAttachmentsState(list); }))
+      .catch(() => {});
+    return () => { live = false; };
   }, [projectId]);
   const index = useMemo(() => entryIndex(entries), [entries]);
   const openLink = useCallback((name: string) => {
@@ -924,9 +953,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
   };
 
   const deleteScene = async (scene: SceneMeta) => {
-    if (!confirm(`Delete the scene plan “${scene.title}”?`)) return;
+    const files = ownerAttachments(attachments, { scene_id: scene.id }).length;
+    if (!confirm(deleteConfirm(`Delete the scene plan “${scene.title}”?`, files))) return;
     try {
       await api.deleteScene(scene.id);
+      // The Worker deletes a card's attachments with it.
+      if (files) setOwnerAttachments({ scene_id: scene.id }, []);
       await reloadScenes();
     } catch (e) {
       alert(describeError(e));
@@ -1425,7 +1457,9 @@ export function ProjectView({ projectId, chapterId }: Props) {
           </div>
         </header>
 
-        {view === "analytics" ? (
+        {view === "submissions" ? (
+          <SubmissionsView projectId={projectId} offline={offline || disconnected} />
+        ) : view === "analytics" ? (
           <AnalyticsView
             projectId={projectId}
             offline={offline || disconnected}
@@ -1447,6 +1481,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
             returnChapter={selected ?? null}
             onReturn={returnToChapter}
             offline={offline}
+            attachments={attachments}
+            onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
           />
         ) : board ? (
           <Corkboard
@@ -1461,6 +1497,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onStatus={(id, value) => void setChapterStatus(id, value)}
             offline={offline || disconnected}
             onAdd={addChapter}
+            attachmentCounts={sceneAttachmentCounts}
           />
         ) : view === "scenes" || view === "timeline" ? (
           scenesError ? (
@@ -1469,7 +1506,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
               <p className="screen-message-detail">{scenesError}</p>
             </div>
           ) : scenes ? (
-            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline}
+            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
               onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} /> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void undoSceneMove()}>Undo</button>
@@ -1489,6 +1526,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
               onMove={(chapterId, sceneIds, movedId) => void reorderScenes(chapterId, sceneIds, movedId)}
               onMoveAcross={(scene, chapterId, beforePassageIndex) => void moveAcrossChapters(scene, chapterId, beforePassageIndex)}
               onOpen={openScene}
+              attachments={attachments}
+              onAttachments={(sceneId, next) => setOwnerAttachments({ scene_id: sceneId }, next)}
             />
             </>
           ) : <div className="screen-message">Loading scene plans…</div>
@@ -1572,6 +1611,10 @@ export function ProjectView({ projectId, chapterId }: Props) {
             name={peek}
             entry={index.get(linkKey(peek)) ?? null}
             offline={offline}
+            attachments={(() => {
+              const entry = index.get(linkKey(peek));
+              return entry ? ownerAttachments(attachments, { entry_id: entry.id }) : [];
+            })()}
             onEdit={(e) => {
               setEntryId(e.id);
               setView("bible");
