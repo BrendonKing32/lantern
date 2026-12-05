@@ -37,6 +37,12 @@
   --prose-leading: 1.78;
   --measure: 34em;
 
+  /* Motion: one easing and a few lengths, so every movement feels related. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-quick: 140ms;
+  --dur-view: 200ms;
+  --dur-panel: 240ms;
+
   --glow: 0.35;
   transition: --glow 1.8s ease;
   color-scheme: dark;
@@ -1166,6 +1172,64 @@ select {
   font-size: 0.9375rem;
 }
 
+/* ---------- movement: views, panels and dialogs arriving ---------- */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+/* The slot under the desk bar that holds Write, Scenes, Story Guide and the rest.
+   It is keyed by view, so it remounts (and settles in) only when the view changes,
+   never when you move between chapters. It lays out like the desk did before it. */
+.view-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+/* The stage itself doesn't move: a transform there would pin the side panels
+   (position: fixed) to it instead of the window while it settles. */
+.view-stage > :not(.history) {
+  animation: view-in var(--dur-view) var(--ease-out) backwards;
+}
+
+/* History, notes, the check, peeks and the AI draft slide in over the page. */
+.history {
+  animation: panel-in var(--dur-panel) var(--ease-out) backwards;
+}
+
+dialog[open] {
+  animation: dialog-in var(--dur-view) var(--ease-out) backwards;
+}
+/* A full-screen dialog just fades: scaling it would show its edges. */
+.milestone-comparison[open] {
+  animation-name: fade-in;
+}
+/* Literal values: older browsers don't pass custom properties to ::backdrop. */
+dialog[open]::backdrop {
+  animation: fade-in 200ms ease-out backwards;
+}
+
 .scrim {
   display: none;
 }
@@ -1404,7 +1468,7 @@ select {
     width: min(19rem, 86vw);
     z-index: 20;
     transform: translateX(-100%);
-    transition: transform 0.25s ease;
+    transition: transform var(--dur-panel) var(--ease-out);
     visibility: hidden;
   }
   .drawer-open .sidebar {
@@ -1485,15 +1549,18 @@ select {
   }
 }
 
+/* Reduced motion, everywhere: things still change, they just don't move. Durations
+   go to almost nothing rather than none, so animationend and transitionend still fire. */
 @media (prefers-reduced-motion: reduce) {
-  :root {
-    transition: none;
-  }
-  .cm-editor .cm-animated-cursor {
-    transition: none;
-  }
-  .sidebar {
-    transition: none;
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -1560,13 +1627,6 @@ select {
 .focus-bar .btn.is-on {
   color: var(--lamp);
   border-color: var(--lamp);
-}
-@media (prefers-reduced-motion: reduce) {
-  .focus-bar,
-  .focus-mode .page-title,
-  .cm-editor .cm-line {
-    transition: none;
-  }
 }
 
 /* ---------- version history ---------- */
@@ -3187,7 +3247,6 @@ select {
   .card,
   .card.is-dragging {
     rotate: none;
-    transition: none;
   }
 }
 
