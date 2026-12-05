@@ -39,7 +39,8 @@ async function removeMilestone(env: Pick<Env, "DB" | "BUCKET">, projectId: strin
   let cursor: string | undefined;
   do {
     const page = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
-    for (const object of page.objects) await env.BUCKET.delete(object.key);
+    // One request per page: R2 deletes up to 1,000 keys at once.
+    if (page.objects.length) await env.BUCKET.delete(page.objects.map((object) => object.key));
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   await env.DB.batch([
