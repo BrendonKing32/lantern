@@ -182,7 +182,7 @@ async function insertScene(env: Env, projectId: string, chapterId: string | null
 export const createProjectScene: Handler = async (req, env, p) => {
   await requireProject(env, p.id);
   // The body is optional: no body makes an unassigned scene.
-  const b = ((await body<{ chapterId?: unknown } | null>(req).catch(() => null)) ?? {}) as { chapterId?: unknown };
+  const b = req.body === null ? {} : await body<{ chapterId?: unknown }>(req);
   const chapterId = b.chapterId === undefined ? null : await chapterIn(env, p.id, b.chapterId);
   return json(await insertScene(env, p.id, chapterId), 201);
 };

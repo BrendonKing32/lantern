@@ -1,11 +1,12 @@
 import type { Attachment, AttachmentUsage } from "../../shared/types";
 import { attachmentKey, attachmentThumbKey, requireProject } from "../db";
 import type { Env } from "../env";
-import { body, HttpError, json, newId, now, type Handler } from "../http";
+import { body, formData as readFormData, HttpError, json, newId, now, type Handler } from "../http";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 const MAX_THUMB_BYTES = 300 * 1024;
+const MAX_REQUEST_BYTES = MAX_FILE_BYTES + MAX_THUMB_BYTES + 128 * 1024;
 const MAX_DIMENSION = 50_000;
 
 interface AttachmentRow extends Omit<Attachment, "kind" | "has_thumb"> {
@@ -178,12 +179,7 @@ export const attachmentUsage: Handler = async (_req, env) => {
 };
 
 export const uploadAttachment: Handler = async (req, env, p) => {
-  let form: FormData;
-  try {
-    form = await req.formData();
-  } catch {
-    throw new HttpError(400, "Send attachment fields as multipart form data");
-  }
+  const form = await readFormData(req, MAX_REQUEST_BYTES);
   const owner = ownerFromForm(form);
   await requireOwner(env, p.id, owner);
   const file = form.get("file");

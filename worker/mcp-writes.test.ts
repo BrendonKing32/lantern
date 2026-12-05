@@ -630,6 +630,18 @@ describe("accepting or discarding Claude's draft", () => {
     expect(db.raw.prepare("SELECT * FROM daily_words").all()).toEqual(wordsBefore);
   });
 
+  it("replays a draft on a chapter larger than 1 MB", async () => {
+    const later = `${OPENING}\n${"The long night went on. ".repeat(90_000)}\n`;
+    expect((await app("PUT", `/api/chapters/${CH}`, { content: later, baseVersion: 4 })).status).toBe(200);
+    const expectedText = later.replace("Mara", "Nell");
+    expect(new TextEncoder().encode(expectedText).length).toBeGreaterThan(2 * 1024 * 1024);
+    const res = await app("POST", `/api/chapters/${CH}/claude-draft/accept`, {
+      baseVersion: 5, draftVersion: 1, mode: "replayed", expectedText,
+    });
+    expect(res.status).toBe(200);
+    expect(bucket.objects.get(KEY)).toBe(expectedText);
+  });
+
   it("replays applicable edits and skips those that no longer fit", async () => {
     await call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] });
     const later = `${OPENING.replace("dark", "rain")}\nThe writer's paragraph.\n`;
