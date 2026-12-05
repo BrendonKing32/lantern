@@ -431,9 +431,18 @@ app and private API protected.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
   **Notes**, **Add note**, **Read aloud**, **Check**, **Scene labels** and grammar checking); **More**
-  keeps Import, **Milestones**, Export, **Share** and **AI changes**. In the sidebar, click the word
+  keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
+- **Lock:** stepping away? Press **Lock** on the shelf, **More → Lock** in a novel, or Ctrl+Alt+L
+  (⌘⌥L on a Mac). Lantern covers every tab on this device until you type your passcode, and stays
+  locked through a reload. You stay signed in to Cloudflare Access, nothing you've written is lost,
+  and it works offline. The first time, Lantern asks you to set a passcode; it's kept only on this
+  device, as a hash. **Lock settings** (on the shelf, or under **More**) changes or removes the
+  passcode and can lock Lantern by itself after 5, 15, 30 or 60 minutes without use. Forgot it?
+  **Forgot your passcode?** signs you out of Cloudflare Access; sign in again and the old passcode is
+  cleared. The lock keeps your pages from a passing glance. It isn't a sign-out, and someone with the
+  browser's developer tools can get past it; for that, sign out of Cloudflare Access.
 - **Milestones:** use **More → Milestones** to save a named copy of every chapter, with an
   optional note. Lantern saves your unsaved writing first; this needs a connection. Rename or
   delete milestones there without changing your chapters. The novel sidebar shows how many words

@@ -4114,6 +4114,86 @@ dialog[open]::backdrop {
   gap: 0.5rem;
 }
 
+/* ---------- lock screen ---------- */
+
+/* Opaque and full-screen, so nothing of the page shows around it. */
+.lock-screen,
+.lock-screen[open] {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--night);
+  color: var(--wick);
+  animation-name: fade-in;
+}
+.lock-screen::backdrop {
+  background: var(--night);
+}
+/* Anything the page opens while locked stays hidden behind the lock. */
+:root.is-locked dialog:not(.lock-screen) {
+  visibility: hidden;
+}
+.lock-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: min(22rem, calc(100vw - 2rem));
+  margin: 22vh auto 0;
+  text-align: center;
+}
+.lock-title {
+  margin: 0;
+  font: 600 1.375rem/1.3 var(--font-prose);
+}
+.lock-note {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+}
+.lock-form {
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+}
+.lock-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--shade);
+  color: var(--wick);
+  font-size: 1rem;
+}
+.lock-form input:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 1px;
+}
+.lock-error {
+  margin: 0;
+  color: var(--rose);
+  font-size: 0.875rem;
+}
+.lock-settings select {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--night);
+  color: var(--wick);
+  font-size: 0.9375rem;
+}
+.lock-settings .lock-remove {
+  margin-right: auto;
+}
+.shelf-lock-settings {
+  margin: 0.75rem 0 0;
+}
+
 /* ---------- Changes by Claude ---------- */
 .visually-hidden {
   position: absolute;

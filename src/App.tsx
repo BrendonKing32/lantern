@@ -5,6 +5,7 @@ import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
 import { ThemeDesigner } from "./components/ThemeDesigner";
 import { SyncNotice } from "./components/SyncNotice";
+import { LockGate } from "./components/LockScreen";
 
 // The novel view brings the editor (CodeMirror, grammar checks, drag-and-drop),
 // which is most of the app's code, so it loads on its own when a novel opens.
@@ -32,6 +33,7 @@ export function App() {
         <ProjectList />
       )}
       <SyncNotice />
+      <LockGate />
     </>
   );
 }
