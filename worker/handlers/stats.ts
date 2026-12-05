@@ -16,16 +16,18 @@ async function dailyGoal(env: Env): Promise<number | null> {
 export const getStats: Handler = async (req, env) => {
   const q = new URL(req.url).searchParams.get("today");
   const today = isDay(q) ? q : now().slice(0, 10);
-  const goal = await dailyGoal(env);
-  const setting = await env.DB.prepare("SELECT value FROM settings WHERE key = 'streak_counts_revision'").first<{ value: string }>();
+  const [goal, setting, { results }] = await Promise.all([
+    dailyGoal(env),
+    env.DB.prepare("SELECT value FROM settings WHERE key = 'streak_counts_revision'").first<{ value: string }>(),
+    env.DB.prepare(
+      `SELECT day, SUM(words) AS words, SUM(revised) AS revised FROM daily_words
+        WHERE day >= ? AND day <= ? GROUP BY day ORDER BY day`,
+    )
+      .bind(shiftDay(today, -400), today)
+      .all<{ day: string; words: number; revised: number }>(),
+  ]);
   const countsRevision = setting?.value === "1";
   // A year back is plenty for the streak; the calendar shows the last 12 weeks.
-  const { results } = await env.DB.prepare(
-    `SELECT day, SUM(words) AS words, SUM(revised) AS revised FROM daily_words
-      WHERE day >= ? AND day <= ? GROUP BY day ORDER BY day`,
-  )
-    .bind(shiftDay(today, -400), today)
-    .all<{ day: string; words: number; revised: number }>();
   const byDay = new Map(results.map((r) => [r.day, r.words]));
   const revisedByDay = new Map(results.map((r) => [r.day, r.revised]));
   const met = (d: string) => (byDay.get(d) ?? 0) >= (goal ?? 1) ||

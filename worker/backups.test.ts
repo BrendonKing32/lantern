@@ -34,7 +34,8 @@ function fakeBucket(initialKeys: string[] = []) {
       };
     }),
     put: vi.fn(async (key: string, value: unknown) => {
-      store(key, value);
+      const saved = value instanceof ReadableStream ? await new Response(value).text() : value;
+      store(key, saved);
       return {};
     }),
     delete: vi.fn(async (keys: string | string[]) => {

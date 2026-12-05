@@ -91,14 +91,17 @@ export function useLabelSnapshot(
     let finished = false;
     let retryTimer: number | undefined;
     const loadLabels = async () => {
+      let before = await api.getChapter(chapterId);
       for (let attempt = 0; attempt < 3 && active; attempt++) {
-        const before = await api.getChapter(chapterId);
         if (!active) return;
         const listing = await api.scenes(projectId);
         if (!active) return;
         const after = await api.getChapter(chapterId);
         if (!active) return;
-        if (before.version !== after.version || before.content !== after.content) continue;
+        if (before.version !== after.version || before.content !== after.content) {
+          before = after;
+          continue;
+        }
         setScenes(listing.scenes);
         setSnapshot({ chapterId, baseline: after.content, scenes: listing.scenes });
         return true;

@@ -67,14 +67,19 @@ export function memoryR2() {
     failPuts: null as RegExp | null,
     async get(key: string) {
       const value = objects.get(key);
-      return value === undefined ? null : { text: async () => value, key, customMetadata: metadata.get(key) };
+      return value === undefined ? null : {
+        text: async () => value,
+        body: new Response(value).body,
+        key,
+        customMetadata: metadata.get(key),
+      };
     },
     async list({ prefix = "" }: { prefix?: string } = {}) {
       return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })), truncated: false };
     },
-    async put(key: string, value: string, options?: { customMetadata?: Record<string, string> }) {
+    async put(key: string, value: string | ReadableStream<Uint8Array>, options?: { customMetadata?: Record<string, string> }) {
       if (this.failPuts?.test(key)) throw new Error(`R2 put failed for ${key}`);
-      objects.set(key, value);
+      objects.set(key, typeof value === "string" ? value : await new Response(value).text());
       if (options?.customMetadata) metadata.set(key, { ...options.customMetadata });
       else metadata.delete(key);
       return { key };

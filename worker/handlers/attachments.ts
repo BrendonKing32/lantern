@@ -188,18 +188,17 @@ export const uploadAttachment: Handler = async (req, env, p) => {
   await requireOwner(env, p.id, owner);
   const file = form.get("file");
   if (!(file instanceof File)) throw new HttpError(400, "file is required");
-  const contentType = fileType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
   if (file.size > MAX_FILE_BYTES) {
     throw new HttpError(413, `That file is ${formatBytes(file.size)}. Attachments can be up to 20 MB.`);
   }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const contentType = fileType(bytes.subarray(0, 16));
   const used = await env.DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS used FROM attachments")
     .first<{ used: number }>();
   const total = used?.used ?? 0;
   if (total + file.size > MAX_TOTAL_BYTES) {
     throw new HttpError(413, `Attachments are using ${formatBytes(total)} of 1 GB. Remove some to make room.`);
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-
   const isImage = contentType.startsWith("image/");
   let thumbBytes: Uint8Array | null = null;
   let thumbType: string | null = null;

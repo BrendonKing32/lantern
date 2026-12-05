@@ -4,6 +4,9 @@ import { api, ApiError, describeError } from "../api";
 import { drafts } from "../local";
 import { chapterText, rememberSaved } from "../sync";
 import { findBookMatches, replaceBookText, type SearchMatch } from "../search";
+import { mapConcurrent } from "../../shared/concurrency";
+
+const CHAPTER_READ_CONCURRENCY = 6;
 
 interface ReplaceItem {
   chapterId: string;
@@ -49,7 +52,8 @@ export function SearchPanel({ chapters, currentChapter, onOpen, onReplaced }: Pr
     setBusy(true);
     setStatus("Searching the book…");
     try {
-      const loaded = await Promise.all(chapters.map(async (chapter) => [chapter.id, await chapterText(chapter.id)] as const));
+      const loaded = await mapConcurrent(chapters, CHAPTER_READ_CONCURRENCY, async (chapter) =>
+        [chapter.id, await chapterText(chapter.id)] as const);
       const missing = loaded.find(([, content]) => content === null);
       if (missing) throw new Error(`Couldn't load “${chapters.find((c) => c.id === missing[0])?.title ?? "a chapter"}” for searching.`);
       const contents = new Map(loaded.map(([id, content]) => [id, content ?? ""]));
@@ -80,15 +84,17 @@ export function SearchPanel({ chapters, currentChapter, onOpen, onReplaced }: Pr
     setPlan(null);
     setReplaceStatus("Checking saved chapters and local drafts…");
     try {
-      const current = new Map(
-        await Promise.all(chapters.map(async (chapter) => [chapter.id, await api.getChapter(chapter.id)] as const)),
-      );
+      const inspected = await mapConcurrent(chapters, CHAPTER_READ_CONCURRENCY, async (chapter) => {
+        const [server, draft] = await Promise.all([
+          api.getChapter(chapter.id),
+          drafts.read(chapter.id),
+        ]);
+        return { chapter, server, draft };
+      });
       const items: ReplaceItem[] = [];
       let total = 0;
-      for (const chapter of chapters) {
-        const server = current.get(chapter.id);
+      for (const { chapter, server, draft } of inspected) {
         if (!server) throw new Error(`Couldn't load “${chapter.title}”.`);
-        const draft = await drafts.read(chapter.id);
         const oldContent = chapter.id === currentChapter?.id
           ? currentChapter.content
           : draft?.content ?? server.content;
