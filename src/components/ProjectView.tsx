@@ -1534,6 +1534,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
           </div>
         </header>
 
+        {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
+        <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
         {view === "submissions" ? (
           <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected}
             onOverdue={setOverdueCount}
@@ -1672,6 +1674,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             controls={editorControls}
           />
         )}
+        </div>
 
         {view === "write" && checkOpen && selected && (
           <CheckPanel

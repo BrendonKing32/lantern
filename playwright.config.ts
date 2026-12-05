@@ -10,6 +10,8 @@ export default defineConfig({
   use: {
     baseURL: UI,
     ...devices["Desktop Chrome"],
+    // Views, panels and dialogs animate in; the tests needn't wait for them.
+    reducedMotion: "reduce",
   },
   webServer: [
     {
