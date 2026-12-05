@@ -1522,6 +1522,11 @@ dialog[open]::backdrop {
     width: 2.75rem;
     height: 2.75rem;
   }
+  /* The desk menus (View, Tools, More) and their items are easy to tap. */
+  .desk-more > summary,
+  .desk-more-menu .btn {
+    min-height: 2.75rem;
+  }
   .icon-btn svg {
     width: 1rem;
     height: 1rem;
@@ -2378,6 +2383,17 @@ dialog[open]::backdrop {
   padding: 0.45rem 0.65rem;
   border-radius: 8px;
   text-align: left;
+}
+/* The View menu stands in for the view switch on tablets (VIEW_MENU in ProjectView).
+   It sits at the left of the bar, so its panel opens from its left edge. */
+.view-menu > .desk-more-menu {
+  right: auto;
+  left: 0;
+}
+.desk-bar .view-menu .desk-more-menu .is-on {
+  color: var(--lamp);
+  border-color: transparent;
+  background: var(--night);
 }
 .desk-more-divider {
   height: 1px;
