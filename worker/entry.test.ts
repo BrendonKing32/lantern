@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "./index";
+import { sqliteD1 } from "./testing/d1";
 
 // Covers what the entry point itself does: routing, authorization and how
 // errors become responses. Feature behavior is tested elsewhere.
@@ -49,7 +50,8 @@ describe("Worker entry point", () => {
   });
 
   it("turns handler HttpErrors into JSON error replies", async () => {
-    const res = await call(env(), "POST", "/api/projects", { body: "{not json" });
+    // A real database, so the lock check before the handler finds no passcode set.
+    const res = await call(env({ DB: sqliteD1() as unknown as Env["DB"] }), "POST", "/api/projects", { body: "{not json" });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Invalid JSON body" });
   });

@@ -5,6 +5,7 @@ import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
 import { ThemeDesigner } from "./components/ThemeDesigner";
 import { SyncNotice } from "./components/SyncNotice";
+import { LockGate, useLocked } from "./components/LockScreen";
 
 // The novel view brings the editor (CodeMirror, grammar checks, drag-and-drop),
 // which is most of the app's code, so it loads on its own when a novel opens.
@@ -15,7 +16,10 @@ const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.Proje
 
 export function App() {
   const { projectId, chapterId, shareToken, changelog, themes } = useRoute();
+  const locked = useLocked();
   if (shareToken) return <PublicShareView token={shareToken} />;
+  // While locked nothing else is mounted, so no writing sits in the page to be uncovered.
+  if (locked) return <LockGate />;
   return (
     <>
       {changelog ? (
@@ -32,6 +36,7 @@ export function App() {
         <ProjectList />
       )}
       <SyncNotice />
+      <LockGate />
     </>
   );
 }

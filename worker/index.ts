@@ -76,13 +76,23 @@ import {
   updateShare,
 } from "./handlers/sharing";
 import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
+import { clearLock, getLock, lockActive, lockNow, requireUnlocked, setLock, unlockLock } from "./handlers/lock";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
 export type { Env } from "./env";
 
 // ---------- router ----------
 
+// Everything else behind Access is refused while this device is locked.
+const openWhileLocked = new Set(["GET /api/lock", "POST /api/lock/unlock", "POST /api/lock/lock"]);
+
 const routes: Array<[string, string, Handler]> = [
+  ["GET", "/api/lock", getLock],
+  ["PUT", "/api/lock", setLock],
+  ["DELETE", "/api/lock", clearLock],
+  ["POST", "/api/lock/unlock", unlockLock],
+  ["POST", "/api/lock/lock", lockNow],
+  ["POST", "/api/lock/active", lockActive],
   ["GET", "/api/projects", listProjects],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
@@ -240,7 +250,10 @@ export default {
       if (publicMatch) return await publicMatch.route.handler(req, env, publicMatch.params);
       const email = await authorize(req, env);
       const match = matchRoute(compiled, req, url.pathname);
-      if (match) return await match.route.handler(req, env, match.params, email);
+      if (match) {
+        if (!openWhileLocked.has(`${req.method} ${url.pathname}`)) await requireUnlocked(req, env);
+        return await match.route.handler(req, env, match.params, email);
+      }
       return json({ error: "Not found" }, 404);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);

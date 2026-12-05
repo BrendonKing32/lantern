@@ -11,6 +11,7 @@ import { ago } from "../when";
 import type { BackupStatus, DeletedProject, ProjectSummary, SubmissionsDue } from "../../shared/types";
 import { backupNotice } from "../backupStatus";
 import { localDay } from "../when";
+import { openLockSettings, requestLock } from "../lock";
 
 /** "2 replies overdue · 1 to send", or "" with nothing due. */
 export function dueLine(due: SubmissionsDue | undefined): string {
@@ -116,6 +117,9 @@ export function ProjectList() {
             Claude
           </button>
         )}
+        <button className="btn btn-quiet" title="Cover Lantern until you type your passcode (Ctrl+Alt+L)" onClick={requestLock}>
+          Lock
+        </button>
       </header>
       {claudeOpen && <ClaudePanel onClose={() => setClaudeOpen(false)} />}
 
@@ -217,6 +221,12 @@ export function ProjectList() {
       {!projects && !error && <p className="shelf-empty">Opening your shelf…</p>}
 
       {backups && !offline && <BackupLine status={backups} />}
+
+      <p className="shelf-lock-settings">
+        <button type="button" className="btn btn-quiet" onClick={openLockSettings}>
+          Lock settings
+        </button>
+      </p>
     </div>
   );
 }

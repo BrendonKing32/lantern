@@ -36,6 +36,7 @@ import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
+import { openLockSettings, requestLock } from "../lock";
 import { DIALECTS } from "../../shared/types";
 import { attachmentCounts, deleteConfirm, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Act, Attachment, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
@@ -1562,6 +1563,26 @@ export function ProjectView({ projectId, chapterId }: Props) {
                     {toolItems}
                   </>
                 )}
+                <span className="desk-more-divider" />
+                <button
+                  className="btn btn-quiet"
+                  title="Cover Lantern until you type your passcode (Ctrl+Alt+L)"
+                  onClick={() => {
+                    closeDeskMenus();
+                    requestLock();
+                  }}
+                >
+                  Lock
+                </button>
+                <button
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    closeDeskMenus();
+                    openLockSettings();
+                  }}
+                >
+                  Lock settings
+                </button>
               </div>
             </details>
             {!themeInMore && <ThemePicker />}
