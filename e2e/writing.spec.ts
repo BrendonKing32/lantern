@@ -56,3 +56,23 @@ test("asks which version to keep when another device saved first", async ({ brow
   // The desk's version went into History rather than being lost.
   expect(await historyTexts(request, chapter.chapterId)).toContain("It was a dark night. From the desk.");
 });
+
+test("fades the top bar while typing and keeps writing tools in a Tools menu", async ({ page, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  await openChapter(page, chapter);
+  const bar = page.locator(".desk-bar");
+
+  await typeAtEnd(page, " The rain came down.");
+  await expect(bar).toHaveClass(/is-quiet/);
+  await expect(bar).toHaveCSS("opacity", "0");
+
+  await bar.hover();
+  await expect(bar).toHaveCSS("opacity", "1");
+
+  await page.getByText("Tools", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "History" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
+  await page.getByText("More", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "History" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Export" })).toBeVisible();
+});

@@ -188,6 +188,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const renameProjectRef = useRef<HTMLButtonElement>(null);
   const moreMenuRef = useRef<HTMLDetailsElement>(null);
+  const toolsMenuRef = useRef<HTMLDetailsElement>(null);
   const [renamingTitle, setRenamingTitle] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -260,13 +261,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [drawerOpen]);
   useEffect(() => {
+    const menus = () => [moreMenuRef.current, toolsMenuRef.current];
     const closeOnOutsideClick = (event: PointerEvent) => {
-      const menu = moreMenuRef.current;
-      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+      for (const menu of menus()) {
+        if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+      }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      const menu = moreMenuRef.current;
-      if (event.key === "Escape" && menu?.open) {
+      if (event.key !== "Escape") return;
+      const menu = menus().find((m) => m?.open);
+      if (menu) {
         menu.open = false;
         menu.querySelector("summary")?.focus();
       }
@@ -299,6 +303,11 @@ export function ProjectView({ projectId, chapterId }: Props) {
   });
   const closeMoreMenu = () => {
     if (moreMenuRef.current) moreMenuRef.current.open = false;
+    if (toolsMenuRef.current) toolsMenuRef.current.open = false;
+  };
+  // Opening one menu closes the other.
+  const closeSiblingMenu = (self: HTMLDetailsElement, other: HTMLDetailsElement | null) => {
+    if (self.open && other) other.open = false;
   };
   // Where the writer was when they left the editor, so the story guide can send them back.
   const leftAt = useRef<{ chapterId: string; place: EditorPlace } | null>(null);
@@ -746,6 +755,31 @@ export function ProjectView({ projectId, chapterId }: Props) {
     };
   }, [focus]);
 
+  // While the writer types, the top bar fades; moving the pointer, clicking or tabbing brings it back.
+  const [typing, setTyping] = useState(false);
+  const quietBar = typing && view === "write" && !focus && !phone;
+  useEffect(() => {
+    if (view !== "write" || focus || phone) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key === "Escape" || e.key === "Shift") return;
+      if (e.target instanceof Element && e.target.closest(".cm-editor")) setTyping(true);
+    };
+    const wake = (e: PointerEvent) => {
+      if (e.type === "pointermove" && e.pointerType !== "mouse") return;
+      if (e.type === "pointermove" && e.clientY > 90) return;
+      setTyping(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      setTyping(false);
+    };
+  }, [view, focus, phone]);
+
   const addChapter = async () => {
     try {
       const ch = await api.createChapter(projectId, `Chapter ${chapters.length + 1}`);
@@ -1165,6 +1199,103 @@ export function ProjectView({ projectId, chapterId }: Props) {
   // A save problem keeps the foot bar in view: focus mode must never hide that writing isn't safe.
   const saveTrouble = save.state === "error" || save.state === "conflict" || save.state === "offline" || save.state === "signedout";
 
+  const toolItems = (
+    <>
+        <button
+          className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
+          aria-pressed={historyOpen}
+          onClick={() => {
+            closeMoreMenu();
+            setPeek(null);
+            setScenePeek(null);
+            setCheckOpen(false);
+            setNotesOpen(false);
+            setHistoryOpen((h) => !h);
+          }}
+        >
+          History
+        </button>
+        <button
+          className={`btn btn-quiet${notesOpen ? " is-on" : ""}`}
+          aria-pressed={notesOpen}
+          disabled={!selected}
+          onClick={() => {
+            closeMoreMenu();
+            setPeek(null);
+            setScenePeek(null);
+            setCheckOpen(false);
+            setHistoryOpen(false);
+            setNotesOpen((open) => !open);
+          }}
+        >
+          Notes
+        </button>
+        <button className="btn btn-quiet" disabled={!selected} onClick={() => {
+          closeMoreMenu();
+          editorControls.current?.addNote?.();
+        }}>
+          Add note
+        </button>
+        <button
+          className="btn btn-quiet"
+          disabled={!selected || readAloudBlocked !== null}
+          title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
+          onClick={() => {
+            closeMoreMenu();
+            editorControls.current?.readAloud?.();
+          }}
+        >
+          Read aloud
+        </button>
+        <button
+          className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
+          aria-pressed={checkOpen}
+          title="Check this chapter against the story guide"
+          onClick={() => {
+            closeMoreMenu();
+            setPeek(null);
+            setScenePeek(null);
+            setHistoryOpen(false);
+            setNotesOpen(false);
+            setCheckOpen((c) => !c);
+          }}
+        >
+          Check
+        </button>
+        <span className="desk-more-divider" />
+        <button
+          className={`btn btn-quiet${sceneLabelsOn ? " is-on" : ""}`}
+          aria-pressed={sceneLabelsOn}
+          onClick={() => {
+            closeMoreMenu();
+            setSceneLabelsOn((on) => !on);
+          }}
+        >
+          Scene labels
+        </button>
+        <select
+          className={`theme-picker grammar-picker desk-more-select${grammarOn ? " is-on" : ""}`}
+          aria-label="Grammar checking"
+          title="Underline grammar and spelling problems (checked on this device by Harper)"
+          value={grammarOn ? dialect : "off"}
+          onChange={(e) => {
+            closeMoreMenu();
+            const v = e.target.value;
+            if (v === "off") return setGrammarOn(false);
+            void changeDialect(v as Dialect);
+            setGrammarOn(true);
+          }}
+        >
+          <option value="off">Grammar off</option>
+          {DIALECTS.map((d) => (
+            <option key={d.id} value={d.id}>
+              Grammar: {d.name}
+            </option>
+          ))}
+        </select>
+    </>
+  );
+
   return (
     <div className={`workspace${drawerOpen ? " drawer-open" : ""}${focus ? " focus-mode" : ""}${focus && typewriterOn ? " typewriter" : ""}${focus && !stirred ? " focus-calm" : ""}`}>
       <aside id="novel-sidebar" ref={sidebarRef} className="sidebar" aria-label="Novel" role={drawerOpen ? "dialog" : undefined} aria-modal={drawerOpen || undefined}>
@@ -1207,16 +1338,20 @@ export function ProjectView({ projectId, chapterId }: Props) {
           </div>
         )}
         {offline && <p className="offline-note">Offline. Writing is kept on this device and saves when you reconnect.</p>}
-        <p className="book-count">{bookWords.toLocaleString()} words in {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}</p>
-        <TargetMeter
-          project={detail.project}
-          words={bookWords}
-          onChange={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
-        />
-        {milestones[0] && <p className="book-count">
-          Since {milestones[0].name}: {bookWords - milestones[0].word_count >= 0 ? "+" : ""}
-          {(bookWords - milestones[0].word_count).toLocaleString()} words
-        </p>}
+        <details className="book-progress">
+          <summary className="book-count">
+            {bookWords.toLocaleString()} words in {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}
+          </summary>
+          <TargetMeter
+            project={detail.project}
+            words={bookWords}
+            onChange={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
+          />
+          {milestones[0] && <p className="book-count">
+            Since {milestones[0].name}: {bookWords - milestones[0].word_count >= 0 ? "+" : ""}
+            {(bookWords - milestones[0].word_count).toLocaleString()} words
+          </p>}
+        </details>
 
         <ChapterList
           chapters={chapters}
@@ -1281,7 +1416,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
       <button className="scrim" aria-label="Close chapters" onClick={closeDrawer} tabIndex={-1} />
 
       <main className="desk" inert={drawerOpen}>
-        <header className="desk-bar">
+        <header className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
           <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             Chapters
           </button>
@@ -1300,8 +1435,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
           <div className="desk-actions">
             {!phone && searchButton}
             {!phone && focusButton}
-            <details className="desk-more" ref={moreMenuRef}>
-              <summary className={`btn btn-quiet${historyOpen || checkOpen || grammarOn ? " is-on" : ""}${unseenChanges > 0 ? " has-news" : ""}`}>
+            {view === "write" && !phone && (
+              <details className="desk-more" ref={toolsMenuRef} onToggle={(e) => closeSiblingMenu(e.currentTarget, moreMenuRef.current)}>
+                <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammarOn ? " is-on" : ""}`}>
+                  Tools
+                </summary>
+                <div className="desk-more-menu">{toolItems}</div>
+              </details>
+            )}
+            <details className="desk-more" ref={moreMenuRef} onToggle={(e) => closeSiblingMenu(e.currentTarget, toolsMenuRef.current)}>
+              <summary className={`btn btn-quiet${unseenChanges > 0 ? " has-news" : ""}`}>
                 More
                 {unseenChanges > 0 && <span className="visually-hidden"> ({unseenChanges} new AI changes)</span>}
               </summary>
@@ -1376,101 +1519,10 @@ export function ProjectView({ projectId, chapterId }: Props) {
                     )}
                   </button>
                 )}
-                {view === "write" && (
+                {view === "write" && phone && (
                   <>
                     <span className="desk-more-divider" />
-                    <button
-                      className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
-                      aria-pressed={historyOpen}
-                      onClick={() => {
-                        closeMoreMenu();
-                        setPeek(null);
-                        setScenePeek(null);
-                        setCheckOpen(false);
-                        setNotesOpen(false);
-                        setHistoryOpen((h) => !h);
-                      }}
-                    >
-                      History
-                    </button>
-                    <button
-                      className={`btn btn-quiet${notesOpen ? " is-on" : ""}`}
-                      aria-pressed={notesOpen}
-                      disabled={!selected}
-                      onClick={() => {
-                        closeMoreMenu();
-                        setPeek(null);
-                        setScenePeek(null);
-                        setCheckOpen(false);
-                        setHistoryOpen(false);
-                        setNotesOpen((open) => !open);
-                      }}
-                    >
-                      Notes
-                    </button>
-                    <button className="btn btn-quiet" disabled={!selected} onClick={() => {
-                      closeMoreMenu();
-                      editorControls.current?.addNote?.();
-                    }}>
-                      Add note
-                    </button>
-                    <button
-                      className="btn btn-quiet"
-                      disabled={!selected || readAloudBlocked !== null}
-                      title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
-                      onClick={() => {
-                        closeMoreMenu();
-                        editorControls.current?.readAloud?.();
-                      }}
-                    >
-                      Read aloud
-                    </button>
-                    <button
-                      className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
-                      aria-pressed={checkOpen}
-                      title="Check this chapter against the story guide"
-                      onClick={() => {
-                        closeMoreMenu();
-                        setPeek(null);
-                        setScenePeek(null);
-                        setHistoryOpen(false);
-                        setNotesOpen(false);
-                        setCheckOpen((c) => !c);
-                      }}
-                    >
-                      Check
-                    </button>
-                    <span className="desk-more-divider" />
-                    <button
-                      className={`btn btn-quiet${sceneLabelsOn ? " is-on" : ""}`}
-                      aria-pressed={sceneLabelsOn}
-                      onClick={() => {
-                        closeMoreMenu();
-                        setSceneLabelsOn((on) => !on);
-                      }}
-                    >
-                      Scene labels
-                    </button>
-                    <select
-                      className={`theme-picker grammar-picker desk-more-select${grammarOn ? " is-on" : ""}`}
-                      aria-label="Grammar checking"
-                      title="Underline grammar and spelling problems (checked on this device by Harper)"
-                      value={grammarOn ? dialect : "off"}
-                      onChange={(e) => {
-                        closeMoreMenu();
-                        const v = e.target.value;
-                        if (v === "off") return setGrammarOn(false);
-                        void changeDialect(v as Dialect);
-                        setGrammarOn(true);
-                      }}
-                    >
-                      <option value="off">Grammar off</option>
-                      {DIALECTS.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          Grammar: {d.name}
-                        </option>
-                      ))}
-                    </select>
+                    {toolItems}
                   </>
                 )}
               </div>
@@ -1829,18 +1881,20 @@ export function ProjectView({ projectId, chapterId }: Props) {
               {save.state === "error" && save.detail ? `Not saved: ${save.detail}` : STATUS_TEXT[save.state]}
             </span>
           )}
-          <span className="desk-spacer" />
           {view !== "write" ? (
             <span>{bookWords.toLocaleString()} words in the book</span>
           ) : (
             selected && <span>{wordsFor(selected).toLocaleString()} words</span>
           )}
-          {!phone && sessionWords > 0 && <span className="session">+{sessionWords.toLocaleString()} this session</span>}
-          {!phone && today?.goal && (
-            <span className={Math.max(0, today.words) >= today.goal ? "session" : undefined}>
+          {/* Today's goal when there is one, otherwise this session; the other is in the tooltip. */}
+          {!phone && today?.goal ? (
+            <span
+              className={Math.max(0, today.words) >= today.goal ? "session" : undefined}
+              title={sessionWords > 0 ? `+${sessionWords.toLocaleString()} this session` : undefined}
+            >
               {Math.max(0, today.words).toLocaleString()} / {today.goal.toLocaleString()} today
             </span>
-          )}
+          ) : !phone && sessionWords > 0 && <span className="session">+{sessionWords.toLocaleString()} this session</span>}
         </footer>
       </main>
     </div>

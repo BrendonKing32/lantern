@@ -51,7 +51,7 @@ test("opens More → Share and keeps the dialog open until the writer closes it"
 
   const heading = page.getByRole("heading", { name: "Share “The Harbour”" });
   const openShare = async () => {
-    await page.locator(".desk-more summary").click();
+    await page.locator(".desk-more summary", { hasText: "More" }).click();
     await page.getByRole("button", { name: "Share", exact: true }).click();
     await expect(heading).toBeVisible();
   };
