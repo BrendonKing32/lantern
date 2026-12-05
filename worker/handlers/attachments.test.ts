@@ -208,7 +208,7 @@ describe("attachment storage", () => {
     const image = await request("GET", `/api/attachments/${firstAttachment.id}`);
     expect(image.headers.get("content-type")).toBe("image/jpeg");
     expect(image.headers.get("content-disposition")).toContain("inline;");
-    expect(image.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect(image.headers.get("cache-control")).toBe("private, max-age=2592000, immutable");
     expect(image.headers.get("x-content-type-options")).toBe("nosniff");
     expect(image.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     const etag = image.headers.get("etag")!;
@@ -225,6 +225,7 @@ describe("attachment storage", () => {
     expect(pdf.headers.get("content-security-policy")).toBeNull();
     const thumb = await request("GET", `/api/attachments/${firstAttachment.id}/thumb`);
     expect(thumb.headers.get("content-type")).toBe("image/webp");
+    expect(thumb.headers.get("cache-control")).toBe("private, max-age=2592000, immutable");
     expect((await request("GET", `/api/attachments/${secondAttachment.id}/thumb`)).status).toBe(404);
 
     const caption = await request("PATCH", `/api/attachments/${firstAttachment.id}`, JSON.stringify({ caption: "  New caption " }));

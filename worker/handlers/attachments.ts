@@ -307,7 +307,7 @@ async function serveFile(req: Request, env: Env, attachment: Attachment, thumb: 
     "content-type": contentType,
     "content-disposition": disposition(attachment.name, !thumb && new URL(req.url).searchParams.get("download") === "1" ? "attachment" : "inline"),
     "x-content-type-options": "nosniff",
-    "cache-control": "private, max-age=31536000, immutable",
+    "cache-control": "private, max-age=2592000, immutable",
   });
   if (contentType.startsWith("image/")) headers.set("content-security-policy", "default-src 'none'; sandbox");
   if (object.httpEtag) headers.set("etag", object.httpEtag);
