@@ -57,6 +57,15 @@ const VIEW_LABELS = [
 
 /** Keep in step with the compact desk bar in styles.css. */
 const THEME_IN_MORE = "(max-width: 1439px)";
+/**
+ * Where the seven views don't fit in the switch beside Search, Focus, Tools and
+ * More, they go in a View menu (docs/design/tablet-view-menu.md): tablets in
+ * portrait, with Chapters, and small tablets in landscape, beside the sidebar.
+ * Phones keep the views under More. Keep in step with .view-menu in styles.css.
+ */
+const VIEW_MENU = "(min-width: 601px) and (max-width: 999px), (min-width: 1025px) and (max-width: 1169px)";
+
+const overdueWords = (count: number) => `${count} ${count === 1 ? "reply" : "replies"} overdue`;
 
 /** Where the shelf asks a novel to open, once. */
 export const openViewKey = (projectId: string) => `lantern:open-view:${projectId}`;
@@ -175,7 +184,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
   // picker moves into More so the bar stays one row. It's as wide as its longest
   // theme name, so it costs more room than any button.
   const [themeInMore, setThemeInMore] = useState(() => window.matchMedia(THEME_IN_MORE).matches);
+  const [viewMenu, setViewMenu] = useState(() => window.matchMedia(VIEW_MENU).matches);
   const [editingChapter, setEditingChapter] = useState<string | null>(null);
+  useEffect(() => {
+    const media = window.matchMedia(VIEW_MENU);
+    const onChange = () => setViewMenu(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
   useEffect(() => {
     const media = window.matchMedia(THEME_IN_MORE);
     const onChange = () => setThemeInMore(media.matches);
@@ -197,6 +213,9 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const renameProjectRef = useRef<HTMLButtonElement>(null);
   const moreMenuRef = useRef<HTMLDetailsElement>(null);
   const toolsMenuRef = useRef<HTMLDetailsElement>(null);
+  const viewMenuRef = useRef<HTMLDetailsElement>(null);
+  // The desk bar's menus: View (tablets), Tools and More. One is open at a time.
+  const deskMenus = () => [viewMenuRef.current, toolsMenuRef.current, moreMenuRef.current];
   const [renamingTitle, setRenamingTitle] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -269,15 +288,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [drawerOpen]);
   useEffect(() => {
-    const menus = () => [moreMenuRef.current, toolsMenuRef.current];
     const closeOnOutsideClick = (event: PointerEvent) => {
-      for (const menu of menus()) {
+      for (const menu of deskMenus()) {
         if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      const menu = menus().find((m) => m?.open);
+      const menu = deskMenus().find((m) => m?.open);
       if (menu) {
         menu.open = false;
         menu.querySelector("summary")?.focus();
@@ -309,18 +327,18 @@ export function ProjectView({ projectId, chapterId }: Props) {
       return "write";
     }
   });
-  const closeMoreMenu = () => {
-    if (moreMenuRef.current) moreMenuRef.current.open = false;
-    if (toolsMenuRef.current) toolsMenuRef.current.open = false;
+  const closeDeskMenus = () => {
+    for (const menu of deskMenus()) if (menu) menu.open = false;
   };
-  // Opening one menu closes the other.
-  const closeSiblingMenu = (self: HTMLDetailsElement, other: HTMLDetailsElement | null) => {
-    if (self.open && other) other.open = false;
+  // Opening one menu closes the others.
+  const closeSiblingMenus = (self: HTMLDetailsElement) => {
+    if (!self.open) return;
+    for (const menu of deskMenus()) if (menu && menu !== self) menu.open = false;
   };
   // Where the writer was when they left the editor, so the story guide can send them back.
   const leftAt = useRef<{ chapterId: string; place: EditorPlace } | null>(null);
   const setView = (v: View) => {
-    closeMoreMenu();
+    closeDeskMenus();
     if (view === "write" && v !== "write") {
       const place = editorControls.current?.place();
       leftAt.current = place && selected ? { chapterId: selected.id, place } : null;
@@ -666,7 +684,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const enterFocus = () => {
     if (!selected) return;
     if (view !== "write") setView("write");
-    closeMoreMenu();
+    closeDeskMenus();
     if (drawerOpen) setDrawerOpen(false);
     setHistoryOpen(false);
     setNotesOpen(false);
@@ -1184,10 +1202,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
     >
       {label}
       {v === "submissions" && overdueCount > 0 && (
-        <span className="view-count" aria-label={`, ${overdueCount} ${overdueCount === 1 ? "reply" : "replies"} overdue`}>{overdueCount}</span>
+        <span className="view-count" aria-label={`, ${overdueWords(overdueCount)}`}>{overdueCount}</span>
       )}
     </button>
   ));
+  // Search has its own button, so while it's open the View menu names no view.
+  const currentViewLabel = VIEW_LABELS.find(([v]) => v === view)?.[1];
   const searchButton = (
     <button
       className={`btn btn-quiet${view === "search" ? " is-on" : ""}`}
@@ -1213,7 +1233,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
           aria-pressed={historyOpen}
           onClick={() => {
-            closeMoreMenu();
+            closeDeskMenus();
             setPeek(null);
             setScenePeek(null);
             setCheckOpen(false);
@@ -1228,7 +1248,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           aria-pressed={notesOpen}
           disabled={!selected}
           onClick={() => {
-            closeMoreMenu();
+            closeDeskMenus();
             setPeek(null);
             setScenePeek(null);
             setCheckOpen(false);
@@ -1239,7 +1259,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           Notes
         </button>
         <button className="btn btn-quiet" disabled={!selected} onClick={() => {
-          closeMoreMenu();
+          closeDeskMenus();
           editorControls.current?.addNote?.();
         }}>
           Add note
@@ -1249,7 +1269,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           disabled={!selected || readAloudBlocked !== null}
           title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
           onClick={() => {
-            closeMoreMenu();
+            closeDeskMenus();
             editorControls.current?.readAloud?.();
           }}
         >
@@ -1260,7 +1280,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           aria-pressed={checkOpen}
           title="Check this chapter against the story guide"
           onClick={() => {
-            closeMoreMenu();
+            closeDeskMenus();
             setPeek(null);
             setScenePeek(null);
             setHistoryOpen(false);
@@ -1275,7 +1295,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           className={`btn btn-quiet${sceneLabelsOn ? " is-on" : ""}`}
           aria-pressed={sceneLabelsOn}
           onClick={() => {
-            closeMoreMenu();
+            closeDeskMenus();
             setSceneLabelsOn((on) => !on);
           }}
         >
@@ -1287,7 +1307,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           title="Underline grammar and spelling problems (checked on this device by Harper)"
           value={grammarOn ? dialect : "off"}
           onChange={(e) => {
-            closeMoreMenu();
+            closeDeskMenus();
             const v = e.target.value;
             if (v === "off") return setGrammarOn(false);
             void changeDialect(v as Dialect);
@@ -1428,7 +1448,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
           <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             Chapters
           </button>
-          {!phone && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
+          {!phone && viewMenu && (
+            <details className="desk-more view-menu" ref={viewMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
+              <summary className={`btn btn-quiet${overdueCount > 0 ? " has-news" : ""}`}>
+                {currentViewLabel ? <><span className="visually-hidden">View: </span>{currentViewLabel}</> : "View"}
+                {overdueCount > 0 && <span className="visually-hidden"> ({overdueWords(overdueCount)})</span>}
+              </summary>
+              <div className="desk-more-menu" role="group" aria-label="View">{viewButtons}</div>
+            </details>
+          )}
+          {!phone && !viewMenu && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
           {phone && view === "write" && selected && (
             <button
               className={`btn${readOnly ? " btn-quiet" : " btn-lamp"}`}
@@ -1444,14 +1473,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
             {!phone && searchButton}
             {!phone && focusButton}
             {view === "write" && !phone && (
-              <details className="desk-more" ref={toolsMenuRef} onToggle={(e) => closeSiblingMenu(e.currentTarget, moreMenuRef.current)}>
+              <details className="desk-more" ref={toolsMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
                 <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammarOn ? " is-on" : ""}`}>
                   Tools
                 </summary>
                 <div className="desk-more-menu">{toolItems}</div>
               </details>
             )}
-            <details className="desk-more" ref={moreMenuRef} onToggle={(e) => closeSiblingMenu(e.currentTarget, toolsMenuRef.current)}>
+            <details className="desk-more" ref={moreMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
               <summary className={`btn btn-quiet${unseenChanges > 0 ? " has-news" : ""}`}>
                 More
                 {unseenChanges > 0 && <span className="visually-hidden"> ({unseenChanges} new AI changes)</span>}
@@ -1477,7 +1506,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                   disabled={offline}
                   title={offline ? "Importing needs a connection" : undefined}
                   onClick={() => {
-                    closeMoreMenu();
+                    closeDeskMenus();
                     setImportOpen(true);
                   }}
                 >
@@ -1486,7 +1515,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                 <button
                   className="btn btn-quiet"
                   onClick={() => {
-                    closeMoreMenu();
+                    closeDeskMenus();
                     setMilestonesOpen(true);
                     void refreshMilestones().catch(() => {});
                   }}
@@ -1496,7 +1525,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                 <button
                   className="btn btn-quiet"
                   onClick={() => {
-                    closeMoreMenu();
+                    closeDeskMenus();
                     setExportOpen(true);
                   }}
                 >
@@ -1506,7 +1535,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                   <button
                     className="btn btn-quiet"
                     onClick={() => {
-                      closeMoreMenu();
+                      closeDeskMenus();
                       setShareOpen(true);
                     }}
                   >
@@ -1517,7 +1546,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                   <button
                     className="btn btn-quiet"
                     onClick={() => {
-                      closeMoreMenu();
+                      closeDeskMenus();
                       setChangesOpen(true);
                     }}
                   >

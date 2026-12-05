@@ -448,6 +448,8 @@ app and private API protected.
 - **On phones** (600px wide or less), chapters open for reading so the keyboard stays away.
   Tap **Edit** for a quick change and **Done** to go back to reading; saving works as usual.
   The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
+- **On tablets in portrait** (and smaller tablets in landscape), the views are in the **View** menu at the left of the desk bar. It
+  shows the view you're in, and a dot on it means submission replies are overdue.
 - **Rename** a chapter or the novel: double-click its title, or use the pencil button.
 - **Reorder** chapters: drag the handle beside a chapter, or focus the handle and use Space plus the arrow keys.
 - **Acts:** group chapters into acts, parts or any buckets you like. **Add act** puts every
