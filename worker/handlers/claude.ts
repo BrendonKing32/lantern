@@ -34,7 +34,7 @@ export const testAi: Handler = async (_req, env) => {
 export const checkChapterHandler: Handler = async (req, env, p) => {
   const row = await getChapterRow(env, p.id);
   const project = await requireProject(env, row.project_id);
-  const b = await body<{ content?: unknown }>(req);
+  const b = await body<{ content?: unknown }>(req, MAX_CHAPTER_BYTES * 6 + 64 * 1024);
   let content: string;
   if (typeof b.content === "string") {
     if (new TextEncoder().encode(b.content).length > MAX_CHAPTER_BYTES) throw new HttpError(413, "Chapter is too large (5 MB limit)");
@@ -70,7 +70,7 @@ export const checkChapterHandler: Handler = async (req, env, p) => {
 // The suggestion is returned for review; this endpoint never creates an entry.
 export const draftBibleEntryHandler: Handler = async (req, env, p) => {
   const row = await getChapterRow(env, p.id);
-  const b = await body<{ content?: unknown; quote?: unknown }>(req);
+  const b = await body<{ content?: unknown; quote?: unknown }>(req, MAX_CHAPTER_BYTES * 6 + 64 * 1024);
   let content: string;
   if (typeof b.content === "string") {
     if (new TextEncoder().encode(b.content).length > MAX_CHAPTER_BYTES) throw new HttpError(413, "Chapter is too large (5 MB limit)");
@@ -107,7 +107,7 @@ export const draftBibleEntryHandler: Handler = async (req, env, p) => {
 // seconds so the connection stays open while Claude reads the book.
 export const checkBook: Handler = async (req, env, p) => {
   const project = await requireProject(env, p.id);
-  const b = await body<{ overrides?: unknown }>(req);
+  const b = await body<{ overrides?: unknown }>(req, 8 * 1024 * 1024);
   const overrides = new Map<string, string>();
   if (b.overrides && typeof b.overrides === "object") {
     for (const [id, text] of Object.entries(b.overrides as Record<string, unknown>)) {

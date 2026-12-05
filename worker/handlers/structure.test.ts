@@ -28,6 +28,22 @@ const request = (method: string, path: string, payload?: unknown) => worker.fetc
   }), env,
 );
 
+describe("POST /api/projects/:id/scenes", () => {
+  it("allows no body but rejects malformed JSON", async () => {
+    const empty = await request("POST", "/api/projects/p/scenes");
+    expect(empty.status).toBe(201);
+    const scene = await empty.json() as { chapter_id: string | null };
+    expect(scene.chapter_id).toBeNull();
+
+    const malformed = await worker.fetch(new Request("https://lantern.test/api/projects/p/scenes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    }), env);
+    expect(malformed.status).toBe(400);
+  });
+});
+
 describe("GET /api/projects/:id/structure", () => {
   it("measures the saved text and the scene cards", async () => {
     expect((await request("PUT", "/api/chapters/a", { content: "One two three.\n\n***\n\nFour five.", baseVersion: 0 })).status).toBe(200);

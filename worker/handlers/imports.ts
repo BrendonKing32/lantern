@@ -5,6 +5,7 @@ import { body, cleanTitle, HttpError, json, now, type Handler } from "../http";
 
 export const MAX_IMPORT_CHAPTERS = 500;
 export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+const MAX_IMPORT_REQUEST_BYTES = 64 * 1024 * 1024;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOO_LARGE = "This manuscript is larger than Lantern can import at once (20 MB of text or 500 chapters). " +
@@ -109,7 +110,7 @@ async function earlier(env: Env, importId: string, hash: string): Promise<Import
  * writing: no daily words, writing activity or History.
  */
 export const importManuscript: Handler = async (req, env) => {
-  const raw = await body<unknown>(req);
+  const raw = await body<unknown>(req, MAX_IMPORT_REQUEST_BYTES);
   const input = parse(raw);
   const hash = await sha256(JSON.stringify(input));
   const done = await earlier(env, input.importId, hash);

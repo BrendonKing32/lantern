@@ -133,7 +133,7 @@ export const saveChapter: Handler = async (req, env, p) => {
     writtenAt?: unknown;
     localHour?: unknown;
     localWeekday?: unknown;
-  }>(req);
+  }>(req, MAX_CHAPTER_BYTES * 12 + 64 * 1024);
   if (typeof b.content !== "string") throw new HttpError(400, "content must be a string");
   const reason: SnapshotReason =
     b.snapshot === "restore" || b.snapshot === "conflict" || b.snapshot === "replace" ? b.snapshot : "auto";
