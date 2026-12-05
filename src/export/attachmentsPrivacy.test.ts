@@ -1,5 +1,5 @@
 import { strFromU8, unzipSync } from "fflate";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Attachment, ChapterMeta, ProjectDetail } from "../../shared/types";
 import { api } from "../api";
 import { chapterTexts, exportBook, type ExportFormat } from "./index";
@@ -10,7 +10,15 @@ vi.mock("../sync", () => ({
   loadChapter: async () => ({ data: { content: manuscript }, offline: false }),
 }));
 
+// The docx stamps its creation time to the second; freeze the clock so two
+// exports compare equal even when they straddle a second boundary.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

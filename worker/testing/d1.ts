@@ -79,9 +79,11 @@ export function memoryR2() {
       else metadata.delete(key);
       return { key };
     },
-    async delete(key: string) {
-      objects.delete(key);
-      metadata.delete(key);
+    async delete(keys: string | string[]) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        objects.delete(key);
+        metadata.delete(key);
+      }
     },
   };
 }
