@@ -53,7 +53,11 @@ export const getClaudeDraft: Handler = async (_req, env, p) => {
  * the draft version the author reviewed, so neither changes unseen.
  */
 export const acceptClaudeDraft: Handler = async (req, env, p) => {
-  const b = await body<{ baseVersion?: unknown; draftVersion?: unknown; mode?: unknown; expectedText?: unknown }>(req);
+  const b = await body<{ baseVersion?: unknown; draftVersion?: unknown; mode?: unknown; expectedText?: unknown }>(
+    req,
+    // A replay sends the whole reviewed chapter back as expectedText.
+    MAX_CHAPTER_BYTES * 6 + 64 * 1024,
+  );
   if (typeof b.baseVersion !== "number") throw new HttpError(400, "baseVersion must be a number");
   if (typeof b.draftVersion !== "number") throw new HttpError(400, "draftVersion must be a number");
   if (b.mode !== "as-drafted" && b.mode !== "replayed") throw new HttpError(400, "Choose how to accept the draft");
