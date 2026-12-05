@@ -2311,6 +2311,26 @@ dialog[open]::backdrop {
   border-color: var(--rule);
   background: var(--shade);
 }
+/* Tablets in either orientation and small laptops: one row. The theme picker
+   moves into More (THEME_IN_MORE in ProjectView) and the buttons sit closer.
+   Larger text still wraps rather than push buttons off the edge. */
+@media (min-width: 801px) and (max-width: 1439px) {
+  .desk-bar {
+    column-gap: 0.3rem;
+    padding-inline: 0.75rem;
+  }
+  .view-switch .btn {
+    padding-inline: 0.5rem;
+  }
+  .desk-actions {
+    gap: 0.1rem;
+  }
+  .desk-bar > .btn,
+  .desk-actions > .btn,
+  .desk-actions .desk-more > summary {
+    padding-inline: 0.65rem;
+  }
+}
 .desk-more {
   position: relative;
 }

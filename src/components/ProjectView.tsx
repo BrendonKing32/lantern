@@ -55,6 +55,9 @@ const VIEW_LABELS = [
   ["analytics", "Analytics"],
 ] as const;
 
+/** Keep in step with the compact desk bar in styles.css. */
+const THEME_IN_MORE = "(max-width: 1439px)";
+
 /** Where the shelf asks a novel to open, once. */
 export const openViewKey = (projectId: string) => `lantern:open-view:${projectId}`;
 
@@ -168,12 +171,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const voiceList = useSyncExternalStore(deviceVoices.subscribe, deviceVoices.get, deviceVoices.get);
   const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 600px)").matches);
-  // Tablet-portrait widths: the theme picker moves into More so the bar stays one row.
-  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 800px)").matches);
+  // Below desktop widths (tablets in either orientation, small laptops) the theme
+  // picker moves into More so the bar stays one row. It's as wide as its longest
+  // theme name, so it costs more room than any button.
+  const [themeInMore, setThemeInMore] = useState(() => window.matchMedia(THEME_IN_MORE).matches);
   const [editingChapter, setEditingChapter] = useState<string | null>(null);
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 800px)");
-    const onChange = () => setNarrow(media.matches);
+    const media = window.matchMedia(THEME_IN_MORE);
+    const onChange = () => setThemeInMore(media.matches);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
@@ -1461,7 +1466,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                     <span className="desk-more-divider" />
                   </>
                 )}
-                {narrow && !phone && (
+                {themeInMore && !phone && (
                   <>
                     <ThemePicker />
                     <span className="desk-more-divider" />
@@ -1530,7 +1535,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                 )}
               </div>
             </details>
-            {!narrow && <ThemePicker />}
+            {!themeInMore && <ThemePicker />}
           </div>
         </header>
 
