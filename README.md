@@ -435,14 +435,21 @@ app and private API protected.
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
 - **Lock:** stepping away? Press **Lock** on the shelf, **More → Lock** in a novel, or Ctrl+Alt+L
-  (⌘⌥L on a Mac). Lantern covers every tab on this device until you type your passcode, and stays
-  locked through a reload. You stay signed in to Cloudflare Access, nothing you've written is lost,
-  and it works offline. The first time, Lantern asks you to set a passcode; it's kept only on this
-  device, as a hash. **Lock settings** (on the shelf, or under **More**) changes or removes the
-  passcode and can lock Lantern by itself after 5, 15, 30 or 60 minutes without use. Forgot it?
-  **Forgot your passcode?** signs you out of Cloudflare Access; sign in again and the old passcode is
-  cleared. The lock keeps your pages from a passing glance. It isn't a sign-out, and someone with the
-  browser's developer tools can get past it; for that, sign out of Cloudflare Access.
+  (⌘⌥L on a Mac). Lantern closes your writing in every tab on this device and shows the lock screen
+  until you type your passcode, through a reload too. You stay signed in to Cloudflare Access. The
+  Worker enforces the lock: while this device is locked it refuses every request for your writing,
+  so developer tools can't get past it. Locking works offline; unlocking needs a connection. Writing
+  in a chapter is kept as you type, but a half-filled form (a note, a rename) is closed without
+  saving. The first time, Lantern asks you to set a passcode. The Worker keeps it, as a slow salted
+  hash, and it's the same on every device; locking one device leaves the others as they are. After
+  five wrong tries, each try waits longer, up to an hour. **Lock settings** (on the shelf, or under
+  **More**) changes or removes the passcode (setting a new one locks your other devices) and can lock
+  Lantern by itself after 5, 15, 30 or 60 minutes without use. Forgot it? Clear it from your
+  Cloudflare account, then reload: in your Lantern folder run
+  `npx wrangler d1 execute lantern-db --remote --command "DELETE FROM lock_settings"`, or run
+  `DELETE FROM lock_settings` in the **lantern-db** console under **D1** in the Cloudflare dashboard.
+  The lock doesn't cover the Claude connector, which has its own sign-in, or the copies kept on this
+  device for offline use, which someone with developer tools could still read.
 - **Milestones:** use **More → Milestones** to save a named copy of every chapter, with an
   optional note. Lantern saves your unsaved writing first; this needs a connection. Rename or
   delete milestones there without changing your chapters. The novel sidebar shows how many words

@@ -60,8 +60,15 @@ async function errorFrom(res: Response): Promise<ApiError> {
   const data: unknown = await res.json().catch(() => null);
   const record = typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
   const message = typeof record?.error === "string" ? record.error : res.statusText || `Request failed (${res.status})`;
+  // The Worker refused because this device is locked: show the lock screen (see LockGate).
+  if (res.status === 403 && record?.code === LOCKED && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("lantern:locked"));
+  }
   return new ApiError(res.status, message, record);
 }
+
+/** What an ApiError's data.code says when this device is locked. */
+export const LOCKED = "locked";
 
 // A network failure (offline, or an expired Access session redirecting to the
 // login page) throws a TypeError from fetch; callers treat that as "offline".
@@ -96,6 +103,13 @@ async function requestVoid(method: string, path: string, body: unknown, opts: { 
 }
 
 export const api = {
+  lockStatus: () => request(schema.lockStatus, "GET", "/api/lock"),
+  unlock: (passcode: string) => request(schema.lockStatus, "POST", "/api/lock/unlock", { passcode }),
+  lockNow: (keepalive = false) => request(schema.lockStatus, "POST", "/api/lock/lock", {}, { keepalive }),
+  lockActive: () => request(schema.ok, "POST", "/api/lock/active", {}),
+  setLock: (input: { current?: string; passcode?: string; idle_minutes: number }) =>
+    request(schema.lockStatus, "PUT", "/api/lock", input),
+  clearLock: (current: string) => request(schema.lockStatus, "DELETE", "/api/lock", { current }),
   listProjects: () => request(array(schema.projectSummary), "GET", "/api/projects"),
   changelog: () => request(array(schema.changelogEntry), "GET", "/api/changelog"),
   createProject: (title: string) => request(schema.projectRef, "POST", "/api/projects", { title }),

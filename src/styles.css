@@ -4179,6 +4179,34 @@ dialog[open]::backdrop {
   color: var(--rose);
   font-size: 0.875rem;
 }
+.lock-forgot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+  text-align: left;
+}
+.lock-forgot p {
+  margin: 0;
+}
+.lock-forgot code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--wick);
+}
+.lock-command {
+  width: 100%;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--shade);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}
 .lock-settings select {
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--rule);

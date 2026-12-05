@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  checkPasscode, clearPasscode, hasPasscode, idleExpired, isLocked, isLockShortcut, lock, markActive, requestReset,
-  resetRequested, setIdleMinutes, setPasscode, unlock,
-} from "./lock";
+import type { LockStatus } from "../shared/types";
+import { applyStatus, idleExpired, idleMinutes, isLocked, isLockShortcut, lockedByServer, lockEnabled, lockHere, markActive, unlockedHere } from "./lock";
 
 function storage(): Storage {
   const data = new Map<string, string>();
@@ -16,85 +14,71 @@ function storage(): Storage {
   };
 }
 
+const status = (over: Partial<LockStatus> = {}): LockStatus => ({
+  enabled: true, unlocked: true, idle_minutes: 15, retry_after: null, ...over,
+});
+
 const key = (over: Partial<KeyboardEvent>) =>
   ({ code: "KeyL", key: "l", altKey: true, shiftKey: false, metaKey: false, ctrlKey: true, ...over }) as KeyboardEvent;
 
 beforeEach(() => vi.stubGlobal("localStorage", storage()));
 afterEach(() => vi.unstubAllGlobals());
 
-describe("lock passcode", () => {
-  it("keeps only a salted hash and checks against it", async () => {
-    expect(await setPasscode("lamp oil")).toBe(true);
-    expect(localStorage.getItem("lantern:lock:passcode")).not.toContain("lamp oil");
-    expect(await checkPasscode("lamp oil")).toBe(true);
-    expect(await checkPasscode("lamp")).toBe(false);
-  });
-
+describe("lock state", () => {
   it("won't lock without a passcode to unlock with", () => {
-    expect(lock()).toBe(false);
+    expect(lockHere()).toBe(false);
     expect(isLocked()).toBe(false);
   });
 
-  it("stays locked on a wrong passcode and opens on the right one", async () => {
-    await setPasscode("1234");
-    expect(lock()).toBe(true);
+  it("locks when the Worker says this device isn't unlocked", () => {
+    applyStatus(status({ unlocked: false }));
     expect(isLocked()).toBe(true);
-    expect(await unlock("4321")).toBe(false);
+    expect(idleMinutes()).toBe(15);
+  });
+
+  it("stays locked when locked offline, even if the Worker still has it unlocked", () => {
+    applyStatus(status());
+    expect(lockHere()).toBe(true);
+    applyStatus(status());
     expect(isLocked()).toBe(true);
-    expect(await unlock("1234")).toBe(true);
+    unlockedHere(status());
     expect(isLocked()).toBe(false);
   });
 
-  it("drops a pending reset once the writer unlocks with the passcode", async () => {
-    await setPasscode("1234");
-    lock();
-    requestReset();
-    await unlock("1234");
-    expect(resetRequested()).toBe(false);
-  });
-
-  it("unlocks when the passcode is cleared, as after signing in again", async () => {
-    await setPasscode("1234");
-    lock();
-    clearPasscode();
-    expect(hasPasscode()).toBe(false);
+  it("opens when the passcode has been cleared from the Cloudflare account", () => {
+    applyStatus(status());
+    lockHere();
+    applyStatus(status({ enabled: false, unlocked: true, idle_minutes: 0 }));
     expect(isLocked()).toBe(false);
+    expect(lockEnabled()).toBe(false);
   });
 
-  it("says so when the browser won't keep the passcode", async () => {
-    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("blocked"); }, removeItem: () => {} });
-    expect(await setPasscode("1234")).toBe(false);
-    expect(lock()).toBe(false);
+  it("locks when the Worker refuses a request", () => {
+    lockedByServer();
+    expect(isLocked()).toBe(true);
   });
 });
 
 describe("auto-lock", () => {
-  it("expires after the chosen minutes without use", async () => {
-    await setPasscode("1234");
-    setIdleMinutes(5);
-    markActive(1_000);
-    expect(idleExpired(1_000 + 4 * 60_000)).toBe(false);
-    expect(idleExpired(1_000 + 5 * 60_000)).toBe(true);
+  it("expires only after the chosen time without use", () => {
+    applyStatus(status({ idle_minutes: 5 }));
+    markActive(1_000_000);
+    expect(idleExpired(1_000_000 + 4 * 60_000)).toBe(false);
+    expect(idleExpired(1_000_000 + 5 * 60_000)).toBe(true);
   });
 
-  it("never expires when turned off or with no passcode", async () => {
-    markActive(1_000);
-    setIdleMinutes(5);
-    expect(idleExpired(1_000 + 60 * 60_000)).toBe(false);
-    await setPasscode("1234");
-    setIdleMinutes(0);
-    expect(idleExpired(1_000 + 60 * 60_000)).toBe(false);
+  it("never expires when set to lock by hand", () => {
+    applyStatus(status({ idle_minutes: 0 }));
+    markActive(1);
+    expect(idleExpired(1 + 10 * 3_600_000)).toBe(false);
   });
 });
 
 describe("lock shortcut", () => {
-  it("is Ctrl+Alt+L, or ⌘⌥L where Option changes the typed letter", () => {
+  it("is Ctrl+Alt+L, or ⌘⌥L where Option changes the key", () => {
     expect(isLockShortcut(key({}))).toBe(true);
     expect(isLockShortcut(key({ ctrlKey: false, metaKey: true, key: "¬" }))).toBe(true);
-  });
-
-  it("leaves Ctrl+L (address bar) and Ctrl+Shift+Alt+L alone", () => {
-    expect(isLockShortcut(key({ altKey: false }))).toBe(false);
     expect(isLockShortcut(key({ shiftKey: true }))).toBe(false);
+    expect(isLockShortcut(key({ altKey: false }))).toBe(false);
   });
 });

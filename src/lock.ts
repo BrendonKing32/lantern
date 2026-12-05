@@ -1,26 +1,18 @@
 /**
- * The lock screen: covers Lantern on this device until the writer types the
- * passcode they set here. It isn't a sign-out (Cloudflare Access still holds
- * the session) and it works offline. The passcode only ever lives on this
- * device, as a salted PBKDF2 hash.
+ * The lock screen's state on this device. The Worker enforces the lock (see
+ * worker/handlers/lock.ts); this keeps what the app needs to cover itself at
+ * once, in every tab and offline: whether a passcode is set, the auto-lock
+ * time, whether this device is locked, and when it was last used.
  */
+import type { LockStatus } from "../shared/types";
+import { isIdleChoice } from "../shared/lock";
 
-const PASSCODE_KEY = "lantern:lock:passcode";
+export { IDLE_CHOICES, MIN_PASSCODE } from "../shared/lock";
+
+const ENABLED_KEY = "lantern:lock:enabled";
 const LOCKED_KEY = "lantern:lock:locked";
 const IDLE_KEY = "lantern:lock:idle";
 const ACTIVE_KEY = "lantern:lock:active";
-const RESET_KEY = "lantern:lock:reset";
-
-const ITERATIONS = 310_000;
-export const MIN_PASSCODE = 4;
-/** Auto-lock choices in minutes; 0 means never. */
-export const IDLE_CHOICES = [0, 5, 15, 30, 60] as const;
-
-interface StoredPasscode {
-  salt: string;
-  hash: string;
-  iterations: number;
-}
 
 function read(key: string): string | null {
   try {
@@ -30,102 +22,63 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string | null): boolean {
+function write(key: string, value: string | null): void {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
-    return true;
   } catch {
-    return false;
+    // The Worker still refuses a locked device; only the cover is missing.
   }
 }
 
-const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-
-async function derive(passcode: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(passcode), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations }, key, 256);
-  return new Uint8Array(bits);
+/** Whether a passcode is set, as last heard from the Worker. */
+export function lockEnabled(): boolean {
+  return read(ENABLED_KEY) === "1";
 }
 
-function storedPasscode(): StoredPasscode | null {
-  const raw = read(PASSCODE_KEY);
-  if (!raw) return null;
-  try {
-    const p = JSON.parse(raw) as Partial<StoredPasscode>;
-    if (typeof p.salt !== "string" || typeof p.hash !== "string" || typeof p.iterations !== "number") return null;
-    return { salt: p.salt, hash: p.hash, iterations: p.iterations };
-  } catch {
-    return null;
-  }
-}
-
-/** Whether a passcode is set on this device. */
-export function hasPasscode(): boolean {
-  return storedPasscode() !== null;
-}
-
-/** Sets (or replaces) the passcode. False if this browser won't keep it. */
-export async function setPasscode(passcode: string): Promise<boolean> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await derive(passcode, salt, ITERATIONS);
-  const ok = write(PASSCODE_KEY, JSON.stringify({ salt: toBase64(salt), hash: toBase64(hash), iterations: ITERATIONS }));
-  notify();
-  return ok;
-}
-
-export async function checkPasscode(passcode: string): Promise<boolean> {
-  const stored = storedPasscode();
-  if (!stored) return false;
-  const hash = await derive(passcode, fromBase64(stored.salt), stored.iterations);
-  const expected = fromBase64(stored.hash);
-  if (hash.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < hash.length; i++) diff |= hash[i] ^ expected[i];
-  return diff === 0;
-}
-
-/** Removes the passcode, which also turns the lock (and auto-lock) off. */
-export function clearPasscode(): void {
-  write(PASSCODE_KEY, null);
-  write(LOCKED_KEY, null);
-  write(RESET_KEY, null);
-  notify();
-}
-
-/** Locked only while a passcode exists, so a lost passcode can't strand the writer by itself. */
+/** Whether this device shows the lock screen. */
 export function isLocked(): boolean {
-  return read(LOCKED_KEY) === "1" && hasPasscode();
-}
-
-/** Locks every Lantern tab on this device. False when there's no passcode to unlock with. */
-export function lock(): boolean {
-  if (!hasPasscode()) return false;
-  write(LOCKED_KEY, "1");
-  notify();
-  return true;
-}
-
-/** Unlocks with the passcode. True when it was right. */
-export async function unlock(passcode: string): Promise<boolean> {
-  if (!(await checkPasscode(passcode))) return false;
-  write(LOCKED_KEY, null);
-  write(RESET_KEY, null);
-  markActive();
-  notify();
-  return true;
+  return read(LOCKED_KEY) === "1" && lockEnabled();
 }
 
 /** Minutes without use before Lantern locks itself; 0 is never. */
 export function idleMinutes(): number {
   const n = Number(read(IDLE_KEY));
-  return (IDLE_CHOICES as readonly number[]).includes(n) ? n : 0;
+  return isIdleChoice(n) ? n : 0;
 }
 
-export function setIdleMinutes(minutes: number): void {
-  write(IDLE_KEY, String(minutes));
+/**
+ * Takes in what the Worker says. A device locked here stays locked even if the
+ * Worker still has it unlocked (it was locked offline), until the passcode is typed.
+ */
+export function applyStatus(s: LockStatus): void {
+  write(ENABLED_KEY, s.enabled ? "1" : null);
+  write(IDLE_KEY, s.enabled ? String(s.idle_minutes) : null);
+  if (!s.enabled) write(LOCKED_KEY, null);
+  else if (!s.unlocked) write(LOCKED_KEY, "1");
   notify();
+}
+
+/** Covers Lantern in every tab on this device. False when there's no passcode to unlock with. */
+export function lockHere(): boolean {
+  if (!lockEnabled()) return false;
+  write(LOCKED_KEY, "1");
+  notify();
+  return true;
+}
+
+/** The Worker refused a request because this device is locked. */
+export function lockedByServer(): void {
+  write(ENABLED_KEY, "1");
+  write(LOCKED_KEY, "1");
+  notify();
+}
+
+/** The Worker took the passcode. */
+export function unlockedHere(s: LockStatus): void {
+  write(LOCKED_KEY, null);
+  markActive();
+  applyStatus(s);
 }
 
 /** Records use now; shared across tabs so writing in one keeps the others open. */
@@ -136,19 +89,10 @@ export function markActive(now = Date.now()): void {
 /** Whether Lantern has gone unused for longer than the auto-lock time. */
 export function idleExpired(now = Date.now()): boolean {
   const minutes = idleMinutes();
-  if (!minutes || !hasPasscode()) return false;
+  if (!minutes || !lockEnabled()) return false;
   const last = Number(read(ACTIVE_KEY));
   if (!Number.isFinite(last) || last <= 0) return false;
   return now - last >= minutes * 60_000;
-}
-
-/** Forgotten passcode: remember to clear it once the writer has signed in to Cloudflare Access again. */
-export function requestReset(): void {
-  write(RESET_KEY, "1");
-}
-
-export function resetRequested(): boolean {
-  return read(RESET_KEY) === "1";
 }
 
 /** Ctrl+Alt+L (⌘⌥L on a Mac), alongside Lantern's other Ctrl+Alt shortcuts. */

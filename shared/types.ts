@@ -175,6 +175,18 @@ export interface BackupStatus {
   first_project_at: string | null;
 }
 
+/** The lock as the Worker sees it for this device. */
+export interface LockStatus {
+  /** A passcode is set. */
+  enabled: boolean;
+  /** This device may use the API: no passcode, or it was unlocked and hasn't timed out. */
+  unlocked: boolean;
+  /** Minutes without use before a device locks itself; 0 is never. */
+  idle_minutes: number;
+  /** Seconds until the passcode can be tried again after too many wrong ones. */
+  retry_after: number | null;
+}
+
 /** On the Book page, a chapter or scene unusual for this book: twice or half the median. */
 export type Length = "short" | "long" | null;
 

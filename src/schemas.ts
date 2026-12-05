@@ -10,6 +10,7 @@ import {
   type BackupRun,
   type BackupStatus,
   type BibleEntry,
+  type LockStatus,
   type BibleEntryDraft,
   type BookCheckEvent,
   type BookCheckResult,
@@ -263,6 +264,12 @@ export const backupStatus: Check<BackupStatus> = object({
   last_run: nullable(backupRun),
   last_complete: nullable(backupRun),
   first_project_at: nullable(string),
+});
+export const lockStatus: Check<LockStatus> = object({
+  enabled: boolean,
+  unlocked: boolean,
+  idle_minutes: number,
+  retry_after: nullable(number),
 });
 export const submissionsDue: Check<SubmissionsDue> = object({ project_id: string, overdue: number, to_send: number });
 

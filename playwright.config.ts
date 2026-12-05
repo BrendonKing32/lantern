@@ -13,6 +13,11 @@ export default defineConfig({
     // Views, panels and dialogs animate in; the tests needn't wait for them.
     reducedMotion: "reduce",
   },
+  projects: [
+    { name: "main", testIgnore: /lock\.spec/ },
+    // A passcode locks every browser out of the shared Worker, so the lock test waits for the rest.
+    { name: "lock", testMatch: /lock\.spec/, dependencies: ["main"] },
+  ],
   webServer: [
     {
       // The real Worker with an empty local D1 and R2, for the tests that save writing.

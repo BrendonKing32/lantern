@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test("locks Lantern behind a passcode until it's typed, across a reload", async ({ page }) => {
+// The passcode covers every device, so this runs on its own after the other tests (see playwright.config.ts).
+test("locks Lantern behind a passcode the Worker checks, across a reload", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Lantern" })).toBeVisible();
 
@@ -16,6 +17,12 @@ test("locks Lantern behind a passcode until it's typed, across a reload", async 
   await expect(lockScreen).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(lockScreen).toBeVisible();
+  // The shelf is unloaded, not just covered.
+  await expect(page.getByRole("heading", { name: "Lantern", exact: true })).toHaveCount(0);
+
+  // Getting past the cover doesn't help: the Worker refuses this browser's requests.
+  await expect.poll(async () => (await page.request.get("/api/projects")).status()).toBe(403);
+  expect(await (await page.request.get("/api/projects")).json()).toMatchObject({ code: "locked" });
 
   await page.reload();
   await expect(lockScreen).toBeVisible();
@@ -26,25 +33,20 @@ test("locks Lantern behind a passcode until it's typed, across a reload", async 
   await lockScreen.getByLabel("Passcode").fill("lamp oil");
   await lockScreen.getByRole("button", { name: "Unlock" }).click();
   await expect(lockScreen).toBeHidden();
+  expect((await page.request.get("/api/projects")).status()).toBe(200);
 
   // Once set, the shortcut locks straight away.
   await page.keyboard.press("Control+Alt+L");
   await expect(lockScreen).toBeVisible();
-});
+  await lockScreen.getByLabel("Passcode").fill("lamp oil");
+  await lockScreen.getByRole("button", { name: "Unlock" }).click();
+  await expect(lockScreen).toBeHidden();
 
-test("clears a forgotten passcode once a request gets through after signing in again", async ({ page }) => {
-  await page.goto("/");
+  // Removing it needs the passcode, and leaves the rest of the tests unlocked.
+  await page.getByRole("button", { name: "Lock settings" }).click();
+  await settings.getByLabel("Current passcode").fill("lamp oil");
+  await settings.getByRole("button", { name: "Remove passcode" }).click();
+  await expect(settings).toBeHidden();
   await page.getByRole("button", { name: "Lock", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Lock settings" });
-  await settings.getByLabel("Passcode", { exact: true }).fill("1234");
-  await settings.getByLabel("Passcode again").fill("1234");
-  await settings.getByRole("button", { name: "Save and lock" }).click();
-  await expect(page.getByRole("dialog", { name: "Lantern is locked" })).toBeVisible();
-
-  // What Forgot your passcode? leaves behind before it signs out of Cloudflare Access.
-  await page.evaluate(() => localStorage.setItem("lantern:lock:reset", "1"));
-  await page.reload();
-
-  await expect(page.getByRole("dialog", { name: "Lantern is locked" })).toBeHidden();
-  await expect(page.getByRole("dialog", { name: "Lock settings" }).getByText("the old passcode is gone")).toBeVisible();
+  await expect(settings.getByText("Set a passcode first.")).toBeVisible();
 });
