@@ -428,6 +428,12 @@ app and private API protected.
 ## Using it
 
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
+- **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
+  of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
+  **Notes**, **Add note**, **Read aloud**, **Check**, **Scene labels** and grammar checking); **More**
+  keeps Import, **Milestones**, Export, **Share** and **AI changes**. In the sidebar, click the word
+  count to show the target and your change since the latest milestone. The line at the bottom is
+  one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
 - **Milestones:** use **More → Milestones** to save a named copy of every chapter, with an
   optional note. Lantern saves your unsaved writing first; this needs a connection. Rename or
   delete milestones there without changing your chapters. The novel sidebar shows how many words
@@ -441,7 +447,7 @@ app and private API protected.
   fitting edits or discard the draft. **More → AI changes** lists changes from all clients.
 - **On phones** (600px wide or less), chapters open for reading so the keyboard stays away.
   Tap **Edit** for a quick change and **Done** to go back to reading; saving works as usual.
-  The other views, Search and the theme are under **More**, and **Chapters** opens the list.
+  The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
 - **Rename** a chapter or the novel: double-click its title, or use the pencil button.
 - **Reorder** chapters: drag the handle beside a chapter, or focus the handle and use Space plus the arrow keys.
 - **Acts:** group chapters into acts, parts or any buckets you like. **Add act** puts every
@@ -480,7 +486,7 @@ app and private API protected.
   **Corkboard** and in **Timeline**. Attachments stay with the card when it moves, and deleting
   the card deletes them, after the confirm says so.
   In **Write**, scene labels show each passage's card; click a label to see its notes beside
-  the page. Turn **Scene labels** on or off under **More** on this device. Press
+  the page. Turn **Scene labels** on or off under **Tools** on this device. Press
   ⌘/Ctrl+Shift+Enter to insert a scene break in the chapter's usual style.
 - **Timeline:** see scene cards in story order without changing the manuscript. Each row shows
   its reading order, point of view and location; **By point of view** puts them in labelled lanes
@@ -497,8 +503,8 @@ app and private API protected.
   **Continuity** checks use the chapter's cards and its neighbours in story time.
   **Whole book** checks use every chapter's cards, so Claude can flag text that contradicts
   your intended story times.
-- **Notes:** select a passage and choose **More → Add note**, or press ⌘/Ctrl+Alt+M.
-  Open **More → Notes** to jump to, edit, resolve or delete notes; resolved notes and notes
+- **Notes:** select a passage and choose **Tools → Add note**, or press ⌘/Ctrl+Alt+M.
+  Open **Tools → Notes** to jump to, edit, resolve or delete notes; resolved notes and notes
   whose passage is no longer found are listed separately. Highlights and margin markers open
   notes beside the page, and AI notes are labelled. Readers' comments from review links appear
   under **Reader feedback**, with a diamond marker and the reader's name, followed by the chapter's
@@ -506,7 +512,7 @@ app and private API protected.
   passage, but not edit what a reader wrote. An MCP connection can read notes;
   a read-and-edit connection can also add them. Notes need a connection and stay
   private: they are not part of the chapter, its word count, search, exports or review links.
-- **Read aloud:** choose **More → Read aloud** to hear the chapter from the caret, or select a
+- **Read aloud:** choose **Tools → Read aloud** to hear the chapter from the caret, or select a
   passage to hear just that. The sentence being read is highlighted and the page follows it; if you
   scroll away, **Follow** brings it back. **Back** and **Forward** move a sentence at a time,
   **Pause** stops at the sentence and **Resume** starts it again, and **Stop** ends reading. Keep
@@ -518,7 +524,7 @@ app and private API protected.
   they often sound better, but they send the text being read to the browser's speech service and
   need a connection. It's off unless you turn it on, and kept on this device.
   **Add note** in the player pauses and opens a note on the sentence being read; so do
-  **More → Add note** and ⌘/Ctrl+Alt+M when nothing is selected. Press ⌘/Ctrl+Alt+P to start
+  **Tools → Add note** and ⌘/Ctrl+Alt+M when nothing is selected. Press ⌘/Ctrl+Alt+P to start
   reading from the caret, or to pause and resume. With focus in the player, Space pauses or
   resumes, ← and → go back and forward, and Escape stops and returns you to the page.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
