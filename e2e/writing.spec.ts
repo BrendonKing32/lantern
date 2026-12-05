@@ -1,0 +1,58 @@
+import { expect, test } from "@playwright/test";
+import { historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd } from "./lantern";
+
+test("keeps writing through autosave and a reload", async ({ page, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  const editor = await openChapter(page, chapter);
+
+  await typeAtEnd(page, " The rain came down.");
+  await expect(saveState(page)).toHaveText("Saved");
+  expect((await serverChapter(request, chapter.chapterId)).content).toBe("It was a dark night. The rain came down.");
+
+  await page.reload();
+  await expect(saveState(page)).toHaveText("Saved");
+  await expect(editor).toContainText("It was a dark night. The rain came down.");
+});
+
+test("keeps writing done offline and saves it on reconnecting", async ({ page, context, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  await openChapter(page, chapter);
+
+  await context.setOffline(true);
+  await typeAtEnd(page, " Written on the train.");
+  await expect(saveState(page)).toHaveText("Offline, kept on this device");
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: "It was a dark night.", version: 1 });
+
+  await context.setOffline(false);
+  // The open chapter retries every 5 seconds, so allow for one retry.
+  await expect(saveState(page)).toHaveText("Saved", { timeout: 15_000 });
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({
+    content: "It was a dark night. Written on the train.",
+    version: 2,
+  });
+});
+
+test("asks which version to keep when another device saved first", async ({ browser, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  // Two devices: separate browser contexts, so each has its own local drafts.
+  const desk = await (await browser.newContext()).newPage();
+  const laptop = await (await browser.newContext()).newPage();
+  await openChapter(desk, chapter);
+  await openChapter(laptop, chapter);
+
+  await typeAtEnd(desk, " From the desk.");
+  await expect(saveState(desk)).toHaveText("Saved");
+  await typeAtEnd(laptop, " From the laptop.");
+
+  await expect(laptop.getByRole("alert")).toContainText("This chapter was saved somewhere else");
+  await expect(saveState(laptop)).toHaveText("Choose a version");
+  // Nothing was overwritten while the laptop waits for a choice.
+  expect((await serverChapter(request, chapter.chapterId)).content).toBe("It was a dark night. From the desk.");
+
+  await laptop.getByRole("button", { name: "Keep what's on this screen" }).click();
+  await expect(saveState(laptop)).toHaveText("Saved");
+  expect((await serverChapter(request, chapter.chapterId)).content).toBe("It was a dark night. From the laptop.");
+
+  // The desk's version went into History rather than being lost.
+  expect(await historyTexts(request, chapter.chapterId)).toContain("It was a dark night. From the desk.");
+});

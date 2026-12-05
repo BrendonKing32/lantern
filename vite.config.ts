@@ -31,7 +31,10 @@ export default defineConfig({
   // pre-bundling would break in dev.
   optimizeDeps: { exclude: ["harper.js"] },
   server: {
-    proxy: { "/api": "http://localhost:8787" },
+    // The browser tests point this at their own Worker (scripts/e2e-api.mjs).
+    proxy: { "/api": process.env.LANTERN_API_URL ?? "http://localhost:8787" },
+    // No hot reload for them either: going offline and back would make Vite reload the page.
+    hmr: process.env.LANTERN_API_URL ? false : undefined,
   },
   // Worker tests run in Node, where `cloudflare:workers` doesn't exist.
   test: {

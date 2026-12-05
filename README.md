@@ -405,6 +405,12 @@ npm run dev                      # UI with hot reload on :5173 (proxies /api)
 
 Local data is simulated and lives in `.wrangler/`. It never touches your real bucket.
 
+`npm run test:e2e` runs the browser tests. They start their own Worker on :8788 with
+an empty database and bucket in `.wrangler/e2e`, and the UI on :5174, so they don't
+touch your local data or a dev server you have running. They cover writing that must
+never be lost: autosave and reload, writing offline, two devices saving the same chapter,
+accepting and discarding an AI draft, and a reader's comment from a review link.
+
 ## Installing as an app
 
 Open Lantern in Chrome or Edge over HTTPS (or localhost), then use the browser's

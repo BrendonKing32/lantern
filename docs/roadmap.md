@@ -64,6 +64,8 @@ Nobody reads those until they need a backup.
 
 ### 3. Browser tests for the paths that can lose writing
 
+**Shipped** (#220).
+
 **Why:** Playwright covers the shelf and themes only. The unit tests are thorough, but nothing
 checks these flows end to end in a browser.
 
