@@ -66,16 +66,18 @@ function sqlValue(value: unknown): string {
   throw new Error(`Cannot back up database value of type ${typeof value}`);
 }
 
-function insertStatement(table: string, row: Record<string, unknown>): string {
-  const columns = Object.keys(row);
-  if (columns.length === 0) throw new Error(`Cannot back up an empty row in ${table}`);
-  return `INSERT INTO ${quoteIdentifier(table)} (${columns.map(quoteIdentifier).join(", ")}) VALUES (${columns
-    .map((column) => sqlValue(row[column]))
-    .join(", ")});`;
+function insertStatements(table: string, rows: Record<string, unknown>[]): string[] {
+  return rows.map((row) => {
+    const columns = Object.keys(row);
+    if (columns.length === 0) throw new Error(`Cannot back up an empty row in ${table}`);
+    return `INSERT INTO ${quoteIdentifier(table)} (${columns.map(quoteIdentifier).join(", ")}) VALUES (${columns
+      .map((column) => sqlValue(row[column]))
+      .join(", ")});`;
+  });
 }
 
 interface DatabaseExport {
-  body: ReadableStream<Uint8Array>;
+  sql: string;
   chapterCount: number;
   attachmentCount: number;
 }
@@ -85,10 +87,14 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
   const statements = await env.DB.batch(
     TABLES.map((table) => env.DB.prepare(`SELECT * FROM ${table}`)),
   );
-  const rows = statements.map((statement) => (statement.results ?? []) as Record<string, unknown>[]);
-  const chapterCount = rows[TABLES.indexOf("chapters")].length;
-  const attachmentCount = rows[TABLES.indexOf("attachments")].length;
-  const prelude = [
+  const rows = new Map(
+    TABLES.map((table, index) => [
+      table,
+      (statements[index].results ?? []) as Record<string, unknown>[],
+    ]),
+  );
+
+  const sql = [
     "-- Lantern D1 backup. Restore only after downloading and reviewing this file.",
     "DELETE FROM \"submission_replies\";",
     "DELETE FROM \"submissions\";",
@@ -119,78 +125,14 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
     "DELETE FROM \"acts\";",
     "DELETE FROM \"projects\";",
     "DELETE FROM \"settings\";",
-  ].join("\n") + "\n";
-  const encoder = new TextEncoder();
-  let preludePending = true;
-  let tableIndex = 0;
-  let rowIndex = 0;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (preludePending) {
-        preludePending = false;
-        controller.enqueue(encoder.encode(prelude));
-        return;
-      }
-      while (tableIndex < TABLES.length) {
-        const tableRows = rows[tableIndex];
-        if (rowIndex < tableRows.length) {
-          controller.enqueue(encoder.encode(`${insertStatement(TABLES[tableIndex], tableRows[rowIndex++])}\n`));
-          return;
-        }
-        tableRows.length = 0;
-        tableIndex++;
-        rowIndex = 0;
-      }
-      controller.enqueue(encoder.encode("\n"));
-      controller.close();
-    },
-  });
+    ...TABLES.flatMap((table) => insertStatements(table, rows.get(table) ?? [])),
+    "",
+  ].join("\n");
   return {
-    body,
-    chapterCount,
-    attachmentCount,
+    sql,
+    chapterCount: rows.get("chapters")?.length ?? 0,
+    attachmentCount: rows.get("attachments")?.length ?? 0,
   };
-}
-
-async function sameStream(a: ReadableStream<Uint8Array>, b: ReadableStream<Uint8Array>): Promise<boolean> {
-  const left = a.getReader();
-  const right = b.getReader();
-  let leftChunk: Uint8Array<ArrayBufferLike> = new Uint8Array();
-  let rightChunk: Uint8Array<ArrayBufferLike> = new Uint8Array();
-  let leftOffset = 0;
-  let rightOffset = 0;
-  let leftDone = false;
-  let rightDone = false;
-  try {
-    while (true) {
-      while (!leftDone && leftOffset === leftChunk.length) {
-        const next = await left.read();
-        leftDone = next.done;
-        leftChunk = next.value ?? new Uint8Array();
-        leftOffset = 0;
-        if (!leftDone && leftChunk.length === 0) continue;
-        break;
-      }
-      while (!rightDone && rightOffset === rightChunk.length) {
-        const next = await right.read();
-        rightDone = next.done;
-        rightChunk = next.value ?? new Uint8Array();
-        rightOffset = 0;
-        if (!rightDone && rightChunk.length === 0) continue;
-        break;
-      }
-      if (leftDone || rightDone) return leftDone && rightDone;
-      const length = Math.min(leftChunk.length - leftOffset, rightChunk.length - rightOffset);
-      for (let index = 0; index < length; index++) {
-        if (leftChunk[leftOffset + index] !== rightChunk[rightOffset + index]) return false;
-      }
-      leftOffset += length;
-      rightOffset += length;
-    }
-  } finally {
-    left.releaseLock();
-    right.releaseLock();
-  }
 }
 
 async function listObjects(bucket: R2Bucket): Promise<R2Object[]> {
@@ -225,8 +167,7 @@ class ConcurrentChangeError extends Error {
 
 async function copyManuscripts(env: BackupEnv, backupId: string): Promise<Map<string, string>> {
   const versions = objectVersions(await listObjects(env.BUCKET));
-  const entries = [...versions];
-  await mapConcurrent(entries, 8, async ([key, version]) => {
+  await mapConcurrent([...versions], 8, async ([key, version]) => {
     const object = await env.BUCKET.get(key);
     if (!object) throw new ConcurrentChangeError(`Manuscript object ${key}`);
     if (!object.body) throw new Error(`Could not read manuscript object ${key}`);
@@ -265,22 +206,17 @@ export async function createBackup(env: BackupEnv, started = new Date()): Promis
   // database export is identical and every object kept the version that was copied,
   // the database and objects existed together at the moment of the second export.
   const database = await exportDatabase(env);
-  const databaseKey = `${prefix}database.sql`;
-  await env.BACKUPS.put(databaseKey, database.body, {
-    httpMetadata: { contentType: "application/sql; charset=utf-8" },
-  });
   const copied = await copyManuscripts(env, backupId);
   const databaseAfter = await exportDatabase(env);
-  const initialDatabase = await env.BACKUPS.get(databaseKey);
-  if (!initialDatabase?.body) throw new Error("Could not read the initial database export");
-  if (!await sameStream(databaseAfter.body, initialDatabase.body)) {
-    throw new ConcurrentChangeError("The database");
-  }
+  if (databaseAfter.sql !== database.sql) throw new ConcurrentChangeError("The database");
   if (!sameVersions(copied, objectVersions(await listObjects(env.BUCKET)))) {
     throw new ConcurrentChangeError("Manuscript storage");
   }
   const objects = [...copied.keys()];
 
+  await env.BACKUPS.put(`${prefix}database.sql`, database.sql, {
+    httpMetadata: { contentType: "application/sql; charset=utf-8" },
+  });
   await env.BACKUPS.put(`${prefix}r2-objects.json`, JSON.stringify(objects), {
     httpMetadata: { contentType: "application/json; charset=utf-8" },
   });
