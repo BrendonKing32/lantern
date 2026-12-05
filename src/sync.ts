@@ -6,6 +6,7 @@ import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage 
 import type { Draft } from "./local";
 import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult, SceneListing } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
+import { mapConcurrent } from "../shared/concurrency";
 
 export interface Loaded<T> {
   data: T;
@@ -102,9 +103,11 @@ export async function rememberSaved(chapterId: string, content: string, res: Sav
 }
 
 // Download every chapter whose text this device doesn't have at the current
-// version, so the whole novel opens offline. One at a time, in the background.
+// version, so the whole novel opens offline. In the background, with a small
+// request limit so opening a large novel doesn't flood the API.
 const prefetching = new Set<string>();
 const chapterCacheEpoch = new Map<string, number>();
+const PREFETCH_CONCURRENCY = 4;
 
 /** Discard cached text and prevent an older in-flight prefetch from restoring it. */
 export async function forgetChapter(id: string) {
@@ -118,16 +121,18 @@ async function prefetchChapters(detail: ProjectDetail) {
   prefetching.add(projectId);
   try {
     const have = await chapters.versions();
-    for (const c of detail.chapters) {
-      if (have.get(c.id) === c.version) continue;
+    const missing = detail.chapters.filter((c) => have.get(c.id) !== c.version);
+    await mapConcurrent(missing, PREFETCH_CONCURRENCY, async (c) => {
       try {
         const epoch = chapterCacheEpoch.get(c.id) ?? 0;
         const chapter = await api.getChapter(c.id);
         if ((chapterCacheEpoch.get(c.id) ?? 0) === epoch) await chapters.restore(chapter);
       } catch (e) {
-        if (isNetworkError(e)) return;
+        if (isNetworkError(e)) throw e;
       }
-    }
+    });
+  } catch (e) {
+    if (!isNetworkError(e)) throw e;
   } finally {
     prefetching.delete(projectId);
   }

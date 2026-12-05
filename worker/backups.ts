@@ -1,3 +1,5 @@
+import { mapConcurrent } from "../shared/concurrency";
+
 const TABLES = [
   "projects",
   "acts",
@@ -165,7 +167,7 @@ class ConcurrentChangeError extends Error {
 
 async function copyManuscripts(env: BackupEnv, backupId: string): Promise<Map<string, string>> {
   const versions = objectVersions(await listObjects(env.BUCKET));
-  for (const [key, version] of versions) {
+  await mapConcurrent([...versions], 8, async ([key, version]) => {
     const object = await env.BUCKET.get(key);
     if (!object) throw new ConcurrentChangeError(`Manuscript object ${key}`);
     if (!object.body) throw new Error(`Could not read manuscript object ${key}`);
@@ -174,7 +176,7 @@ async function copyManuscripts(env: BackupEnv, backupId: string): Promise<Map<st
       httpMetadata: object.httpMetadata,
       customMetadata: object.customMetadata,
     });
-  }
+  });
   return versions;
 }
 

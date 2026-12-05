@@ -5,6 +5,9 @@ import type { Env } from "./env";
 import type { BackupStatus } from "../shared/types";
 import { sqliteD1 } from "./testing/d1";
 
+// R2 only accepts a stream whose length it knows, such as an object's body from any bucket.
+const knownLength = new WeakSet<ReadableStream>();
+
 function fakeBucket(initialKeys: string[] = []) {
   const contents = new Map<string, { value: unknown; version: string }>();
   let nextVersion = 1;
@@ -28,13 +31,21 @@ function fakeBucket(initialKeys: string[] = []) {
       return {
         key,
         version: object.version,
-        body: new Response(String(object.value)).body,
+        body: (() => {
+          const body = new Response(String(object.value)).body!;
+          knownLength.add(body);
+          return body;
+        })(),
         httpMetadata: { contentType: "text/markdown" },
         customMetadata: undefined,
       };
     }),
     put: vi.fn(async (key: string, value: unknown) => {
-      store(key, value);
+      if (value instanceof ReadableStream && !knownLength.has(value)) {
+        throw new TypeError("Provided readable stream must have a known length");
+      }
+      const saved = value instanceof ReadableStream ? await new Response(value).text() : value;
+      store(key, saved);
       return {};
     }),
     delete: vi.fn(async (keys: string | string[]) => {
