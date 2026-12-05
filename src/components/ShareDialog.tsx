@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, describeError } from "../api";
+import { useModalDialog } from "../modalDialog";
 import { migrateShareToken, shareTokenKey } from "../shareTokens";
 import type { ChapterReading, Milestone, ShareComment, ShareLink } from "../../shared/types";
 
@@ -81,11 +82,7 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
     if (links && initialReading) readingRef.current?.scrollIntoView({ block: "nearest" });
   }, [links, initialReading]);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  const handleClose = useModalDialog(ref, onClose);
 
   useEffect(() => {
     let live = true;
@@ -158,7 +155,7 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
   const feedbackLinks = Array.from(new Map(comments.map((comment) => [comment.share_id, comment.share_label])).entries());
 
   return (
-    <dialog ref={ref} className="share-dialog" onClose={onClose} aria-labelledby="share-title">
+    <dialog ref={ref} className="share-dialog" onClose={handleClose} aria-labelledby="share-title">
       <div className="share-dialog-body">
         <header className="share-head">
           <div><h2 id="share-title">Share “{projectTitle}”</h2>

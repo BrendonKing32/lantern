@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "../api";
+import { useModalDialog } from "../modalDialog";
 import { localDay } from "../when";
 import type { ClaudeChange } from "../../shared/types";
 
@@ -43,11 +44,7 @@ export function ClaudeChangesDialog({
   const seen = useRef(onSeen);
   seen.current = onSeen;
 
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  const handleClose = useModalDialog(ref, onClose);
 
   useEffect(() => {
     let live = true;
@@ -106,7 +103,7 @@ export function ClaudeChangesDialog({
   };
 
   return (
-    <dialog ref={ref} className="share-dialog claude-changes" onClose={onClose} aria-labelledby="claude-changes-title">
+    <dialog ref={ref} className="share-dialog claude-changes" onClose={handleClose} aria-labelledby="claude-changes-title">
       <div className="share-dialog-body">
         <header className="share-head">
           <div>

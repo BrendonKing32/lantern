@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChapterMeta, Milestone, MilestoneChapter, ProjectDetail } from "../../shared/types";
 import { countWords } from "../../shared/wordcount";
 import { api, describeError } from "../api";
+import { useModalDialog } from "../modalDialog";
 import { drafts } from "../local";
 import { classifyMilestoneChapters } from "../milestoneComparison";
 import { HistoryComparison } from "./HistoryComparison";
@@ -32,11 +33,8 @@ export function MilestoneComparison({ milestone, detail, activeText, onRestore, 
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+  // Escape goes through onCancel below, so the returned close handler isn't needed.
+  useModalDialog(dialog, onClose);
 
   useEffect(() => {
     let cancelled = false;
