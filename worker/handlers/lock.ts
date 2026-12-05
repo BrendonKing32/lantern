@@ -221,18 +221,23 @@ export async function setLock(req: Request, env: Env): Promise<Response> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await derive(input.passcode, salt, ITERATIONS);
   const at = Date.now();
+  const upsert = env.DB.prepare(
+    `INSERT INTO lock_settings (id, salt, hash, iterations, idle_minutes, failed_attempts, retry_at, updated_at)
+     VALUES (1, ?, ?, ?, ?, 0, 0, ?)
+     ON CONFLICT (id) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, iterations = excluded.iterations,
+       idle_minutes = excluded.idle_minutes, failed_attempts = 0, retry_at = 0, updated_at = excluded.updated_at`,
+  ).bind(toBase64(salt), toBase64(hash), ITERATIONS, idle, isoNow());
+
+  // A change keeps every device's session: a lock covers one device, so other devices stay as they are.
+  // This device is already unlocked (requireUnlocked let the request through), so it keeps its cookie too.
+  if (existing) {
+    await upsert.run();
+    return json({ enabled: true, unlocked: true, idle_minutes: idle, retry_after: null } satisfies LockStatus);
+  }
+
+  // The first passcode: no device has a session yet, so drop any stale ones and start this device's.
   const session = await newSession(env, at);
-  // Every other device has to unlock again with the new passcode.
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO lock_settings (id, salt, hash, iterations, idle_minutes, failed_attempts, retry_at, updated_at)
-       VALUES (1, ?, ?, ?, ?, 0, 0, ?)
-       ON CONFLICT (id) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, iterations = excluded.iterations,
-         idle_minutes = excluded.idle_minutes, failed_attempts = 0, retry_at = 0, updated_at = excluded.updated_at`,
-    ).bind(toBase64(salt), toBase64(hash), ITERATIONS, idle, isoNow()),
-    env.DB.prepare("DELETE FROM lock_sessions"),
-    session.insert,
-  ]);
+  await env.DB.batch([upsert, env.DB.prepare("DELETE FROM lock_sessions"), session.insert]);
   const res = json({ enabled: true, unlocked: true, idle_minutes: idle, retry_after: null } satisfies LockStatus);
   return withCookie(res, cookie(req, session.token, SESSION_COOKIE_AGE));
 }

@@ -94,7 +94,7 @@ describe("the lock", () => {
     expect((await b.call("/api/projects")).status).toBe(200);
   });
 
-  it("makes other devices unlock again when the passcode changes", async () => {
+  it("keeps other devices unlocked when the passcode changes, and the new passcode unlocks them", async () => {
     const a = device();
     const b = device();
     await setPasscode(a);
@@ -102,7 +102,11 @@ describe("the lock", () => {
     expect((await a.call("/api/lock", "PUT", { passcode: "new wick", current: "wrong" })).status).toBe(403);
     await setPasscode(a, "new wick", { current: "lamp oil" });
     expect((await a.call("/api/projects")).status).toBe(200);
-    expect((await b.call("/api/projects")).status).toBe(403);
+    expect((await b.call("/api/projects")).status).toBe(200);
+    await b.call("/api/lock/lock", "POST");
+    expect((await b.call("/api/lock/unlock", "POST", { passcode: "lamp oil" })).status).toBe(403);
+    expect((await b.call("/api/lock/unlock", "POST", { passcode: "new wick" })).status).toBe(200);
+    expect((await a.call("/api/projects")).status).toBe(200);
   });
 
   it("needs the current passcode to remove it, and an unlocked device to change settings", async () => {

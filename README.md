@@ -441,9 +441,11 @@ app and private API protected.
   so developer tools can't get past it. Locking works offline; unlocking needs a connection. Writing
   in a chapter is kept as you type, but a half-filled form (a note, a rename) is closed without
   saving. The first time, Lantern asks you to set a passcode. The Worker keeps it, as a slow salted
-  hash, and it's the same on every device; locking one device leaves the others as they are. After
+  hash, and it's the same on every device; your other devices ask for it once the first time it's
+  set, and after that locking or unlocking one device leaves the others as they are. After
   five wrong tries, each try waits longer, up to an hour. **Lock settings** (on the shelf, or under
-  **More**) changes or removes the passcode (setting a new one locks your other devices) and can lock
+  **More**) changes or removes the passcode (your other devices stay unlocked; the new passcode is
+  the one they'll ask for next time) and can lock
   Lantern by itself after 5, 15, 30 or 60 minutes without use. Forgot it? Clear it from your
   Cloudflare account, then reload: in your Lantern folder run
   `npx wrangler d1 execute lantern-db --remote --command "DELETE FROM lock_settings"`, or run
