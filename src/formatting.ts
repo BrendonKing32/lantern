@@ -149,7 +149,13 @@ export function toggleLines(style: LineStyle): Command {
         if (!range.empty && !line.text.trim()) return [];
         const index = item;
         if (line.text.trim()) item++;
-        const prefix = linePrefix(style, line.text, index, remove);
+        const prefix = !line.text.trim()
+          ? !range.empty
+            ? null
+            : style.startsWith("heading")
+              ? linePrefix(style, line.text, index, remove)
+              : { from: 0, to: 0, insert: style === "bullets" ? "- " : style === "numbered" ? "1. " : "> " }
+          : linePrefix(style, line.text, index, remove);
         return prefix ? [{ from: line.from + prefix.from, to: line.from + prefix.to, insert: prefix.insert }] : [];
       });
       if (!specs.length) return { range };
