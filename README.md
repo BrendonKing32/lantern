@@ -730,6 +730,9 @@ which novel to import under **Novel**. A preview shows the chapters it found: ch
   **Import a manuscript** and choose the novel; its chapters, acts and titles come across.
   History, milestones, review links and AI drafts aren't in the zip; the nightly backup keeps
   those. It needs a connection, and unsaved writing still on a device isn't included until it syncs.
+  If a chapter comes out with no text, `Empty chapters.txt` at the top of the zip lists it. Chapters
+  Lantern last counted words in are listed first, under **Text missing**: open them in Lantern, and
+  if they're empty there too, restore them from **History** or the nightly backup.
 - **Export:** the Export button in a novel saves it as a Word manuscript (.docx: standard
   manuscript format with a title page, running header and `#` scene breaks), a typeset PDF
   for reading or printing, an EPUB e-book, or a Markdown .zip (a file per chapter plus the whole

@@ -7,12 +7,13 @@
 //   <novel>/letters/NN <name>.md                 query letters, synopses and other letters
 //   <novel>/attachments/<file>                   pictures and files, under their own names
 //   <novel>/lantern.json                         everything above as data, with the file for each
+//   Empty chapters.txt                           only when a chapter came out with no text
 //
 // The database is read in one batch, so the zip describes one moment. The zip is streamed, so a
 // large shelf never sits in the Worker's memory.
 
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
-import { markdownBookFiles, partTitles, slug } from "../../shared/bookFiles";
+import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
 import { attachmentKey, chapterKey, letterKey } from "../db";
 import type { Env } from "../env";
 
@@ -165,6 +166,9 @@ Each folder is one novel:
 - attachments/ has the pictures and files attached to entries and scenes.
 - lantern.json holds all of it as data, with the file each chapter, letter and attachment is in.
 
+If any chapter came out with no text, Empty chapters.txt lists it, and says which ones Lantern last
+counted words in: their text is missing, so look in History or the nightly backup.
+
 To bring a novel's chapters back into Lantern, choose Import a manuscript on the shelf and pick this
 zip. History, milestones, review links and AI drafts aren't included: the nightly backup keeps those.
 `;
@@ -222,7 +226,35 @@ async function readText(env: Env, key: string): Promise<string> {
   return (await (await env.BUCKET.get(key))?.text()) ?? "";
 }
 
-async function writeNovel(env: Env, sink: ZipSink, shelf: Shelf, project: Row, dir: string, exportedAt: string) {
+/** A chapter that came out with no text. `words` is Lantern's last count: above 0, the text is missing. */
+interface EmptyChapter {
+  /** The chapter's path in the zip, starting with its novel's folder. */
+  file: string;
+  words: number;
+}
+
+function emptyChaptersFile(day: string, empty: EmptyChapter[]): string {
+  const missing = empty.filter((c) => c.words > 0);
+  const blank = empty.filter((c) => c.words <= 0);
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const out = [`Lantern: empty chapters in the download of ${day}`];
+  if (missing.length) {
+    out.push(
+      "Text missing. Lantern last counted words in these chapters, but no text was found for them, so\n" +
+        "their files are empty. Open each one in Lantern: if it's empty there too, restore it from\n" +
+        "History or from the nightly backup.",
+      missing.map((c) => `- ${c.file} (last counted ${plural(c.words, "word")})`).join("\n"),
+    );
+  }
+  if (blank.length) {
+    out.push("No text yet. These chapters have nothing written in them.", blank.map((c) => `- ${c.file}`).join("\n"));
+  }
+  return `${out.join("\n\n")}\n`;
+}
+
+async function writeNovel(
+  env: Env, sink: ZipSink, shelf: Shelf, project: Row, dir: string, exportedAt: string,
+): Promise<EmptyChapter[]> {
   const id = str(project.id);
   const title = str(project.title);
   const acts = byProject(shelf.acts, id);
@@ -236,12 +268,16 @@ async function writeNovel(env: Env, sink: ZipSink, shelf: Shelf, project: Row, d
   const submissions = byProject(shelf.submissions, id);
 
   const parts = partTitles(chapters as { act_id?: string | null }[], acts as { id: string; title: string }[]);
-  const texts = [];
+  const texts: BookText[] = [];
   for (const [i, chapter] of chapters.entries()) {
     texts.push({ title: str(chapter.title), part: parts[i], content: await readText(env, chapterKey(id, str(chapter.id))) });
   }
   const book = markdownBookFiles(title, texts, dir);
   for (const [path, text] of Object.entries(book.files)) await sink.text(path, text);
+  const words = (chapter: Row) => (typeof chapter.word_count === "number" ? chapter.word_count : 0);
+  const empty = chapters.flatMap((chapter, i) =>
+    texts[i].content.trim() ? [] : [{ file: book.chapters[i], words: words(chapter) }]);
+  const isEmpty = new Set(empty.map((c) => c.file));
 
   const entryName = new Map(Object.keys(KIND_FOLDERS).map((kind) => [kind, namer()]));
   const entryFiles = new Map<unknown, string>();
@@ -283,7 +319,10 @@ async function writeNovel(env: Env, sink: ZipSink, shelf: Shelf, project: Row, d
     exported_at: exportedAt,
     project,
     acts,
-    chapters: chapters.map((c, i) => ({ ...c, file: inDir(book.chapters[i]) })),
+    chapters: chapters.map((c, i) => {
+      const blank = isEmpty.has(book.chapters[i]);
+      return { ...c, file: inDir(book.chapters[i]), empty: blank, text_missing: blank && words(c) > 0 };
+    }),
     story_guide: entries.map((e) => ({ ...e, aliases: aliases(e.aliases), file: inDir(entryFiles.get(e.id)) })),
     scenes,
     margin_notes: notes,
@@ -293,6 +332,7 @@ async function writeNovel(env: Env, sink: ZipSink, shelf: Shelf, project: Row, d
     submissions: submissions.map((s) => ({ ...s, replies: shelf.replies.filter((r) => r.submission_id === s.id) })),
   };
   await sink.text(`${dir}/lantern.json`, `${JSON.stringify(data, null, 2)}\n`);
+  return empty;
 }
 
 export async function downloadEverything(_req: Request, env: Env): Promise<Response> {
@@ -307,8 +347,16 @@ export async function downloadEverything(_req: Request, env: Env): Promise<Respo
       const sink = zipTo(writer);
       await sink.text("README.txt", README(day));
       const folder = namer();
+      const empty: EmptyChapter[] = [];
       for (const project of shelf.projects) {
-        await writeNovel(env, sink, shelf, project, folder(slug(str(project.title))), now.toISOString());
+        empty.push(...await writeNovel(env, sink, shelf, project, folder(slug(str(project.title))), now.toISOString()));
+      }
+      if (empty.length) {
+        await sink.text("Empty chapters.txt", emptyChaptersFile(day, empty));
+        // Counts only: never titles or text.
+        console.warn(JSON.stringify({
+          event: "download_empty_chapters", empty: empty.length, missing: empty.filter((c) => c.words > 0).length,
+        }));
       }
       await sink.end();
     } catch (e) {
