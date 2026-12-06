@@ -137,6 +137,40 @@ describe("Download everything", () => {
     expect(Object.keys(await files(await download()))).toEqual(["README.txt"]);
   });
 
+  it("flags empty chapters, and says which ones had text that's now missing", async () => {
+    // Oil had words, but its text is gone; Only was never written in.
+    db.raw.exec("UPDATE chapters SET word_count = 4 WHERE id = 'c2'");
+    bucket.objects.delete("projects/p/chapters/c2.md");
+    bucket.objects.set("projects/q/chapters/q1.md", "  \n");
+    const zip = await files(await download());
+    const text = (path: string) => strFromU8(zip[path]);
+
+    // The chapter files stay as they are: empty.
+    expect(text("The Lamplighter/chapters/01 Act One Dusk/02 Oil.md")).toBe("\n");
+    expect(text("Empty chapters.txt")).toBe([
+      "Lantern: empty chapters in the download of " + text("README.txt").match(/\d{4}-\d{2}-\d{2}/)![0],
+      "",
+      "Text missing. Lantern last counted words in these chapters, but no text was found for them, so",
+      "their files are empty. Open each one in Lantern: if it's empty there too, restore it from",
+      "History or from the nightly backup.",
+      "",
+      "- The Lamplighter/chapters/01 Act One Dusk/02 Oil.md (last counted 4 words)",
+      "",
+      "No text yet. These chapters have nothing written in them.",
+      "",
+      "- The Lamplighter 2/chapters/01 Only.md",
+      "",
+    ].join("\n"));
+    const flags = (novel: string) => JSON.parse(text(`${novel}/lantern.json`)).chapters
+      .map((c: { id: string; empty: boolean; text_missing: boolean }) => [c.id, c.empty, c.text_missing]);
+    expect(flags("The Lamplighter")).toEqual([["c1", false, false], ["c2", true, true]]);
+    expect(flags("The Lamplighter 2")).toEqual([["q1", true, false]]);
+  });
+
+  it("adds no empty-chapters list when every chapter has text", async () => {
+    expect(Object.keys(await files(await download()))).not.toContain("Empty chapters.txt");
+  });
+
   it("leaves out a missing attachment rather than failing the download", async () => {
     bucket.objects.delete("projects/p/attachments/at1");
     const zip = await files(await download());
