@@ -67,7 +67,12 @@ export function memoryR2() {
     failPuts: null as RegExp | null,
     async get(key: string) {
       const value = objects.get(key);
-      return value === undefined ? null : { text: async () => value, key, customMetadata: metadata.get(key) };
+      return value === undefined ? null : {
+        text: async () => value,
+        get body() { return new Response(value).body; },
+        key,
+        customMetadata: metadata.get(key),
+      };
     },
     async list({ prefix = "" }: { prefix?: string } = {}) {
       return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })), truncated: false };

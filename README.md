@@ -147,7 +147,9 @@ dashboard (`[observability]` in `wrangler.toml` keeps them) and look for
 
 The backup bucket is separate but in the same Cloudflare account, so it helps
 recover from accidental changes or loss of the primary bucket/database; it
-doesn't protect against loss of the entire Cloudflare account.
+doesn't protect against loss of the entire Cloudflare account. For a copy outside
+Cloudflare, use **Download everything** at the foot of the shelf now and then (see
+**Using it**) and keep the zip somewhere else.
 
 ### Restore
 
@@ -712,13 +714,22 @@ app and private API protected.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this
-  device; nothing is saved until you press **Import**. A preview shows the chapters it found: choose
+  device; nothing is saved until you press **Import**. For a zip from **Download everything**, choose
+which novel to import under **Novel**. A preview shows the chapters it found: choose
   where chapters start (headings, "Chapter …" lines or page breaks), rename, merge or split
   chapters, and leave out a title page or contents. Italic, bold and scene breaks come across, and
   Word comments (with their replies) become margin notes on the passages they were attached to,
   unless you untick them; images, tables and footnotes don't, and the preview lists them (footnote
   text included). An import lands whole or not at all, and imported words don't count toward your daily
   goal, streak or analytics.
+- **Download everything:** at the foot of the shelf, **Download everything** saves one zip of
+  every novel, archived ones included, for a copy that doesn't depend on Cloudflare. Each novel is
+  a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry,
+  your scene cards and margin notes as readable lists, letters, attachments under their own
+  names, and `lantern.json` with all of it as data. To bring a novel back, pick the zip in
+  **Import a manuscript** and choose the novel; its chapters, acts and titles come across.
+  History, milestones, review links and AI drafts aren't in the zip; the nightly backup keeps
+  those. It needs a connection, and unsaved writing still on a device isn't included until it syncs.
 - **Export:** the Export button in a novel saves it as a Word manuscript (.docx: standard
   manuscript format with a title page, running header and `#` scene breaks), a typeset PDF
   for reading or printing, an EPUB e-book, or a Markdown .zip (a file per chapter plus the whole

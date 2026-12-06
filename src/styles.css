@@ -4221,6 +4221,10 @@ dialog[open]::backdrop {
 .shelf-lock-settings {
   margin: 0.75rem 0 0;
 }
+.shelf-lock-settings a.btn {
+  display: inline-block;
+  text-decoration: none;
+}
 
 /* ---------- Changes by Claude ---------- */
 .visually-hidden {

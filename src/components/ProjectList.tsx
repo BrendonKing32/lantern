@@ -223,6 +223,21 @@ export function ProjectList() {
       {backups && !offline && <BackupLine status={backups} />}
 
       <p className="shelf-lock-settings">
+        {!offline && projects && projects.length > 0 && (
+          <a
+            className="btn btn-quiet"
+            href="/api/download"
+            download
+            title="One zip of every novel: chapters, Story Guide, scenes, notes, letters and attachments"
+            onClick={(e) => {
+              if (navigator.onLine) return;
+              e.preventDefault();
+              setError("Downloading needs a connection. Go online and try again.");
+            }}
+          >
+            Download everything
+          </a>
+        )}
         <button type="button" className="btn btn-quiet" onClick={openLockSettings}>
           Lock settings
         </button>
