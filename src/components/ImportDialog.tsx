@@ -80,6 +80,17 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
     }
   };
 
+  // A zip from Download everything holds several novels; import one at a time.
+  const novels = parsed?.kind === "split" ? parsed.novels ?? [] : [];
+  const pickNovel = (index: number) => {
+    const novel = novels[index];
+    if (!novel || parsed?.kind !== "split") return;
+    const next: ParsedFile = { ...parsed, title: novel.title, acts: novel.acts };
+    setParsed(next);
+    setOpened(null);
+    change(planFor(next));
+  };
+
   const reSplit = (key: string) => {
     const option = options.find((o) => ruleKey(o.rule) === key);
     if (!parsed || !option) return;
@@ -160,6 +171,14 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
 
         {plan && stats && (
           <>
+            {novels.length > 1 && (
+              <label className="import-field">Novel
+                <select value={novels.findIndex((n) => parsed?.kind === "split" && n.acts === parsed.acts)}
+                  onChange={(e) => pickNovel(Number(e.target.value))}>
+                  {novels.map((n, i) => <option key={i} value={i}>{n.title}</option>)}
+                </select>
+              </label>
+            )}
             {!project && (
               <label className="import-field">Novel title
                 <input value={plan.title} maxLength={200} onChange={(e) => change({ ...plan, title: e.target.value })} />

@@ -11,6 +11,7 @@ import { countWords } from "../../shared/wordcount";
 import type { Milestone, ProjectDetail } from "../../shared/types";
 import { buildDocx } from "./docx";
 import { buildEpub } from "./epub";
+import { markdownBookFiles } from "../../shared/bookFiles";
 import { parseChapter, partTitles, slug, type Book } from "./model";
 
 export type ExportFormat = "docx" | "epub" | "pdf" | "md";
@@ -64,27 +65,8 @@ export async function milestoneTexts(milestone: Milestone): Promise<ChapterText[
 }
 
 export function markdownZip(title: string, texts: ChapterText[]): Uint8Array {
-  const dir = slug(title);
-  const width = String(texts.length).length < 2 ? 2 : String(texts.length).length;
   const files: Zippable = {};
-  const whole: string[] = [`# ${title}`];
-  // With acts, each act is a folder and a "##" heading, and chapters drop to "###".
-  const hasParts = texts.some((t) => t.part);
-  const partCount = texts.filter((t) => t.part).length;
-  const partWidth = String(partCount).length < 2 ? 2 : String(partCount).length;
-  let folder = "";
-  let parts = 0;
-  texts.forEach((t, i) => {
-    if (t.part) {
-      parts += 1;
-      folder = `${String(parts).padStart(partWidth, "0")} ${slug(t.part)}/`;
-      whole.push(`## ${t.part}`);
-    }
-    const n = String(i + 1).padStart(width, "0");
-    files[`${dir}/chapters/${folder}${n} ${slug(t.title)}.md`] = strToU8(t.content.endsWith("\n") ? t.content : `${t.content}\n`);
-    whole.push(`${hasParts ? "###" : "##"} ${t.title}`, t.content.trim());
-  });
-  files[`${dir}/${dir}.md`] = strToU8(`${whole.join("\n\n")}\n`);
+  for (const [path, text] of Object.entries(markdownBookFiles(title, texts).files)) files[path] = strToU8(text);
   return zipSync(files);
 }
 

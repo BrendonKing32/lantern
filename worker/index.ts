@@ -4,6 +4,7 @@ import { AiError } from "./ai";
 import { authorize } from "./auth";
 import { runScheduledBackup } from "./backups";
 import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
+import { downloadEverything } from "./handlers/download";
 import { ChangelogError } from "./changelog";
 import {
   attachmentUsage,
@@ -141,6 +142,7 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/submissions", createSubmission],
   ["GET", "/api/submissions/due", submissionsDue],
   ["GET", "/api/backups/status", backupStatus],
+  ["GET", "/api/download", downloadEverything],
   ["GET", "/api/backups/:id", getBackup],
   ["POST", "/api/backups/:id/restore-files", restoreBackupFiles],
   ["PATCH", "/api/submissions/:id", updateSubmission],
