@@ -447,10 +447,16 @@ app and private API protected.
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
-  **Notes**, **Add note**, **Read aloud**, **Markdown shortcuts**, **Check**, **Scene labels** and grammar checking); **More**
+  **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Scene labels** and grammar checking); **More**
   keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
+- **Pomodoro timer:** open **Tools → Pomodoro timer** (or **More** on phones). Start a 25-minute
+  focus session, then choose when to start a 5-minute break; every fourth focus session offers a
+  15-minute break. Start each interval yourself, pause or reset at any time, and change the
+  durations after resetting. The timer also opens from the Focus mode bar, works offline and
+  continues while this tab is open or reloaded. Its on-screen notice appears when you return to
+  the tab; it does not send browser notifications. Durations are kept on this device.
 - **Lock:** stepping away? Press **Lock** on the shelf, **More → Lock** in a novel, or Ctrl+Alt+L
   (⌘⌥L on a Mac). Lantern closes your writing in every tab on this device and shows the lock screen
   until you type your passcode, through a reload too. You stay signed in to Cloudflare Access. The
