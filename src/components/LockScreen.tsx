@@ -3,6 +3,7 @@ import type { LockStatus } from "../../shared/types";
 import { api, ApiError, describeError } from "../api";
 import {
   applyStatus,
+  endSessionLater,
   IDLE_CHOICES,
   idleExpired,
   idleMinutes,
@@ -39,7 +40,7 @@ export function useLocked(): boolean {
 
 /** Ends this device's unlocked session on the Worker. Offline, the next status check does it. */
 function endSession() {
-  window.setTimeout(() => void api.lockNow(true).catch(() => {}), LOCK_SERVER_DELAY_MS);
+  endSessionLater(() => void api.lockNow(true).catch(() => {}), LOCK_SERVER_DELAY_MS);
 }
 
 /**
