@@ -436,7 +436,9 @@ app and private API protected.
 - **Markdown shortcuts:** Cmd/Ctrl+K inserts a link; Cmd/Ctrl+Shift+C formats inline code;
   Cmd/Ctrl+Alt+1–6 sets a heading; Cmd/Ctrl+Shift+7 or 8 toggles numbered or bulleted lists;
   Cmd/Ctrl+Shift+. toggles a quote. Press Cmd/Ctrl+Shift+/ or choose **Tools → Markdown shortcuts**
-  to open the full reference. In letters, use the **Markdown shortcuts** button.
+  to open the full reference. In letters, use the **Markdown shortcuts** button. Headings, lists
+  and quotes leave blank lines in a selection unchanged; on a blank caret line they insert a marker.
+  Inline code handles text containing backticks.
 
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top

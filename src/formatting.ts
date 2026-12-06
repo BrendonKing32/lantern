@@ -15,7 +15,8 @@ const formats = {
 const onlyMarks = (text: string) => /^(?:[*_~]|<\/?u>)*$/.test(text);
 
 function formatRange(state: EditorState, range: SelectionRange, format: Format) {
-  const { open, close, node: name } = formats[format];
+  let { open, close } = formats[format];
+  const { node: name } = formats[format];
   const selected = state.sliceDoc(range.from, range.to);
   const leading = selected.length - selected.trimStart().length;
   const trailing = selected.length - selected.trimEnd().length;
@@ -24,8 +25,42 @@ function formatRange(state: EditorState, range: SelectionRange, format: Format) 
   if (to < from || (!range.empty && from === to)) return { range };
 
   let wrapped: { from: number; to: number; open: number; close: number } | undefined;
-  const tree = ensureSyntaxTree(state, Math.min(state.doc.length, to + close.length), 50) ?? syntaxTree(state);
-  if (name && format !== "code") {
+  const tree = ensureSyntaxTree(state, format === "code" ? state.doc.lineAt(to).to : Math.min(state.doc.length, to + close.length), 50) ?? syntaxTree(state);
+  if (format === "code") {
+    tree.iterate({
+      from,
+      to,
+      enter(node) {
+        if (node.name !== "InlineCode") return;
+        const first = node.node.firstChild;
+        const last = node.node.lastChild;
+        if (!first || !last || first.name !== "CodeMark" || last.name !== "CodeMark" || first === last) return;
+        const content = state.sliceDoc(first.to, last.from);
+        const padded = content.startsWith(" ") && content.endsWith(" ") &&
+          (content[1] === "`" || content[content.length - 2] === "`");
+        const padding = padded ? 1 : 0;
+        if (from >= node.from && from <= last.from && to >= first.to && to <= node.to &&
+            /^\s*$/.test(state.sliceDoc(first.to, Math.max(first.to, from))) &&
+            /^\s*$/.test(state.sliceDoc(Math.min(last.from, to), last.from))) {
+          wrapped = { from: node.from, to: node.to, open: first.to - node.from + padding, close: node.to - last.from + padding };
+        }
+      },
+    });
+    if (!wrapped && range.empty && from > 0 && to < state.doc.length &&
+        state.sliceDoc(from - 1, to + 1) === "``" &&
+        state.sliceDoc(Math.max(0, from - 2), from - 1) !== "`" &&
+        state.sliceDoc(to + 1, Math.min(state.doc.length, to + 2)) !== "`") {
+      wrapped = { from: from - 1, to: to + 1, open: 1, close: 1 };
+    }
+    if (!wrapped) {
+      const content = state.sliceDoc(from, to);
+      let width = 1;
+      for (const match of content.matchAll(/`+/g)) width = Math.max(width, match[0].length + 1);
+      const padding = content.startsWith("`") || content.endsWith("`") ? " " : "";
+      open = "`".repeat(width) + padding;
+      close = padding + "`".repeat(width);
+    }
+  } else if (name) {
     tree.iterate({
       from: Math.max(0, from - 3),
       to: Math.min(state.doc.length, to + 3),
@@ -49,15 +84,6 @@ function formatRange(state: EditorState, range: SelectionRange, format: Format) 
         wrapped = { ...span, open: open.length, close: close.length };
         break;
       }
-    }
-  } else {
-    const content = state.sliceDoc(from, to);
-    const start = content.startsWith(open) ? from : from - open.length;
-    const end = content.endsWith(close) ? to : to + close.length;
-    if (start >= 0 && end <= state.doc.length &&
-        state.sliceDoc(start, start + open.length) === open &&
-        state.sliceDoc(end - close.length, end) === close) {
-      wrapped = { from: start, to: end, open: open.length, close: close.length };
     }
   }
 

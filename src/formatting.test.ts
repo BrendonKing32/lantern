@@ -153,6 +153,16 @@ describe("formatting shortcuts", () => {
     expect(view.state.doc.toString()).toBe("One\n\nTwo");
   });
 
+  it("keeps whitespace-only selections but allows a caret on a whitespace-only line", () => {
+    const selected = editor(" \t");
+    toggleLines("heading1")(selected);
+    expect(selected.state.doc.toString()).toBe(" \t");
+    const caret = editor(" \t", 2, 2);
+    toggleLines("bullets")(caret);
+    expect(caret.state.doc.toString()).toBe("-  \t");
+    expect(caret.state.selection.main.head).toBe(4);
+  });
+
   it("toggles and converts list markers without changing blank lines", () => {
     const view = editor("One\nTwo\n\nThree");
     toggleLines("bullets")(view);
@@ -190,5 +200,61 @@ describe("formatting shortcuts", () => {
     expect(view.state.doc.toString()).toBe("**`quiet`**");
     toggleFormat("code")(view);
     expect(view.state.doc.toString()).toBe("**quiet**");
+  });
+
+  it.each([
+    [2, 7],
+    [0, 9],
+    [7, 2],
+    [9, 0],
+  ])("removes complete double-backtick delimiters for selection %i to %i", (anchor, head) => {
+    const view = editor("``quiet``", anchor, head);
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe("quiet");
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe("quiet");
+    expect(view.state.selection.main.anchor > view.state.selection.main.head).toBe(anchor > head);
+  });
+
+  it("preserves spaces inside an existing code span", () => {
+    const view = editor("before `` quiet `` after", 10, 15);
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe("before  quiet  after");
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe("quiet");
+  });
+
+  it("removes multi-backtick delimiters around content containing backticks", () => {
+    const view = editor("before ``a `word` b`` after", 9, 19);
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe("before a `word` b after");
+  });
+
+  it.each([
+    ["a `word` b", "``a `word` b``"],
+    ["a ``word`` b", "```a ``word`` b```"],
+    ["`open", "`` `open ``"],
+    ["close`", "`` close` ``"],
+  ])("wraps backticks safely and toggles back: %s", (text, marked) => {
+    const view = editor(text);
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe(marked);
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe(text);
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe(text);
+  });
+
+  it("removes a padded inline code span when its delimiters are selected", () => {
+    const view = editor("`` `open ``");
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe("`open");
+  });
+
+  it("toggles an empty inline code placeholder without changing surrounding text", () => {
+    const view = editor("night", 2, 2);
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe("ni``ght");
+    expect(view.state.selection.main.head).toBe(3);
+    toggleFormat("code")(view);
+    expect(view.state.doc.toString()).toBe("night");
+    expect(view.state.selection.main.head).toBe(2);
   });
 });
