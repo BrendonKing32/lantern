@@ -9,7 +9,7 @@ const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8")
 type Listener = (event: unknown) => void;
 type FakeResponse = { ok: boolean; type: string; clone: () => FakeResponse; text: () => Promise<string> };
 
-function load() {
+function load(cacheNames = ["lantern-shell-v1", "lantern-assets-v1"]) {
   const listeners: Record<string, Listener> = {};
   const saved: { cache: string; key: string; body: string }[] = [];
   const deleted: string[] = [];
@@ -26,7 +26,7 @@ function load() {
       put: async (key: string | { url: string }, res: FakeResponse) =>
         saved.push({ cache, key: typeof key === "string" ? key : key.url, body: await res.text() }),
     }),
-    keys: async () => ["lantern-shell-v1", "lantern-assets-v1"],
+    keys: async () => cacheNames,
     delete: async (name: string) => deleted.push(name),
     match: async () => undefined,
   };
@@ -45,7 +45,13 @@ function load() {
     await new Promise((r) => setTimeout(r, 0));
     return responded !== undefined;
   }
-  return { listeners, saved, deleted, navigate };
+  /** Whether the worker takes over a plain (non-navigation) request. */
+  function takes(url: string) {
+    let taken = false;
+    listeners.fetch({ request: { url, method: "GET", mode: "cors" }, respondWith: () => (taken = true) });
+    return taken;
+  }
+  return { listeners, saved, deleted, navigate, takes };
 }
 
 describe("service worker", () => {
@@ -77,5 +83,15 @@ describe("service worker", () => {
     sw.listeners.activate({ waitUntil: (p: Promise<unknown>) => (done = p) });
     await done;
     expect(sw.deleted).toEqual(["lantern-shell-v1"]);
+  });
+
+  it("drops the old Google Fonts cache and leaves other sites alone, now the fonts ship with the app", async () => {
+    const sw = load(["lantern-shell-v2", "lantern-assets-v1", "lantern-fonts-v1"]);
+    let done: Promise<unknown> | undefined;
+    sw.listeners.activate({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    expect(sw.deleted).toEqual(["lantern-fonts-v1"]);
+    expect(sw.takes("https://fonts.gstatic.com/s/literata/v1/a.woff2")).toBe(false);
+    expect(sw.takes("https://lantern.test/assets/literata-latin-opsz-normal-abc123.woff2")).toBe(true);
   });
 });

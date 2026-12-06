@@ -30,8 +30,8 @@
   --shadow-rgb: 5 8 14;
   --selection: rgb(var(--lamp-rgb) / 0.24);
 
-  --font-prose: "Literata", Georgia, serif;
-  --font-ui: "Instrument Sans", system-ui, sans-serif;
+  --font-prose: "Literata Variable", Georgia, serif;
+  --font-ui: "Instrument Sans Variable", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --prose-size: 1.1875rem;
   --prose-leading: 1.78;
