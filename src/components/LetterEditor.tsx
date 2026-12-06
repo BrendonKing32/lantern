@@ -9,6 +9,7 @@ import { cache } from "../local";
 import { KIND_NAMES, clearDraft, copyLetter, draftsAvailable, lengthLine, readDraft, writeDraft } from "../letters";
 import { HistoryPanel, type HistorySource } from "./HistoryPanel";
 import { sentLabels } from "../submissionText";
+import { requestMarkdownReference } from "../formatting";
 
 /** How long after the writer pauses a letter is saved. */
 const SAVE_DELAY = 1000;
@@ -451,6 +452,9 @@ function LetterPane({ letter, projectId, novelTitle, dialect, offline, onChanged
         <span className="desk-spacer" />
         <button className="btn btn-quiet" onClick={() => setHistoryOpen(true)}>
           History
+        </button>
+        <button className="btn btn-quiet" onClick={requestMarkdownReference}>
+          Markdown shortcuts
         </button>
         <button
           className="btn btn-quiet"
