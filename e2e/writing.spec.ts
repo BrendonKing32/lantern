@@ -57,8 +57,9 @@ test("inserts links and Markdown structure, and opens the shortcut reference", a
   await page.keyboard.press("ControlOrMeta+Shift+.");
   await expect(prose).toHaveText("> `[Quiet night.](https://example.com)`");
 
-  await page.keyboard.press("ControlOrMeta+Shift+/");
+  await page.keyboard.press("ControlOrMeta+Shift+Slash");
   await expect(page.getByRole("dialog", { name: "Markdown shortcuts" })).toBeVisible();
+  await expect(prose).toHaveText("> `[Quiet night.](https://example.com)`");
   await expect(page.getByRole("row", { name: /Numbered list/ })).toBeVisible();
   await page.getByRole("button", { name: "Close Markdown shortcuts" }).click();
 
