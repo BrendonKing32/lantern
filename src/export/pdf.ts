@@ -22,7 +22,12 @@ function run(r: Run): Content {
     text: r.br ? "\n" : r.text,
     ...(r.bold ? { bold: true } : {}),
     ...(r.italic ? { italics: true } : {}),
-    ...(r.strike ? { decoration: "lineThrough" as const } : {}),
+    ...(r.strike || r.underline ? {
+      decoration: [
+        ...(r.strike ? ["lineThrough" as const] : []),
+        ...(r.underline ? ["underline" as const] : []),
+      ],
+    } : {}),
   };
 }
 

@@ -3,6 +3,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/lang
 import { RangeSetBuilder } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { formatting } from "./formatting";
 
 const proseBlock = (name: string) => Decoration.line({ class: name });
 
@@ -249,6 +250,7 @@ const proseTheme = EditorView.theme({
 
 export const proseExtensions = [
   markdown({ base: markdownLanguage }),
+  formatting,
   syntaxHighlighting(proseStyle),
   proseBlocks,
   caretAnimation,

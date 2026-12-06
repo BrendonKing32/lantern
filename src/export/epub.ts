@@ -17,6 +17,7 @@ function run(r: Run): string {
   let s = esc(r.text);
   if (r.code) s = `<code>${s}</code>`;
   if (r.strike) s = `<del>${s}</del>`;
+  if (r.underline) s = `<u>${s}</u>`;
   if (r.bold) s = `<strong>${s}</strong>`;
   if (r.italic) s = `<em>${s}</em>`;
   return s;
