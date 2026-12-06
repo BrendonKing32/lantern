@@ -26,6 +26,55 @@ test("toggles selected text formatting with keyboard shortcuts and saves it", as
   await expect(prose).toHaveText("<u>Quiet night.</u>");
 });
 
+test("inserts links and Markdown structure, and opens the shortcut reference", async ({ page, request }) => {
+  const chapter = await newChapter(request, "Quiet night.");
+  const editor = await openChapter(page, chapter);
+  const prose = editor.locator(".cm-line");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+a");
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(prose).toHaveText("[Quiet night.](url)");
+  await page.keyboard.type("https://example.com");
+  await expect(prose).toHaveText("[Quiet night.](https://example.com)");
+
+  await page.keyboard.press("ControlOrMeta+Alt+2");
+  await expect(prose).toHaveText("## [Quiet night.](https://example.com)");
+  await page.keyboard.press("ControlOrMeta+Alt+2");
+  await expect(prose).toHaveText("[Quiet night.](https://example.com)");
+
+  await page.keyboard.press("ControlOrMeta+Shift+8");
+  await expect(prose).toHaveText("- [Quiet night.](https://example.com)");
+  await page.keyboard.press("ControlOrMeta+Shift+7");
+  await expect(prose).toHaveText("1. [Quiet night.](https://example.com)");
+  await page.keyboard.press("ControlOrMeta+Shift+7");
+  await expect(prose).toHaveText("[Quiet night.](https://example.com)");
+
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+Shift+c");
+  await expect(prose).toHaveText("`[Quiet night.](https://example.com)`");
+
+  await page.keyboard.press("ControlOrMeta+Shift+.");
+  await expect(prose).toHaveText("> `[Quiet night.](https://example.com)`");
+
+  await page.keyboard.press("ControlOrMeta+Shift+/");
+  await expect(page.getByRole("dialog", { name: "Markdown shortcuts" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Numbered list/ })).toBeVisible();
+  await page.getByRole("button", { name: "Close Markdown shortcuts" }).click();
+
+  await page.getByText("Tools", { exact: true }).click();
+  await page.getByRole("button", { name: "Markdown shortcuts" }).click();
+  await expect(page.getByRole("dialog", { name: "Markdown shortcuts" })).toBeVisible();
+  await page.getByRole("button", { name: "Close Markdown shortcuts" }).click();
+
+  await page.getByRole("button", { name: "Submissions", exact: true }).click();
+  await page.getByRole("tab", { name: "Query and synopsis" }).click();
+  await page.getByRole("button", { name: "Start a query letter" }).click();
+  await expect(page.locator(".letter-editor .cm-content")).toBeVisible();
+  await page.getByRole("button", { name: "Markdown shortcuts" }).click();
+  await expect(page.getByRole("dialog", { name: "Markdown shortcuts" })).toBeVisible();
+});
+
 test("keeps writing through autosave and a reload", async ({ page, request }) => {
   const chapter = await newChapter(request, "It was a dark night.");
   const editor = await openChapter(page, chapter);

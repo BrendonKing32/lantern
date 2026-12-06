@@ -1,14 +1,15 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { EditorSelection, Prec, type EditorState, type SelectionRange } from "@codemirror/state";
+import { ChangeSet, EditorSelection, Prec, type EditorState, type SelectionRange } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, keymap, type Command, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 
-type Format = "bold" | "italic" | "underline" | "strike";
+type Format = "bold" | "italic" | "underline" | "strike" | "code";
 
 const formats = {
   bold: { open: "**", close: "**", node: "StrongEmphasis" },
   italic: { open: "*", close: "*", node: "Emphasis" },
   underline: { open: "<u>", close: "</u>", node: "" },
   strike: { open: "~~", close: "~~", node: "Strikethrough" },
+  code: { open: "`", close: "`", node: "" },
 };
 
 const onlyMarks = (text: string) => /^(?:[*_~]|<\/?u>)*$/.test(text);
@@ -22,9 +23,9 @@ function formatRange(state: EditorState, range: SelectionRange, format: Format) 
   const to = range.empty ? range.to : range.to - trailing;
   if (to < from || (!range.empty && from === to)) return { range };
 
-  let wrapped: { from: number; to: number; size: number } | undefined;
+  let wrapped: { from: number; to: number; open: number; close: number } | undefined;
   const tree = ensureSyntaxTree(state, Math.min(state.doc.length, to + close.length), 50) ?? syntaxTree(state);
-  if (name) {
+  if (name && format !== "code") {
     tree.iterate({
       from: Math.max(0, from - 3),
       to: Math.min(state.doc.length, to + 3),
@@ -35,35 +36,127 @@ function formatRange(state: EditorState, range: SelectionRange, format: Format) 
             to >= node.from + size && from <= node.to - size &&
             onlyMarks(state.sliceDoc(node.from + size, Math.max(node.from + size, from))) &&
             onlyMarks(state.sliceDoc(Math.min(node.to - size, to), node.to - size))) {
-          wrapped = { from: node.from, to: node.to, size };
+          wrapped = { from: node.from, to: node.to, open: size, close: size };
         }
       },
     });
-  } else {
+  } else if (format === "underline") {
     for (const span of underlineRanges(state)) {
       if (span.from <= from && span.to >= to &&
           to >= span.from + open.length && from <= span.to - close.length &&
           onlyMarks(state.sliceDoc(span.from + open.length, Math.max(span.from + open.length, from))) &&
           onlyMarks(state.sliceDoc(Math.min(span.to - close.length, to), span.to - close.length))) {
-        wrapped = { ...span, size: open.length };
+        wrapped = { ...span, open: open.length, close: close.length };
         break;
       }
+    }
+  } else {
+    const content = state.sliceDoc(from, to);
+    const start = content.startsWith(open) ? from : from - open.length;
+    const end = content.endsWith(close) ? to : to + close.length;
+    if (start >= 0 && end <= state.doc.length &&
+        state.sliceDoc(start, start + open.length) === open &&
+        state.sliceDoc(end - close.length, end) === close) {
+      wrapped = { from: start, to: end, open: open.length, close: close.length };
     }
   }
 
   const start = wrapped?.from ?? from;
   const end = wrapped?.to ?? to;
   const text = wrapped
-    ? state.sliceDoc(start + wrapped.size, end - (format === "underline" ? close.length : wrapped.size))
+    ? state.sliceDoc(start + wrapped.open, end - wrapped.close)
     : `${open}${state.sliceDoc(from, to)}${close}`;
-  const anchor = wrapped ? Math.max(start, from - wrapped.size) : start + open.length;
-  const head = wrapped ? Math.min(start + text.length, to - wrapped.size) : anchor + to - from;
+  const anchor = wrapped ? Math.max(start, from - wrapped.open) : start + open.length;
+  const head = wrapped ? Math.min(start + text.length, to - wrapped.open) : anchor + to - from;
   return {
     changes: { from: start, to: end, insert: text },
     range: range.anchor > range.head
       ? EditorSelection.range(head, anchor)
       : EditorSelection.range(anchor, head),
   };
+}
+
+type LineStyle = "heading1" | "heading2" | "heading3" | "heading4" | "heading5" | "heading6" | "bullets" | "numbered" | "quote";
+
+function linePrefix(style: LineStyle, text: string, index: number, remove: boolean): { from: number; to: number; insert: string } | null {
+  const heading = /^(#{1,6})(?:[ \t]+|$)/.exec(text);
+  if (style.startsWith("heading")) {
+    const level = Number(style.slice(-1));
+    if (remove) return heading ? { from: 0, to: heading[0].length, insert: "" } : null;
+    const marker = `${"#".repeat(level)} `;
+    return { from: 0, to: heading?.[0].length ?? 0, insert: marker };
+  }
+  if (!text.trim()) return null;
+  const bullet = /^(?:[-*+])[ \t]+/.exec(text);
+  const numbered = /^\d+[.)][ \t]+/.exec(text);
+  if (style === "bullets") {
+    if (remove) return bullet ? { from: 0, to: bullet[0].length, insert: "" } : null;
+    return { from: 0, to: bullet?.[0].length ?? numbered?.[0].length ?? 0, insert: "- " };
+  }
+  if (style === "numbered") {
+    if (remove) return numbered ? { from: 0, to: numbered[0].length, insert: "" } : null;
+    return { from: 0, to: bullet?.[0].length ?? numbered?.[0].length ?? 0, insert: `${index + 1}. ` };
+  }
+  const quote = /^(?:>[ \t]?)+/.exec(text);
+  if (remove) return quote ? { from: 0, to: quote[0].length, insert: "" } : null;
+  return quote ? null : { from: 0, to: 0, insert: "> " };
+}
+
+export function toggleLines(style: LineStyle): Command {
+  return (view) => {
+    if (view.state.readOnly) return false;
+    const { state } = view;
+    view.dispatch(state.changeByRange((range) => {
+      const first = state.doc.lineAt(range.from).number;
+      const endLine = state.doc.lineAt(range.to);
+      const last = range.to > range.from && range.to === endLine.from ? endLine.number - 1 : endLine.number;
+      const lines = Array.from({ length: Math.max(1, last - first + 1) }, (_, i) => state.doc.line(first + i));
+      const nonempty = lines.filter((line) => line.text.trim());
+      const remove = style.startsWith("heading")
+        ? nonempty.length > 0 && nonempty.every((line) => new RegExp(`^#{${style.slice(-1)}}(?:[ \\t]+|$)`).test(line.text))
+        : style === "bullets"
+          ? nonempty.length > 0 && nonempty.every((line) => /^(?:[-*+])[ \t]+/.test(line.text))
+          : style === "numbered"
+            ? nonempty.length > 0 && nonempty.every((line) => /^\d+[.)][ \t]+/.test(line.text))
+            : nonempty.length > 0 && nonempty.every((line) => /^>/.test(line.text));
+      let item = 0;
+      const specs = lines.flatMap((line) => {
+        const index = item;
+        if (line.text.trim()) item++;
+        const prefix = linePrefix(style, line.text, index, remove);
+        return prefix ? [{ from: line.from + prefix.from, to: line.from + prefix.to, insert: prefix.insert }] : [];
+      });
+      if (!specs.length) return { range };
+      const changes = ChangeSet.of(specs, state.doc.length);
+      return { changes, range: range.map(changes) };
+    }), { scrollIntoView: true, userEvent: "input" });
+    return true;
+  };
+}
+
+export const insertMarkdownLink: Command = (view) => {
+  if (view.state.readOnly) return false;
+  const { state } = view;
+  view.dispatch(state.changeByRange((range) => {
+    const text = state.sliceDoc(range.from, range.to);
+    const insert = `[${text}](url)`;
+    const from = range.from;
+    const urlFrom = from + text.length + 3;
+    return {
+      changes: { from, to: range.to, insert },
+      range: EditorSelection.range(urlFrom, urlFrom + 3),
+    };
+  }), { scrollIntoView: true, userEvent: "input" });
+  return true;
+};
+
+const showMarkdownReference: Command = () => {
+  requestMarkdownReference();
+  return true;
+};
+
+export function requestMarkdownReference() {
+  window.dispatchEvent(new Event("lantern:markdown-reference"));
 }
 
 export function toggleFormat(format: Format): Command {
@@ -143,6 +236,16 @@ export const formatting = [
     { key: "Mod-i", run: toggleFormat("italic") },
     { key: "Mod-u", run: toggleFormat("underline") },
     { key: "Mod-Shift-x", run: toggleFormat("strike") },
+    { key: "Mod-Shift-c", run: toggleFormat("code") },
+    { key: "Mod-k", run: insertMarkdownLink },
+    ...([1, 2, 3, 4, 5, 6] as const).map((level) => ({
+      key: `Mod-Alt-${level}`,
+      run: toggleLines(`heading${level}` as LineStyle),
+    })),
+    { key: "Mod-Shift-7", run: toggleLines("numbered") },
+    { key: "Mod-Shift-8", run: toggleLines("bullets") },
+    { key: "Mod-Shift-.", run: toggleLines("quote") },
+    { key: "Mod-Shift-/", run: showMarkdownReference },
   ])),
   underlines,
   EditorView.baseTheme({ ".cm-prose-underline": { textDecoration: "underline" } }),

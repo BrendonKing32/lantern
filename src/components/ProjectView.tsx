@@ -18,6 +18,7 @@ import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
 import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
 import { TimelineView } from "./TimelineView";
+import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
@@ -219,6 +220,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const deskMenus = () => [viewMenuRef.current, toolsMenuRef.current, moreMenuRef.current];
   const [renamingTitle, setRenamingTitle] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [markdownShortcutsOpen, setMarkdownShortcutsOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
@@ -427,6 +429,11 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const editorControls = useRef<EditorControls | null>(null);
   const closeCheck = useCallback(() => setCheckOpen(false), []);
   const closePeek = useCallback(() => setPeek(null), []);
+  useEffect(() => {
+    const open = () => setMarkdownShortcutsOpen(true);
+    window.addEventListener("lantern:markdown-reference", open);
+    return () => window.removeEventListener("lantern:markdown-reference", open);
+  }, []);
   useEffect(() => {
     if (scenePeek === null) return;
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") setScenePeek(null); };
@@ -1276,6 +1283,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
         >
           Read aloud
         </button>
+        <button className="btn btn-quiet" onClick={() => {
+          closeDeskMenus();
+          setMarkdownShortcutsOpen(true);
+        }}>
+          Markdown shortcuts
+        </button>
         <button
           className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
           aria-pressed={checkOpen}
@@ -1789,6 +1802,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
         })()}
 
         {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} />}
+        {markdownShortcutsOpen && <MarkdownShortcutsDialog onClose={() => setMarkdownShortcutsOpen(false)} />}
         {milestonesOpen && <MilestonesDialog
           milestones={milestones}
           loadError={milestonesError}
