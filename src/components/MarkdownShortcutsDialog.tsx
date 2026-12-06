@@ -40,6 +40,7 @@ export function MarkdownShortcutsDialog({ onClose }: { onClose: () => void }) {
           </tbody>
         </table>
         <p className="share-note">Underline uses HTML because Markdown has no standard underline syntax. With no selection, formatting shortcuts place the cursor between the marks.</p>
+        <p className="share-note">In Chrome, Edge and Firefox, Cmd/Ctrl+Shift+C also opens the browser's developer tools, and the browser may take the shortcut first. If it does, type backticks around the text instead.</p>
       </div>
     </dialog>
   );

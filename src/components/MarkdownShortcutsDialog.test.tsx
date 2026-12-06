@@ -10,5 +10,6 @@ describe("Markdown shortcuts reference", () => {
     expect(html).toContain("Cmd/Ctrl+Alt+1–6");
     expect(html).toContain("Cmd/Ctrl+Shift+Enter");
     expect(html).toContain("Underline uses HTML");
+    expect(html).toContain("also opens the browser&#x27;s developer tools");
   });
 });
