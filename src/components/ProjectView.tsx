@@ -430,6 +430,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [checkTab, setCheckTab] = useState<CheckTab>("chapter");
   const editorControls = useRef<EditorControls | null>(null);
   const closeCheck = useCallback(() => setCheckOpen(false), []);
+  const openPomodoro = useCallback(() => setPomodoroOpen(true), []);
+  const closePomodoro = useCallback(() => setPomodoroOpen(false), []);
   const closePeek = useCallback(() => setPeek(null), []);
   useEffect(() => {
     const open = () => setMarkdownShortcutsOpen(true);
@@ -1239,12 +1241,6 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   const toolItems = (
     <>
-        <button className="btn btn-quiet" onClick={() => {
-          closeDeskMenus();
-          setPomodoroOpen(true);
-        }}>
-          Pomodoro timer
-        </button>
         <button
           className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
           aria-pressed={historyOpen}
@@ -1290,6 +1286,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
           }}
         >
           Read aloud
+        </button>
+        <button className="btn btn-quiet" onClick={() => {
+          closeDeskMenus();
+          setPomodoroOpen(true);
+        }}>
+          Pomodoro timer
         </button>
         <button className="btn btn-quiet" onClick={() => {
           closeDeskMenus();
@@ -1466,7 +1468,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
       <button className="scrim" aria-label="Close chapters" onClick={closeDrawer} tabIndex={-1} />
 
       <main className="desk" inert={drawerOpen}>
-        <Pomodoro open={pomodoroOpen} onOpen={() => setPomodoroOpen(true)} onClose={() => setPomodoroOpen(false)} />
+        <Pomodoro open={pomodoroOpen} beside={historyOpen} onOpen={openPomodoro} onClose={closePomodoro} />
         <header className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
           <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             Chapters

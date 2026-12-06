@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import {
-  displayTime, finishIfDue, INTERVAL_LABELS, newTimer, nextTimer, readDurations, readTimer, remainingAt,
+  canChangeDurations, displayTime, finishIfDue, INTERVAL_LABELS, newTimer, nextTimer, readDurations, readTimer, remainingAt,
+  withDurations,
   type Durations, type Interval,
 } from "../pomodoro";
 
-export function Pomodoro({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
+export function Pomodoro({ open, beside = false, onOpen, onClose }: {
+  open: boolean;
+  /** History is open: sit beside it rather than under it. */
+  beside?: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
   const [durations, setDurations] = useState(readDurations);
   const [timer, setTimer] = useState(() => readTimer(durations));
   const [now, setNow] = useState(Date.now);
@@ -31,17 +38,27 @@ export function Pomodoro({ open, onOpen, onClose }: { open: boolean; onOpen: () 
     };
   }, [timer.deadline]);
 
+  // Escape closes the panel before anything else on the page (such as Focus mode) sees it.
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [open, onClose]);
+
   const changeDuration = (interval: Interval, value: number) => {
     const next: Durations = { ...durations, [interval]: value };
     setDurations(next);
-    setTimer(newTimer(next));
+    setTimer((current) => withDurations(current, next));
   };
   const time = displayTime(remainingAt(timer, now));
   const active = timer.started || timer.finished || timer.completed > 0;
   const message = timer.finished ? `${INTERVAL_LABELS[timer.interval]} finished. Start the next interval when you're ready.` : "";
 
   return (
-    <div className="pomodoro">
+    <div className={`pomodoro${beside ? " is-beside" : ""}`}>
       <div className="visually-hidden" role="status">{message}</div>
       {!open && active && (
         <button className="btn pomodoro-badge" onClick={onOpen}>
@@ -79,11 +96,13 @@ export function Pomodoro({ open, onOpen, onClose }: { open: boolean; onOpen: () 
           </div>
           <details className="pomodoro-settings">
             <summary>Durations</summary>
-            <p>Change lengths after resetting the timer.</p>
+            <p>{canChangeDurations(timer)
+              ? "New lengths apply from the next interval."
+              : "Lengths can change once this interval ends, or after a reset."}</p>
             {(["focus", "shortBreak", "longBreak"] as const).map((interval) => (
               <label key={interval}>
                 {INTERVAL_LABELS[interval]}
-                <select className="theme-picker" value={durations[interval]} disabled={active}
+                <select className="theme-picker" value={durations[interval]} disabled={!canChangeDurations(timer)}
                   onChange={(e) => changeDuration(interval, Number(e.target.value))}>
                   {Array.from({ length: 120 }, (_, i) => i + 1).map((minutes) => (
                     <option key={minutes} value={minutes}>{minutes} min</option>

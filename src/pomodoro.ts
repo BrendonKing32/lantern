@@ -42,6 +42,20 @@ export function nextTimer(timer: Timer, durations: Durations): Timer {
   return { interval, completed: timer.completed, remaining: durations[interval] * 60_000, deadline: null, finished: false, started: false };
 }
 
+/** Durations can change between intervals, but not while one is running or paused. */
+export function canChangeDurations(timer: Timer): boolean {
+  return !timer.started || timer.finished;
+}
+
+/**
+ * New durations apply from the next interval. An interval that hasn't started yet takes its new
+ * length now; the focus sessions completed so far are kept.
+ */
+export function withDurations(timer: Timer, durations: Durations): Timer {
+  if (timer.started || timer.finished) return timer;
+  return { ...timer, remaining: durations[timer.interval] * 60_000, deadline: null };
+}
+
 export function displayTime(milliseconds: number): string {
   const seconds = Math.ceil(milliseconds / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

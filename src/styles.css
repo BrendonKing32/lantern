@@ -1639,9 +1639,18 @@ dialog[open]::backdrop {
 .pomodoro {
   position: fixed;
   right: 1rem;
-  bottom: max(3.5rem, env(safe-area-inset-bottom));
+  bottom: calc(3.5rem + env(safe-area-inset-bottom));
   z-index: 20;
   cursor: auto;
+}
+/* Beside History rather than under it; on a phone History fills the screen, so step aside. */
+.pomodoro.is-beside {
+  right: calc(min(26rem, 100vw) + 1rem);
+}
+@media (max-width: 700px) {
+  .pomodoro.is-beside {
+    display: none;
+  }
 }
 .pomodoro-panel {
   width: min(20rem, calc(100vw - 2rem));

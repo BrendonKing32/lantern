@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_DURATIONS, displayTime, finishIfDue, newTimer, nextTimer, readDurations, readTimer, remainingAt } from "./pomodoro";
+import { canChangeDurations, DEFAULT_DURATIONS, displayTime, finishIfDue, newTimer, nextTimer, readDurations, readTimer, remainingAt, withDurations } from "./pomodoro";
 
 describe("pomodoro timer", () => {
   afterEach(() => {
@@ -33,6 +33,28 @@ describe("pomodoro timer", () => {
       timer = nextTimer(timer, DEFAULT_DURATIONS);
       expect(timer).toMatchObject({ interval: "focus", remaining: 25 * 60_000, deadline: null });
     }
+  });
+
+  it("applies new durations from the next interval and keeps the sessions completed", () => {
+    let timer = finishIfDue({ ...newTimer(DEFAULT_DURATIONS), started: true, deadline: 1 }, 1);
+    expect(canChangeDurations(timer)).toBe(true);
+    const longer = { ...DEFAULT_DURATIONS, shortBreak: 10 };
+    timer = withDurations(timer, longer);
+    expect(timer).toMatchObject({ finished: true, completed: 1 });
+    timer = nextTimer(timer, longer);
+    expect(timer).toMatchObject({ interval: "shortBreak", remaining: 10 * 60_000, completed: 1 });
+
+    // Not started yet: the new length applies to this interval straight away.
+    timer = withDurations(timer, { ...longer, shortBreak: 7 });
+    expect(timer).toMatchObject({ interval: "shortBreak", remaining: 7 * 60_000, completed: 1 });
+
+    // Running or paused: locked until the interval ends.
+    const running = { ...timer, started: true, deadline: 5_000 };
+    expect(canChangeDurations(running)).toBe(false);
+    expect(withDurations(running, DEFAULT_DURATIONS)).toBe(running);
+    const paused = { ...running, deadline: null, remaining: 3_000 };
+    expect(canChangeDurations(paused)).toBe(false);
+    expect(withDurations(paused, DEFAULT_DURATIONS)).toBe(paused);
   });
 
   it("restores a running timer after reload and handles unavailable or invalid storage", () => {

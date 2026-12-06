@@ -454,7 +454,8 @@ app and private API protected.
 - **Pomodoro timer:** open **Tools → Pomodoro timer** (or **More** on phones). Start a 25-minute
   focus session, then choose when to start a 5-minute break; every fourth focus session offers a
   15-minute break. Start each interval yourself, pause or reset at any time, and change the
-  durations after resetting. The timer also opens from the Focus mode bar, works offline and
+  durations between intervals: new lengths apply from the next one, and your count of focus
+  sessions is kept. Escape closes the timer. The timer also opens from the Focus mode bar, works offline and
   continues while this tab is open or reloaded. Its on-screen notice appears when you return to
   the tab; it does not send browser notifications. Durations are kept on this device.
 - **Lock:** stepping away? Press **Lock** on the shelf, **More → Lock** in a novel, or Ctrl+Alt+L

@@ -32,4 +32,6 @@ test("runs a focus session, keeps it through reload and waits before starting a 
   await expect(timer.getByRole("button", { name: "Start" })).toBeVisible();
   await timer.getByRole("button", { name: "Reset" }).click();
   await expect(timer).toContainText("Focus · 1:00");
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
 });
