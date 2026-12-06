@@ -19,6 +19,7 @@ import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
 import { TimelineView } from "./TimelineView";
 import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
+import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
@@ -221,6 +222,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [renamingTitle, setRenamingTitle] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [markdownShortcutsOpen, setMarkdownShortcutsOpen] = useState(false);
+  const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
@@ -428,6 +430,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [checkTab, setCheckTab] = useState<CheckTab>("chapter");
   const editorControls = useRef<EditorControls | null>(null);
   const closeCheck = useCallback(() => setCheckOpen(false), []);
+  const openPomodoro = useCallback(() => setPomodoroOpen(true), []);
+  const closePomodoro = useCallback(() => setPomodoroOpen(false), []);
   const closePeek = useCallback(() => setPeek(null), []);
   useEffect(() => {
     const open = () => setMarkdownShortcutsOpen(true);
@@ -1285,6 +1289,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
         </button>
         <button className="btn btn-quiet" onClick={() => {
           closeDeskMenus();
+          setPomodoroOpen(true);
+        }}>
+          Pomodoro timer
+        </button>
+        <button className="btn btn-quiet" onClick={() => {
+          closeDeskMenus();
           setMarkdownShortcutsOpen(true);
         }}>
           Markdown shortcuts
@@ -1458,6 +1468,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
       <button className="scrim" aria-label="Close chapters" onClick={closeDrawer} tabIndex={-1} />
 
       <main className="desk" inert={drawerOpen}>
+        <Pomodoro open={pomodoroOpen} beside={historyOpen} onOpen={openPomodoro} onClose={closePomodoro} />
         <header className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
           <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             Chapters
@@ -1927,6 +1938,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
               {today?.goal && <> · {Math.max(0, today.words).toLocaleString()} / {today.goal.toLocaleString()} today</>}
             </span>
             <span className="desk-spacer" />
+            <button className="btn btn-quiet" onClick={() => setPomodoroOpen(true)}>Pomodoro timer</button>
             <button
               className={`btn btn-quiet${dimmingOn ? " is-on" : ""}`}
               aria-pressed={dimmingOn}

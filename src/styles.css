@@ -1634,6 +1634,68 @@ dialog[open]::backdrop {
   border-color: var(--lamp);
 }
 
+/* ---------- pomodoro timer ---------- */
+
+.pomodoro {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  z-index: 20;
+  cursor: auto;
+}
+/* Beside History rather than under it; on a phone History fills the screen, so step aside. */
+.pomodoro.is-beside {
+  right: calc(min(26rem, 100vw) + 1rem);
+}
+@media (max-width: 700px) {
+  .pomodoro.is-beside {
+    display: none;
+  }
+}
+.pomodoro-panel {
+  width: min(20rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 5rem);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.75rem;
+  background: var(--shade);
+  color: var(--wick);
+  box-shadow: 0 4px 14px rgb(var(--shadow-rgb) / 0.25);
+}
+.pomodoro-panel p {
+  margin: 0.5rem 0;
+  color: var(--text-soft);
+}
+.pomodoro-heading,
+.pomodoro-actions,
+.pomodoro-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.pomodoro-actions {
+  justify-content: flex-start;
+  margin: 0.75rem 0;
+}
+.pomodoro-panel .pomodoro-time {
+  color: var(--wick);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.25rem;
+}
+.pomodoro-settings summary {
+  cursor: pointer;
+}
+.pomodoro-settings label {
+  margin-top: 0.5rem;
+}
+.pomodoro-badge {
+  background: var(--shade);
+  color: var(--wick);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- version history ---------- */
 
 .history-toggle.is-on {
