@@ -77,6 +77,8 @@ checks these flows end to end in a browser.
 
 ### 4. Self-host the fonts
 
+**Shipped** (#236).
+
 **Why:** `index.html` loads Literata, Instrument Sans and IBM Plex Mono from Google Fonts. That
 is the only third-party request in an app that is otherwise private, and it tells Google when
 the writer opens Lantern.
