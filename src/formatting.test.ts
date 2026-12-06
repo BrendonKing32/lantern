@@ -125,6 +125,34 @@ describe("formatting shortcuts", () => {
     expect(view.state.doc.toString()).toBe("One\nTwo");
   });
 
+  it.each(["heading1", "heading2", "bullets", "numbered", "quote"] as const)(
+    "leaves blank lines unchanged when applying and removing %s across a selection",
+    (style) => {
+      const view = editor("\nOne\n\n \t\nTwo\n\n");
+      toggleLines(style)(view);
+      const markers = { heading1: "# ", heading2: "## ", bullets: "- ", numbered: "1. ", quote: "> " };
+      const second = style === "numbered" ? "2. " : markers[style];
+      expect(view.state.doc.toString()).toBe(`\n${markers[style]}One\n\n \t\n${second}Two\n\n`);
+      toggleLines(style)(view);
+      expect(view.state.doc.toString()).toBe("\nOne\n\n \t\nTwo\n\n");
+    },
+  );
+
+  it.each([
+    ["heading1", "# "],
+    ["heading2", "## "],
+    ["bullets", "- "],
+    ["numbered", "1. "],
+    ["quote", "> "],
+  ] as const)("inserts %s on a blank caret line", (style, marker) => {
+    const view = editor("One\n\nTwo", 4, 4);
+    toggleLines(style)(view);
+    expect(view.state.doc.toString()).toBe(`One\n${marker}\nTwo`);
+    expect(view.state.selection.main.head).toBe(4 + marker.length);
+    toggleLines(style)(view);
+    expect(view.state.doc.toString()).toBe("One\n\nTwo");
+  });
+
   it("toggles and converts list markers without changing blank lines", () => {
     const view = editor("One\nTwo\n\nThree");
     toggleLines("bullets")(view);

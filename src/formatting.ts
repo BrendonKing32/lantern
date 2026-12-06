@@ -86,7 +86,6 @@ function linePrefix(style: LineStyle, text: string, index: number, remove: boole
     const marker = `${"#".repeat(level)} `;
     return { from: 0, to: heading?.[0].length ?? 0, insert: marker };
   }
-  if (!text.trim()) return null;
   const bullet = /^(?:[-*+])[ \t]+/.exec(text);
   const numbered = /^\d+[.)][ \t]+/.exec(text);
   if (style === "bullets") {
@@ -121,6 +120,7 @@ export function toggleLines(style: LineStyle): Command {
             : nonempty.length > 0 && nonempty.every((line) => /^>/.test(line.text));
       let item = 0;
       const specs = lines.flatMap((line) => {
+        if (!range.empty && !line.text.trim()) return [];
         const index = item;
         if (line.text.trim()) item++;
         const prefix = linePrefix(style, line.text, index, remove);
@@ -128,7 +128,7 @@ export function toggleLines(style: LineStyle): Command {
       });
       if (!specs.length) return { range };
       const changes = ChangeSet.of(specs, state.doc.length);
-      return { changes, range: range.map(changes) };
+      return { changes, range: range.empty ? EditorSelection.cursor(changes.mapPos(range.head, 1)) : range.map(changes) };
     }), { scrollIntoView: true, userEvent: "input" });
     return true;
   };
