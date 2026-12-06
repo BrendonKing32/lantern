@@ -1,0 +1,328 @@
+// Download everything: one zip of every novel on the shelf, for a copy outside Cloudflare.
+//
+//   README.txt
+//   <novel>/<novel>.md and <novel>/chapters/…   the same Markdown files as Export → Markdown
+//   <novel>/story-guide/<kind>/<name>.md         one file per Story Guide entry
+//   <novel>/scenes.md, <novel>/margin-notes.md   readable lists
+//   <novel>/letters/NN <name>.md                 query letters, synopses and other letters
+//   <novel>/attachments/<file>                   pictures and files, under their own names
+//   <novel>/lantern.json                         everything above as data, with the file for each
+//
+// The database is read in one batch, so the zip describes one moment. The zip is streamed, so a
+// large shelf never sits in the Worker's memory.
+
+import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
+import { markdownBookFiles, partTitles, slug } from "../../shared/bookFiles";
+import { attachmentKey, chapterKey, letterKey } from "../db";
+import type { Env } from "../env";
+
+/** Bumped when lantern.json changes in a way a reader must know about. */
+export const DOWNLOAD_FORMAT = 1;
+
+type Row = Record<string, unknown>;
+
+const LIVE_PROJECTS = "SELECT id FROM projects WHERE deleted_at IS NULL";
+const LIVE_CHAPTERS = `SELECT id FROM chapters WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS})`;
+
+const QUERIES = {
+  projects: `SELECT id, title, archived_at, target_words, target_date, dialect, created_at, updated_at
+    FROM projects WHERE deleted_at IS NULL ORDER BY created_at, id`,
+  acts: `SELECT id, project_id, title, position, created_at, updated_at
+    FROM acts WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY position`,
+  chapters: `SELECT id, project_id, act_id, title, synopsis, position, word_count, version, revision_status, created_at, updated_at
+    FROM chapters WHERE id IN (${LIVE_CHAPTERS}) ORDER BY position`,
+  entries: `SELECT id, project_id, kind, name, aliases, body, created_at, updated_at
+    FROM bible_entries WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY kind, name COLLATE NOCASE`,
+  scenes: `SELECT id, project_id, chapter_id, title, summary, pov, location, status, position, in_text, anchor_head, anchor_tail,
+      word_count, unlinked_at, unconfirmed, story_time, story_duration, story_kind, story_at, story_precision, story_minutes,
+      created_at, updated_at
+    FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS}))
+    ORDER BY position`,
+  notes: `SELECT id, project_id, chapter_id, quote, prefix, suffix, body, author, reader_name, resolved_at, created_at, updated_at
+    FROM margin_notes WHERE chapter_id IN (${LIVE_CHAPTERS}) ORDER BY created_at, id`,
+  attachments: `SELECT id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, position, created_at, updated_at
+    FROM attachments WHERE project_id IN (${LIVE_PROJECTS})
+      AND (entry_id IS NULL OR entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
+    ORDER BY position`,
+  letters: `SELECT id, project_id, kind, name, word_count, version, position, created_at, updated_at
+    FROM letters WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY position`,
+  recipients: `SELECT id, project_id, kind, name, organisation, submit_at, wants_query, wants_synopsis, sample_unit, sample_amount,
+      response_days, no_reply_means_no, exclusive, closed, notes, position, created_at, updated_at
+    FROM recipients WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY position`,
+  submissions: `SELECT id, project_id, recipient_id, follows_id, sent_on, reply_due, exclusive, milestone_id, milestone_name, sample,
+      note, status, created_at, updated_at
+    FROM submissions WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY sent_on, created_at`,
+  replies: `SELECT id, submission_id, kind, on_day, note, created_at
+    FROM submission_replies WHERE deleted_at IS NULL
+      AND submission_id IN (SELECT id FROM submissions WHERE deleted_at IS NULL) ORDER BY on_day, created_at`,
+} as const;
+
+type Shelf = Record<keyof typeof QUERIES, Row[]>;
+
+// D1 runs a batch as one transaction, so every table is read from the same state.
+async function readShelf(env: Env): Promise<Shelf> {
+  const names = Object.keys(QUERIES) as (keyof typeof QUERIES)[];
+  const results = await env.DB.batch(names.map((name) => env.DB.prepare(QUERIES[name])));
+  return Object.fromEntries(names.map((name, i) => [name, (results[i].results ?? []) as Row[]])) as Shelf;
+}
+
+const KIND_FOLDERS: Record<string, string> = { character: "characters", place: "places", thing: "things", note: "notes" };
+
+/** A file name with its extension kept: "harbour map.png" stays readable and openable. */
+function fileName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1).replace(/[^\w]/g, "").slice(0, 10) : "";
+  const base = slug(dot > 0 ? name.slice(0, dot) : name);
+  return ext ? `${base}.${ext}` : base;
+}
+
+/** Names unique within one folder: a second "Notes" becomes "Notes 2". */
+function namer() {
+  const used = new Set<string>();
+  return (wanted: string) => {
+    const dot = wanted.lastIndexOf(".");
+    const [base, ext] = dot > 0 ? [wanted.slice(0, dot), wanted.slice(dot)] : [wanted, ""];
+    let name = wanted;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}${ext}`;
+    used.add(name.toLowerCase());
+    return name;
+  };
+}
+
+const byProject = (rows: Row[], id: string) => rows.filter((r) => r.project_id === id);
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const ensureNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
+
+function aliases(raw: unknown): string[] {
+  try {
+    const list = JSON.parse(str(raw) || "[]");
+    return Array.isArray(list) ? list.filter((a): a is string => typeof a === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function entryFile(entry: Row): string {
+  const names = aliases(entry.aliases);
+  return ensureNewline([`# ${str(entry.name)}`, names.length ? `Also called: ${names.join(", ")}` : "", str(entry.body).trim()]
+    .filter(Boolean)
+    .join("\n\n"));
+}
+
+function scenesFile(title: string, chapters: Row[], scenes: Row[]): string {
+  const out = [`# Scenes in ${title}`];
+  const scene = (s: Row) => {
+    const facts = [
+      ["Point of view", s.pov],
+      ["Location", s.location],
+      ["Story time", s.story_time],
+      ["Lasts", s.story_duration],
+      ["Status", s.status],
+    ].filter(([, v]) => str(v)).map(([k, v]) => `- ${k}: ${str(v)}`);
+    out.push(`### ${str(s.title) || "Untitled scene"}`, ...(facts.length ? [facts.join("\n")] : []), ...(str(s.summary).trim() ? [str(s.summary).trim()] : []));
+  };
+  for (const chapter of chapters) {
+    const inChapter = scenes.filter((s) => s.chapter_id === chapter.id);
+    if (!inChapter.length) continue;
+    out.push(`## ${str(chapter.title)}`);
+    inChapter.forEach(scene);
+  }
+  const loose = scenes.filter((s) => !s.chapter_id);
+  if (loose.length) {
+    out.push("## Not in a chapter");
+    loose.forEach(scene);
+  }
+  if (out.length === 1) out.push("No scene cards.");
+  return `${out.join("\n\n")}\n`;
+}
+
+function notesFile(title: string, chapters: Row[], notes: Row[]): string {
+  const out = [`# Margin notes in ${title}`];
+  const who = (n: Row) => (n.author === "claude" ? "Claude" : str(n.reader_name) ? `${str(n.reader_name)} (reader)` : "You");
+  for (const chapter of chapters) {
+    const inChapter = notes.filter((n) => n.chapter_id === chapter.id);
+    if (!inChapter.length) continue;
+    out.push(`## ${str(chapter.title)}`);
+    for (const n of inChapter) {
+      const quote = str(n.quote).split("\n").map((line) => `> ${line}`).join("\n");
+      out.push(`${quote}\n\n**${who(n)}**${n.resolved_at ? " (resolved)" : ""}: ${str(n.body).trim()}`);
+    }
+  }
+  if (out.length === 1) out.push("No margin notes.");
+  return `${out.join("\n\n")}\n`;
+}
+
+const README = (day: string) => `Lantern: everything on the shelf, downloaded ${day}
+
+Each folder is one novel:
+
+- <novel>.md is the whole book in one Markdown file.
+- chapters/ has one Markdown file per chapter, in act folders when the novel has acts.
+- story-guide/ has one file per Story Guide entry: characters, places, things and notes.
+- scenes.md lists the scene cards, chapter by chapter.
+- margin-notes.md lists the margin notes, with the passage each one is on.
+- letters/ has query letters, synopses and other letters.
+- attachments/ has the pictures and files attached to entries and scenes.
+- lantern.json holds all of it as data, with the file each chapter, letter and attachment is in.
+
+To bring a novel's chapters back into Lantern, choose Import a manuscript on the shelf and pick this
+zip. History, milestones, review links and AI drafts aren't included: the nightly backup keeps those.
+`;
+
+interface ZipSink {
+  text(path: string, text: string): Promise<void>;
+  stream(path: string, body: ReadableStream<Uint8Array>): Promise<void>;
+  end(): Promise<void>;
+}
+
+function zipTo(writer: WritableStreamDefaultWriter<Uint8Array>): ZipSink {
+  let failed: unknown = null;
+  const zip = new Zip((err, chunk, final) => {
+    if (err) {
+      failed = err;
+      return;
+    }
+    // Writes queue in order; backpressure is awaited below, before each new piece.
+    writer.write(chunk).catch((e) => { failed ??= e; });
+    if (final) writer.close().catch((e) => { failed ??= e; });
+  });
+  const ready = async () => {
+    await writer.ready;
+    if (failed) throw failed;
+  };
+  return {
+    async text(path, text) {
+      await ready();
+      const file = new ZipDeflate(path, { level: 6 });
+      zip.add(file);
+      file.push(strToU8(text), true);
+    },
+    async stream(path, body) {
+      await ready();
+      const file = new ZipPassThrough(path);
+      zip.add(file);
+      const reader = body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        file.push(value);
+        await ready();
+      }
+      file.push(new Uint8Array(0), true);
+    },
+    async end() {
+      await ready();
+      zip.end();
+      if (failed) throw failed;
+    },
+  };
+}
+
+async function readText(env: Env, key: string): Promise<string> {
+  return (await (await env.BUCKET.get(key))?.text()) ?? "";
+}
+
+async function writeNovel(env: Env, sink: ZipSink, shelf: Shelf, project: Row, dir: string, exportedAt: string) {
+  const id = str(project.id);
+  const title = str(project.title);
+  const acts = byProject(shelf.acts, id);
+  const chapters = byProject(shelf.chapters, id);
+  const entries = byProject(shelf.entries, id);
+  const scenes = byProject(shelf.scenes, id);
+  const notes = byProject(shelf.notes, id);
+  const attachments = byProject(shelf.attachments, id);
+  const letters = byProject(shelf.letters, id);
+  const recipients = byProject(shelf.recipients, id);
+  const submissions = byProject(shelf.submissions, id);
+
+  const parts = partTitles(chapters as { act_id?: string | null }[], acts as { id: string; title: string }[]);
+  const texts = [];
+  for (const [i, chapter] of chapters.entries()) {
+    texts.push({ title: str(chapter.title), part: parts[i], content: await readText(env, chapterKey(id, str(chapter.id))) });
+  }
+  const book = markdownBookFiles(title, texts, dir);
+  for (const [path, text] of Object.entries(book.files)) await sink.text(path, text);
+
+  const entryName = new Map(Object.keys(KIND_FOLDERS).map((kind) => [kind, namer()]));
+  const entryFiles = new Map<unknown, string>();
+  for (const entry of entries) {
+    const folder = KIND_FOLDERS[str(entry.kind)] ?? "notes";
+    const path = `${dir}/story-guide/${folder}/${(entryName.get(str(entry.kind)) ?? entryName.get("note")!)(`${slug(str(entry.name))}.md`)}`;
+    entryFiles.set(entry.id, path);
+    await sink.text(path, entryFile(entry));
+  }
+
+  await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes));
+  await sink.text(`${dir}/margin-notes.md`, notesFile(title, chapters, notes));
+
+  const letterFiles = new Map<unknown, string>();
+  const letterWidth = Math.max(2, String(letters.length).length);
+  for (const [i, letter] of letters.entries()) {
+    const path = `${dir}/letters/${String(i + 1).padStart(letterWidth, "0")} ${slug(str(letter.name))}.md`;
+    letterFiles.set(letter.id, path);
+    await sink.text(path, ensureNewline(await readText(env, letterKey(id, str(letter.id)))));
+  }
+
+  const attachmentName = namer();
+  const attachmentFiles = new Map<unknown, string | null>();
+  for (const attachment of attachments) {
+    const object = await env.BUCKET.get(attachmentKey(id, str(attachment.id)));
+    if (!object?.body) {
+      attachmentFiles.set(attachment.id, null);
+      continue;
+    }
+    const path = `${dir}/attachments/${attachmentName(fileName(str(attachment.name)))}`;
+    attachmentFiles.set(attachment.id, path);
+    await sink.stream(path, object.body);
+  }
+
+  const inDir = (path: string | null | undefined) => (path ? path.slice(dir.length + 1) : null);
+  const data = {
+    format: "lantern-novel",
+    format_version: DOWNLOAD_FORMAT,
+    exported_at: exportedAt,
+    project,
+    acts,
+    chapters: chapters.map((c, i) => ({ ...c, file: inDir(book.chapters[i]) })),
+    story_guide: entries.map((e) => ({ ...e, aliases: aliases(e.aliases), file: inDir(entryFiles.get(e.id)) })),
+    scenes,
+    margin_notes: notes,
+    letters: letters.map((l) => ({ ...l, file: inDir(letterFiles.get(l.id)) })),
+    attachments: attachments.map((a) => ({ ...a, file: inDir(attachmentFiles.get(a.id)) })),
+    recipients,
+    submissions: submissions.map((s) => ({ ...s, replies: shelf.replies.filter((r) => r.submission_id === s.id) })),
+  };
+  await sink.text(`${dir}/lantern.json`, `${JSON.stringify(data, null, 2)}\n`);
+}
+
+export async function downloadEverything(_req: Request, env: Env): Promise<Response> {
+  const shelf = await readShelf(env);
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10);
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+
+  void (async () => {
+    try {
+      const sink = zipTo(writer);
+      await sink.text("README.txt", README(day));
+      const folder = namer();
+      for (const project of shelf.projects) {
+        await writeNovel(env, sink, shelf, project, folder(slug(str(project.title))), now.toISOString());
+      }
+      await sink.end();
+    } catch (e) {
+      // A cut-short zip has no directory at its end, so it won't open as a finished download.
+      console.error(JSON.stringify({ event: "download_failed", error: e instanceof Error ? e.name : "unknown" }));
+      await writer.abort(e).catch(() => {});
+    }
+  })();
+
+  return new Response(readable, {
+    headers: {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="Lantern ${day}.zip"`,
+      "cache-control": "no-store",
+    },
+  });
+}

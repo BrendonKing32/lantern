@@ -20,7 +20,14 @@ export type SplitRule =
 /** A file read into blocks, which the writer can split different ways, or already split (one file per chapter). */
 export type ParsedFile =
   | { kind: "blocks"; title: string; blocks: Block[]; warnings: ImportWarning[]; comments?: ImportComment[] }
-  | { kind: "split"; title: string; acts: ImportAct[]; warnings: ImportWarning[] };
+  | {
+    kind: "split";
+    title: string;
+    acts: ImportAct[];
+    warnings: ImportWarning[];
+    /** Every novel in a zip from Download everything; `title` and `acts` are the first one's. */
+    novels?: { title: string; acts: ImportAct[] }[];
+  };
 
 const SCENE_BREAK = "***";
 const MAX_TITLE_LINE = 60;

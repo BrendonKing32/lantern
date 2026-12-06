@@ -58,36 +58,46 @@ function wholeBookTitles(text: string, hasParts: boolean): { title: string; part
   return { title, parts, chapters };
 }
 
+/** One novel in Lantern's layout: its title, acts and chapters, with the exact titles when it can. */
+function lanternNovel(book: string, lantern: string[], names: string[], read: (name: string) => string) {
+  const number = /^\d+\s+/;
+  const hasParts = lantern.some((name) => name.split("/").length > 3);
+  const whole = names.includes(`${book}/${book}.md`) ? wholeBookTitles(read(`${book}/${book}.md`), hasParts) : null;
+  const exact = whole && whole.chapters.length === lantern.length ? whole : null;
+  const acts: ImportAct[] = [];
+  let folder: string | null = null;
+  lantern.forEach((name, i) => {
+    const path = name.split("/");
+    const part = path.length > 3 ? path[2] : "";
+    if (!acts.length || part !== folder) {
+      folder = part;
+      const partTitle = part ? (exact?.parts[acts.filter((a) => a.title).length] ?? part.replace(number, "")) : "";
+      acts.push({ title: partTitle, chapters: [] });
+    }
+    const fileTitle = path[path.length - 1].replace(/\.md$/, "").replace(number, "");
+    acts[acts.length - 1].chapters.push({ title: exact?.chapters[i] ?? fileTitle, content: read(name).replace(/\n+$/, "") });
+  });
+  return { title: exact?.title ?? book, acts };
+}
+
 /**
  * Read a .zip of Markdown files. Lantern's own export (`<book>/chapters/[NN part/]NN title.md`
- * plus `<book>/<book>.md`) comes back with its acts and exact titles. Any other zip gives one
- * chapter per Markdown or text file, in name order.
+ * plus `<book>/<book>.md`) comes back with its acts and exact titles; a zip from Download
+ * everything holds one such folder per novel. Any other zip gives one chapter per Markdown or
+ * text file, in name order.
  */
 export function parseMarkdownZip(data: Uint8Array, fileName: string): ParsedFile {
   const files = unzipSync(data);
   const names = Object.keys(files).filter((name) => !name.endsWith("/") && !/(^|\/)(__MACOSX|\.)/.test(name)).sort();
   const lantern = names.filter((name) => /^[^/]+\/chapters\/.+\.md$/.test(name));
-  const read = (name: string) => strFromU8(files[name]).replace(/\r\n?/g, "\n").replace(/^﻿/, "");
+  const read = (name: string) => strFromU8(files[name]).replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "");
   const number = /^\d+\s+/;
   if (lantern.length) {
-    const book = lantern[0].split("/")[0];
-    const hasParts = lantern.some((name) => name.split("/").length > 3);
-    const whole = names.includes(`${book}/${book}.md`) ? wholeBookTitles(read(`${book}/${book}.md`), hasParts) : null;
-    const exact = whole && whole.chapters.length === lantern.length ? whole : null;
-    const acts: ImportAct[] = [];
-    let folder: string | null = null;
-    lantern.forEach((name, i) => {
-      const path = name.split("/");
-      const part = path.length > 3 ? path[2] : "";
-      if (!acts.length || part !== folder) {
-        folder = part;
-        const partTitle = part ? (exact?.parts[acts.filter((a) => a.title).length] ?? part.replace(number, "")) : "";
-        acts.push({ title: partTitle, chapters: [] });
-      }
-      const fileTitle = path[path.length - 1].replace(/\.md$/, "").replace(number, "");
-      acts[acts.length - 1].chapters.push({ title: exact?.chapters[i] ?? fileTitle, content: read(name).replace(/\n+$/, "") });
-    });
-    return { kind: "split", title: exact?.title ?? book, acts, warnings: [] };
+    // Novels in the order the zip lists them (the shelf's), not by name.
+    const inLayout = new Set(lantern);
+    const books = [...new Set(Object.keys(files).filter((name) => inLayout.has(name)).map((name) => name.split("/")[0]))];
+    const novels = books.map((book) => lanternNovel(book, lantern.filter((name) => name.startsWith(`${book}/`)), names, read));
+    return { kind: "split", ...novels[0], warnings: [], ...(novels.length > 1 ? { novels } : {}) };
   }
   const chapters = names.filter((name) => MD_FILE.test(name)).map((name) => ({
     title: titleFromName(name).replace(number, ""),
