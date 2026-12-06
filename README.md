@@ -427,6 +427,13 @@ app and private API protected.
 
 ## Using it
 
+- **Formatting:** select text in a chapter or letter, then press Cmd/Ctrl+B for bold,
+  Cmd/Ctrl+I for italic, Cmd/Ctrl+U for underline, or Cmd/Ctrl+Shift+X for strikethrough.
+  Press the same shortcut again to remove that style. With nothing selected, the shortcut
+  inserts formatting marks with the cursor between them. Underline uses `<u>text</u>`
+  because Markdown has no standard underline syntax; it carries through to Word, EPUB,
+  PDF and copied letters.
+
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
@@ -616,7 +623,7 @@ app and private API protected.
   **Start a query letter** or **Start a synopsis**, or **New letter** for anything else. Letters
   save as you write and keep **History** like chapters do; under the editor is the word count,
   and for a synopsis about how many single-spaced pages it fills. **Copy** puts a letter on the
-  clipboard with its italics and bold, ready to paste into an email or a form; **Export** saves a
+  clipboard with its formatting, ready to paste into an email or a form; **Export** saves a
   synopsis as a Word file. Double-click a letter's name to rename it. Writing works offline and
   saves when you reconnect; if the letter changed on another device meanwhile, Lantern asks which
   version to keep, and keeps the other in **History**.

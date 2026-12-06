@@ -24,6 +24,7 @@ function run(r: Run): string {
     r.bold ? "<w:b/>" : "",
     r.italic ? "<w:i/>" : "",
     r.strike ? "<w:strike/>" : "",
+    r.underline ? '<w:u w:val="single"/>' : "",
     r.code ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : "",
   ].join("");
   return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;

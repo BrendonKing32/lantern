@@ -11,6 +11,7 @@ export interface Run {
   italic?: boolean;
   bold?: boolean;
   strike?: boolean;
+  underline?: boolean;
   code?: boolean;
   /** A hard line break (two spaces or a backslash at the end of a line). */
   br?: boolean;
@@ -40,9 +41,29 @@ export interface Book {
 
 type Style = Omit<Run, "text" | "br">;
 
-function inline(tokens: Token[] | undefined, style: Style, out: Run[]) {
-  for (const t of tokens ?? []) {
+function inline(tokens: Token[] = [], style: Style, out: Run[]) {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
     switch (t.type) {
+      case "html": {
+        if (t.raw === "<u>") {
+          let depth = 1;
+          let end = i + 1;
+          for (; end < tokens.length; end++) {
+            if (tokens[end].type !== "html") continue;
+            if (tokens[end].raw === "<u>") depth++;
+            if (tokens[end].raw === "</u>" && --depth === 0) break;
+          }
+          if (depth === 0) {
+            inline(tokens.slice(i + 1, end), { ...style, underline: true }, out);
+            i = end;
+            break;
+          }
+        }
+        // Only paired, bare underline tags are formatting; all other HTML stays literal.
+        out.push({ ...style, text: "text" in t ? String(t.text) : t.raw });
+        break;
+      }
       case "em":
         inline((t as Tokens.Em).tokens, { ...style, italic: !style.italic }, out);
         break;

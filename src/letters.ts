@@ -39,10 +39,12 @@ function runHtml(r: Run): string {
   let out = esc(r.text);
   if (r.italic) out = `<em>${out}</em>`;
   if (r.bold) out = `<strong>${out}</strong>`;
+  if (r.strike) out = `<del>${out}</del>`;
+  if (r.underline) out = `<u>${out}</u>`;
   return out;
 }
 
-/** HTML for the clipboard, with italics and bold, for pasting into an email or a form. */
+/** HTML for the clipboard, keeping inline formatting for pasting into an email or a form. */
 export function letterHtml(markdown: string): string {
   return paragraphs(markdown)
     .flatMap((p) => ("line" in p

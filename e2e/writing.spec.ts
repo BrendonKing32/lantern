@@ -1,6 +1,31 @@
 import { expect, test } from "@playwright/test";
 import { historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd } from "./lantern";
 
+test("toggles selected text formatting with keyboard shortcuts and saves it", async ({ page, request }) => {
+  const chapter = await newChapter(request, "Quiet night.");
+  const editor = await openChapter(page, chapter);
+  const prose = editor.locator(".cm-line");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(prose).toHaveText("**Quiet night.**");
+  await page.keyboard.press("ControlOrMeta+i");
+  await expect(prose).toHaveText("***Quiet night.***");
+  await page.keyboard.press("ControlOrMeta+i");
+  await expect(prose).toHaveText("**Quiet night.**");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(prose).toHaveText("Quiet night.");
+  await page.keyboard.press("ControlOrMeta+u");
+  await expect(prose).toHaveText("<u>Quiet night.</u>");
+  await expect(page.locator(".cm-prose-underline").first()).toHaveCSS("text-decoration-line", "underline");
+  await page.keyboard.press("ControlOrMeta+Shift+x");
+  await expect(prose).toHaveText("<u>~~Quiet night.~~</u>");
+  await expect(saveState(page)).toHaveText("Saved");
+  expect((await serverChapter(request, chapter.chapterId)).content).toBe("<u>~~Quiet night.~~</u>");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(prose).toHaveText("<u>Quiet night.</u>");
+});
+
 test("keeps writing through autosave and a reload", async ({ page, request }) => {
   const chapter = await newChapter(request, "It was a dark night.");
   const editor = await openChapter(page, chapter);

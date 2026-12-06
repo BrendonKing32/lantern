@@ -38,6 +38,12 @@ describe("copying a letter", () => {
     expect(letterHtml("A < B & C")).toContain("A &lt; B &amp; C");
   });
 
+  it("keeps underline and strikethrough in copied HTML, not plain text", () => {
+    expect(letterHtml("<u>~~Quiet~~ **night**</u>")).toBe("<p><u><del>Quiet</del></u><u> </u><u><strong>night</strong></u></p>");
+    expect(letterPlain("<u>~~Quiet~~ **night**</u>")).toBe("Quiet night");
+    expect(letterHtml('<u onclick="alert(1)">text</u>')).toContain("&lt;u onclick=");
+  });
+
   it("puts HTML and plain text on the clipboard, or plain text alone", async () => {
     const write = vi.fn(async () => {});
     const writeText = vi.fn(async () => {});
