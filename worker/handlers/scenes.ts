@@ -1,9 +1,9 @@
 import { parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, splitScenes, takePassage } from "../../shared/scenes";
-import type { SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { ChapterMeta, SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { countWords } from "../../shared/wordcount";
-import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, json, newId, now, type Handler } from "../http";
 import { afterChapterWrite, matchCards, type SceneSyncRow } from "../sceneSync";
@@ -79,17 +79,20 @@ async function chapterIn(env: Env, projectId: string, chapterId: unknown): Promi
 
 export async function sceneListing(env: Env, projectId: string) {
   await requireProject(env, projectId);
-  const chapterIds = await env.DB.prepare(
-    "SELECT id, scenes_version, version, moving_until FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position",
-  ).bind(projectId).all<{ id: string; scenes_version: number; version: number; moving_until: string | null }>();
-  const chapters = await Promise.all(chapterIds.results.map(async (state) => {
-    const chapter = await reconcileChapter(env, await getChapterRow(env, state.id));
-    const object = await env.BUCKET.get(chapterKey(projectId, state.id));
+  // One query for every chapter row; requireProject has already checked the novel exists.
+  const rows = await env.DB.prepare(
+    `SELECT ${CHAPTER_COLS}, scenes_version, moving_until FROM chapters
+      WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
+  ).bind(projectId).all<ChapterMeta & { scenes_version: number; moving_until: string | null }>();
+  const chapters = await Promise.all(rows.results.map(async ({ scenes_version, moving_until, ...row }) => {
+    const chapter = await reconcileChapter(env, row);
+    const object = await env.BUCKET.get(chapterKey(projectId, row.id));
     const text = object ? await object.text() : "";
     const textVersion = chapterTextVersion(object, chapter.version);
-    const locked = !!state.moving_until && state.moving_until > now();
-    if (!locked && state.scenes_version < chapter.version && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
-    return { chapter, text: normalizeText(text), textVersion, passages: splitScenes(text, chapter.title), stale: state.scenes_version < chapter.version, locked };
+    const locked = !!moving_until && moving_until > now();
+    const stale = scenes_version < chapter.version;
+    if (!locked && stale && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
+    return { chapter, text: normalizeText(text), textVersion, passages: splitScenes(text, chapter.title), stale, locked };
   }));
   if (chapters.some((chapter) => chapter.stale)) {
     for (const { chapter, text, textVersion, locked } of chapters) {
