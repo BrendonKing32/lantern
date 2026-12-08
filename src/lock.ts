@@ -74,15 +74,71 @@ export function lockedByServer(): void {
   notify();
 }
 
+type EndSession = () => Promise<unknown> | void;
+
+// Ending a session clears its cookie. If that response lands after an unlock, it clears the
+// new session's cookie instead and locks the writer out again, so the two never overlap.
+let pendingEnd: { timer: ReturnType<typeof setTimeout>; end: EndSession } | null = null;
+const endsInFlight = new Set<Promise<void>>();
+let unlocking: Promise<void> | null = null;
+
+/**
+ * Ends this device's session on the Worker now. While a passcode is being checked, it waits for
+ * the answer and is skipped if the passcode unlocked Lantern: the session then is the new one.
+ */
+export function endSessionNow(end: EndSession): void {
+  if (unlocking) {
+    void unlocking.then(() => {
+      if (isLocked()) endSessionNow(end);
+    });
+    return;
+  }
+  const done = (async () => {
+    try {
+      await end();
+    } catch {
+      // Offline or refused: the next status check ends it.
+    }
+  })();
+  endsInFlight.add(done);
+  void done.then(() => endsInFlight.delete(done));
+}
+
 /**
  * Ends this device's session on the Worker after `delayMs`, giving an open chapter time to send
  * its last save. Skipped if the device was unlocked in the meantime: the session then is a new
  * one, which the passcode just opened, and ending it would lock the writer out again.
  */
-export function endSessionLater(end: () => void, delayMs: number): void {
-  setTimeout(() => {
-    if (isLocked()) end();
+export function endSessionLater(end: EndSession, delayMs: number): void {
+  if (pendingEnd) clearTimeout(pendingEnd.timer);
+  const timer = setTimeout(() => {
+    pendingEnd = null;
+    if (isLocked()) endSessionNow(end);
   }, delayMs);
+  pendingEnd = { timer, end };
+}
+
+/**
+ * Checks a passcode with no session end overlapping it. A session end still waiting out its
+ * delay is sent first, every one already sent lands first, and any asked for meanwhile waits.
+ * `attempt` must call unlockedHere itself when it succeeds, so those that waited are skipped.
+ */
+export async function unlockWith<T>(attempt: () => Promise<T>): Promise<T> {
+  if (pendingEnd) {
+    const { timer, end } = pendingEnd;
+    pendingEnd = null;
+    clearTimeout(timer);
+    if (isLocked()) endSessionNow(end);
+  }
+  let release!: () => void;
+  unlocking = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    await Promise.all([...endsInFlight]);
+    return await attempt();
+  } finally {
+    unlocking = null;
+    release();
+  }
 }
 
 /** The Worker took the passcode. */

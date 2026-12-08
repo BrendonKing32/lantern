@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LockStatus } from "../shared/types";
-import { applyStatus, endSessionLater, idleExpired, idleMinutes, isLocked, isLockShortcut, lockedByServer, lockEnabled, lockHere, markActive, unlockedHere } from "./lock";
+import { applyStatus, endSessionLater, endSessionNow, idleExpired, idleMinutes, isLocked, isLockShortcut, lockedByServer, lockEnabled, lockHere, markActive, unlockedHere, unlockWith } from "./lock";
 
 function storage(): Storage {
   const data = new Map<string, string>();
@@ -47,6 +47,87 @@ describe("lock state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("sends a session end still waiting out its delay before an unlock, and waits for it", async () => {
+    vi.useFakeTimers();
+    try {
+      applyStatus(status());
+      const order: string[] = [];
+      let finish!: () => void;
+      const end = vi.fn(() => new Promise<void>((resolve) => {
+        order.push("end sent");
+        finish = () => { order.push("end landed"); resolve(); };
+      }));
+
+      lockHere();
+      endSessionLater(end, 500);
+      const unlocked = unlockWith(async () => {
+        order.push("unlock sent");
+        unlockedHere(status());
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(order).toEqual(["end sent"]);
+      finish();
+      await unlocked;
+      expect(order).toEqual(["end sent", "end landed", "unlock sent"]);
+
+      // The delay passing later doesn't end the session a second time.
+      await vi.advanceTimersByTimeAsync(500);
+      expect(end).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for a session end already sent before an unlock, even one that fails", async () => {
+    applyStatus(status());
+    lockHere();
+    let fail!: () => void;
+    endSessionNow(() => new Promise<void>((_resolve, reject) => { fail = () => reject(new Error("offline")); }));
+    const attempt = vi.fn(async () => unlockedHere(status()));
+    const unlocked = unlockWith(attempt);
+    await Promise.resolve();
+    expect(attempt).not.toHaveBeenCalled();
+    fail();
+    await unlocked;
+    expect(attempt).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a session end asked for during an unlock, and skips it once the passcode is taken", async () => {
+    applyStatus(status());
+    lockHere();
+    const end = vi.fn();
+    let answer!: (ok: boolean) => void;
+    const unlocked = unlockWith(async () => {
+      if (await new Promise<boolean>((resolve) => { answer = resolve; })) unlockedHere(status());
+    });
+    await Promise.resolve();
+    // A status check that answered while the passcode was being checked.
+    endSessionNow(end);
+    expect(end).not.toHaveBeenCalled();
+    answer(true);
+    await unlocked;
+    await Promise.resolve();
+    expect(end).not.toHaveBeenCalled();
+    expect(isLocked()).toBe(false);
+  });
+
+  it("sends a held session end once a wrong passcode leaves Lantern locked", async () => {
+    applyStatus(status());
+    lockHere();
+    const end = vi.fn();
+    let answer!: (ok: boolean) => void;
+    const unlocked = unlockWith(async () => {
+      if (await new Promise<boolean>((resolve) => { answer = resolve; })) unlockedHere(status());
+    });
+    await Promise.resolve();
+    endSessionNow(end);
+    answer(false);
+    await unlocked;
+    await Promise.resolve();
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(isLocked()).toBe(true);
   });
 
   it("won't lock without a passcode to unlock with", () => {
