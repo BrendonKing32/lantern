@@ -277,6 +277,8 @@ export const api = {
   updateChapter: (id: string, patch: { title?: string; synopsis?: string; revision_status?: import("../shared/types").ChapterRevisionStatus }) =>
     request(schema.chapterMeta, "PATCH", `/api/chapters/${id}`, patch),
   scenes: (projectId: string) => request(schema.sceneListing, "GET", `/api/projects/${projectId}/scenes`),
+  /** One chapter's scene labels with the exact text and version they match (docs/design/performance.md, Step 2). */
+  sceneLabels: (chapterId: string) => request(schema.chapterSceneLabels, "GET", `/api/chapters/${chapterId}/scene-labels`),
   createScene: (projectId: string, chapterId: string | null) =>
     request(schema.sceneMeta, "POST", `/api/projects/${projectId}/scenes`, { chapterId }),
   updateScene: (

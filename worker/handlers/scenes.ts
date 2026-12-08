@@ -1,7 +1,7 @@
 import { parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, splitScenes, takePassage } from "../../shared/scenes";
-import type { ChapterMeta, SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { ChapterMeta, ChapterSceneLabels, SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { countWords } from "../../shared/wordcount";
 import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
@@ -77,20 +77,52 @@ async function chapterIn(env: Env, projectId: string, chapterId: unknown): Promi
   return chapter.id;
 }
 
+type SceneChapterRow = ChapterMeta & { scenes_version: number; moving_until: string | null };
+
+/** One chapter read for scene matching: a paired read, synced first when its scene list is behind. */
+async function readSceneChapter(env: Env, { scenes_version, moving_until, ...row }: SceneChapterRow) {
+  const { row: chapter, text, textVersion } = await readChapter(env, row);
+  const locked = !!moving_until && moving_until > now();
+  const stale = scenes_version < chapter.version;
+  if (!locked && stale && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
+  return { chapter, text: normalizeText(text), textVersion, passages: splitScenes(text, chapter.title), stale, locked };
+}
+
+type SceneChapter = Awaited<ReturnType<typeof readSceneChapter>>;
+
+/** Match one chapter's cards to its passages: which passage each card labels, what merged, and passages with no card. */
+function matchChapterScenes({ chapter, text, passages }: SceneChapter, cards: SceneRow[]) {
+  const passagesByScene = new Map<string, { index: number; excerpt: string }>();
+  const mergedInto = new Map<string, string>();
+  const placeholders: ScenePlaceholder[] = [];
+  const matched = matchScenes(passages, matchCards(cards as SceneSyncRow[]));
+  for (const [id, index] of matched.pairs) passagesByScene.set(id, passages[index]);
+  for (const row of cards) {
+    if (row.in_text || !row.unlinked_at || Date.now() - Date.parse(row.unlinked_at) >= 86400000) continue;
+    const previous = cards.filter((card) => card.position < row.position && matched.pairs.has(card.id))
+      .sort((a, b) => b.position - a.position)[0];
+    if (!previous) continue;
+    const passage = passages[matched.pairs.get(previous.id)!];
+    const prose = normalizeAnchor(text.slice(passage.start, passage.end));
+    if ((row.anchor_head && prose.includes(row.anchor_head)) || (row.anchor_tail && prose.includes(row.anchor_tail))) {
+      mergedInto.set(row.id, previous.title);
+    }
+  }
+  for (const index of matched.placeholders) {
+    placeholders.push({ chapter_id: chapter.id, passage_index: index, words: passages[index].words, excerpt: passages[index].excerpt });
+  }
+  return { passagesByScene, mergedInto, placeholders };
+}
+
 export async function sceneListing(env: Env, projectId: string) {
   await requireProject(env, projectId);
   // One query for every chapter row; requireProject has already checked the novel exists.
   const rows = await env.DB.prepare(
     `SELECT ${CHAPTER_COLS}, scenes_version, moving_until FROM chapters
       WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
-  ).bind(projectId).all<ChapterMeta & { scenes_version: number; moving_until: string | null }>();
-  const chapters = await Promise.all(rows.results.map(async ({ scenes_version, moving_until, ...row }) => {
-    const { row: chapter, text, textVersion } = await readChapter(env, row);
-    const locked = !!moving_until && moving_until > now();
-    const stale = scenes_version < chapter.version;
-    if (!locked && stale && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
-    return { chapter, text: normalizeText(text), textVersion, passages: splitScenes(text, chapter.title), stale, locked };
-  }));
+  ).bind(projectId).all<SceneChapterRow>();
+  const chapters = await Promise.all(rows.results.map((row) => readSceneChapter(env, row)));
+  // A card pasted from one chapter into another is unlinked from its source first.
   if (chapters.some((chapter) => chapter.stale)) {
     for (const { chapter, text, textVersion, locked } of chapters) {
       if (!locked && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
@@ -107,28 +139,41 @@ export async function sceneListing(env: Env, projectId: string) {
   const passagesByScene = new Map<string, { index: number; excerpt: string }>();
   const mergedInto = new Map<string, string>();
   const placeholders: ScenePlaceholder[] = [];
-  for (const { chapter, text, passages } of chapters) {
-    const cards = results.filter((row) => row.chapter_id === chapter.id);
-    const matched = matchScenes(passages, matchCards(cards as SceneSyncRow[]));
-    for (const [id, index] of matched.pairs) passagesByScene.set(id, passages[index]);
-    for (const row of cards) {
-      if (row.in_text || !row.unlinked_at || Date.now() - Date.parse(row.unlinked_at) >= 86400000) continue;
-      const previous = cards.filter((card) => card.position < row.position && matched.pairs.has(card.id))
-        .sort((a, b) => b.position - a.position)[0];
-      if (!previous) continue;
-      const passage = passages[matched.pairs.get(previous.id)!];
-      const prose = normalizeAnchor(text.slice(passage.start, passage.end));
-      if ((row.anchor_head && prose.includes(row.anchor_head)) || (row.anchor_tail && prose.includes(row.anchor_tail))) {
-        mergedInto.set(row.id, previous.title);
-      }
-    }
-    for (const index of matched.placeholders) {
-      placeholders.push({ chapter_id: chapter.id, passage_index: index, words: passages[index].words, excerpt: passages[index].excerpt });
-    }
+  for (const chapter of chapters) {
+    const matched = matchChapterScenes(chapter, results.filter((row) => row.chapter_id === chapter.chapter.id));
+    for (const [id, passage] of matched.passagesByScene) passagesByScene.set(id, passage);
+    for (const [id, title] of matched.mergedInto) mergedInto.set(id, title);
+    placeholders.push(...matched.placeholders);
   }
   const listing: SceneListing = { scenes: results.map((row) => sceneMeta(row, passagesByScene.get(row.id), mergedInto.get(row.id))), placeholders };
   return { listing, chapters };
 }
+
+/**
+ * GET /api/chapters/:id/scene-labels — what the editor needs to label one chapter's scenes, without
+ * reading the rest of the novel. A card pasted in from a chapter not yet synced is adopted on a later
+ * sync of either chapter (docs/design/performance.md, Step 2).
+ */
+export const chapterSceneLabels: Handler = async (_req, env, p) => {
+  const row = await env.DB.prepare(
+    `SELECT ${CHAPTER_COLS}, scenes_version, moving_until FROM chapters
+      WHERE id = ? AND deleted_at IS NULL
+        AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`,
+  ).bind(p.id).first<SceneChapterRow>();
+  if (!row) throw new HttpError(404, "Chapter not found");
+  const chapter = await readSceneChapter(env, row);
+  const { results: cards } = await env.DB.prepare(
+    `SELECT ${SCENE_COLS} FROM scenes WHERE chapter_id = ? AND ${VISIBLE} ORDER BY position`,
+  ).bind(row.id).all<SceneRow>();
+  const { passagesByScene, mergedInto, placeholders } = matchChapterScenes(chapter, cards);
+  const labels: ChapterSceneLabels = {
+    chapter: { id: chapter.chapter.id, title: chapter.chapter.title, version: chapter.chapter.version },
+    text: chapter.text,
+    scenes: cards.map((card) => sceneMeta(card, passagesByScene.get(card.id), mergedInto.get(card.id))),
+    placeholders,
+  };
+  return json(labels);
+};
 
 export const listScenes: Handler = async (_req, env, p) => {
   const { listing } = await sceneListing(env, p.id);

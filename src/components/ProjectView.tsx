@@ -76,7 +76,14 @@ export const openViewKey = (projectId: string) => `lantern:open-view:${projectId
 // With no daily goal, session words at which the lamp reaches full brightness.
 const FULL_GLOW_WORDS = 1000;
 
-type LabelSnapshot = { chapterId: string; baseline: string; scenes: SceneMeta[] };
+/** The text, version and title a chapter's scene labels were matched against, with that chapter's cards. */
+type LabelSnapshot = { chapterId: string; title: string; version: number; baseline: string; scenes: SceneMeta[] };
+
+/** The card a scene label opens. A label can only open a card of the open chapter, so it comes from the label snapshot. */
+export function peekScene(snapshot: LabelSnapshot | null, chapterId: string | undefined, sceneId: string): SceneMeta | undefined {
+  if (!snapshot || snapshot.chapterId !== chapterId) return undefined;
+  return snapshot.scenes.find((scene) => scene.id === sceneId);
+}
 
 export function useLabelSnapshot(
   projectId: string,
@@ -84,7 +91,6 @@ export function useLabelSnapshot(
   chapterId: string | undefined,
   title: string | undefined,
   controls: { current: EditorControls | null },
-  setScenes: (scenes: SceneMeta[]) => void,
 ) {
   const [snapshot, setSnapshot] = useState<LabelSnapshot | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -105,23 +111,13 @@ export function useLabelSnapshot(
     let active = true;
     let finished = false;
     let retryTimer: number | undefined;
+    // One request returns the text and version the cards were matched against, so they always agree.
     const loadLabels = async () => {
-      let before = await api.getChapter(chapterId);
-      for (let attempt = 0; attempt < 3 && active; attempt++) {
-        if (!active) return;
-        const listing = await api.scenes(projectId);
-        if (!active) return;
-        const after = await api.getChapter(chapterId);
-        if (!active) return;
-        if (before.version !== after.version || before.content !== after.content) {
-          before = after;
-          continue;
-        }
-        setScenes(listing.scenes);
-        setSnapshot({ chapterId, baseline: after.content, scenes: listing.scenes });
-        return true;
-      }
-      return false;
+      const labels = await api.sceneLabels(chapterId);
+      if (!active || labels.chapter.id !== chapterId) return false;
+      const { title, version } = labels.chapter;
+      setSnapshot({ chapterId, title, version, baseline: labels.text, scenes: labels.scenes });
+      return true;
     };
     void loadLabels().catch(() => false).then((success) => {
       finished = true;
@@ -132,11 +128,11 @@ export function useLabelSnapshot(
       window.clearTimeout(retryTimer);
       if (!finished && lastRequest.current === request) lastRequest.current = null;
     };
-  }, [projectId, view, chapterId, refresh, setScenes]);
+  }, [projectId, view, chapterId, refresh]);
 
   useEffect(() => {
     if (view !== "write" || !chapterId || snapshot?.chapterId !== chapterId) return;
-    const baselineCount = splitScenes(snapshot.baseline, title).length;
+    const baselineCount = splitScenes(snapshot.baseline, snapshot.title).length;
     let lastText: string | undefined;
     let passageCount = baselineCount;
     const timer = window.setInterval(() => {
@@ -559,7 +555,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [projectId, offline]);
   const selected = selectChapter(chapters, chapterId, lastChapterId);
   const { snapshot: labelSnapshot, chapterSaved } = useLabelSnapshot(
-    projectId, view, selected?.id, selected?.title, editorControls, setScenes,
+    projectId, view, selected?.id, selected?.title, editorControls,
   );
   useEffect(() => {
     if (!selected) return;
@@ -1791,7 +1787,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
         )}
 
         {view === "write" && scenePeek !== null && (() => {
-          const scene = scenes?.find((item) => item.id === scenePeek);
+          const scene = peekScene(labelSnapshot, selected?.id, scenePeek);
           if (!scene) return null;
           return (
             <aside className="history peek" aria-label={`Scene: ${scene.title}`}>

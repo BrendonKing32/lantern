@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
-import { useLabelSnapshot } from "./ProjectView";
+import { peekScene, useLabelSnapshot } from "./ProjectView";
 import type { EditorControls } from "./ChapterEditor";
 import type { SceneMeta } from "../../shared/types";
 
@@ -48,13 +48,13 @@ describe("label snapshot refresh", () => {
   let chapter: { id: string; version: number; content: string; word_count: number; updated_at: string };
   let view: "write" | "scenes" | "board";
   let controls: { current: EditorControls };
-  let setScenes: (scenes: SceneMeta[]) => void;
   let result: ReturnType<typeof useLabelSnapshot>;
+  let cards: SceneMeta[];
 
   const render = () => {
     hooks.index = 0;
     hooks.dirty = false;
-    result = useLabelSnapshot("p", view, chapter.id, "Chapter", controls, setScenes);
+    result = useLabelSnapshot("p", view, chapter.id, "Chapter", controls);
     for (const effect of hooks.effects.splice(0)) effect();
   };
   const settle = async () => {
@@ -74,9 +74,12 @@ describe("label snapshot refresh", () => {
     chapter = { id: "c", version: 1, content: text, word_count: 2, updated_at: "" };
     view = "write";
     controls = { current: { text: () => text, reveal: () => false, revealScene: () => false, place: () => null, returnTo: () => false } };
-    setScenes = vi.fn();
-    vi.spyOn(api, "getChapter").mockImplementation(async () => ({ ...chapter } as Awaited<ReturnType<typeof api.getChapter>>));
-    vi.spyOn(api, "scenes").mockResolvedValue({ scenes: [], placeholders: [] });
+    cards = [];
+    vi.spyOn(api, "sceneLabels").mockImplementation(async (id) => ({
+      chapter: { id, title: "Chapter", version: chapter.version }, text: chapter.content, scenes: cards, placeholders: [],
+    }));
+    vi.spyOn(api, "getChapter");
+    vi.spyOn(api, "scenes");
   });
 
   afterEach(() => {
@@ -86,7 +89,7 @@ describe("label snapshot refresh", () => {
     vi.useRealTimers();
   });
 
-  it("does not list scenes again for ten routine saves", async () => {
+  it("does not ask for scene labels again for ten routine saves", async () => {
     render();
     await settle();
     for (let i = 0; i < 10; i++) {
@@ -96,7 +99,7 @@ describe("label snapshot refresh", () => {
       render();
       await settle();
     }
-    expect(api.scenes).toHaveBeenCalledTimes(1);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(1);
     expect(result.snapshot?.baseline).toBe("First passage.");
   });
 
@@ -106,13 +109,13 @@ describe("label snapshot refresh", () => {
     result.chapterSaved(chapter.id, true);
     render();
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(2);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
     view = "board";
     render();
     view = "write";
     render();
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(2);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
     view = "scenes";
     render();
     view = "board";
@@ -120,17 +123,17 @@ describe("label snapshot refresh", () => {
     view = "write";
     render();
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(3);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(3);
     chapter.id = "other";
     render();
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(4);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(4);
     expect(result.snapshot?.chapterId).toBe("other");
   });
 
   it("refreshes moved scene labels and text on returning to Write", async () => {
     const scene = { id: "moving", chapter_id: "c", in_text: true } as SceneMeta;
-    vi.mocked(api.scenes).mockResolvedValue({ scenes: [scene], placeholders: [] });
+    cards = [scene];
     render();
     await settle();
     view = "scenes";
@@ -138,11 +141,11 @@ describe("label snapshot refresh", () => {
     chapter.content = text = "First passage.\n\n***\n\nMoving passage.";
     chapter.version++;
     const moved = { ...scene, passage_index: 1 };
-    vi.mocked(api.scenes).mockResolvedValue({ scenes: [moved], placeholders: [] });
+    cards = [moved];
     view = "write";
     render();
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(2);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
     expect(result.snapshot).toMatchObject({ baseline: text, scenes: [moved] });
   });
 
@@ -150,7 +153,7 @@ describe("label snapshot refresh", () => {
     render();
     await settle();
     const snapshot = result.snapshot;
-    vi.mocked(api.scenes).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(api.sceneLabels).mockRejectedValueOnce(new Error("offline"));
     result.chapterSaved(chapter.id, true);
     render();
     await settle();
@@ -158,21 +161,63 @@ describe("label snapshot refresh", () => {
     text = "First passage.\n\n***\n\nSecond passage.";
     await vi.advanceTimersByTimeAsync(29_000);
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(2);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1_000);
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(3);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(3);
     expect(result.snapshot).not.toBe(snapshot);
   });
 
   it("retries a failed initial load without waiting for a passage change", async () => {
-    vi.mocked(api.scenes).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(api.sceneLabels).mockRejectedValueOnce(new Error("offline"));
     render();
     await settle();
     expect(result.snapshot).toBeNull();
     await vi.advanceTimersByTimeAsync(30_000);
     await settle();
-    expect(api.scenes).toHaveBeenCalledTimes(2);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
     expect(result.snapshot?.chapterId).toBe("c");
+  });
+
+  it("asks only for the new chapter's labels when switching, never the novel's scene list", async () => {
+    render();
+    await settle();
+    chapter.id = "other";
+    chapter.version = 7;
+    chapter.content = text = "Another chapter.";
+    render();
+    await settle();
+    expect(vi.mocked(api.sceneLabels).mock.calls.map(([id]) => id)).toEqual(["c", "other"]);
+    expect(api.scenes).not.toHaveBeenCalled();
+    expect(api.getChapter).not.toHaveBeenCalled();
+    expect(result.snapshot).toEqual({ chapterId: "other", title: "Chapter", version: 7, baseline: "Another chapter.", scenes: [] });
+  });
+
+  it("refreshes once on returning from Scenes", async () => {
+    render();
+    await settle();
+    view = "scenes";
+    render();
+    view = "write";
+    render();
+    await settle();
+    render();
+    await settle();
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("scene peek", () => {
+  const card = { id: "s1", chapter_id: "c", title: "The storm" } as SceneMeta;
+  const snapshot = { chapterId: "c", title: "Chapter", version: 3, baseline: "", scenes: [card] };
+
+  it("opens a card from the open chapter's label snapshot", () => {
+    expect(peekScene(snapshot, "c", "s1")).toBe(card);
+    expect(peekScene(snapshot, "c", "missing")).toBeUndefined();
+  });
+
+  it("opens nothing from another chapter's snapshot or before labels load", () => {
+    expect(peekScene(snapshot, "other", "s1")).toBeUndefined();
+    expect(peekScene(null, "c", "s1")).toBeUndefined();
   });
 });
