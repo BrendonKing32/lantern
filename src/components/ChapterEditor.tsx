@@ -14,7 +14,7 @@ import { onGrammarListsChange } from "../grammarLists";
 import { countWords } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
 import { splitScenes } from "../../shared/scenes";
-import { sceneBreakKeymap, sceneLabels } from "../sceneLabels";
+import { createSceneLabelCache, sceneBreakKeymap, sceneLabels, type LabelSnapshot } from "../sceneLabels";
 import { minimalChange } from "../minimalChange";
 import { findAnchor, makeAnchor, type TextAnchor } from "../../shared/anchors";
 import { noteDecorations, notesChanged } from "../noteDecorations";
@@ -64,8 +64,8 @@ interface Props {
   /** Story guide entries, for [[links]]. */
   entries: BibleEntry[];
   onOpenLink: (name: string) => void;
-  scenes: SceneMeta[] | null;
-  sceneBaseline: string | null;
+  /** This chapter's scene-label snapshot, or null until it loads. */
+  labelSnapshot: LabelSnapshot | null;
   sceneLabelsOn: boolean;
   onOpenScene: (scene: SceneMeta) => void;
   /** Check grammar and spelling with Harper (otherwise the browser's spellcheck is used). */
@@ -150,8 +150,7 @@ export function ChapterEditor({
   onCloseHistory,
   entries,
   onOpenLink,
-  scenes,
-  sceneBaseline,
+  labelSnapshot,
   sceneLabelsOn,
   onOpenScene,
   grammarOn,
@@ -259,18 +258,27 @@ export function ChapterEditor({
     },
     changed: setNoteText,
   };
-  const sceneHost = useRef({ scenes, sceneBaseline, title, onOpenScene });
-  sceneHost.current = { scenes, sceneBaseline, title, onOpenScene };
+  const sceneHost = useRef({ labelSnapshot, onOpenScene });
+  sceneHost.current = { labelSnapshot, onOpenScene };
   const sceneSlot = useRef(new Compartment());
+  // One per editor, kept across reconfigures so refreshes of the same snapshot don't split it again.
+  const sceneCache = useRef(createSceneLabelCache());
   const labelExtensions = () =>
-    sceneLabelsOn && sceneHost.current.scenes && sceneHost.current.sceneBaseline !== null
+    sceneLabelsOn && sceneHost.current.labelSnapshot?.chapterId === chapterId
       ? sceneLabels({
-          snapshot: () => ({
-            baselineText: sceneHost.current.sceneBaseline!,
-            chapterTitle: sceneHost.current.title,
-            cards: (sceneHost.current.scenes ?? []).filter((scene) => scene.chapter_id === chapterId),
-          }),
+          snapshot: () => {
+            const snapshot = sceneHost.current.labelSnapshot!;
+            return {
+              chapterId: snapshot.chapterId,
+              baselineVersion: snapshot.version,
+              baselineText: snapshot.baseline,
+              // The title the baseline was read with; a rename refreshes the snapshot.
+              chapterTitle: snapshot.title,
+              cards: snapshot.scenes.filter((scene) => scene.chapter_id === snapshot.chapterId),
+            };
+          },
           open: (scene) => sceneHost.current.onOpenScene(scene),
+          cache: sceneCache.current,
         })
       : [];
   const readingSlot = useRef(new Compartment());
@@ -420,7 +428,7 @@ export function ChapterEditor({
   }, [entries]);
   useEffect(() => {
     view.current?.dispatch({ effects: sceneSlot.current.reconfigure(labelExtensions()) });
-  }, [scenes, sceneBaseline, sceneLabelsOn, title]);
+  }, [labelSnapshot, sceneLabelsOn]);
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
