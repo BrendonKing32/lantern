@@ -424,6 +424,14 @@ export interface ChapterWithContent extends ChapterMeta {
   content: string;
 }
 
+/** A chapter's version without its text: what an open editor checks before downloading it again. */
+export interface ChapterVersion {
+  id: string;
+  version: number;
+  word_count: number;
+  updated_at: string;
+}
+
 export interface MarginNote {
   id: string;
   project_id: string;

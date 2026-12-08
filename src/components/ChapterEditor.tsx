@@ -5,6 +5,7 @@ import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { api, ApiError, describeError } from "../api";
 import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
+import { refreshChapter } from "../chapterRefresh";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
 import { basicSetup, proseExtensions } from "../editorSetup";
@@ -806,38 +807,42 @@ export function ChapterEditor({
     if (!loaded) return;
     void refreshDraft();
     const quiet = () => !dirty.current && !inFlight.current && !blocked.current;
+    const applyRemote = (server: ChapterWithContent) => {
+      version.current = server.version;
+      if (server.content !== text.current) {
+        const v = view.current;
+        if (v && v.state.doc.toString() === text.current) {
+          // Replace only what changed, so the cursor and scroll stay put;
+          // undo takes the change back out like any other edit.
+          applyingRemote.current = true;
+          try {
+            v.dispatch({ changes: minimalChange(text.current, server.content) });
+          } finally {
+            applyingRemote.current = false;
+          }
+        } else {
+          setInitialDoc(server.content);
+          setEditorKey((k) => k + 1);
+        }
+        text.current = server.content;
+        flushWordCount();
+      }
+      const info = { version: server.version, word_count: server.word_count, updated_at: server.updated_at };
+      cb.current.onSaved(chapterId, info, true);
+      void rememberSaved(chapterId, server.content, info);
+    };
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       void refreshDraft();
       if (refreshing.current || !quiet()) return;
       refreshing.current = true;
       try {
-        const server = await api.getChapter(chapterId);
-        if (!alive.current || !quiet() || server.version <= version.current) return;
-        version.current = server.version;
-        if (server.content !== text.current) {
-          const v = view.current;
-          if (v && v.state.doc.toString() === text.current) {
-            // Replace only what changed, so the cursor and scroll stay put;
-            // undo takes the change back out like any other edit.
-            applyingRemote.current = true;
-            try {
-              v.dispatch({ changes: minimalChange(text.current, server.content) });
-            } finally {
-              applyingRemote.current = false;
-            }
-          } else {
-            setInitialDoc(server.content);
-            setEditorKey((k) => k + 1);
-          }
-          text.current = server.content;
-          flushWordCount();
-        }
-        const info = { version: server.version, word_count: server.word_count, updated_at: server.updated_at };
-        cb.current.onSaved(chapterId, info, true);
-        void rememberSaved(chapterId, server.content, info);
-      } catch {
-        // Offline or signed out: the next check tries again.
+        await refreshChapter(chapterId, {
+          quiet: () => alive.current && quiet(),
+          version: () => version.current,
+          apply: applyRemote,
+          signedOut: () => { if (alive.current) status("signedout"); },
+        });
       } finally {
         refreshing.current = false;
       }

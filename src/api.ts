@@ -243,6 +243,8 @@ export const api = {
   renameAct: (id: string, title: string) => request(schema.act, "PATCH", `/api/acts/${id}`, { title }),
   deleteAct: (id: string) => request(schema.outline, "DELETE", `/api/acts/${id}`),
   getChapter: (id: string) => request(schema.chapterWithContent, "GET", `/api/chapters/${id}`),
+  /** The chapter's version without its text, so an open editor downloads the text only when it changed. */
+  chapterVersion: (id: string) => request(schema.chapterVersion, "GET", `/api/chapters/${id}/version`),
   /** `snapshot` asks the server to keep the text being replaced in history. */
   saveChapter: (
     id: string,

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd } from "./lantern";
+import { API, historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd } from "./lantern";
 
 test("toggles selected text formatting with keyboard shortcuts and saves it", async ({ page, request }) => {
   const chapter = await newChapter(request, "Quiet night.");
@@ -130,6 +130,29 @@ test("asks which version to keep when another device saved first", async ({ brow
 
   // The desk's version went into History rather than being lost.
   expect(await historyTexts(request, chapter.chapterId)).toContain("It was a dark night. From the desk.");
+});
+
+test("picks up a change saved on another device, downloading the text only when it changed", async ({ page, request }) => {
+  const chapter = await newChapter(request, "It was a quiet night.");
+  const editor = await openChapter(page, chapter);
+  const textPath = `/api/chapters/${chapter.chapterId}`;
+  const seen: string[] = [];
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path === textPath || path === `${textPath}/version`) seen.push(path);
+  });
+  // The editor checks on focus as well as every 30 seconds; nothing has changed yet.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => seen.filter((p) => p.endsWith("/version")).length).toBe(1);
+  expect(seen).not.toContain(textPath);
+
+  // Another device saves a new version.
+  const saved = await request.put(`${API}${textPath}`, { data: { content: "It was a stormy night.", baseVersion: 1 } });
+  expect(saved.ok()).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(editor.locator(".cm-line")).toHaveText(["It was a stormy night."]);
+  expect(seen.filter((p) => p === textPath)).toHaveLength(1);
+  await expect(saveState(page)).toHaveText("Saved");
 });
 
 test("fades the top bar while typing and keeps writing tools in a Tools menu", async ({ page, request }) => {

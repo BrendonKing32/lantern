@@ -74,6 +74,11 @@ export function memoryR2() {
         customMetadata: metadata.get(key),
       };
     },
+    /** Metadata only, as R2's head(): no body to read. */
+    async head(key: string) {
+      const value = objects.get(key);
+      return value === undefined ? null : { key, size: value.length, customMetadata: metadata.get(key) };
+    },
     async list({ prefix = "" }: { prefix?: string } = {}) {
       return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })), truncated: false };
     },

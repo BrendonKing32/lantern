@@ -1,6 +1,6 @@
 import { countWords } from "../../shared/wordcount";
-import type { ChapterMeta, DeletedChapter, SnapshotReason } from "../../shared/types";
-import { assertChapterUnlocked, chapterMoveToken, chapterPut, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
+import type { ChapterMeta, ChapterVersion, DeletedChapter, SnapshotReason } from "../../shared/types";
+import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
 import { snapshotBeforeSave } from "./history";
@@ -52,6 +52,19 @@ export const createChapter: Handler = async (req, env, p) => {
 export const getChapter: Handler = async (_req, env, p) => {
   const { row, text: content } = await readChapter(env, await getChapterRow(env, p.id));
   return json({ ...row, content });
+};
+
+/**
+ * GET /api/chapters/:id/version — whether an open editor needs the text again. Checks the R2
+ * object's metadata only, and reads the body (to count words) only when R2 is newer than D1.
+ */
+export const getChapterVersion: Handler = async (_req, env, p) => {
+  let row = await getChapterRow(env, p.id);
+  const head = await env.BUCKET.head(chapterKey(row.project_id, row.id));
+  const textVersion = chapterTextVersion(head, row.version);
+  if (head && textVersion !== null && textVersion > row.version) row = await reconcileChapter(env, row);
+  const version: ChapterVersion = { id: row.id, version: row.version, word_count: row.word_count, updated_at: row.updated_at };
+  return json(version);
 };
 
 /** Claim, preserve and write a chapter. Failed mandatory snapshots and puts roll back the claim. */
