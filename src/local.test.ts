@@ -1,4 +1,4 @@
-import { forceCloseDatabase, IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { forceCloseDatabase, IDBFactory, IDBIndex, IDBKeyRange, IDBObjectStore } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 beforeEach(() => {
@@ -10,6 +10,7 @@ beforeEach(() => {
     removeItem: () => undefined,
   });
   vi.stubGlobal("indexedDB", new IDBFactory());
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
 });
 
 describe("draft storage", () => {
@@ -202,7 +203,7 @@ describe("draft storage", () => {
     const { syncDrafts } = await import("./sync");
     await drafts.write("c", "old", 2);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lantern", 1);
+      const request = indexedDB.open("lantern");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -343,5 +344,100 @@ describe("draft storage", () => {
       await cache.setLastChapter("novel-1", "deleted");
       expect(selectChapter(loaded.data.chapters, undefined, await cache.lastChapter("novel-1"))?.id).toBe("first");
     });
+  });
+});
+
+describe("chapter versions on this device", () => {
+  const chapter = (id: string, project_id: string, version: number) => ({
+    id, project_id, version, content: `The text of ${id}.`, title: id, synopsis: "", revision_status: "drafting" as const,
+    position: 0, word_count: 4, updated_at: "", act_id: null,
+  });
+
+  it("gives one novel's chapter versions without reading any chapter text", async () => {
+    const { chapters } = await import("./local");
+    await chapters.write(chapter("a1", "novel-a", 3));
+    await chapters.write(chapter("a2", "novel-a", 0));
+    await chapters.write(chapter("b1", "novel-b", 7));
+    const reads = [
+      vi.spyOn(IDBObjectStore.prototype, "get"), vi.spyOn(IDBObjectStore.prototype, "getAll"),
+      vi.spyOn(IDBObjectStore.prototype, "openCursor"), vi.spyOn(IDBIndex.prototype, "get"),
+      vi.spyOn(IDBIndex.prototype, "getAll"), vi.spyOn(IDBIndex.prototype, "openCursor"),
+    ];
+    const keyCursor = vi.spyOn(IDBIndex.prototype, "openKeyCursor");
+    try {
+      expect(await chapters.versions("novel-a")).toEqual(new Map([["a1", 3], ["a2", 0]]));
+      expect(await chapters.versions("novel-b")).toEqual(new Map([["b1", 7]]));
+      expect(await chapters.versions("novel-c")).toEqual(new Map());
+      for (const read of reads) expect(read).not.toHaveBeenCalled();
+      expect(keyCursor).toHaveBeenCalledTimes(3);
+    } finally {
+      for (const spy of [...reads, keyCursor]) spy.mockRestore();
+    }
+  });
+
+  it("has no version for an invalidated chapter until it is fetched again", async () => {
+    const { chapters } = await import("./local");
+    await chapters.write(chapter("a1", "novel-a", 3));
+    await chapters.invalidate("a1");
+    expect(await chapters.versions("novel-a")).toEqual(new Map());
+    await chapters.restore(chapter("a1", "novel-a", 4));
+    expect(await chapters.versions("novel-a")).toEqual(new Map([["a1", 4]]));
+  });
+
+  it("keeps drafts, chapters and cached lists when upgrading from version 1, and adds the index", async () => {
+    // A device last opened by the previous release.
+    const v1 = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("lantern", 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("drafts", { keyPath: "chapterId" });
+        request.result.createObjectStore("chapters", { keyPath: "id" });
+        request.result.createObjectStore("cache");
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = v1.transaction(["drafts", "chapters", "cache"], "readwrite");
+      tx.objectStore("drafts").put({ chapterId: "a1", content: "Unsaved words.", baseVersion: 3, revised: 2, savedAt: 1 });
+      tx.objectStore("chapters").put(chapter("a1", "novel-a", 3));
+      tx.objectStore("cache").put([{ id: "novel-a", title: "Novel" }], "shelf");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    v1.close();
+
+    const { cache, chapters, drafts } = await import("./local");
+    expect(await drafts.read("a1")).toMatchObject({ content: "Unsaved words.", baseVersion: 3 });
+    expect(await chapters.read("a1")).toMatchObject({ content: "The text of a1.", version: 3 });
+    expect(await cache.shelf()).toEqual([{ id: "novel-a", title: "Novel" }]);
+    expect(await chapters.versions("novel-a")).toEqual(new Map([["a1", 3]]));
+
+    const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("lantern");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    expect(upgraded.version).toBe(2);
+    expect([...upgraded.transaction("chapters").objectStore("chapters").indexNames]).toEqual(["project_version"]);
+    upgraded.close();
+  });
+
+  it("still gives null storage when the upgrade is blocked", async () => {
+    const factory = new IDBFactory();
+    vi.stubGlobal("indexedDB", factory);
+    // Another tab holds version 1 open and never lets go.
+    const holder = await new Promise<IDBDatabase>((resolve) => {
+      const request = factory.open("lantern", 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("drafts", { keyPath: "chapterId" });
+        request.result.createObjectStore("chapters", { keyPath: "id" });
+        request.result.createObjectStore("cache");
+      };
+      request.onsuccess = () => resolve(request.result);
+    });
+    const { DraftStorageError, chapters, drafts } = await import("./local");
+    await expect(drafts.all()).rejects.toBeInstanceOf(DraftStorageError);
+    expect(await chapters.versions("novel-a")).toEqual(new Map());
+    holder.close();
   });
 });
