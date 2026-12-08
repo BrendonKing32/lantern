@@ -266,3 +266,16 @@ describe("matching scenes to text", () => {
     log.mockRestore();
   });
 });
+
+describe("scene listing cost", () => {
+  it("reads every chapter row in one query rather than one per chapter", async () => {
+    await create("c");
+    await save("c", text, 0);
+    const prepare = vi.spyOn(db, "prepare");
+    const listing = await list();
+    expect(listing.scenes).toHaveLength(1);
+    const chapterReads = prepare.mock.calls.map(([sql]) => sql).filter((sql) => /^\s*SELECT id, project_id, title\b[\s\S]*\bFROM chapters\b/.test(sql));
+    expect(chapterReads).toHaveLength(1);
+    expect(chapterReads[0]).toMatch(/WHERE project_id = \?/);
+  });
+});
