@@ -34,7 +34,7 @@ import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } 
 import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
-import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
+import { sceneLabelsEnabled, setSceneLabelsEnabled, type LabelSnapshot } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
@@ -76,8 +76,6 @@ export const openViewKey = (projectId: string) => `lantern:open-view:${projectId
 // With no daily goal, session words at which the lamp reaches full brightness.
 const FULL_GLOW_WORDS = 1000;
 
-/** The text, version and title a chapter's scene labels were matched against, with that chapter's cards. */
-type LabelSnapshot = { chapterId: string; title: string; version: number; baseline: string; scenes: SceneMeta[] };
 
 /** The card a scene label opens. A label can only open a card of the open chapter, so it comes from the label snapshot. */
 export function peekScene(snapshot: LabelSnapshot | null, chapterId: string | undefined, sceneId: string): SceneMeta | undefined {
@@ -148,6 +146,12 @@ export function useLabelSnapshot(
     }, 1000);
     return () => window.clearInterval(timer);
   }, [view, chapterId, title, snapshot, controls]);
+
+  // Labels are matched with the title the baseline was read with; a rename refreshes them once.
+  useEffect(() => {
+    if (view !== "write" || !snapshot || snapshot.chapterId !== chapterId || title === undefined) return;
+    if (title !== snapshot.title) setRefresh((n) => n + 1);
+  }, [view, chapterId, title, snapshot]);
 
   const chapterSaved = useCallback((id: string, replaced?: boolean) => {
     if (replaced && id === chapterId) setRefresh((n) => n + 1);
@@ -1730,8 +1734,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onCloseNotes={() => setNotesOpen(false)}
             entries={entries}
             onOpenLink={openLink}
-            scenes={labelSnapshot?.chapterId === selected.id ? labelSnapshot.scenes : null}
-            sceneBaseline={labelSnapshot?.chapterId === selected.id ? labelSnapshot.baseline : null}
+            labelSnapshot={labelSnapshot?.chapterId === selected.id ? labelSnapshot : null}
             sceneLabelsOn={sceneLabelsOn && !focus}
             onOpenScene={(scene) => {
               setHistoryOpen(false);

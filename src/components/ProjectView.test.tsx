@@ -50,11 +50,12 @@ describe("label snapshot refresh", () => {
   let controls: { current: EditorControls };
   let result: ReturnType<typeof useLabelSnapshot>;
   let cards: SceneMeta[];
+  let title: string;
 
   const render = () => {
     hooks.index = 0;
     hooks.dirty = false;
-    result = useLabelSnapshot("p", view, chapter.id, "Chapter", controls);
+    result = useLabelSnapshot("p", view, chapter.id, title, controls);
     for (const effect of hooks.effects.splice(0)) effect();
   };
   const settle = async () => {
@@ -75,8 +76,9 @@ describe("label snapshot refresh", () => {
     view = "write";
     controls = { current: { text: () => text, reveal: () => false, revealScene: () => false, place: () => null, returnTo: () => false } };
     cards = [];
+    title = "Chapter";
     vi.spyOn(api, "sceneLabels").mockImplementation(async (id) => ({
-      chapter: { id, title: "Chapter", version: chapter.version }, text: chapter.content, scenes: cards, placeholders: [],
+      chapter: { id, title, version: chapter.version }, text: chapter.content, scenes: cards, placeholders: [],
     }));
     vi.spyOn(api, "getChapter");
     vi.spyOn(api, "scenes");
@@ -191,6 +193,18 @@ describe("label snapshot refresh", () => {
     expect(api.scenes).not.toHaveBeenCalled();
     expect(api.getChapter).not.toHaveBeenCalled();
     expect(result.snapshot).toEqual({ chapterId: "other", title: "Chapter", version: 7, baseline: "Another chapter.", scenes: [] });
+  });
+
+  it("refreshes once when the chapter is renamed", async () => {
+    render();
+    await settle();
+    title = "Renamed";
+    render();
+    await settle();
+    render();
+    await settle();
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
+    expect(result.snapshot?.title).toBe("Renamed");
   });
 
   it("refreshes once on returning from Scenes", async () => {
