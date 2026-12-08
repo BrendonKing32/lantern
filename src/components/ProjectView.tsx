@@ -604,9 +604,11 @@ export function ProjectView({ projectId, chapterId }: Props) {
   useEffect(() => setHistoryOpen(false), [selected?.id]);
   useEffect(() => setNotesOpen(false), [selected?.id]);
   useEffect(() => {
-    if (view !== "write" || !selected || pendingNotesChapter.current !== selected.id) return;
+    // One try only: if the chapter didn't open, Notes mustn't open later on its own.
+    if (view !== "write" || !pendingNotesChapter.current) return;
+    const pending = pendingNotesChapter.current;
     pendingNotesChapter.current = null;
-    setNotesOpen(true);
+    if (selected?.id === pending) setNotesOpen(true);
   }, [view, selected?.id]);
   useEffect(() => setScenePeek(null), [selected?.id]);
 
