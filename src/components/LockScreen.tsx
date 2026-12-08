@@ -4,6 +4,7 @@ import { api, ApiError, describeError } from "../api";
 import {
   applyStatus,
   endSessionLater,
+  endSessionNow,
   IDLE_CHOICES,
   idleExpired,
   idleMinutes,
@@ -17,6 +18,7 @@ import {
   MIN_PASSCODE,
   requestLock,
   unlockedHere,
+  unlockWith,
 } from "../lock";
 import { syncDrafts } from "../sync";
 import { LanternMark } from "./LanternMark";
@@ -40,7 +42,7 @@ export function useLocked(): boolean {
 
 /** Ends this device's unlocked session on the Worker. Offline, the next status check does it. */
 function endSession() {
-  endSessionLater(() => void api.lockNow(true).catch(() => {}), LOCK_SERVER_DELAY_MS);
+  endSessionLater(() => api.lockNow(true), LOCK_SERVER_DELAY_MS);
 }
 
 /**
@@ -91,7 +93,7 @@ export function LockGate() {
           if (wasLocked && !s.enabled) {
             setSettings({ notice: "The passcode was cleared. Set a new one to keep using the lock." });
           }
-          if (isLocked() && s.enabled && s.unlocked) void api.lockNow().catch(() => {});
+          if (isLocked() && s.enabled && s.unlocked) endSessionNow(() => api.lockNow());
           applyStatus(s);
         },
         () => {},
@@ -199,7 +201,8 @@ export function LockScreen() {
     setBusy(true);
     setError(null);
     try {
-      unlockedHere(await api.unlock(passcode));
+      // A session end sent by locking must not land after the unlock, or it clears the new session.
+      await unlockWith(async () => unlockedHere(await api.unlock(passcode)));
       // Writing saved on this device while locked goes to the server now.
       void syncDrafts();
     } catch (err) {
