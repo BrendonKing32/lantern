@@ -162,6 +162,8 @@ request.
 - MCP prompts for jobs writers repeat: a continuity pass on a chapter, a synopsis from the
   outline, a query letter from the synopsis, checking a chapter against its scene cards.
 - They use the existing read tools and draft-only writes. Nothing new can change chapter text.
+- **Shipped** as step 6 of [`mcp-tools.md`](design/mcp-tools.md): the `continuity_pass`,
+  `synopsis_draft`, `query_letter_draft` and `scene_card_check` prompts.
 
 ## Not planned
 

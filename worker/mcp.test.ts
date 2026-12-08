@@ -264,7 +264,7 @@ describe("connector tools", () => {
     const client = await connect(env());
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      "get_book_structure", "get_outline", "get_story_entry", "get_story_guide", "list_history", "list_margin_notes", "list_milestones", "list_novels", "list_submissions", "read_chapter", "read_draft", "read_letter", "read_milestone", "read_version",
+      "get_book_structure", "get_outline", "get_story_entry", "get_story_guide", "list_history", "list_margin_notes", "list_milestones", "list_novels", "list_pending_drafts", "list_reader_feedback", "list_submissions", "read_chapter", "read_draft", "read_letter", "read_milestone", "read_version",
       "search_book",
     ]);
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
@@ -305,8 +305,11 @@ describe("connector tools", () => {
     try {
       const client = await connect(env());
       const first = textOf(await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2" } }));
-      expect(first).toContain(`continue with offset ${READ_LIMIT}`);
-      const rest = textOf(await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2", offset: READ_LIMIT } }));
+      expect(first).toContain(`continue with offset ${READ_LIMIT} and version 1`);
+      const unpinned = await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2", offset: READ_LIMIT } });
+      expect(unpinned.isError).toBe(true);
+      expect(textOf(unpinned)).toContain("Give version with offset");
+      const rest = textOf(await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2", offset: READ_LIMIT, version: 1 } }));
       expect(rest.endsWith("w".repeat(10))).toBe(true);
       expect(rest).not.toContain("continue with");
     } finally {
@@ -344,12 +347,13 @@ describe("connector tools", () => {
         name: "search_book", arguments: { novel_id: "novel-1", query: "lamp" },
       }));
       expect(first.chapters_scanned).toBe(20);
-      expect(first.next_offset).toBe(20);
+      expect(first).toMatchObject({ complete: false, stopped_because: "chapter_limit" });
+      expect(first.next_cursor).toEqual(expect.any(String));
       const second = jsonOf(await client.callTool({
-        name: "search_book", arguments: { novel_id: "novel-1", query: "lamp", chapter_offset: first.next_offset },
+        name: "search_book", arguments: { novel_id: "novel-1", query: "lamp", cursor: first.next_cursor },
       }));
       expect(second.chapters_scanned).toBe(2);
-      expect(second.next_offset).toBeNull();
+      expect(second).toMatchObject({ complete: true, next_cursor: null, chapter_offset: 20 });
     } finally {
       chapterRows.splice(originalLength);
       for (const key of keys) delete texts[key];
@@ -372,7 +376,8 @@ describe("connector tools", () => {
   it("lists and reads earlier versions", async () => {
     const client = await connect(env());
     const history = jsonOf(await client.callTool({ name: "list_history", arguments: { chapter_id: "ch-1" } }));
-    expect(history).toEqual([expect.objectContaining({ id: "snap-1", reason: "auto" })]);
+    expect(history.versions).toEqual([expect.objectContaining({ id: "snap-1", reason: "auto" })]);
+    expect(history.next_cursor).toBeNull();
     const v = textOf(await client.callTool({ name: "read_version", arguments: { chapter_id: "ch-1", version_id: "snap-1" } }));
     expect(v).toContain("An earlier opening.");
     const wrong = await client.callTool({ name: "read_version", arguments: { chapter_id: "ch-2", version_id: "snap-1" } });

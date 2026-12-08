@@ -278,6 +278,11 @@ export const updateScene: Handler = async (req, env, p) => {
     const text = object ? await object.text() : "";
     const textVersion = chapterTextVersion(object, chapter.version);
     if (textVersion !== chapter.version) throw new HttpError(409, "Chapter is changing; reload and try again");
+    // A caller that names the chapter version it saw (the connector) links only against that text.
+    const seen = (b.link as { base_version?: unknown }).base_version;
+    if (seen !== undefined && seen !== chapter.version) {
+      throw new HttpError(409, "The chapter has changed since you read it", { code: "chapter_changed", version: chapter.version });
+    }
     const state = await env.DB.prepare("SELECT scenes_version FROM chapters WHERE id = ?")
       .bind(chapter.id).first<{ scenes_version: number }>();
     if (state && state.scenes_version < chapter.version) await afterChapterWrite(env, chapter, text, textVersion);

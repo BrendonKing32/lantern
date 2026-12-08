@@ -242,20 +242,46 @@ When you connect, you choose what it may do:
   cannot be changed through the connector. Margin notes include readers' passage comments
   from review links, with the reader's name and the link's label. Margin notes come in pages of 50 by default;
   the client can continue from the `next_offset` value. Long chapter, History and milestone
-  reads are sliced; continue from the offset in the reply. Searches cover at most 20 chapters
-  and 50 matches per call; the client continues from `next_offset` when it appears.
+  reads are sliced; continue from the offset in the reply. A chapter or AI draft slice also gives
+  its version, and the next slice must name it: if you save the chapter (or the draft changes) in
+  between, the client is told to start again from the beginning rather than mixing two versions. Searches cover at most 20 chapters
+  and 50 matches per call; when there's more, the client continues from `next_cursor` and gets
+  every remaining match in order, none skipped or repeated, even within one chapter. Each reply
+  says whether the search reached the end of the novel and what its match count covers. If a
+  chapter is saved again or the chapters are reordered while a search is paged, the client is
+  told to start the search again.
+  **History** lists come 100 versions at a time, newest first; the client continues from
+  `next_cursor`. If a version's saved text is missing from storage, the client is told so rather
+  than shown an empty version.
   `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
   scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
   without sending any chapter text.
   `list_submissions` reads the **Submissions** record: the **Where to submit** list, the letters, and
   every submission with its replies and what was sent. `read_letter` reads a query letter or
   synopsis, now or as it was sent. Neither can change anything.
+  `list_pending_drafts` lists the chapters with an **AI draft** waiting for you (versions, word count,
+  when it last changed), without the draft text. `list_reader_feedback` reads the chapter feedback
+  readers left through your review links, with each link's label, the reader's name, the date and
+  whether you resolved it; it only shows links you created, never a link's address. Passage
+  comments stay in margin notes. Neither can change anything.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
   use `move_scene` to move in-text scenes with their passages, keeping a copy in
-  **History**. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
+  **History**, and `link_scene` to tie a planned scene card to an uncarded passage in its own
+  chapter, as **Scenes** does when you choose a passage for a card. Linking needs the chapter
+  version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
   through the connector.
+
+Clients that support MCP prompts also list four ready-made jobs, each filled in with the novel
+or chapter you choose: **continuity_pass** (check a chapter against the **Story Guide** and the
+chapters around it), **synopsis_draft** (a synopsis from the outline and chapters),
+**query_letter_draft** (a query letter from the synopsis, optionally for one recipient on your
+**Where to submit** list) and **scene_card_check** (does a chapter still match its **Scenes**
+cards?). They only tell your client which tools to use; they give it no new powers. On a read-only
+connection they suggest changes in the reply. On a read-and-edit connection they still say that
+text changes go into an **AI draft**, and wait for you to ask before making any. They keep your
+submissions out of the story and leave reader feedback alone unless you ask for it.
 
 If adding a chapter reports that its creation is still in progress, retry with the same
 `operation_id`; using a different one starts a separate chapter creation.
@@ -286,7 +312,9 @@ Anthropic; this connector doesn't change them.
 - **Nothing changes unseen.** Every edit names the version the client read: the chapter's, or
   the draft's once there is one. If that has changed since, the edit is refused and
   the client reads it again. If a client edits the draft while you're reviewing it, accepting
-  is refused until you've looked again.
+  is refused until you've looked again. Two edits made at once can't overwrite each other: one
+  lands and the other is refused. A draft change is stored whole before it counts, so a read
+  or an accept never sees half of one, and a change that fails leaves the draft as it was.
 - **Small, exact changes.** Clients replace passages they quote exactly, and each must
   appear exactly once, so an edit can't land in the wrong place.
 - **Your streak is yours.** AI words don't count toward your daily words, even

@@ -1,5 +1,5 @@
 import { replayDraft } from "../../shared/draftReplay";
-import type { ClaudeDraft } from "../../shared/types";
+import type { ClaudeDraft, DraftOp } from "../../shared/types";
 import { assertChapterUnlocked, claudeDraftKey, getChapterRow, MAX_CHAPTER_BYTES, readChapter } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, type Handler } from "../http";
@@ -14,38 +14,95 @@ import { logClaudeChange } from "./claudeChanges";
 // Legacy Claude names in storage and API paths stay unchanged for compatibility.
 
 type DraftRow = Omit<ClaudeDraft, "content">;
+/** A draft row with where its text is stored. The key never leaves the Worker. */
+export type StoredDraftRow = DraftRow & { text_key: string };
 
-export async function draftRow(env: Env, chapterId: string): Promise<DraftRow | null> {
+// Each draft version's text is written to its own R2 object before the row
+// naming it is committed, so a row always points at that version's complete
+// text. A row written before that (text_key NULL) uses the older shared key.
+export async function draftRow(env: Env, chapterId: string): Promise<StoredDraftRow | null> {
   const row = await env.DB.prepare(
-    `SELECT chapter_id, version, base_version, word_count, ops, created_at, updated_at
-       FROM claude_drafts WHERE chapter_id = ?`,
+    `SELECT d.chapter_id, d.version, d.base_version, d.word_count, d.ops, d.created_at, d.updated_at, d.text_key,
+            d.project_id
+       FROM claude_drafts d WHERE d.chapter_id = ?`,
   )
     .bind(chapterId)
-    .first<Omit<DraftRow, "ops"> & { ops: string }>();
-  return row ? { ...row, ops: JSON.parse(row.ops) } : null;
-}
-
-/** The chapter's AI draft with its text, or null if there isn't one. */
-export async function readClaudeDraft(env: Env, projectId: string, chapterId: string): Promise<ClaudeDraft | null> {
-  const row = await draftRow(env, chapterId);
+    .first<Omit<DraftRow, "ops"> & { ops: string; text_key: string | null; project_id: string }>();
   if (!row) return null;
-  const obj = await env.BUCKET.get(claudeDraftKey(projectId, chapterId));
-  if (!obj) throw new HttpError(404, "The AI draft's text is missing from storage. Discard the draft and ask your AI client to try again.");
-  return { ...row, content: await obj.text() };
+  const { project_id, text_key, ops, ...rest } = row;
+  return { ...rest, ops: JSON.parse(ops), text_key: text_key ?? claudeDraftKey(project_id, row.chapter_id) };
 }
 
-// Leave the text alone if a client has already begun a new draft in the meantime.
-async function removeDraftText(env: Env, projectId: string, chapterId: string) {
+/** Remove one draft version's text once no draft row names it. */
+async function forgetDraftText(env: Env, key: string) {
   try {
-    if (!(await draftRow(env, chapterId))) await env.BUCKET.delete(claudeDraftKey(projectId, chapterId));
+    const inUse = await env.DB.prepare("SELECT 1 FROM claude_drafts WHERE text_key = ?").bind(key).first();
+    if (!inUse) await env.BUCKET.delete(key);
   } catch (e) {
-    console.error("couldn't remove the text of the AI draft", e);
+    console.error("couldn't remove the text of an earlier AI draft version", e);
   }
+}
+
+/**
+ * The chapter's AI draft with its text, or null if there isn't one. The text
+ * is always the text of the version returned: if a newer version is committed
+ * while reading, the newer one is read instead.
+ */
+export async function readClaudeDraft(env: Env, _projectId: string, chapterId: string): Promise<(ClaudeDraft & { text_key: string }) | null> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await draftRow(env, chapterId);
+    if (!row) return null;
+    const obj = await env.BUCKET.get(row.text_key);
+    if (obj) return { ...row, content: await obj.text() };
+    // The object may have been replaced by a newer version since the row was read.
+    const again = await draftRow(env, chapterId);
+    if (!again) return null;
+    if (again.version === row.version && again.text_key === row.text_key) {
+      throw new HttpError(404, "The AI draft's text is missing from storage. Discard the draft and ask your AI client to try again.");
+    }
+  }
+  throw new HttpError(409, "The AI draft kept changing while it was being read. Try again in a moment.");
+}
+
+/**
+ * Commit a new draft version whose text is already stored at `textKey`.
+ * `from` is the version it replaces (null to start a draft). Returns false if
+ * another write got there first; nothing is changed then.
+ */
+export async function commitDraftVersion(
+  env: Env,
+  chapter: { id: string; project_id: string; version: number },
+  from: StoredDraftRow | null,
+  next: { textKey: string; words: number; ops: DraftOp[]; ts: string },
+): Promise<boolean> {
+  const result = from
+    ? await env.DB.prepare(
+        `UPDATE claude_drafts SET version = version + 1, word_count = ?, updated_at = ?, ops = ?, text_key = ?
+          WHERE chapter_id = ? AND version = ?`,
+      ).bind(next.words, next.ts, JSON.stringify([...from.ops, ...next.ops]), next.textKey, chapter.id, from.version).run()
+    : await env.DB.prepare(
+        `INSERT INTO claude_drafts (chapter_id, project_id, version, base_version, word_count, ops, created_at, updated_at, text_key)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?) ON CONFLICT (chapter_id) DO NOTHING`,
+      ).bind(chapter.id, chapter.project_id, chapter.version, next.words, JSON.stringify(next.ops), next.ts, next.ts, next.textKey).run();
+  if (!result.meta.changes) return false;
+  if (from) await forgetDraftText(env, from.text_key);
+  return true;
+}
+
+/** Remove the draft row of exactly this version, then its text. */
+async function removeDraft(env: Env, draft: StoredDraftRow): Promise<boolean> {
+  const result = await env.DB.prepare("DELETE FROM claude_drafts WHERE chapter_id = ? AND version = ?")
+    .bind(draft.chapter_id, draft.version).run();
+  if (result.meta.changes) await forgetDraftText(env, draft.text_key);
+  return Boolean(result.meta.changes);
 }
 
 export const getClaudeDraft: Handler = async (_req, env, p) => {
   const chapter = await getChapterRow(env, p.id);
-  return json(await readClaudeDraft(env, chapter.project_id, chapter.id));
+  const draft = await readClaudeDraft(env, chapter.project_id, chapter.id);
+  if (!draft) return json(null);
+  const { text_key: _key, ...shown } = draft;
+  return json(shown);
 };
 
 /**
@@ -94,11 +151,8 @@ export const acceptClaudeDraft: Handler = async (req, env, p) => {
   const saved = await writeChapter(env, row, content, b.baseVersion, "claude", { draftVersion: draft.version });
   await afterChapterWrite(env, row, content, saved.version);
   // AI words aren't the author's writing, so daily_words is left alone.
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM claude_drafts WHERE chapter_id = ? AND version = ?").bind(row.id, draft.version),
-    env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(saved.updated_at, row.project_id),
-  ]);
-  await removeDraftText(env, row.project_id, row.id);
+  await removeDraft(env, draft);
+  await env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(saved.updated_at, row.project_id).run();
   await logClaudeChange(env, {
     project_id: row.project_id, action: "accept_draft", target_kind: "chapter", target_id: row.id,
     chapter_id: row.id, summary: `Accepted the AI draft of “${row.title}”` +
@@ -110,8 +164,10 @@ export const acceptClaudeDraft: Handler = async (req, env, p) => {
 
 export const discardClaudeDraft: Handler = async (_req, env, p) => {
   const row = await getChapterRow(env, p.id);
-  await env.DB.prepare("DELETE FROM claude_drafts WHERE chapter_id = ?").bind(row.id).run();
-  await removeDraftText(env, row.project_id, row.id);
+  // Discard whatever version is there, removing each version's text with it.
+  for (let draft = await draftRow(env, row.id); draft; draft = await draftRow(env, row.id)) {
+    await removeDraft(env, draft);
+  }
   await logClaudeChange(env, {
     project_id: row.project_id, action: "discard_draft", target_kind: "chapter", target_id: row.id,
     chapter_id: row.id, summary: `Discarded the AI draft of “${row.title}”`, detail: "",

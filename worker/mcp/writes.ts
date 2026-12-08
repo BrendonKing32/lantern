@@ -16,15 +16,15 @@ import { countWords } from "../../shared/wordcount";
 import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
-import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftVersionKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { createEntry, updateEntry } from "../handlers/bible";
 import { logClaudeChange } from "../handlers/claudeChanges";
 import { updateChapter } from "../handlers/chapters";
-import { draftRow } from "../handlers/claudeDrafts";
+import { commitDraftVersion, draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { captureNoteChapter, createChapterNote } from "../handlers/notes";
 import { arrangeScenes, createProjectScene, moveScene, sceneListing, updateScene } from "../handlers/scenes";
-import { cleanTitle, HttpError, now, type Handler, type Params } from "../http";
+import { cleanTitle, HttpError, newId, now, type Handler, type Params } from "../http";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 const EDITS = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
@@ -127,13 +127,16 @@ export async function draftAsClaude(
   await assertEditable(env, chapterId);
   const { row, text: chapterText } = await readChapter(env, await getChapterRow(env, chapterId));
   await assertEditable(env, chapterId);
-  const draft = await draftRow(env, row.id);
+  // The draft's row and text are read as one version: never a version with another version's text.
+  const draft = await readClaudeDraft(env, row.project_id, row.id).catch((e) => {
+    if (e instanceof HttpError && e.status === 404) {
+      throw new EditError("The text of this chapter's draft is missing, so nothing was changed. Ask the author to discard the draft in Lantern.");
+    }
+    throw e;
+  });
   if (draft && draft.version !== baseVersion) throw draftConflict(draft.version);
   if (!draft && row.version !== baseVersion) throw conflict(row.version);
-  const key = claudeDraftKey(row.project_id, row.id);
-  const obj = draft ? await env.BUCKET.get(key) : null;
-  if (draft && !obj) throw new EditError("The text of this chapter's draft is missing, so nothing was changed. Ask the author to discard the draft in Lantern.");
-  const current = obj ? await obj.text() : chapterText;
+  const current = draft ? draft.content : chapterText;
   if (!draft) {
     const latest = await reconcileChapter(env, await getChapterRow(env, chapterId));
     await assertEditable(env, chapterId);
@@ -147,34 +150,25 @@ export async function draftAsClaude(
   const words = countWords(content);
   const ts = now();
 
-  let rollBack: () => Promise<unknown>;
-  if (draft) {
-    const claim = await env.DB.prepare(
-      "UPDATE claude_drafts SET version = version + 1, word_count = ?, updated_at = ?, ops = ? WHERE chapter_id = ? AND version = ?",
-    )
-      .bind(words, ts, JSON.stringify([...draft.ops, ...ops]), row.id, baseVersion)
-      .run();
-    if (!claim.meta.changes) throw draftConflict(baseVersion + 1);
-    rollBack = () =>
-      env.DB.prepare("UPDATE claude_drafts SET version = ?, word_count = ?, updated_at = ?, ops = ? WHERE chapter_id = ? AND version = ?")
-        .bind(baseVersion, draft.word_count, draft.updated_at, JSON.stringify(draft.ops), row.id, baseVersion + 1)
-        .run();
-  } else {
-    const claim = await env.DB.prepare(
-      `INSERT INTO claude_drafts (chapter_id, project_id, version, base_version, word_count, ops, created_at, updated_at)
-       VALUES (?, ?, 1, ?, ?, ?, ?, ?) ON CONFLICT (chapter_id) DO NOTHING`,
-    )
-      .bind(row.id, row.project_id, row.version, words, JSON.stringify(ops), ts, ts)
-      .run();
-    if (!claim.meta.changes) throw draftConflict(1);
-    rollBack = () => env.DB.prepare("DELETE FROM claude_drafts WHERE chapter_id = ? AND version = 1").bind(row.id).run();
-  }
+  // Store this version's text under a key of its own first. The row that names
+  // it is committed only once the text is complete, with a version check, so
+  // concurrent edits can't overwrite one another and a failed write leaves the
+  // previous version, its text and its operations exactly as they were.
+  const textKey = claudeDraftVersionKey(row.project_id, row.id, newId());
+  await env.BUCKET.put(textKey, content, MARKDOWN);
+  let committed = false;
   try {
-    await env.BUCKET.put(key, content, MARKDOWN);
-  } catch (e) {
-    await rollBack();
-    throw e;
+    committed = await commitDraftVersion(env, row, draft, { textKey, words, ops, ts });
+  } finally {
+    if (!committed) {
+      try {
+        await env.BUCKET.delete(textKey);
+      } catch (e) {
+        console.error("couldn't remove the text of an AI draft write that didn't commit", e);
+      }
+    }
   }
+  if (!committed) throw draftConflict((await draftRow(env, row.id))?.version ?? (draft ? draft.version + 1 : 1));
   return {
     draft_version: draft ? baseVersion + 1 : 1, started: !draft, word_count: words,
     previous_word_count: countWords(current), title: row.title, project_id: row.project_id, chapter_id: row.id,
@@ -299,10 +293,9 @@ async function createChapterWithOperation(
     let draft: { draft_version: number; word_count: number } | null = null;
     if (opening?.trim()) {
       const expected = opening.endsWith("\n") ? opening : `${opening}\n`;
-      const existing = await draftRow(env, chapter.id);
-      if (existing) {
-        const object = await env.BUCKET.get(claudeDraftKey(chapter.project_id, chapter.id));
-        if (!object || await object.text() !== expected) {
+      const existing = await readClaudeDraft(env, chapter.project_id, chapter.id).catch(() => null);
+      if (existing || await draftRow(env, chapter.id)) {
+        if (!existing || existing.content !== expected) {
           throw new EditError("This operation's chapter already has a different AI draft. Review it in Lantern before retrying.");
         }
         draft = { draft_version: existing.version, word_count: existing.word_count };
@@ -721,6 +714,71 @@ export function registerWriteTools(server: McpServer, env: Env) {
           }
           throw e;
         }
+      }),
+  );
+
+  registerConnectorTool(
+    server,
+    "link_scene",
+    {
+      title: "Tie a scene card to a passage",
+      description:
+        "Tie a scene card that isn't in the text yet to an uncarded passage in its own chapter (one of the chapter's " +
+        "uncarded_passages from get_outline). Give the chapter version from read_chapter or get_outline's chapter and " +
+        "the passage_index. Doesn't change the chapter's text, and never moves a card to another chapter or re-ties a " +
+        "card already in the text: put the card in the chapter first with update_scene, and use move_scene to move an " +
+        "in-text scene.",
+      inputSchema: {
+        scene_id: z.string().describe("A card in this chapter that isn't in the text, from get_outline"),
+        chapter_id: z.string().describe("The card's chapter"),
+        passage_index: z.number().int().min(0).describe("An uncarded passage's passage_index from get_outline"),
+        base_version: z.number().int().min(0).describe("The chapter's version from read_chapter"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: ADDS,
+    },
+    async ({ scene_id, chapter_id, passage_index, base_version }) =>
+      guarded(async () => {
+        const card = await env.DB.prepare("SELECT project_id, chapter_id, in_text, title FROM scenes WHERE id = ?")
+          .bind(scene_id).first<{ project_id: string; chapter_id: string | null; in_text: number; title: string }>();
+        if (!card) throw new HttpError(404, "Scene not found");
+        const chapter = await getChapterRow(env, chapter_id);
+        if (card.chapter_id !== chapter.id) {
+          throw new EditError(`The scene “${card.title}” isn't in “${chapter.title}”, so nothing was changed. ` +
+            "Put it in that chapter with update_scene first if the author wants it there.");
+        }
+        if (card.in_text) {
+          throw new EditError(`The scene “${card.title}” is already tied to a passage. Nothing was changed; ` +
+            "use move_scene to move an in-text scene.");
+        }
+        if (chapter.version !== base_version) throw conflict(chapter.version);
+        let linked: SceneMeta;
+        try {
+          linked = await viaApp<SceneMeta>(updateScene, { id: scene_id }, "PATCH",
+            { link: { passage_index, base_version } }, env);
+        } catch (e) {
+          if (e instanceof HttpError) {
+            if (e.message === "Passage not found") {
+              throw new EditError(`“${chapter.title}” has no passage ${passage_index}. Nothing was changed; read get_outline again.`);
+            }
+            if (e.message === "That passage already has a card") {
+              throw new EditError("That passage already has a scene card. Nothing was changed; choose one of the chapter's uncarded_passages from get_outline.");
+            }
+            if (e.message === "That card is already in the text") {
+              throw new EditError(`The scene “${card.title}” is already tied to a passage. Nothing was changed.`);
+            }
+            if (e.status === 409) throw conflict((await getChapterRow(env, chapter.id)).version);
+            if (e.status === 423) throw new EditError("A scene is being moved in this chapter; try again in a few seconds.");
+          }
+          throw e;
+        }
+        await logClaudeChange(env, {
+          project_id: linked.project_id, action: "link_scene", target_kind: "scene", target_id: linked.id,
+          chapter_id: chapter.id, summary: `Tied the scene “${linked.title}” to a passage`,
+          detail: `In “${chapter.title}”, passage ${passage_index + 1}`,
+        });
+        const { project_id: _p, created_at: _c, updated_at: _u, ...rest } = linked;
+        return data(rest);
       }),
   );
 
