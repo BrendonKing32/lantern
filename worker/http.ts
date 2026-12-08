@@ -52,9 +52,7 @@ async function parseBoundedBody<T>(
               exceededLimit = true;
               const error = new HttpError(413, "Request body is too large. Reduce its size and try again.");
               controller.error(error);
-              void reader.cancel(error).catch((cancelError) => {
-                console.error("could not cancel oversized request body", cancelError);
-              });
+              reader.releaseLock();
               return;
             }
             controller.enqueue(value);
