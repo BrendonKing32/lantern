@@ -273,6 +273,16 @@ When you connect, you choose what it may do:
   version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
   through the connector.
 
+Clients that support MCP prompts also list four ready-made jobs, each filled in with the novel
+or chapter you choose: **continuity_pass** (check a chapter against the **Story Guide** and the
+chapters around it), **synopsis_draft** (a synopsis from the outline and chapters),
+**query_letter_draft** (a query letter from the synopsis, optionally for one recipient on your
+**Where to submit** list) and **scene_card_check** (does a chapter still match its **Scenes**
+cards?). They only tell your client which tools to use; they give it no new powers. On a read-only
+connection they suggest changes in the reply. On a read-and-edit connection they still say that
+text changes go into an **AI draft**, and wait for you to ask before making any. They keep your
+submissions out of the story and leave reader feedback alone unless you ask for it.
+
 If adding a chapter reports that its creation is still in progress, retry with the same
 `operation_id`; using a different one starts a separate chapter creation.
 

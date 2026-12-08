@@ -4,6 +4,7 @@ import { insufficientScope, type OAuthResourceAuth } from "@cloudflare/workers-o
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Env } from "../env";
+import { registerPrompts } from "./prompts";
 import { registerTools } from "./tools";
 import { registerWriteTools } from "./writes";
 
@@ -53,6 +54,7 @@ export function createMcpServer(env: Env, { canWrite = false, email = "" }: { ca
   );
   registerTools(server, env, { email });
   if (canWrite) registerWriteTools(server, env);
+  registerPrompts(server, env, { canWrite });
   return server;
 }
 
