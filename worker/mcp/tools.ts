@@ -5,7 +5,7 @@ import { createAnchorMatcher } from "../../shared/anchors";
 import { splitScenes } from "../../shared/scenes";
 import type { BibleEntry, ChapterMeta, Snapshot } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
-import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, reconcileChapter, requireProject, snapshotKey } from "../db";
+import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
 import type { Env } from "../env";
 import { listActs } from "../handlers/acts";
 import { BIBLE_COLS, toEntry, type BibleRow } from "../handlers/bible";
@@ -440,7 +440,10 @@ export function registerTools(server: McpServer, env: Env) {
       annotations: READ_ONLY,
     },
     async ({ chapter_id, scene_id, offset = 0 }) => {
-      let row = await reconcileChapter(env, await getChapterRow(env, chapter_id));
+      const fresh = await getChapterRow(env, chapter_id);
+      // A scene read checks its own snapshot below; a whole-chapter read pairs text with its row.
+      const read = scene_id ? null : await readChapter(env, fresh);
+      let row = read ? read.row : await reconcileChapter(env, fresh);
       let content: string;
       let passageIndex: number | null = null;
       if (scene_id) {
@@ -465,7 +468,7 @@ export function registerTools(server: McpServer, env: Env) {
           originalOffset(originalText, passage.end),
         );
       } else {
-        content = await chapterText(env, row);
+        content = read?.text ?? "";
       }
       const { slice, range } = sliced(content, offset);
       const draft = await draftRow(env, row.id);

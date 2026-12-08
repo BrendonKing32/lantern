@@ -3,7 +3,7 @@ import { createAnchorMatcher } from "../../shared/anchors";
 import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, splitScenes, takePassage } from "../../shared/scenes";
 import type { ChapterMeta, SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { countWords } from "../../shared/wordcount";
-import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, json, newId, now, type Handler } from "../http";
 import { afterChapterWrite, matchCards, type SceneSyncRow } from "../sceneSync";
@@ -85,10 +85,7 @@ export async function sceneListing(env: Env, projectId: string) {
       WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
   ).bind(projectId).all<ChapterMeta & { scenes_version: number; moving_until: string | null }>();
   const chapters = await Promise.all(rows.results.map(async ({ scenes_version, moving_until, ...row }) => {
-    const chapter = await reconcileChapter(env, row);
-    const object = await env.BUCKET.get(chapterKey(projectId, row.id));
-    const text = object ? await object.text() : "";
-    const textVersion = chapterTextVersion(object, chapter.version);
+    const { row: chapter, text, textVersion } = await readChapter(env, row);
     const locked = !!moving_until && moving_until > now();
     const stale = scenes_version < chapter.version;
     if (!locked && stale && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
@@ -704,14 +701,12 @@ export const arrangeScenes: Handler = async (req, env, p) => {
   }
   const baseVersion = b.baseVersion as number;
   const ids = b.sceneIds as string[];
-  const chapter = await reconcileChapter(env, await getChapterRow(env, p.id));
+  const { row: chapter, text, textVersion } = await readChapter(env, await getChapterRow(env, p.id));
   await assertChapterUnlocked(env, chapter.id);
   if (chapter.version !== baseVersion) throw new HttpError(409, "conflict", { version: chapter.version });
-  const object = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
-  if (chapterTextVersion(object, chapter.version) !== baseVersion) {
+  if (textVersion !== baseVersion) {
     throw new HttpError(409, "Chapter is changing; reload and try again");
   }
-  const text = object ? await object.text() : "";
   const { results: rows } = await env.DB.prepare(
     "SELECT id, chapter_id, position, status, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed FROM scenes WHERE chapter_id = ? ORDER BY position",
   ).bind(chapter.id).all<SceneSyncRow>();

@@ -1,6 +1,6 @@
 import { replayDraft } from "../../shared/draftReplay";
 import type { ClaudeDraft } from "../../shared/types";
-import { assertChapterUnlocked, chapterKey, claudeDraftKey, getChapterRow, MAX_CHAPTER_BYTES, reconcileChapter } from "../db";
+import { assertChapterUnlocked, claudeDraftKey, getChapterRow, MAX_CHAPTER_BYTES, readChapter } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, type Handler } from "../http";
 import { afterChapterWrite } from "../sceneSync";
@@ -63,7 +63,7 @@ export const acceptClaudeDraft: Handler = async (req, env, p) => {
   if (b.mode !== "as-drafted" && b.mode !== "replayed") throw new HttpError(400, "Choose how to accept the draft");
   if (b.mode === "replayed" && typeof b.expectedText !== "string") throw new HttpError(400, "expectedText must be text");
   await assertChapterUnlocked(env, p.id);
-  const row = await reconcileChapter(env, await getChapterRow(env, p.id));
+  const { row, text: chapterText } = await readChapter(env, await getChapterRow(env, p.id));
   const draft = await readClaudeDraft(env, row.project_id, row.id);
   if (!draft) throw new HttpError(404, "The AI draft of this chapter is no longer there. It may have been accepted or discarded on another device.");
   if (draft.version !== b.draftVersion) {
@@ -82,8 +82,7 @@ export const acceptClaudeDraft: Handler = async (req, env, p) => {
   if (b.mode === "as-drafted") {
     if (draft.base_version !== row.version) throw new HttpError(409, "The chapter changed since this draft began. Look it over again.");
   } else {
-    const obj = await env.BUCKET.get(chapterKey(row.project_id, row.id));
-    const replay = replayDraft(obj ? await obj.text() : "", draft.ops);
+    const replay = replayDraft(chapterText, draft.ops);
     if (replay.text !== b.expectedText) {
       throw new HttpError(409, "The chapter changed again while you were reviewing. Look it over again.");
     }

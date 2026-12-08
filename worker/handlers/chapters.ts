@@ -1,6 +1,6 @@
 import { countWords } from "../../shared/wordcount";
 import type { ChapterMeta, DeletedChapter, SnapshotReason } from "../../shared/types";
-import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, chapterMoveToken, chapterPut, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
 import { snapshotBeforeSave } from "./history";
@@ -50,9 +50,7 @@ export const createChapter: Handler = async (req, env, p) => {
 };
 
 export const getChapter: Handler = async (_req, env, p) => {
-  const row = await reconcileChapter(env, await getChapterRow(env, p.id));
-  const obj = await env.BUCKET.get(chapterKey(row.project_id, row.id));
-  const content = obj ? await obj.text() : "";
+  const { row, text: content } = await readChapter(env, await getChapterRow(env, p.id));
   return json({ ...row, content });
 };
 
