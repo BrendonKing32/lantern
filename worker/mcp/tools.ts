@@ -94,15 +94,23 @@ export function findMatches(
   query: string,
   matchCase: boolean,
   limit = SEARCH_LIMIT,
+  /** Matches to pass over first (already returned by an earlier page); not counted in total. */
+  skip = 0,
 ) {
   const needle = matchCase ? query : query.toLowerCase();
   const matches: { chapter_id: string; chapter: number; title: string; line: number; text: string }[] = [];
   let total = 0;
+  let skipped = 0;
   for (const { chapter, number, content } of books) {
     content.split("\n").forEach((line, i) => {
       const hay = matchCase ? line : line.toLowerCase();
       let at = hay.indexOf(needle);
       while (at !== -1) {
+        if (skipped < skip) {
+          skipped++;
+          at = hay.indexOf(needle, at + needle.length);
+          continue;
+        }
         total++;
         if (matches.length < limit) {
           const start = Math.max(0, at - 120);
@@ -120,6 +128,47 @@ export function findMatches(
     });
   }
   return { total, matches };
+}
+
+/**
+ * Where a paged search goes on: chapter index c (with its id, to notice a
+ * reordered novel), and s matches already returned from it. When the page
+ * stopped inside a chapter, v pins that chapter's text version, so the rest of
+ * its matches never come from a different save.
+ */
+interface SearchCursor { q: string; c: number; id: string; v?: number; s: number }
+
+/** Ties a cursor to the search it came from, so it can't continue a different one. */
+function searchFingerprint(novelId: string, query: string, matchCase: boolean): string {
+  let hash = 0x811c9dc5;
+  for (const ch of `${novelId}\u0000${matchCase ? 1 : 0}\u0000${query}`) {
+    hash ^= ch.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+function encodeSearchCursor(cursor: SearchCursor): string {
+  return btoa(JSON.stringify(cursor)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeSearchCursor(value: string, searchId: string): SearchCursor {
+  let cursor: SearchCursor;
+  try {
+    cursor = JSON.parse(atob(value.replace(/-/g, "+").replace(/_/g, "/")));
+  } catch {
+    throw new HttpError(400, "That cursor isn't one search_book gave. Start the search again without a cursor.");
+  }
+  const whole = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!cursor || typeof cursor !== "object" || typeof cursor.id !== "string" || !whole(cursor.c) || !whole(cursor.s) ||
+      (cursor.v !== undefined && !whole(cursor.v))) {
+    throw new HttpError(400, "That cursor isn't one search_book gave. Start the search again without a cursor.");
+  }
+  if (cursor.q !== searchId) {
+    throw new HttpError(400, "That cursor belongs to a different search. Use the same novel_id, query and match_case " +
+      "as the call that returned it, or start again without a cursor.");
+  }
+  return cursor;
 }
 
 export function registerTools(server: McpServer, env: Env) {
@@ -563,53 +612,95 @@ export function registerTools(server: McpServer, env: Env) {
     {
       title: "Search a novel",
       description:
-        `Find a literal word or phrase across up to ${SEARCH_CHAPTER_LIMIT} chapters per call (up to ${SEARCH_LIMIT} ` +
-        "matches, with the line and surrounding text). Searches saved text only. If next_offset is returned, " +
-        "continue with chapter_offset to search the next page; total counts matches in the scanned chapters.",
+        `Find a literal word or phrase in the novel's saved text, in reading order (up to ${SEARCH_LIMIT} matches ` +
+        `and ${SEARCH_CHAPTER_LIMIT} chapters per call, with the line and surrounding text). Searches saved text only. ` +
+        "When next_cursor is returned, call again with the same query, match_case and that cursor to get the next " +
+        "matches; nothing is skipped or repeated. complete is true only when the search reached the end of the novel. " +
+        "total counts the matches from where this call started to the end of the last chapter it scanned, including " +
+        "any past the matches returned; it is not a count for the whole novel unless the call started at the beginning " +
+        "and complete is true.",
       inputSchema: {
         novel_id: z.string(),
         query: z.string().min(1).max(200),
         match_case: z.boolean().optional(),
-        chapter_offset: z.number().int().min(0).optional().describe("Chapter offset from get_outline (default 0)"),
+        chapter_offset: z.number().int().min(0).optional()
+          .describe("Start a new search at this chapter (0 is the first; default 0). Ignored with cursor"),
+        cursor: z.string().max(1000).optional().describe("next_cursor from the previous call of this search"),
       },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
     },
-    async ({ novel_id, query, match_case = false, chapter_offset = 0 }) => {
+    async ({ novel_id, query, match_case = false, chapter_offset = 0, cursor }) => {
       await requireProject(env, novel_id);
+      const searchId = searchFingerprint(novel_id, query, match_case);
+      const from = cursor ? decodeSearchCursor(cursor, searchId) : null;
       const allChapters = await chapters(env, novel_id);
-      const list = allChapters.slice(chapter_offset, chapter_offset + SEARCH_CHAPTER_LIMIT);
+      const start = from ? from.c : chapter_offset;
+      if (from && allChapters[start]?.id !== from.id) {
+        throw new HttpError(409, "The novel's chapters were added, removed or reordered since this search began, so " +
+          "the cursor no longer points to the same place. Start the search again without a cursor.");
+      }
       const matches: ReturnType<typeof findMatches>["matches"] = [];
       let total = 0;
       let bytesScanned = 0;
       let chaptersScanned = 0;
-      for (let i = 0; i < list.length; i++) {
-        const chapter = list[i];
+      let skip = from?.s ?? 0;
+      let next: SearchCursor | null = null;
+      let stoppedBecause: "match_limit" | "chapter_limit" | "byte_limit" | null = null;
+      let index = start;
+      for (; index < allChapters.length; index++) {
+        const chapter = allChapters[index];
+        if (matches.length >= SEARCH_LIMIT) { stoppedBecause = "match_limit"; break; }
+        if (chaptersScanned >= SEARCH_CHAPTER_LIMIT) { stoppedBecause = "chapter_limit"; break; }
         const object = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
+        const textVersion = chapterTextVersion(object, chapter.version) ?? chapter.version;
+        if (from && index === start && from.v !== undefined && from.v !== textVersion) {
+          throw new HttpError(409, `“${chapter.title}” was saved again since this search began, so the matches ` +
+            "left in it may have moved. Start the search again without a cursor, or with chapter_offset " +
+            `${start} to search on from that chapter.`);
+        }
         const estimatedBytes = object?.size ?? 0;
         if (chaptersScanned > 0 &&
             (bytesScanned >= SEARCH_BYTE_LIMIT ||
-              (estimatedBytes > 0 && bytesScanned + estimatedBytes > SEARCH_BYTE_LIMIT))) break;
+              (estimatedBytes > 0 && bytesScanned + estimatedBytes > SEARCH_BYTE_LIMIT))) {
+          stoppedBecause = "byte_limit";
+          break;
+        }
         const content = object ? await object.text() : "";
         const contentBytes = estimatedBytes || new TextEncoder().encode(content).length;
         const result = findMatches(
-          [{ chapter, number: chapter_offset + i + 1, content }],
+          [{ chapter, number: index + 1, content }],
           query,
           match_case,
-          Math.max(0, SEARCH_LIMIT - matches.length),
+          SEARCH_LIMIT - matches.length,
+          skip,
         );
         total += result.total;
         matches.push(...result.matches);
         bytesScanned += contentBytes;
         chaptersScanned++;
+        if (result.matches.length < result.total) {
+          // The match limit fell inside this chapter: continue from the next match in this same text.
+          next = { q: searchId, c: index, id: chapter.id, v: textVersion, s: skip + result.matches.length };
+          stoppedBecause = "match_limit";
+          break;
+        }
+        skip = 0;
       }
+      if (!next && index < allChapters.length) next = { q: searchId, c: index, id: allChapters[index].id, s: 0 };
       return data({
-        total,
         matches,
-        chapter_offset,
+        total,
+        total_scope: next === null && start === 0
+          ? "the whole novel"
+          : `chapters ${start + 1}–${start + chaptersScanned} from where this call started` +
+            (next ? "; more chapters remain" : ""),
+        complete: next === null,
+        stopped_because: next ? stoppedBecause : null,
+        chapter_offset: start,
         chapters_scanned: chaptersScanned,
         bytes_scanned: bytesScanned,
-        next_offset: chapter_offset + chaptersScanned < allChapters.length ? chapter_offset + chaptersScanned : null,
+        next_cursor: next ? encodeSearchCursor(next) : null,
       });
     },
   );

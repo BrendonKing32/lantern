@@ -245,7 +245,11 @@ When you connect, you choose what it may do:
   reads are sliced; continue from the offset in the reply. A chapter or AI draft slice also gives
   its version, and the next slice must name it: if you save the chapter (or the draft changes) in
   between, the client is told to start again from the beginning rather than mixing two versions. Searches cover at most 20 chapters
-  and 50 matches per call; the client continues from `next_offset` when it appears.
+  and 50 matches per call; when there's more, the client continues from `next_cursor` and gets
+  every remaining match in order, none skipped or repeated, even within one chapter. Each reply
+  says whether the search reached the end of the novel and what its match count covers. If a
+  chapter is saved again or the chapters are reordered while a search is paged, the client is
+  told to start the search again.
   `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
   scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
   without sending any chapter text.

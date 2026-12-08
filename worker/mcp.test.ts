@@ -347,12 +347,13 @@ describe("connector tools", () => {
         name: "search_book", arguments: { novel_id: "novel-1", query: "lamp" },
       }));
       expect(first.chapters_scanned).toBe(20);
-      expect(first.next_offset).toBe(20);
+      expect(first).toMatchObject({ complete: false, stopped_because: "chapter_limit" });
+      expect(first.next_cursor).toEqual(expect.any(String));
       const second = jsonOf(await client.callTool({
-        name: "search_book", arguments: { novel_id: "novel-1", query: "lamp", chapter_offset: first.next_offset },
+        name: "search_book", arguments: { novel_id: "novel-1", query: "lamp", cursor: first.next_cursor },
       }));
       expect(second.chapters_scanned).toBe(2);
-      expect(second.next_offset).toBeNull();
+      expect(second).toMatchObject({ complete: true, next_cursor: null, chapter_offset: 20 });
     } finally {
       chapterRows.splice(originalLength);
       for (const key of keys) delete texts[key];
