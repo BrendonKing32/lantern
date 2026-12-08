@@ -719,6 +719,71 @@ export function registerWriteTools(server: McpServer, env: Env) {
 
   registerConnectorTool(
     server,
+    "link_scene",
+    {
+      title: "Tie a scene card to a passage",
+      description:
+        "Tie a scene card that isn't in the text yet to an uncarded passage in its own chapter (one of the chapter's " +
+        "uncarded_passages from get_outline). Give the chapter version from read_chapter or get_outline's chapter and " +
+        "the passage_index. Doesn't change the chapter's text, and never moves a card to another chapter or re-ties a " +
+        "card already in the text: put the card in the chapter first with update_scene, and use move_scene to move an " +
+        "in-text scene.",
+      inputSchema: {
+        scene_id: z.string().describe("A card in this chapter that isn't in the text, from get_outline"),
+        chapter_id: z.string().describe("The card's chapter"),
+        passage_index: z.number().int().min(0).describe("An uncarded passage's passage_index from get_outline"),
+        base_version: z.number().int().min(0).describe("The chapter's version from read_chapter"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: ADDS,
+    },
+    async ({ scene_id, chapter_id, passage_index, base_version }) =>
+      guarded(async () => {
+        const card = await env.DB.prepare("SELECT project_id, chapter_id, in_text, title FROM scenes WHERE id = ?")
+          .bind(scene_id).first<{ project_id: string; chapter_id: string | null; in_text: number; title: string }>();
+        if (!card) throw new HttpError(404, "Scene not found");
+        const chapter = await getChapterRow(env, chapter_id);
+        if (card.chapter_id !== chapter.id) {
+          throw new EditError(`The scene “${card.title}” isn't in “${chapter.title}”, so nothing was changed. ` +
+            "Put it in that chapter with update_scene first if the author wants it there.");
+        }
+        if (card.in_text) {
+          throw new EditError(`The scene “${card.title}” is already tied to a passage. Nothing was changed; ` +
+            "use move_scene to move an in-text scene.");
+        }
+        if (chapter.version !== base_version) throw conflict(chapter.version);
+        let linked: SceneMeta;
+        try {
+          linked = await viaApp<SceneMeta>(updateScene, { id: scene_id }, "PATCH",
+            { link: { passage_index, base_version } }, env);
+        } catch (e) {
+          if (e instanceof HttpError) {
+            if (e.message === "Passage not found") {
+              throw new EditError(`“${chapter.title}” has no passage ${passage_index}. Nothing was changed; read get_outline again.`);
+            }
+            if (e.message === "That passage already has a card") {
+              throw new EditError("That passage already has a scene card. Nothing was changed; choose one of the chapter's uncarded_passages from get_outline.");
+            }
+            if (e.message === "That card is already in the text") {
+              throw new EditError(`The scene “${card.title}” is already tied to a passage. Nothing was changed.`);
+            }
+            if (e.status === 409) throw conflict((await getChapterRow(env, chapter.id)).version);
+            if (e.status === 423) throw new EditError("A scene is being moved in this chapter; try again in a few seconds.");
+          }
+          throw e;
+        }
+        await logClaudeChange(env, {
+          project_id: linked.project_id, action: "link_scene", target_kind: "scene", target_id: linked.id,
+          chapter_id: chapter.id, summary: `Tied the scene “${linked.title}” to a passage`,
+          detail: `In “${chapter.title}”, passage ${passage_index + 1}`,
+        });
+        const { project_id: _p, created_at: _c, updated_at: _u, ...rest } = linked;
+        return data(rest);
+      }),
+  );
+
+  registerConnectorTool(
+    server,
     "update_scene",
     {
       title: "Change a scene card",

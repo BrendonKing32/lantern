@@ -32,7 +32,8 @@ has a draft, edits apply to the draft: read it with read_draft and pass its draf
 text has changed since you read it, the edit is refused: read it again and redo it.
 - Prefer edit_chapter with small, exact passages over rewriting large stretches.
 - A margin note is often a better way to suggest a change than editing the chapter.
-- move_scene moves an in-text card with its passage and keeps a History copy.
+- move_scene moves an in-text card with its passage and keeps a History copy. link_scene ties a planned card \
+to an uncarded passage in its own chapter without changing the text.
 - Nothing can be deleted through this connection.`;
 
 export interface McpProps {

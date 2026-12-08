@@ -268,7 +268,9 @@ When you connect, you choose what it may do:
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
   use `move_scene` to move in-text scenes with their passages, keeping a copy in
-  **History**. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
+  **History**, and `link_scene` to tie a planned scene card to an uncarded passage in its own
+  chapter, as **Scenes** does when you choose a passage for a card. Linking needs the chapter
+  version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
   through the connector.
 
 If adding a chapter reports that its creation is still in progress, retry with the same
