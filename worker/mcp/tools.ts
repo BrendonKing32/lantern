@@ -45,13 +45,36 @@ async function chapterText(env: Env, row: Pick<ChapterMeta, "project_id" | "id">
   return obj ? await obj.text() : "";
 }
 
-function sliced(content: string, offset: number) {
+/**
+ * One slice of a text. For text that can change (a chapter or a draft), `pin`
+ * names the version and parameter a continuation must pass back, so later
+ * slices come from the same version.
+ */
+function sliced(content: string, offset: number, pin?: { param: string; version: number }) {
   const slice = content.slice(offset, offset + READ_LIMIT);
   const end = offset + slice.length;
+  const next = pin ? `continue with offset ${end} and ${pin.param} ${pin.version}` : `continue with offset ${end}`;
   const range = offset > 0 || end < content.length
-    ? `characters ${offset}–${end} of ${content.length}` + (end < content.length ? `; continue with offset ${end}` : "")
+    ? `characters ${offset}–${end} of ${content.length}` + (end < content.length ? `; ${next}` : "")
     : "";
   return { slice, range };
+}
+
+/**
+ * Refuse to continue a sliced read from a different version than its first
+ * slice. A first slice (offset 0) needs no version.
+ */
+function assertSameVersion(what: "chapter" | "draft", offset: number, expected: number | undefined, current: number | null) {
+  const param = what === "draft" ? "draft_version" : "version";
+  const reread = what === "draft" ? "Read the draft again with read_draft" : "Read the chapter again with read_chapter";
+  if (offset > 0 && expected === undefined) {
+    throw new HttpError(400, `Give ${param} with offset, as the earlier slice said, so every slice comes from the same text.`);
+  }
+  if (expected === undefined || expected === current) return;
+  throw new HttpError(409, current === null
+    ? "The AI draft you were reading is gone: the author accepted or discarded it. Read the chapter again with read_chapter from offset 0."
+    : `The ${what} changed since your earlier slice (it was ${param} ${expected}, now ${current}). ` +
+      `Nothing was returned, so slices from different versions don't mix. ${reread} from offset 0.`);
 }
 
 /** Translate a position in LF-normalized text back to the stored text. */
@@ -430,16 +453,19 @@ export function registerTools(server: McpServer, env: Env) {
         "The chapter's saved markdown text and its version (edits need it as base_version). " +
         "[[Name]] and [[Name|shown words]] are links to story guide " +
         `entries. Long chapters come back in slices of ${READ_LIMIT.toLocaleString("en-US")} characters; ` +
-        "pass the offset the reply gives to read on. If an AI draft of the chapter is waiting for the " +
+        "pass the offset and version the reply gives to read on. If the chapter is saved again between slices, " +
+        "the next slice is refused: read again from offset 0. If an AI draft of the chapter is waiting for the " +
         "author, the reply says so; read it with read_draft. Give scene_id to read only that scene's passage from the chapter, not the draft.",
       inputSchema: {
         chapter_id: z.string().describe("From get_outline"),
         scene_id: z.string().optional().describe("An in-text scene from this chapter"),
         offset: z.number().int().min(0).optional().describe("Character offset to start from (default 0)"),
+        version: z.number().int().min(0).optional()
+          .describe("With offset: the chapter version the earlier slice gave, so every slice comes from the same text"),
       },
       annotations: READ_ONLY,
     },
-    async ({ chapter_id, scene_id, offset = 0 }) => {
+    async ({ chapter_id, scene_id, offset = 0, version }) => {
       const fresh = await getChapterRow(env, chapter_id);
       // A scene read checks its own snapshot below; a whole-chapter read pairs text with its row.
       const read = scene_id ? null : await readChapter(env, fresh);
@@ -470,10 +496,11 @@ export function registerTools(server: McpServer, env: Env) {
       } else {
         content = read?.text ?? "";
       }
-      const { slice, range } = sliced(content, offset);
+      assertSameVersion("chapter", offset, version, row.version);
+      const { slice, range } = sliced(content, offset, { param: "version", version: row.version });
       const draft = await draftRow(env, row.id);
       const header = [
-        `# ${row.title}`,
+        `# ${row.title} (saved chapter text${draft ? ", not the AI draft" : ""})`,
         `chapter_id: ${row.id} · version ${row.version} · ${row.word_count} words · saved ${row.updated_at}`,
         passageIndex !== null ? `scene_id: ${scene_id} · passage_index: ${passageIndex}` : "",
         draft
@@ -496,23 +523,27 @@ export function registerTools(server: McpServer, env: Env) {
       description:
         "The text of the AI draft of a chapter: changes made through this connector that wait beside the " +
         "chapter until the author accepts or discards them in Lantern. While a draft exists, chapter edits " +
-        "apply to it and need its draft version as base_version. Long drafts come back in slices like read_chapter.",
+        "apply to it and need its draft version as base_version. Long drafts come back in slices like read_chapter: " +
+        "pass the offset and draft_version the reply gives to read on.",
       inputSchema: {
         chapter_id: z.string().describe("From get_outline"),
         offset: z.number().int().min(0).optional().describe("Character offset to start from (default 0)"),
+        draft_version: z.number().int().min(0).optional()
+          .describe("With offset: the draft version the earlier slice gave, so every slice comes from the same text"),
       },
       annotations: READ_ONLY,
     },
-    async ({ chapter_id, offset = 0 }) => {
+    async ({ chapter_id, offset = 0, draft_version }) => {
       const row = await getChapterRow(env, chapter_id);
       const draft = await readClaudeDraft(env, row.project_id, row.id);
+      assertSameVersion("draft", offset, draft_version, draft ? draft.version : null);
       if (!draft) {
         return text(
           `There's no AI draft of “${row.title}”: the author accepted or discarded it, or none was made. ` +
             `Read the chapter with read_chapter; the next edit starts a new draft from it (chapter version ${row.version}).`,
         );
       }
-      const { slice, range } = sliced(draft.content, offset);
+      const { slice, range } = sliced(draft.content, offset, { param: "draft_version", version: draft.version });
       const header = [
         `# ${row.title} (AI draft, not yet accepted)`,
         `chapter_id: ${row.id} · draft version ${draft.version} · ${draft.word_count} words · ` +

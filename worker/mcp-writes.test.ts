@@ -13,7 +13,6 @@ import { memoryR2, sqliteD1 } from "./testing/d1";
 const NOVEL = "novel-1";
 const CH = "ch-1";
 const KEY = `projects/${NOVEL}/chapters/${CH}.md`;
-const DRAFT_KEY = `projects/${NOVEL}/chapters/${CH}/claude-draft.md`;
 const OPENING = "Mara lit the lamp.\n\nThe “tower” waited in the dark.\n";
 
 let db: ReturnType<typeof sqliteD1>;
@@ -49,6 +48,14 @@ const chapter = () => db.raw.prepare("SELECT version, word_count, title, synopsi
 const draft = () => db.raw.prepare("SELECT version, base_version, word_count FROM claude_drafts WHERE chapter_id = ?").get(CH) as {
   version: number; base_version: number; word_count: number;
 } | undefined;
+/** The text of the draft version the chapter's draft row names. */
+const draftText = (ch = CH) => {
+  const row = db.raw.prepare("SELECT text_key FROM claude_drafts WHERE chapter_id = ?").get(ch) as { text_key: string } | undefined;
+  return row ? bucket.objects.get(row.text_key) : undefined;
+};
+/** Every stored draft text object of a chapter, current or left behind. */
+const draftObjects = (ch = CH) => [...bucket.objects.keys()].filter((k) =>
+  k === `projects/${NOVEL}/chapters/${ch}/claude-draft.md` || k.startsWith(`projects/${NOVEL}/chapters/${ch}/claude-drafts/`));
 const app = (method: string, path: string, payload?: unknown) =>
   worker.fetch(new Request(`https://lantern.test${path}`, {
     method,
@@ -523,7 +530,7 @@ describe("edit_chapter", () => {
     });
     expect(r.isError).toBeFalsy();
     expect(textOf(r)).toContain("draft version 1");
-    expect(bucket.objects.get(DRAFT_KEY)).toBe("Mara lit the old brass lamp.\n\nThe “tower” waited in the dark.\n");
+    expect(draftText()).toBe("Mara lit the old brass lamp.\n\nThe “tower” waited in the dark.\n");
     expect(draft()).toEqual({ version: 1, base_version: 4, word_count: 12 });
     expect(bucket.objects.get(KEY)).toBe(OPENING);
     expect(chapter()).toMatchObject({ version: 4, word_count: 10 });
@@ -539,7 +546,7 @@ describe("edit_chapter", () => {
     expect(textOf(missing)).toMatch(/wasn't found in the draft\. Read the draft again with read_draft/);
     const r = await call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] });
     expect(r.isError).toBeFalsy();
-    expect(bucket.objects.get(DRAFT_KEY)).toBe("Nell lit the lamp.\n\nThe “tower” waited in the night.\n");
+    expect(draftText()).toBe("Nell lit the lamp.\n\nThe “tower” waited in the night.\n");
     expect(draft()).toMatchObject({ version: 2, base_version: 4 });
     expect(bucket.objects.get(KEY)).toBe(OPENING);
   });
@@ -574,14 +581,157 @@ describe("edit_chapter", () => {
     expect(r.isError).toBe(true);
     expect(textOf(r)).toMatch(/^Edit 2:/);
     expect(draft()).toBeUndefined();
-    expect(bucket.objects.has(DRAFT_KEY)).toBe(false);
+    expect(draftObjects()).toEqual([]);
   });
 
   it("leaves no draft behind when its text can't be stored", async () => {
-    bucket.failPuts = /claude-draft\.md$/;
+    bucket.failPuts = /claude-drafts\//;
     const r = await call("edit_chapter", { chapter_id: CH, base_version: 4, edits: [{ old_text: "Mara", new_text: "Nell" }] });
     expect(r.isError).toBe(true);
     expect(draft()).toBeUndefined();
+  });
+});
+
+describe("draft writes and reads as one version", () => {
+  /** Hold every draft text put until release() is called, to look at the world mid-write. */
+  function holdDraftPuts() {
+    const put = bucket.put.bind(bucket);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started = 0;
+    bucket.put = (async (key: string, value: string, options?: { customMetadata?: Record<string, string> }) => {
+      if (key.includes("/claude-drafts/")) {
+        started++;
+        await gate;
+      }
+      return put(key, value, options);
+    }) as typeof bucket.put;
+    return { release, started: () => started, restore: () => { bucket.put = put as typeof bucket.put; } };
+  }
+  const ops = () => JSON.parse((db.raw.prepare("SELECT ops FROM claude_drafts WHERE chapter_id = ?").get(CH) as { ops: string }).ops) as unknown[];
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  beforeEach(async () => {
+    await call("edit_chapter", { chapter_id: CH, base_version: 4, edits: [{ old_text: "Mara", new_text: "Nell" }] });
+  });
+
+  it("lets only one of two concurrent edits land, with matching operations, version and text", async () => {
+    const hold = holdDraftPuts();
+    const a = call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "lamp", new_text: "candle" }] });
+    const b = call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] });
+    while (hold.started() < 2) await settle();
+    hold.release();
+    const results = await Promise.all([a, b]);
+    hold.restore();
+    expect(results.filter((r) => r.isError)).toHaveLength(1);
+    expect(textOf(results.find((r) => r.isError))).toContain("read_draft");
+    expect(draft()).toMatchObject({ version: 2 });
+    expect(ops()).toHaveLength(2);
+    const won = results[0].isError ? "night" : "candle";
+    const expected = OPENING.replace("Mara", "Nell").replace(won === "candle" ? "lamp" : "dark", won);
+    expect(draftText()).toBe(expected);
+    expect(draftObjects()).toHaveLength(1);
+  });
+
+  it("reads and accepts the committed version while a newer write is still in progress", async () => {
+    const hold = holdDraftPuts();
+    const pending = call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] });
+    while (hold.started() < 1) await settle();
+    const read = textOf(await call("read_draft", { chapter_id: CH }));
+    expect(read).toContain("draft version 1");
+    expect(read).toContain("waited in the dark");
+    const accepted = await app("POST", `/api/chapters/${CH}/claude-draft/accept`, { baseVersion: 4, draftVersion: 1, mode: "as-drafted" });
+    expect(accepted.status).toBe(200);
+    expect(bucket.objects.get(KEY)).toBe(OPENING.replace("Mara", "Nell"));
+    hold.release();
+    const late = await pending;
+    hold.restore();
+    // The draft it was editing is gone, so the late write is refused and leaves nothing behind.
+    expect(late.isError).toBe(true);
+    expect(draft()).toBeUndefined();
+    expect(draftObjects()).toEqual([]);
+  });
+
+  it("reads the newer version when one is committed between reading the row and its text", async () => {
+    const get = bucket.get.bind(bucket);
+    let raced = false;
+    bucket.get = (async (key: string) => {
+      if (!raced && key.includes("/claude-drafts/")) {
+        raced = true;
+        const r = await call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] });
+        expect(r.isError).toBeFalsy();
+      }
+      return get(key);
+    }) as typeof bucket.get;
+    const read = textOf(await call("read_draft", { chapter_id: CH }));
+    bucket.get = get as typeof bucket.get;
+    expect(read).toContain("draft version 2");
+    expect(read).toContain("waited in the night");
+  });
+
+  it("leaves the previous draft fully usable when a write's text can't be stored", async () => {
+    const before = { row: draft(), ops: ops(), text: draftText() };
+    bucket.failPuts = /claude-drafts\//;
+    const failed = await call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] });
+    bucket.failPuts = null;
+    expect(failed.isError).toBe(true);
+    expect({ row: draft(), ops: ops(), text: draftText() }).toEqual(before);
+    expect(draftObjects()).toHaveLength(1);
+    expect(textOf(await call("read_draft", { chapter_id: CH }))).toContain("draft version 1");
+    expect((await call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] })).isError).toBeFalsy();
+    expect((await app("POST", `/api/chapters/${CH}/claude-draft/accept`, { baseVersion: 4, draftVersion: 2, mode: "as-drafted" })).status).toBe(200);
+    expect(bucket.objects.get(KEY)).toBe(OPENING.replace("Mara", "Nell").replace("dark", "night"));
+  });
+
+  it("still reads and edits a draft stored at the older shared key", async () => {
+    const legacy = `projects/${NOVEL}/chapters/${CH}/claude-draft.md`;
+    const row = db.raw.prepare("SELECT text_key FROM claude_drafts WHERE chapter_id = ?").get(CH) as { text_key: string };
+    bucket.objects.set(legacy, bucket.objects.get(row.text_key)!);
+    bucket.objects.delete(row.text_key);
+    db.raw.prepare("UPDATE claude_drafts SET text_key = NULL WHERE chapter_id = ?").run(CH);
+    expect(textOf(await call("read_draft", { chapter_id: CH }))).toContain("Nell lit the lamp.");
+    expect((await call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] })).isError).toBeFalsy();
+    expect(bucket.objects.has(legacy)).toBe(false);
+    expect(draftText()).toBe(OPENING.replace("Mara", "Nell").replace("dark", "night"));
+  });
+});
+
+describe("reading long text in slices", () => {
+  const long = `${"a".repeat(READ_LIMIT)}${"b".repeat(10)}\n`;
+
+  it("continues a chapter from the same version and refuses a slice from a newer save", async () => {
+    bucket.objects.set(KEY, long);
+    const first = textOf(await call("read_chapter", { chapter_id: CH }));
+    expect(first).toContain("saved chapter text");
+    expect(first).toContain(`continue with offset ${READ_LIMIT} and version 4`);
+    const rest = textOf(await call("read_chapter", { chapter_id: CH, offset: READ_LIMIT, version: 4 }));
+    expect(rest).toContain("b".repeat(10));
+    expect(rest).not.toContain("a".repeat(20));
+
+    expect((await app("PUT", `/api/chapters/${CH}`, { content: `${"c".repeat(READ_LIMIT)}tail\n`, baseVersion: 4 })).status).toBe(200);
+    const stale = await call("read_chapter", { chapter_id: CH, offset: READ_LIMIT, version: 4 });
+    expect(stale.isError).toBe(true);
+    expect(textOf(stale)).toMatch(/changed since your earlier slice \(it was version 4, now 5\).*offset 0/);
+    expect(textOf(stale)).not.toContain("tail");
+  });
+
+  it("continues a draft from the same draft version and refuses one that changed or was accepted", async () => {
+    bucket.objects.set(KEY, long);
+    await call("append_to_chapter", { chapter_id: CH, base_version: 4, text: "End." });
+    const first = textOf(await call("read_draft", { chapter_id: CH }));
+    expect(first).toContain("AI draft, not yet accepted");
+    expect(first).toContain(`continue with offset ${READ_LIMIT} and draft_version 1`);
+    expect(textOf(await call("read_draft", { chapter_id: CH, offset: READ_LIMIT, draft_version: 1 }))).toContain("End.");
+
+    await call("append_to_chapter", { chapter_id: CH, base_version: 1, text: "More." });
+    const changed = await call("read_draft", { chapter_id: CH, offset: READ_LIMIT, draft_version: 1 });
+    expect(changed.isError).toBe(true);
+    expect(textOf(changed)).toContain("draft_version 1, now 2");
+
+    expect((await app("POST", `/api/chapters/${CH}/claude-draft/accept`, { baseVersion: 4, draftVersion: 2, mode: "as-drafted" })).status).toBe(200);
+    const gone = await call("read_draft", { chapter_id: CH, offset: READ_LIMIT, draft_version: 2 });
+    expect(gone.isError).toBe(true);
+    expect(textOf(gone)).toContain("accepted or discarded");
   });
 });
 
@@ -608,7 +758,7 @@ describe("accepting or discarding Claude's draft", () => {
     expect(snap).toMatchObject({ version: 4, reason: "claude" });
     expect(bucket.objects.get(`projects/${NOVEL}/chapters/${CH}/history/${snap.id}.md`)).toBe(OPENING);
     expect(draft()).toBeUndefined();
-    expect(bucket.objects.has(DRAFT_KEY)).toBe(false);
+    expect(draftObjects()).toEqual([]);
     expect(await (await app("GET", `/api/chapters/${CH}/claude-draft`)).json()).toBeNull();
     expect(db.raw.prepare("SELECT * FROM daily_words").all()).toEqual(before);
   });
@@ -712,18 +862,18 @@ describe("accepting or discarding Claude's draft", () => {
   it("discards the draft without touching the chapter, and the next edit starts afresh", async () => {
     expect((await app("DELETE", `/api/chapters/${CH}/claude-draft`)).status).toBe(200);
     expect(draft()).toBeUndefined();
-    expect(bucket.objects.has(DRAFT_KEY)).toBe(false);
+    expect(draftObjects()).toEqual([]);
     expect(bucket.objects.get(KEY)).toBe(OPENING);
     const r = await call("append_to_chapter", { chapter_id: CH, base_version: 4, text: "Dawn." });
     expect(r.isError).toBeFalsy();
-    expect(bucket.objects.get(DRAFT_KEY)).toBe(`${OPENING.trimEnd()}\n\nDawn.\n`);
+    expect(draftText()).toBe(`${OPENING.trimEnd()}\n\nDawn.\n`);
   });
 });
 
 describe("append_to_chapter", () => {
   it("adds after a blank line", async () => {
     await call("append_to_chapter", { chapter_id: CH, base_version: 4, text: "***\n\nMorning came." });
-    expect(bucket.objects.get(DRAFT_KEY)).toBe(`${OPENING.trimEnd()}\n\n***\n\nMorning came.\n`);
+    expect(draftText()).toBe(`${OPENING.trimEnd()}\n\n***\n\nMorning came.\n`);
   });
 });
 
@@ -740,7 +890,7 @@ describe("create_chapter", () => {
     expect(operation.input_hash).toMatch(/^[a-f0-9]{64}$/);
     expect(operation.input_hash).not.toContain("Rain.");
     expect(bucket.objects.get(`projects/${NOVEL}/chapters/${made.chapter_id}.md`)).toBe("");
-    expect(bucket.objects.get(`projects/${NOVEL}/chapters/${made.chapter_id}/claude-draft.md`)).toBe("Rain.\n");
+    expect(draftText(made.chapter_id)).toBe("Rain.\n");
     const row = db.raw.prepare("SELECT synopsis, position FROM chapters WHERE id = ?").get(made.chapter_id);
     expect(row).toEqual({ synopsis: "The light fails.", position: 1 });
   });
@@ -774,7 +924,7 @@ describe("create_chapter", () => {
     expect(retried.isError).toBeFalsy();
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM chapters WHERE project_id = ?").get(NOVEL)).toEqual({ n: 2 });
     const chapterId = JSON.parse(textOf(retried)).chapter_id as string;
-    expect(bucket.objects.get(`projects/${NOVEL}/chapters/${chapterId}/claude-draft.md`)).toBe("It rained.\n");
+    expect(draftText(chapterId)).toBe("It rained.\n");
   });
 });
 

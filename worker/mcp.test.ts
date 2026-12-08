@@ -305,8 +305,11 @@ describe("connector tools", () => {
     try {
       const client = await connect(env());
       const first = textOf(await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2" } }));
-      expect(first).toContain(`continue with offset ${READ_LIMIT}`);
-      const rest = textOf(await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2", offset: READ_LIMIT } }));
+      expect(first).toContain(`continue with offset ${READ_LIMIT} and version 1`);
+      const unpinned = await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2", offset: READ_LIMIT } });
+      expect(unpinned.isError).toBe(true);
+      expect(textOf(unpinned)).toContain("Give version with offset");
+      const rest = textOf(await client.callTool({ name: "read_chapter", arguments: { chapter_id: "ch-2", offset: READ_LIMIT, version: 1 } }));
       expect(rest.endsWith("w".repeat(10))).toBe(true);
       expect(rest).not.toContain("continue with");
     } finally {
