@@ -19,6 +19,7 @@ import {
   type ChapterStops,
   type ChapterMeta,
   type ChapterSceneLabels,
+  type ChapterVersion,
   type ChapterWithContent,
   type ClaudeChange,
   type ClaudeDraft,
@@ -146,6 +147,8 @@ export const projectDetail: Check<ProjectDetail> = object({
 export const outline: Check<Outline> = object({ acts: array(act), chapters: array(chapterMeta) });
 
 export const chapterWithContent: Check<ChapterWithContent> = object({ ...chapterFields, content: string });
+
+export const chapterVersion: Check<ChapterVersion> = object({ id: string, version: number, word_count: number, updated_at: string });
 
 export const bibleEntry: Check<BibleEntry> = object({
   id: string,

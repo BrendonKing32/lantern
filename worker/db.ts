@@ -36,7 +36,7 @@ export function chapterPut(env: Env, row: Pick<ChapterMeta, "project_id" | "id">
   });
 }
 
-export function chapterTextVersion(object: R2ObjectBody | null, fallback: number): number | null {
+export function chapterTextVersion(object: R2Object | null, fallback: number): number | null {
   const value = object?.customMetadata?.version;
   if (value === undefined) return fallback;
   if (!/^(0|[1-9]\d*)$/.test(value)) return null;
