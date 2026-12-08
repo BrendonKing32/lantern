@@ -148,19 +148,25 @@ function searchFingerprint(novelId: string, query: string, matchCase: boolean): 
   return hash.toString(36);
 }
 
-function encodeSearchCursor(cursor: SearchCursor): string {
-  return btoa(JSON.stringify(cursor)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** An opaque, URL-safe cursor. Its fields are ASCII ids, numbers and timestamps. */
+function encodeCursor(value: object): string {
+  return btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The object in a cursor, or null if it isn't one. */
+function decodeCursor(value: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(atob(value.replace(/-/g, "+").replace(/_/g, "/")));
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
 }
 
 function decodeSearchCursor(value: string, searchId: string): SearchCursor {
-  let cursor: SearchCursor;
-  try {
-    cursor = JSON.parse(atob(value.replace(/-/g, "+").replace(/_/g, "/")));
-  } catch {
-    throw new HttpError(400, "That cursor isn't one search_book gave. Start the search again without a cursor.");
-  }
+  const cursor = decodeCursor(value) as SearchCursor | null;
   const whole = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-  if (!cursor || typeof cursor !== "object" || typeof cursor.id !== "string" || !whole(cursor.c) || !whole(cursor.s) ||
+  if (!cursor || typeof cursor.id !== "string" || !whole(cursor.c) || !whole(cursor.s) ||
       (cursor.v !== undefined && !whole(cursor.v))) {
     throw new HttpError(400, "That cursor isn't one search_book gave. Start the search again without a cursor.");
   }
@@ -168,6 +174,20 @@ function decodeSearchCursor(value: string, searchId: string): SearchCursor {
     throw new HttpError(400, "That cursor belongs to a different search. Use the same novel_id, query and match_case " +
       "as the call that returned it, or start again without a cursor.");
   }
+  return cursor;
+}
+
+const HISTORY_LIMIT = 100;
+
+/** The last History entry a page returned, for the next page to start after. */
+interface HistoryCursor { ch: string; t: string; id: string }
+
+function decodeHistoryCursor(value: string, chapterId: string): HistoryCursor {
+  const cursor = decodeCursor(value) as HistoryCursor | null;
+  if (!cursor || typeof cursor.t !== "string" || typeof cursor.id !== "string" || typeof cursor.ch !== "string") {
+    throw new HttpError(400, "That cursor isn't one list_history gave. List again without a cursor.");
+  }
+  if (cursor.ch !== chapterId) throw new HttpError(400, "That cursor is from another chapter's History. List again without a cursor.");
   return cursor;
 }
 
@@ -700,7 +720,7 @@ export function registerTools(server: McpServer, env: Env) {
         chapter_offset: start,
         chapters_scanned: chaptersScanned,
         bytes_scanned: bytesScanned,
-        next_cursor: next ? encodeSearchCursor(next) : null,
+        next_cursor: next ? encodeCursor(next) : null,
       });
     },
   );
@@ -778,20 +798,34 @@ export function registerTools(server: McpServer, env: Env) {
       title: "List a chapter's saved versions",
       description:
         "Earlier versions of a chapter kept in History, newest first (Lantern keeps one at most every " +
-        "10 minutes while writing, and one before every restore or replacement).",
-      inputSchema: { chapter_id: z.string() },
+        "10 minutes while writing, and one before every restore or replacement). Returns up to 100 per call " +
+        "(limit sets fewer); when next_cursor is returned, pass it back to list older versions, none repeated or skipped.",
+      inputSchema: {
+        chapter_id: z.string(),
+        limit: z.number().int().min(1).max(HISTORY_LIMIT).optional().describe(`Versions per page (default and maximum ${HISTORY_LIMIT})`),
+        cursor: z.string().max(500).optional().describe("next_cursor from the previous page"),
+      },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
     },
-    async ({ chapter_id }) => {
+    async ({ chapter_id, limit = HISTORY_LIMIT, cursor }) => {
       const row = await getChapterRow(env, chapter_id);
+      const after = cursor ? decodeHistoryCursor(cursor, row.id) : null;
+      // created_at alone can tie; id breaks the tie the same way on every page.
       const { results } = await env.DB.prepare(
         `SELECT id, version, word_count, reason, created_at FROM chapter_snapshots
-          WHERE chapter_id = ? ORDER BY created_at DESC LIMIT 100`,
+          WHERE chapter_id = ? ${after ? "AND (created_at < ? OR (created_at = ? AND id < ?))" : ""}
+          ORDER BY created_at DESC, id DESC LIMIT ?`,
       )
-        .bind(row.id)
+        .bind(...(after ? [row.id, after.t, after.t, after.id] : [row.id]), limit + 1)
         .all<Snapshot>();
-      return data(results);
+      const page = results.slice(0, limit);
+      const last = page.at(-1);
+      return data({
+        versions: page,
+        limit,
+        next_cursor: results.length > limit && last ? encodeCursor({ ch: row.id, t: last.created_at, id: last.id }) : null,
+      });
     },
   );
 
@@ -817,9 +851,13 @@ export function registerTools(server: McpServer, env: Env) {
       )
         .bind(version_id, row.id)
         .first<Snapshot>();
-      if (!snap) throw new HttpError(404, "That version isn't in this chapter's history");
+      if (!snap) throw new HttpError(404, "That version isn't in this chapter's history. List them again with list_history.");
       const obj = await env.BUCKET.get(snapshotKey(row.project_id, row.id, snap.id));
-      const content = obj ? await obj.text() : "";
+      if (!obj) {
+        throw new HttpError(404, `The text of the version from ${snap.created_at} is missing from storage, so it can't be read. ` +
+          "Its History entry is still listed; choose another version.");
+      }
+      const content = await obj.text();
       const { slice, range } = sliced(content, offset);
       return text(
         `# ${row.title} (version from ${snap.created_at}, ${snap.word_count} words, ${snap.reason})` +

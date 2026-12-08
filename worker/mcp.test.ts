@@ -376,7 +376,8 @@ describe("connector tools", () => {
   it("lists and reads earlier versions", async () => {
     const client = await connect(env());
     const history = jsonOf(await client.callTool({ name: "list_history", arguments: { chapter_id: "ch-1" } }));
-    expect(history).toEqual([expect.objectContaining({ id: "snap-1", reason: "auto" })]);
+    expect(history.versions).toEqual([expect.objectContaining({ id: "snap-1", reason: "auto" })]);
+    expect(history.next_cursor).toBeNull();
     const v = textOf(await client.callTool({ name: "read_version", arguments: { chapter_id: "ch-1", version_id: "snap-1" } }));
     expect(v).toContain("An earlier opening.");
     const wrong = await client.callTool({ name: "read_version", arguments: { chapter_id: "ch-2", version_id: "snap-1" } });
