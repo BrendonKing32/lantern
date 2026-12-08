@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LockStatus } from "../shared/types";
-import { applyStatus, idleExpired, idleMinutes, isLocked, isLockShortcut, lockedByServer, lockEnabled, lockHere, markActive, unlockedHere } from "./lock";
+import { applyStatus, endSessionLater, idleExpired, idleMinutes, isLocked, isLockShortcut, lockedByServer, lockEnabled, lockHere, markActive, unlockedHere } from "./lock";
 
 function storage(): Storage {
   const data = new Map<string, string>();
@@ -25,6 +25,30 @@ beforeEach(() => vi.stubGlobal("localStorage", storage()));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("lock state", () => {
+  it("ends the session after the delay, unless the passcode was typed in the meantime", () => {
+    vi.useFakeTimers();
+    try {
+      applyStatus(status());
+      const end = vi.fn();
+
+      lockHere();
+      endSessionLater(end, 500);
+      vi.advanceTimersByTime(499);
+      expect(end).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(end).toHaveBeenCalledTimes(1);
+
+      // Unlocked within the delay: the session is the new one, so it stays.
+      lockHere();
+      endSessionLater(end, 500);
+      unlockedHere(status());
+      vi.advanceTimersByTime(500);
+      expect(end).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("won't lock without a passcode to unlock with", () => {
     expect(lockHere()).toBe(false);
     expect(isLocked()).toBe(false);

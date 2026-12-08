@@ -74,6 +74,17 @@ export function lockedByServer(): void {
   notify();
 }
 
+/**
+ * Ends this device's session on the Worker after `delayMs`, giving an open chapter time to send
+ * its last save. Skipped if the device was unlocked in the meantime: the session then is a new
+ * one, which the passcode just opened, and ending it would lock the writer out again.
+ */
+export function endSessionLater(end: () => void, delayMs: number): void {
+  setTimeout(() => {
+    if (isLocked()) end();
+  }, delayMs);
+}
+
 /** The Worker took the passcode. */
 export function unlockedHere(s: LockStatus): void {
   write(LOCKED_KEY, null);
