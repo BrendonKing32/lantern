@@ -73,29 +73,57 @@ export async function chapterMoveToken(env: Env, id: string): Promise<string | n
   return row.moving_until;
 }
 
-/** Repair metadata left behind by a completed R2 write without disturbing a move. */
-export async function reconcileChapter(env: Env, row: ChapterMeta): Promise<ChapterMeta> {
+export interface ChapterRead {
+  /** The reconciled row. */
+  row: ChapterMeta;
+  /** The body of the R2 object the row was reconciled against; "" when there is none. */
+  text: string;
+  /** chapterTextVersion() of that same object. */
+  textVersion: number | null;
+}
+
+/**
+ * Repair metadata left behind by a completed R2 write without disturbing a move.
+ * With `withText`, also return the body of the object it reconciled against, so
+ * callers never GET the chapter a second time and see a newer save.
+ */
+async function reconcileRead(
+  env: Env, row: ChapterMeta, withText: boolean,
+): Promise<{ row: ChapterMeta; text: string | null; textVersion: number | null }> {
   for (;;) {
     const token = await chapterMoveToken(env, row.id);
     const obj = await env.BUCKET.get(chapterKey(row.project_id, row.id));
     const version = chapterTextVersion(obj, row.version);
-    if (!obj || version === null || version <= row.version) return row;
-    const words = countWords(await obj.text());
+    if (!obj || version === null || version <= row.version) {
+      return { row, text: withText ? (obj ? await obj.text() : "") : null, textVersion: version };
+    }
+    const text = await obj.text();
+    const words = countWords(text);
     const ts = now();
     const result = await env.DB.prepare(
       `UPDATE chapters SET version = ?, word_count = ?, updated_at = ?
         WHERE id = ? AND version = ? AND moving_until IS ? AND deleted_at IS NULL
           AND (moving_until IS NULL OR moving_until <= ?)`,
     ).bind(version, words, ts, row.id, row.version, token, ts).run();
-    if (result.meta.changes) return { ...row, version, word_count: words, updated_at: ts };
+    if (result.meta.changes) return { row: { ...row, version, word_count: words, updated_at: ts }, text, textVersion: version };
     row = await getChapterRow(env, row.id);
     try {
       await assertChapterUnlocked(env, row.id);
     } catch (e) {
-      if (e instanceof HttpError && e.status === 423) return row;
+      if (e instanceof HttpError && e.status === 423) return { row, text, textVersion: version };
       throw e;
     }
   }
+}
+
+export async function reconcileChapter(env: Env, row: ChapterMeta): Promise<ChapterMeta> {
+  return (await reconcileRead(env, row, false)).row;
+}
+
+/** A paired read: the reconciled row with the text and text version of the one R2 object it was checked against. */
+export async function readChapter(env: Env, row: ChapterMeta): Promise<ChapterRead> {
+  const read = await reconcileRead(env, row, true);
+  return { row: read.row, text: read.text ?? "", textVersion: read.textVersion };
 }
 
 export async function requireProject(env: Env, id: string): Promise<ProjectInfo> {

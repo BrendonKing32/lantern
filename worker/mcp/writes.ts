@@ -16,7 +16,7 @@ import { countWords } from "../../shared/wordcount";
 import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
-import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { createEntry, updateEntry } from "../handlers/bible";
 import { logClaudeChange } from "../handlers/claudeChanges";
@@ -125,15 +125,15 @@ export async function draftAsClaude(
   ops: DraftOp[],
 ) {
   await assertEditable(env, chapterId);
-  const row = await reconcileChapter(env, await getChapterRow(env, chapterId));
+  const { row, text: chapterText } = await readChapter(env, await getChapterRow(env, chapterId));
   await assertEditable(env, chapterId);
   const draft = await draftRow(env, row.id);
   if (draft && draft.version !== baseVersion) throw draftConflict(draft.version);
   if (!draft && row.version !== baseVersion) throw conflict(row.version);
   const key = claudeDraftKey(row.project_id, row.id);
-  const obj = await env.BUCKET.get(draft ? key : chapterKey(row.project_id, row.id));
+  const obj = draft ? await env.BUCKET.get(key) : null;
   if (draft && !obj) throw new EditError("The text of this chapter's draft is missing, so nothing was changed. Ask the author to discard the draft in Lantern.");
-  const current = obj ? await obj.text() : "";
+  const current = obj ? await obj.text() : chapterText;
   if (!draft) {
     const latest = await reconcileChapter(env, await getChapterRow(env, chapterId));
     await assertEditable(env, chapterId);

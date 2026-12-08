@@ -118,12 +118,13 @@ describe("milestones", () => {
     const get = bucket.get.bind(bucket);
     let reads = 0;
     bucket.get = async (key) => {
-      if (key === "projects/p/chapters/a.md" && ++reads === 2) {
+      if (key === "projects/p/chapters/a.md" && ++reads === 1) {
         await bucket.put(key, "A later save", { customMetadata: { version: "3" } });
       }
       return get(key);
     };
     const result = await (await create()).json() as { id: string };
+    expect(reads).toBe(1);
     expect(db.raw.prepare("SELECT version, word_count FROM milestone_chapters WHERE chapter_id = 'a'").get())
       .toEqual({ version: 3, word_count: 3 });
     expect(bucket.objects.get(`projects/p/milestones/${result.id}/a.md`)).toBe("A later save");
@@ -134,7 +135,7 @@ describe("milestones", () => {
     let reads = 0;
     bucket.get = async (key) => {
       const object = await get(key);
-      if (key === "projects/p/chapters/b.md" && ++reads === 2) {
+      if (key === "projects/p/chapters/b.md" && ++reads === 1) {
         db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE id = 'b'").run("2020-01-01T00:00:00.000Z");
       }
       return object;
