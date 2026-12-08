@@ -120,7 +120,7 @@ async function prefetchChapters(detail: ProjectDetail) {
   if (prefetching.has(projectId)) return;
   prefetching.add(projectId);
   try {
-    const have = await chapters.versions();
+    const have = await chapters.versions(projectId);
     const missing = detail.chapters.filter((c) => have.get(c.id) !== c.version);
     await mapConcurrent(missing, PREFETCH_CONCURRENCY, async (c) => {
       try {
