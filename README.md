@@ -732,6 +732,10 @@ app and private API protected.
   active writing days, local writing-time patterns, chapter progress, and stalled chapters.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
+  Set a target length and date to see how many net words per week you need, alongside your average
+  weekly pace across the last 30 calendar days. The **Revision checklist** lists chapters still
+  **Drafting** or **Revising**, and chapters with open margin notes, in reading order. Select the note
+  count to open that chapter's **Notes**.
   **Book** measures the manuscript as it stands, from saved text (unsaved drafts aren't counted) and
   scene cards; it needs a connection and changes nothing. **Lengths** lists every chapter in reading
   order, under its act with the act's share of the book, as a bar split into its scenes (the
@@ -751,6 +755,12 @@ app and private API protected.
   **Show all**. **Dialogue** shows each chapter's share of text inside quotation marks, against a
   line for the whole book; select a chapter for its scenes. Lantern finds dialogue only by
   quotation marks, so speech marked with dashes, or not marked, isn't counted.
+  For **Character appearances**, enter names separated by commas in the **Characters** field on a
+  scene card. Only cards tied to the text count. Select a name to see its scenes or select the
+  longest gap to jump to the scene where the character returns. Untagged scenes can make a gap look
+  longer. In **Milestone comparison**, choose a saved milestone to see chapters added, removed,
+  renamed, reordered, or edited, even when the word count stayed the same. Select **Open** to review
+  a chapter's changes without changing the current draft.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this

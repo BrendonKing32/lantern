@@ -83,9 +83,10 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
           WHERE project_id = ? AND day >= ? AND day <= ? GROUP BY day ORDER BY day`,
       ).bind(p.id, since, today).all<{ day: string; words: number; revised: number }>(),
       env.DB.prepare(
-        `SELECT id, title, word_count, revision_status, updated_at FROM chapters
-          WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
-      ).bind(p.id).all<{ id: string; title: string; word_count: number; revision_status: "drafting" | "revising" | "done"; updated_at: string }>(),
+        `SELECT id, title, word_count, revision_status, updated_at,
+          (SELECT COUNT(*) FROM margin_notes WHERE chapter_id = chapters.id AND resolved_at IS NULL) AS open_notes
+          FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
+      ).bind(p.id).all<Omit<ProjectAnalytics["chapters"][number], "stalled">>(),
       env.DB.prepare(
         `SELECT local_weekday AS period, SUM(words) AS words, SUM(revised) AS revised, COUNT(*) AS saves
           FROM writing_activity WHERE project_id = ? AND day >= ? AND day <= ?
@@ -114,6 +115,16 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     projectedDate = today;
   }
 
+  let deadlinePace: ProjectAnalytics["deadline_pace"] = null;
+  if (project?.target_date && project.target_words && remaining > 0) {
+    const days = (Date.parse(project.target_date) - Date.parse(today)) / DAY_MS + 1;
+    deadlinePace = {
+      days: Math.max(0, days),
+      needed: days <= 0 ? null : Math.ceil(remaining * Math.min(1, 7 / days)),
+      recent_weekly: daily.length ? Math.round(periodWords * 7 / 30) + 0 : null,
+    };
+  }
+
   const cutoff = Date.parse(`${shiftDay(today, -14)}T00:00:00Z`);
   const chapters = chapterRows.map((chapter) => ({
     ...chapter,
@@ -136,6 +147,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     active_days: positiveDays.length,
     average_per_active_day: average,
     projected_date: projectedDate,
+    deadline_pace: deadlinePace,
     days: daily.map((d) => ({ day: d.day, words: d.words, revised: d.revised })),
     chapters,
     weekday,

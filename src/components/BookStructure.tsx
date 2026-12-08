@@ -150,6 +150,7 @@ export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, 
       </section>
 
       <SharePanel structure={s} kind="pov" onOpenChapter={onOpenChapter} />
+      <CharacterPanel structure={s} onOpenPassage={onOpenPassage} />
       <SharePanel structure={s} kind="location" onOpenChapter={onOpenChapter} />
       <DialoguePanel structure={s} onOpenPassage={onOpenPassage} initiallyOpen={initiallyOpen} />
     </div>
@@ -157,6 +158,41 @@ export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, 
 }
 
 const LOCATIONS_SHOWN = 10;
+
+function CharacterPanel({ structure: s, onOpenPassage }: Pick<ViewProps, "structure" | "onOpenPassage">) {
+  const chapters = new Map(s.chapters.map((chapter) => [chapter.id, chapter]));
+  return (
+    <section className="book-panel" aria-labelledby="book-characters">
+      <h3 id="book-characters">Character appearances</h3>
+      <p className="book-note">Based on the names you enter under <strong>Characters</strong> on scene cards tied to the text. Untagged scenes can make a gap look longer.</p>
+      {s.characters.length === 0 ? <p className="book-note">Add character names to scene cards in <strong>Scenes</strong> to see where they appear.</p> : (
+        <ul className="book-shares">
+          {s.characters.map(({ name, scenes, longest_gap: gap }) => (
+            <li key={name} className="book-share">
+              <details>
+                <summary>{name} · {countOf(scenes.length, "scene")}</summary>
+                <ol className="book-scenes">
+                  {scenes.map(({ chapter_id, passage_index }) => {
+                    const chapter = chapters.get(chapter_id)!;
+                    const scene = chapter.scenes.find((item) => item.passage_index === passage_index)!;
+                    return <li key={`${chapter_id}:${passage_index}`}>
+                      <button className="book-scene" onClick={() => onOpenPassage(chapter_id, passage_index)}>
+                        {chapter.title} · {sceneName(scene)}
+                      </button>
+                    </li>;
+                  })}
+                </ol>
+              </details>
+              {gap && <button className="btn btn-quiet book-absence" onClick={() => onOpenPassage(gap.next.chapter_id, gap.next.passage_index)}>
+                Longest gap: {countOf(gap.words, "word")} · Returns in {chapters.get(gap.next.chapter_id)?.title}
+              </button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function CoverageLine({ structure: s }: { structure: Structure }) {
   const covered = coverage(s);

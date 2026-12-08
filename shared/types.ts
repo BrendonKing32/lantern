@@ -238,6 +238,12 @@ export interface ShareRow {
 }
 
 /** The manuscript measured as it stands: the **Book** tab of **Analytics**. */
+export interface CharacterAppearances {
+  name: string;
+  scenes: { chapter_id: string; passage_index: number }[];
+  longest_gap: { words: number; next: CharacterAppearances["scenes"][number] } | null;
+}
+
 export interface BookStructure {
   words: number;
   median_chapter: number | null;
@@ -256,6 +262,7 @@ export interface BookStructure {
   /** By words, descending. */
   pov: ShareRow[];
   locations: ShareRow[];
+  characters: CharacterAppearances[];
   /** Words in passages with a card: the base for shares. */
   carded_words: number;
   /** Words in carded passages with no point of view / location, and in passages with no card. */
@@ -333,6 +340,8 @@ export interface SceneMeta {
   summary: string;
   pov: string;
   location: string;
+  /** Explicit character tags, separated by commas. */
+  characters: string;
   status: SceneStatus;
   position: number;
   in_text: boolean;
@@ -490,6 +499,7 @@ export interface AnalyticsChapter {
   revision_status: ChapterRevisionStatus;
   updated_at: string;
   stalled: boolean;
+  open_notes: number;
 }
 
 export interface AnalyticsPattern {
@@ -508,6 +518,11 @@ export interface ProjectAnalytics {
   active_days: number;
   average_per_active_day: number;
   projected_date: string | null;
+  deadline_pace: {
+    recent_weekly: number | null;
+    needed: number | null;
+    days: number;
+  } | null;
   days: AnalyticsDay[];
   chapters: AnalyticsChapter[];
   weekday: AnalyticsPattern[];

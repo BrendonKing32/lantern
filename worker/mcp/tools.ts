@@ -501,7 +501,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       title: "Get the book's structure",
       description:
         "Measurements of the whole book: chapter and scene lengths with unusually long or short ones " +
-        "marked, revision status, each point of view's and location's share of the words, and dialogue " +
+        "marked, revision status, each point of view's and location's share of the words, tagged character appearances, and dialogue " +
         "per chapter. Computed from saved text and scene cards; reads no chapter text into the reply.",
       inputSchema: { novel_id: z.string().describe("From list_novels") },
       outputSchema: DATA_OUTPUT_SCHEMA,

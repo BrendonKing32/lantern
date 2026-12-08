@@ -1,6 +1,56 @@
 import { expect, test } from "@playwright/test";
 import { API, historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd } from "./lantern";
 
+test("uses Analytics to plan writing and review changes in the book", async ({ page, request }) => {
+  const chapter = await newChapter(request, "Mara left.\n\n***\n\nTime passed slowly.");
+  const { projectId, chapterId } = chapter;
+  const project = `${API}/api/projects/${projectId}`;
+  const next = await request.post(`${project}/chapters`, { data: { title: "The return" } });
+  expect(next.ok()).toBe(true);
+  const { id: nextId } = await next.json();
+  expect((await request.put(`${API}/api/chapters/${nextId}`, { data: { content: "Mara returned.", baseVersion: 0 } })).ok()).toBe(true);
+  expect((await request.post(`${project}/milestones`, { data: { name: "First draft" } })).ok()).toBe(true);
+  expect((await request.put(`${API}/api/chapters/${chapterId}`, { data: { content: "Mara departed.\n\n***\n\nTime passed slowly.", baseVersion: 1 } })).ok()).toBe(true);
+  for (const id of [chapterId, nextId]) {
+    const created = await request.post(`${project}/scenes`, { data: { chapterId: id } });
+    expect(created.ok()).toBe(true);
+    const { id: cardId } = await created.json();
+    expect((await request.patch(`${API}/api/scenes/${cardId}`, { data: { characters: "Mara", link: { passage_index: 0 } } })).ok()).toBe(true);
+  }
+  expect((await request.post(`${API}/api/chapters/${nextId}/notes`, {
+    data: { quote: "Mara returned.", prefix: "", suffix: "", body: "Check the timing." },
+  })).ok()).toBe(true);
+  const target_date = new Date(Date.now() + 21 * 86_400_000).toISOString().slice(0, 10);
+  expect((await request.put(`${project}/target`, { data: { target_words: 1000, target_date } })).ok()).toBe(true);
+
+  await openChapter(page, chapter);
+  const analytics = page.getByRole("button", { name: "Analytics", exact: true });
+  await analytics.click();
+  await expect(page.getByText("per week to meet the deadline.", { exact: false })).toBeVisible();
+  const checklist = page.getByRole("region", { name: "Revision checklist" });
+  await checklist.getByRole("button", { name: "The return: 1 open margin note" }).click();
+  await expect(page.getByRole("complementary", { name: "Notes for The return" }).getByText("Check the timing.")).toBeVisible();
+
+  await analytics.click();
+  await page.getByRole("tab", { name: "Book" }).click();
+  await page.getByRole("button", { name: "Compare with now" }).click();
+  const comparison = page.getByRole("dialog", { name: "Compare First draft with now" });
+  await expect(comparison.getByText(/1 edited/)).toBeVisible();
+  const changed = comparison.getByRole("listitem");
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toContainText("Edited");
+  await changed.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(changed.getByText(/departed/)).toBeVisible();
+  await expect(changed.getByRole("button", { name: /Restore/ })).toHaveCount(0);
+  await comparison.getByRole("button", { name: /Back to Analytics/ }).click();
+
+  const cast = page.getByRole("region", { name: "Character appearances" });
+  await cast.getByText("Mara · 2 scenes", { exact: true }).click();
+  await expect(cast.getByRole("button", { name: /The return ·/ })).toBeVisible();
+  await cast.getByRole("button", { name: "Longest gap: 3 words · Returns in The return" }).click();
+  await expect(page.locator(".cm-content")).toContainText("Mara returned.");
+});
+
 test("toggles selected text formatting with keyboard shortcuts and saves it", async ({ page, request }) => {
   const chapter = await newChapter(request, "Quiet night.");
   const editor = await openChapter(page, chapter);

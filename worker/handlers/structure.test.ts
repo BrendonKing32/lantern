@@ -67,6 +67,29 @@ describe("GET /api/projects/:id/structure", () => {
     expect((await request("GET", "/api/projects/gone/structure")).status).toBe(404);
     expect((await request("GET", "/api/projects/nope/structure")).status).toBe(404);
   });
+
+  it("tracks explicitly tagged characters only on matched passages, with a link to the return", async () => {
+    await request("PUT", "/api/chapters/a", { content: "Mara left.\n\n***\n\nTime passed slowly.", baseVersion: 0 });
+    await request("PUT", "/api/chapters/b", { content: "Mara returned.", baseVersion: 0 });
+    const tag = async (chapterId: string | null, fields: Record<string, unknown>) => {
+      const card = await (await request("POST", "/api/projects/p/scenes", { chapterId })).json() as { id: string };
+      const response = await request("PATCH", `/api/scenes/${card.id}`, fields);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect(await tag("a", { characters: " Mara, mara, Wren ", pov: "Tom", link: { passage_index: 0 } }))
+      .toMatchObject({ characters: "Mara, mara, Wren" });
+    await tag("b", { characters: "MARA", link: { passage_index: 0 } });
+    await tag(null, { characters: "Not written yet" });
+
+    const book = await (await request("GET", "/api/projects/p/structure")).json() as BookStructure;
+    const first = { chapter_id: "a", passage_index: 0 };
+    const next = { chapter_id: "b", passage_index: 0 };
+    expect(book.characters).toEqual([
+      { name: "Mara", scenes: [first, next], longest_gap: { words: 3, next } },
+      { name: "Wren", scenes: [first], longest_gap: null },
+    ]);
+  });
 });
 
 describe("get_book_structure", () => {

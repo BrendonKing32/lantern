@@ -19,7 +19,7 @@ function storyHint(text: string): string {
   return time ? `Lantern reads this as ${formatStoryTime(time)}.` : "Not placed on the timeline: Lantern reads dates, day numbers and times of day.";
 }
 
-type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
+type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
   link?: { passage_index: number }; unlink?: true; confirm?: true;
 };
 
@@ -150,6 +150,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
       summary: scene.summary,
       pov: scene.pov,
       location: scene.location,
+      characters: scene.characters ?? "",
       story_time: scene.story_time,
       story_duration: scene.story_duration,
       status: scene.status,
@@ -296,6 +297,9 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                             <input maxLength={120} value={draft.location ?? ""} onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
                           </label>
                         </div>
+                        <label>Characters (separate names with commas)
+                          <input maxLength={1000} value={draft.characters ?? ""} onChange={(e) => setDraft({ ...draft, characters: e.target.value })} />
+                        </label>
                         <div className="scene-fields">
                           <label>When
                             <input maxLength={80} placeholder="14 June 1888, Day 3, evening…" value={draft.story_time ?? ""}
@@ -354,8 +358,8 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         <p className={scene.summary ? "scene-summary" : "scene-summary scene-empty"}>
                           {scene.summary || "Add a summary"}
                         </p>
-                        {(scene.pov || scene.location || scene.story_time) && (
-                          <p className="scene-meta">{[scene.pov && `POV: ${scene.pov}`, scene.location && `Location: ${scene.location}`, scene.story_time].filter(Boolean).join(" · ")}</p>
+                        {(scene.pov || scene.location || scene.story_time || scene.characters) && (
+                          <p className="scene-meta">{[scene.pov && `POV: ${scene.pov}`, scene.location && `Location: ${scene.location}`, scene.story_time, scene.characters && `Characters: ${scene.characters}`].filter(Boolean).join(" · ")}</p>
                         )}
                         {clashes.filter(({ a, b }) => a.scene.id === scene.id || b.scene.id === scene.id).map(({ a, b }) => {
                           const other = a.scene.id === scene.id ? b.scene : a.scene;

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { ProjectAnalytics } from "../shared/types";
 import worker, { type Env } from "./index";
 import { sqliteD1, memoryR2 } from "./testing/d1";
 
@@ -50,6 +51,35 @@ describe("writing stats and analytics routes", () => {
       active_days: 1,
       average_per_active_day: 20,
       projected_date: "2026-01-13",
+      deadline_pace: null,
     });
+  });
+
+  it("compares the required deadline pace to net writing across all calendar days", async () => {
+    db.raw.prepare("UPDATE projects SET target_date = '2026-01-23' WHERE id = 'p'").run();
+    db.raw.exec(`INSERT INTO daily_words (project_id, day, words, revised) VALUES
+      ('p', '2026-01-09', 60, 120), ('p', '2026-01-10', -15, 30);`);
+    const pace = async (date: string) => {
+      const data = await (await request(`/api/projects/p/analytics?today=${date}`)).json() as ProjectAnalytics;
+      return data.deadline_pace;
+    };
+    expect(await pace("2026-01-10")).toEqual({ days: 14, needed: 30, recent_weekly: 11 });
+    expect(await pace("2026-01-23")).toMatchObject({ days: 1, needed: 60 });
+    expect(await pace("2026-01-24")).toMatchObject({ days: 0, needed: null });
+    db.raw.prepare("UPDATE chapters SET word_count = 100 WHERE id = 'c'").run();
+    expect(await pace("2026-01-24")).toBeNull();
+  });
+
+  it("counts only unresolved margin notes on live chapters in reading order", async () => {
+    db.raw.exec(`UPDATE chapters SET position = 2 WHERE id = 'c';
+      INSERT INTO chapters (id, project_id, title, position, revision_status, created_at, updated_at, deleted_at) VALUES
+      ('done', 'p', 'Done', 0, 'done', '${ts}', '${ts}', NULL),
+      ('gone', 'p', 'Gone', 1, 'drafting', '${ts}', '${ts}', '${ts}');
+      INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, resolved_at, created_at, updated_at) VALUES
+      ('open', 'p', 'done', 'text', '', '', 'Check this', NULL, '${ts}', '${ts}'),
+      ('closed', 'p', 'c', 'text', '', '', 'Fixed', '${ts}', '${ts}', '${ts}'),
+      ('trashed', 'p', 'gone', 'text', '', '', 'Check this', NULL, '${ts}', '${ts}');`);
+    const data = await (await request("/api/projects/p/analytics?today=2026-01-10")).json() as ProjectAnalytics;
+    expect(data.chapters).toMatchObject([{ id: "done", open_notes: 1 }, { id: "c", open_notes: 0 }]);
   });
 });

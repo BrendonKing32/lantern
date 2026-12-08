@@ -11,7 +11,7 @@ const chapter: ChapterMeta = {
   version: 1, updated_at: "", act_id: null, revision_status: "drafting",
 };
 const card: SceneMeta = {
-  id: "s", project_id: "p", chapter_id: "c", title: "Landing", summary: "Mara arrives.", pov: "Mara", location: "Harbour",
+  id: "s", project_id: "p", chapter_id: "c", title: "Landing", summary: "Mara arrives.", pov: "Mara", location: "Harbour", characters: "",
   status: "planned", position: 0, in_text: true, word_count: 3, excerpt: "", passage_index: 0,
   unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "Day 1", story_duration: "",
   story_kind: "day", story_at: 0, story_precision: "day", story_minutes: null, created_at: "", updated_at: "",

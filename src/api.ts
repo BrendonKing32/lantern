@@ -285,7 +285,7 @@ export const api = {
     request(schema.sceneMeta, "POST", `/api/projects/${projectId}/scenes`, { chapterId }),
   updateScene: (
     id: string,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => request(schema.sceneMeta, "PATCH", `/api/scenes/${id}`, patch),

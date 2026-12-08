@@ -11,7 +11,9 @@ describe("milestone comparison", () => {
     const now = [
       { id: "b", title: "B" }, { id: "a", title: "New" }, { id: "new", title: "New chapter" },
     ] as ChapterMeta[];
-    expect(classifyMilestoneChapters(before, now)).toMatchObject({ added: 1, removed: 1, renamed: 1, reordered: true });
+    expect(classifyMilestoneChapters(before, now)).toMatchObject({
+      added: 1, removed: 1, renamed: 1, reordered: true, reorderedIds: new Set(["a", "b"]),
+    });
   });
 
   it("counts inserted and deleted words rather than net length", () => {
