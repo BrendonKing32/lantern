@@ -49,9 +49,26 @@ export const createChapter: Handler = async (req, env, p) => {
   return json(chapter, 201);
 };
 
+// A save raises the version in D1, keeps the old text in History, then writes R2. A read in between
+// finds text older than its version. Read again briefly for the save to land; if it doesn't (a slow
+// save, or one whose rollback failed), answer as before rather than refuse the chapter.
+export const MID_SAVE_RETRIES = 3;
+export const MID_SAVE_RETRY_MS = 100;
+
 export const getChapter: Handler = async (_req, env, p) => {
-  const { row, text: content } = await readChapter(env, await getChapterRow(env, p.id));
-  return json({ ...row, content });
+  let read = await readChapter(env, await getChapterRow(env, p.id));
+  const behind = () => read.textVersion !== null && read.textVersion < read.row.version;
+  for (let attempt = 0; attempt < MID_SAVE_RETRIES && behind(); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, MID_SAVE_RETRY_MS));
+    read = await readChapter(env, await getChapterRow(env, p.id));
+  }
+  if (behind()) {
+    // Ids and versions only: never chapter text.
+    console.warn("chapter text still behind its version after retries", {
+      chapterId: read.row.id, version: read.row.version, textVersion: read.textVersion,
+    });
+  }
+  return json({ ...read.row, content: read.text });
 };
 
 /**
