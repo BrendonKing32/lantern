@@ -1,10 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canChangeDurations, DEFAULT_DURATIONS, displayTime, finishIfDue, newTimer, nextTimer, readDurations, readTimer, remainingAt, withDurations } from "./pomodoro";
+import { canChangeDurations, DEFAULT_DURATIONS, displayTime, finishIfDue, isPomodoroShortcut, newTimer, nextTimer, readDurations, readTimer, remainingAt, withDurations } from "./pomodoro";
 
 describe("pomodoro timer", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it("opens with Ctrl+Alt+O, or ⌘⌥O on a Mac where Option changes the key", () => {
+    const key = (over: Partial<KeyboardEvent>) =>
+      ({ code: "KeyO", key: "o", altKey: true, shiftKey: false, metaKey: false, ctrlKey: true, ...over }) as KeyboardEvent;
+    expect(isPomodoroShortcut(key({}))).toBe(true);
+    expect(isPomodoroShortcut(key({ ctrlKey: false, metaKey: true, key: "ø" }))).toBe(true);
+    expect(isPomodoroShortcut(key({ altKey: false }))).toBe(false);
+    expect(isPomodoroShortcut(key({ shiftKey: true }))).toBe(false);
+    expect(isPomodoroShortcut(key({ ctrlKey: false }))).toBe(false);
+    expect(isPomodoroShortcut(key({ code: "KeyP", key: "p" }))).toBe(false);
   });
 
   it("uses a deadline so delayed ticks finish once, not one tick at a time", () => {
