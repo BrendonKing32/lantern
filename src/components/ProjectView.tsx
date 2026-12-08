@@ -604,12 +604,15 @@ export function ProjectView({ projectId, chapterId }: Props) {
   useEffect(() => setHistoryOpen(false), [selected?.id]);
   useEffect(() => setNotesOpen(false), [selected?.id]);
   useEffect(() => {
-    // One try only: if the chapter didn't open, Notes mustn't open later on its own.
-    if (view !== "write" || !pendingNotesChapter.current) return;
+    // One try only: once the route reaches the chapter (or the writer leaves), the request is used up,
+    // so Notes can't open later on its own.
     const pending = pendingNotesChapter.current;
+    if (!pending) return;
+    if (view !== "write") { pendingNotesChapter.current = null; return; }
+    if (chapterId !== pending) return; // The hash route updates a render after the view.
     pendingNotesChapter.current = null;
     if (selected?.id === pending) setNotesOpen(true);
-  }, [view, selected?.id]);
+  }, [view, chapterId, selected?.id]);
   useEffect(() => setScenePeek(null), [selected?.id]);
 
   // Open a chapter and select a passage in it, waiting for the editor to load.
