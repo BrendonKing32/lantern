@@ -20,11 +20,12 @@ interface Props {
   milestone: Milestone;
   detail: ProjectDetail;
   activeText: { id: string; text: string } | null;
+  readOnly?: boolean;
   onRestore: (chapter: ChapterMeta | undefined, oldId: string, title: string, text: string, expected: string) => Promise<void>;
   onClose: () => void;
 }
 
-export function MilestoneComparison({ milestone, detail, activeText, onRestore, onClose }: Props) {
+export function MilestoneComparison({ milestone, detail, activeText, readOnly, onRestore, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [summary, setSummary] = useState<ReturnType<typeof classifyMilestoneChapters> | null>(null);
@@ -85,24 +86,33 @@ export function MilestoneComparison({ milestone, detail, activeText, onRestore, 
     } finally { setBusy(false); }
   };
 
+  const edited = rows?.filter((row) => row.before && row.now && row.oldText !== row.newText).length;
+  const shown = readOnly && summary ? rows?.filter((row) => !row.before || !row.now || row.oldText !== row.newText ||
+    row.before.title !== row.now.title || summary.reorderedIds.has(row.now.id)) : rows;
+
   return (
     <dialog ref={dialog} className="milestone-comparison" aria-label={`Compare ${milestone.name} with now`}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
       <header>
-        <button className="btn" onClick={onClose} disabled={busy}>← Back to novel</button>
+        <button className="btn" onClick={onClose} disabled={busy}>{readOnly ? "← Back to Analytics" : "← Back to novel"}</button>
         <h1>Compare {milestone.name} with now</h1>
       </header>
       {summary && rows && <>
         <p>Then: {milestone.word_count.toLocaleString()} words · Now: {rows.reduce((n, row) => n + countWords(row.newText), 0).toLocaleString()} words</p>
-        <p>{summary.added} added · {summary.removed} removed · {summary.renamed} renamed · {summary.reordered ? "Chapters reordered" : "Order unchanged"}</p>
+        <p>{summary.added} added · {summary.removed} removed · {summary.renamed} renamed · {edited} edited · {summary.reordered ? "Chapters reordered" : "Order unchanged"}</p>
         <p>Words changed: {rows.some((row) => row.added === null) ? "Some chapters have too many changes to count." : rows.reduce((n, row) => n + row.added! + row.removed!, 0).toLocaleString()}</p>
       </>}
       {progress && <p role="status">{progress}</p>}
       {error && <p className="export-error" role="alert">{error}</p>}
-      {rows && <ul className="milestone-comparison-list">
-        {rows.map((row) => {
+      {shown?.length === 0 && readOnly && <p>No chapter changes since this milestone.</p>}
+      {!!shown?.length && <ul className="milestone-comparison-list">
+        {shown.map((row) => {
           const id = row.now?.id ?? row.before!.chapter_id;
-          const status = !row.before ? "New" : !row.now ? "Removed" : row.oldText === row.newText ? "Unchanged" : "Changed";
+          const status = !row.before ? "New" : !row.now ? "Removed" : [
+            row.oldText !== row.newText && "Edited",
+            row.before.title !== row.now.title && "Renamed",
+            summary?.reorderedIds.has(id) && "Reordered",
+          ].filter(Boolean).join(" · ") || "Unchanged";
           return <li key={id}>
             <strong>{row.now?.title ?? row.before?.title}</strong>
             {row.before && row.now && row.before.title !== row.now.title && <> (then: {row.before.title})</>}
@@ -110,7 +120,7 @@ export function MilestoneComparison({ milestone, detail, activeText, onRestore, 
             <button className="btn" onClick={() => setOpen(open === id ? null : id)}>{open === id ? "Close" : "Open"}</button>
             {open === id && <>
               <HistoryComparison snapshot={row.oldText} currentText={() => row.newText} />
-              {row.before && <button className="btn" disabled={busy} onClick={() => void restore(row)}>
+              {!readOnly && row.before && <button className="btn" disabled={busy} onClick={() => void restore(row)}>
                 {row.now ? "Restore this chapter as it was" : "Add it back as a new chapter"}
               </button>}
             </>}

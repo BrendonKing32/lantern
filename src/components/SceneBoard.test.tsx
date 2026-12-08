@@ -10,7 +10,7 @@ const chapter: ChapterMeta = {
   word_count: 3, version: 1, updated_at: "", act_id: null, revision_status: "drafting",
 };
 const card: SceneMeta = {
-  id: "s", project_id: "p", chapter_id: "c", title: "Planned scene", summary: "", pov: "", location: "",
+  id: "s", project_id: "p", chapter_id: "c", title: "Planned scene", summary: "", pov: "", location: "", characters: "",
   status: "planned", position: 0, in_text: false, word_count: 0, excerpt: "", passage_index: null,
   unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null, created_at: "", updated_at: "",
 };

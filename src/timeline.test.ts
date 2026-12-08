@@ -6,7 +6,7 @@ import { arrangeTimeline, findClashes } from "./timeline";
 function card(id: string, when: string, patch: Partial<SceneMeta> = {}): SceneMeta {
   const parsed = parseStoryTime(when);
   return {
-    id, project_id: "p", chapter_id: "c", title: id, summary: "", pov: "", location: "",
+    id, project_id: "p", chapter_id: "c", title: id, summary: "", pov: "", location: "", characters: "",
     status: "planned", position: 0, in_text: false, word_count: 0, excerpt: "", passage_index: null,
     unconfirmed: false, unlinked_at: null, merged_into: null, created_at: "", updated_at: "",
     story_time: when, story_duration: "", story_kind: parsed?.kind ?? null, story_at: parsed?.at ?? null,

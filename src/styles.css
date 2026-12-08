@@ -5241,6 +5241,9 @@ dialog[open]::backdrop {
   margin: 0 0 0.75rem;
   font-size: 1rem;
 }
+.analytics-milestone select {
+  max-width: 100%;
+}
 .book-note,
 .book-median-label {
   margin: 0.25rem 0 0.6rem;

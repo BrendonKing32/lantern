@@ -34,7 +34,7 @@ const QUERIES = {
     FROM chapters WHERE id IN (${LIVE_CHAPTERS}) ORDER BY position`,
   entries: `SELECT id, project_id, kind, name, aliases, body, created_at, updated_at
     FROM bible_entries WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY kind, name COLLATE NOCASE`,
-  scenes: `SELECT id, project_id, chapter_id, title, summary, pov, location, status, position, in_text, anchor_head, anchor_tail,
+  scenes: `SELECT id, project_id, chapter_id, title, summary, pov, location, characters, status, position, in_text, anchor_head, anchor_tail,
       word_count, unlinked_at, unconfirmed, story_time, story_duration, story_kind, story_at, story_precision, story_minutes,
       created_at, updated_at
     FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS}))

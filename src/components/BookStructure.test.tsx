@@ -27,7 +27,7 @@ const structure = (over: Partial<Structure> = {}): Structure => ({
   status: { drafting: { chapters: 3, words: 900 }, revising: { chapters: 1, words: 300 }, done: { chapters: 1, words: 300 } },
   scene_status: { planned: 20, drafted: 64, revising: 22, done: 12 },
   unassigned: 4,
-  pov: [], locations: [], carded_words: 0, no_pov_words: 0, no_location_words: 0, uncarded_words: 0, dialogue_words: 0,
+  pov: [], locations: [], characters: [], carded_words: 0, no_pov_words: 0, no_location_words: 0, uncarded_words: 0, dialogue_words: 0,
   ...over,
 });
 const view = (s: Structure, open: string[] = []) =>
@@ -95,10 +95,14 @@ describe("Book tab", () => {
 });
 
 describe("Analytics tabs", () => {
+  const props = {
+    projectId: "p", onOpenChapter: () => {}, onOpenPassage: () => {}, onOpenNotes: () => {},
+    milestones: [], milestonesError: null, onCompareMilestone: () => {},
+  };
   it("remembers the tab chosen on this device", () => {
     vi.stubGlobal("localStorage", { getItem: () => "book", setItem: () => {} });
     expect(rememberedTab()).toBe("book");
-    const html = renderToStaticMarkup(<AnalyticsView projectId="p" offline onOpenChapter={() => {}} onOpenPassage={() => {}} />);
+    const html = renderToStaticMarkup(<AnalyticsView {...props} offline />);
     expect(html).toMatch(/aria-selected="true"[^>]*>Book</);
     expect(html).toContain("The Book page needs a connection.");
   });
@@ -106,7 +110,7 @@ describe("Analytics tabs", () => {
   it("opens on Writing by default, and when storage is blocked", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); } });
     expect(rememberedTab()).toBe("writing");
-    const html = renderToStaticMarkup(<AnalyticsView projectId="p" offline={false} onOpenChapter={() => {}} onOpenPassage={() => {}} />);
+    const html = renderToStaticMarkup(<AnalyticsView {...props} offline={false} />);
     expect(html).toMatch(/aria-selected="true"[^>]*>Writing</);
     expect(html).toContain("Loading analytics…");
   });

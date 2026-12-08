@@ -585,6 +585,8 @@ export function registerWriteTools(server: McpServer, env: Env) {
     summary: z.string().max(2000).optional(),
     pov: z.string().max(120).optional().describe("Whose point of view"),
     location: z.string().max(120).optional(),
+    characters: z.string().max(1000).optional()
+      .describe("Who appears in the scene, names separated by commas. Replaces the card's whole list"),
     status: z.enum(["planned", "drafted", "revising", "done"]).optional(),
     story_time: z.string().max(80).optional()
       .describe("When this scene happens in the story, as the writer would write it (a date, 'Day 3, evening', or any words)"),
@@ -788,7 +790,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
     {
       title: "Change a scene card",
       description:
-        "Change a scene card's title, summary, point of view, location, status, story time or duration, or which chapter it's in " +
+        "Change a scene card's title, summary, point of view, location, characters, status, story time or duration, or which chapter it's in " +
         "(chapter_id null takes it out of its chapter). Fields you leave out stay as they are.",
       inputSchema: {
         scene_id: z.string().describe("From get_outline"),
@@ -803,8 +805,8 @@ export function registerWriteTools(server: McpServer, env: Env) {
       guarded(async () => {
         const s = await viaApp<SceneMeta>(updateScene, { id: scene_id }, "PATCH", fields, env);
         const names: Record<string, string> = {
-          title: "title", summary: "summary", pov: "point of view", location: "location", status: "status",
-          story_time: "when it happens", story_duration: "how long it lasts",
+          title: "title", summary: "summary", pov: "point of view", location: "location", characters: "characters",
+          status: "status", story_time: "when it happens", story_duration: "how long it lasts",
         };
         const moved = fields.chapter_id === undefined
           ? []

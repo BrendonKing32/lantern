@@ -224,10 +224,11 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [markdownShortcutsOpen, setMarkdownShortcutsOpen] = useState(false);
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const pendingNotesChapter = useRef<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
   const [milestoneExport, setMilestoneExport] = useState<Milestone | null>(null);
-  const [comparison, setComparison] = useState<{ milestone: Milestone; activeText: { id: string; text: string } | null } | null>(null);
+  const [comparison, setComparison] = useState<{ milestone: Milestone; activeText: { id: string; text: string } | null; readOnly?: boolean } | null>(null);
   const addedMilestoneChapters = useRef(new Map<string, ChapterMeta>());
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   // Overdue replies for this novel, shown on the Submissions button. Absent offline.
@@ -248,7 +249,6 @@ export function ProjectView({ projectId, chapterId }: Props) {
       throw e;
     }
   }, [projectId]);
-  useEffect(() => { void refreshMilestones().catch(() => {}); }, [refreshMilestones]);
   const [shareOpen, setShareOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [readingShareId, setReadingShareId] = useState<string | null>(null);
@@ -462,6 +462,9 @@ export function ProjectView({ projectId, chapterId }: Props) {
     window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
+  useEffect(() => {
+    if (!disconnected) void refreshMilestones().catch(() => {});
+  }, [refreshMilestones, disconnected]);
   const [lastChapterId, setLastChapterId] = useState<string | null>(null);
   const [trash, setTrash] = useState<DeletedChapter[]>([]);
   const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
@@ -600,6 +603,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
   // History belongs to one chapter; the check panel follows you between chapters.
   useEffect(() => setHistoryOpen(false), [selected?.id]);
   useEffect(() => setNotesOpen(false), [selected?.id]);
+  useEffect(() => {
+    // One try only: once the route reaches the chapter (or the writer leaves), the request is used up,
+    // so Notes can't open later on its own.
+    const pending = pendingNotesChapter.current;
+    if (!pending) return;
+    if (view !== "write") { pendingNotesChapter.current = null; return; }
+    if (chapterId !== pending) return; // The hash route updates a render after the view.
+    pendingNotesChapter.current = null;
+    if (selected?.id === pending) setNotesOpen(true);
+  }, [view, chapterId, selected?.id]);
   useEffect(() => setScenePeek(null), [selected?.id]);
 
   // Open a chapter and select a passage in it, waiting for the editor to load.
@@ -1030,7 +1043,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   const updateScene = async (
     scene: SceneMeta,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => {
@@ -1629,10 +1642,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
             projectId={projectId}
             offline={offline || disconnected}
             onOpenPassage={openPassage}
-            onOpenChapter={(chapterId) => {
-              setView("write");
-              void select(chapterId);
+            onOpenChapter={openFromBoard}
+            onOpenNotes={(id) => {
+              pendingNotesChapter.current = id;
+              openFromBoard(id);
             }}
+            milestones={milestones}
+            milestonesError={milestonesError}
+            onCompareMilestone={(milestone) => setComparison({ milestone, activeText: null, readOnly: true })}
           />
         ) : view === "bible" ? (
           <BibleView
@@ -1844,6 +1861,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           milestone={comparison.milestone}
           detail={detail}
           activeText={comparison.activeText}
+          readOnly={comparison.readOnly}
           onClose={() => setComparison(null)}
           onRestore={async (chapter, oldId, title, text, expected) => {
             if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Restoring a chapter needs a connection. Reconnect and try again.");

@@ -458,9 +458,9 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       ]);
       const list = snapshots.map(({ chapter }) => chapter);
       const scenesByChapter = new Map<string | null, unknown[]>();
-      for (const { id, chapter_id, title, summary, pov, location, status, in_text, word_count, passage_index, story_time, story_duration } of listing.scenes) {
+      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration } of listing.scenes) {
         const list = scenesByChapter.get(chapter_id) ?? [];
-        list.push({ id, title, summary, pov, location, status, in_text, word_count, passage_index, story_time, story_duration });
+        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration });
         scenesByChapter.set(chapter_id, list);
       }
       const actTitle = new Map(acts.map((a) => [a.id, a.title]));
@@ -501,7 +501,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       title: "Get the book's structure",
       description:
         "Measurements of the whole book: chapter and scene lengths with unusually long or short ones " +
-        "marked, revision status, each point of view's and location's share of the words, and dialogue " +
+        "marked, revision status, each point of view's and location's share of the words, tagged character appearances, and dialogue " +
         "per chapter. Computed from saved text and scene cards; reads no chapter text into the reply.",
       inputSchema: { novel_id: z.string().describe("From list_novels") },
       outputSchema: DATA_OUTPUT_SCHEMA,

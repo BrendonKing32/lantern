@@ -18,7 +18,7 @@ import { deleteAttachmentObjects } from "./attachments";
 
 const SCENE_COLS =
   "id, project_id, chapter_id, title, summary, pov, location, status, position, created_at, updated_at, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed, " +
-  "story_time, story_duration, story_kind, story_at, story_precision, story_minutes";
+  "story_time, story_duration, story_kind, story_at, story_precision, story_minutes, characters";
 
 /** A story time and duration as typed, with how Lantern reads them (shared/storyTime.ts). */
 function storyFields(time: string, duration: string) {
@@ -191,6 +191,7 @@ async function insertScene(env: Env, projectId: string, chapterId: string | null
     summary: "",
     pov: "",
     location: "",
+    characters: "",
     status: "planned",
     position: await nextPosition(env, projectId, chapterId),
     in_text: false,
@@ -241,7 +242,7 @@ export const createScene: Handler = async (_req, env, p) => {
 export const updateScene: Handler = async (req, env, p) => {
   const scene = await getSceneRow(env, p.id);
   const b = await body<{
-    title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; status?: unknown; chapter_id?: unknown;
+    title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; characters?: unknown; status?: unknown; chapter_id?: unknown;
     link?: unknown; unlink?: unknown; confirm?: unknown; story_time?: unknown; story_duration?: unknown;
   }>(req);
   const storyTime = b.story_time === undefined ? scene.story_time : storyText(b.story_time, "story_time");
@@ -249,6 +250,9 @@ export const updateScene: Handler = async (req, env, p) => {
   for (const field of ["title", "summary", "pov", "location"] as const) {
     if (b[field] !== undefined && typeof b[field] !== "string") {
       throw new HttpError(400, `${field} must be a string`);
+    }
+    if (b.characters !== undefined && (typeof b.characters !== "string" || b.characters.length > 1000)) {
+      throw new HttpError(400, "Enter character names separated by commas, up to 1,000 characters.");
     }
   }
   if (b.status !== undefined && b.status !== "planned" && b.status !== "drafted" && b.status !== "revising" && b.status !== "done") {
@@ -316,6 +320,7 @@ export const updateScene: Handler = async (req, env, p) => {
     summary: typeof b.summary === "string" ? b.summary.slice(0, 2000) : scene.summary,
     pov: typeof b.pov === "string" ? b.pov.slice(0, 120) : scene.pov,
     location: typeof b.location === "string" ? b.location.slice(0, 120) : scene.location,
+    characters: typeof b.characters === "string" ? b.characters.trim() : scene.characters,
     chapter_id: chapterId,
     // A scene placed in another chapter (or unassigned) goes to the end of its new group.
     position: moved ? await nextPosition(env, scene.project_id, chapterId) : scene.position,
@@ -335,6 +340,7 @@ export const updateScene: Handler = async (req, env, p) => {
   if (b.summary !== undefined) field("summary", updated.summary);
   if (b.pov !== undefined) field("pov", updated.pov);
   if (b.location !== undefined) field("location", updated.location);
+  if (b.characters !== undefined) field("characters", updated.characters);
   if (b.story_time !== undefined || b.story_duration !== undefined) {
     for (const name of ["story_time", "story_duration", "story_kind", "story_at", "story_precision", "story_minutes"] as const) field(name, updated[name]);
   }

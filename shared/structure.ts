@@ -1,4 +1,4 @@
-import type { Act, BookStructure, ChapterMeta, Length, SceneMeta, ShareRow, StructureChapter } from "./types";
+import type { Act, BookStructure, ChapterMeta, CharacterAppearances, Length, SceneMeta, ShareRow, StructureChapter } from "./types";
 import type { Passage } from "./scenes";
 import { dialogueWords } from "./dialogue";
 
@@ -91,6 +91,7 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
   return {
     pov: shareRows(passages, notInText, "pov", true),
     locations: shareRows(passages, notInText, "location", false),
+    characters: characterAppearances(passages, inText),
     carded_words: sum(carded),
     no_pov_words: sum(carded.filter((p) => !p.scene.pov)),
     no_location_words: sum(carded.filter((p) => !p.scene.location)),
@@ -115,6 +116,34 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
 const nameKey = (name: string) => name.trim().toLowerCase();
 
 type Placed = { chapter: string; scene: StructureChapter["scenes"][number] };
+
+function characterAppearances(passages: Placed[], cards: Map<string, SceneMeta>): CharacterAppearances[] {
+  const characters = new Map<string, { row: CharacterAppearances; end: number }>();
+  let offset = 0;
+  for (const { chapter, scene } of passages) {
+    const card = cards.get(`${chapter}:${scene.passage_index}`);
+    const seen = new Set<string>();
+    for (const tag of card?.characters?.split(",") ?? []) {
+      const name = tag.trim();
+      const key = nameKey(name);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const next = { chapter_id: chapter, passage_index: scene.passage_index };
+      const character = characters.get(key);
+      if (character) {
+        const words = offset - character.end;
+        if (words > (character.row.longest_gap?.words ?? 0)) character.row.longest_gap = { words, next };
+        character.row.scenes.push(next);
+        character.end = offset + scene.words;
+      } else {
+        characters.set(key, { row: { name, scenes: [next], longest_gap: null }, end: offset + scene.words });
+      }
+    }
+    offset += scene.words;
+  }
+  return [...characters.values()].map(({ row }) => row)
+    .sort((a, b) => b.scenes.length - a.scenes.length || a.name.localeCompare(b.name));
+}
 
 /** Each point of view's (or location's) words, scenes, chapters and, for points of view, longest absence. */
 function shareRows(passages: Placed[], notInText: SceneMeta[], field: "pov" | "location", absences: boolean): ShareRow[] {
