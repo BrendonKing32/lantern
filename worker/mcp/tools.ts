@@ -191,7 +191,7 @@ function decodeHistoryCursor(value: string, chapterId: string): HistoryCursor {
   return cursor;
 }
 
-export function registerTools(server: McpServer, env: Env) {
+export function registerTools(server: McpServer, env: Env, { email = "" }: { email?: string } = {}) {
   registerConnectorTool(
     server,
     "list_milestones",
@@ -316,6 +316,96 @@ export function registerTools(server: McpServer, env: Env) {
         limit,
         offset,
         next_offset: hasMore ? offset + limit : null,
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "list_pending_drafts",
+    {
+      title: "List AI drafts waiting for the author",
+      description:
+        "Chapters with an AI draft waiting for the author to accept or discard in Lantern, newest change first: " +
+        "novel and chapter ids, chapter title, draft version, the chapter version the draft began from (and the " +
+        "chapter's version now), draft word count and when it last changed. No draft text: read it with read_draft. " +
+        "A snapshot: the author may accept or discard a draft at any time.",
+      inputSchema: { novel_id: z.string().optional().describe("Only this novel's drafts (from list_novels)") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => {
+      if (novel_id) await requireProject(env, novel_id);
+      const { results } = await env.DB.prepare(
+        `SELECT d.project_id AS novel_id, p.title AS novel_title, d.chapter_id, c.title AS chapter_title,
+                d.version AS draft_version, d.base_version, c.version AS chapter_version,
+                d.word_count, d.created_at, d.updated_at
+           FROM claude_drafts d
+           JOIN chapters c ON c.id = d.chapter_id AND c.deleted_at IS NULL
+           JOIN projects p ON p.id = c.project_id AND p.deleted_at IS NULL
+          ${novel_id ? "WHERE c.project_id = ?" : ""}
+          ORDER BY d.updated_at DESC, d.chapter_id`,
+      ).bind(...(novel_id ? [novel_id] : [])).all<{
+        novel_id: string; novel_title: string; chapter_id: string; chapter_title: string; draft_version: number;
+        base_version: number; chapter_version: number; word_count: number; created_at: string; updated_at: string;
+      }>();
+      return data({
+        drafts: results.map((d) => ({ ...d, chapter_changed_since_draft_began: d.chapter_version !== d.base_version })),
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "list_reader_feedback",
+    {
+      title: "List reader feedback on chapters",
+      description:
+        "Chapter-level feedback readers left through the author's review links, newest first: the link's label, " +
+        "the chapter, the reader's name as they gave it, the comment, its date and whether the author resolved it. " +
+        "Only feedback from links the signed-in author created. Comments on passages are in list_margin_notes instead. " +
+        "Private to the author: don't quote it outside your conversation with them. Read-only. " +
+        "Returns up to 50 by default (100 maximum); continue from next_offset.",
+      inputSchema: {
+        novel_id: z.string().describe("From list_novels"),
+        chapter_id: z.string().optional().describe("Only this chapter's feedback (from get_outline)"),
+        include_resolved: z.boolean().optional().describe("Include feedback the author resolved (default false)"),
+        limit: z.number().int().min(1).max(100).optional().describe("Comments per page (default 50, maximum 100)"),
+        offset: z.number().int().min(0).max(1000000).optional().describe("Number of comments to skip (default 0)"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id, chapter_id, include_resolved = false, limit = 50, offset = 0 }) => {
+      // Ownership comes from the signed-in grant, never from arguments.
+      if (!email || email === "unknown") {
+        throw new HttpError(403, "Reader feedback needs a connection signed in with the author's verified email. Reconnect the connector.");
+      }
+      await requireProject(env, novel_id);
+      if (chapter_id) {
+        const chapter = await getChapterRow(env, chapter_id);
+        if (chapter.project_id !== novel_id) throw new HttpError(400, "That chapter isn't in that novel.");
+      }
+      const { results } = await env.DB.prepare(
+        `SELECT comments.id, comments.chapter_id, chapters.title AS chapter_title, shares.label AS link_label,
+                comments.display_name AS reader_name, comments.body, comments.resolved_at, comments.created_at
+           FROM share_comments AS comments
+           JOIN project_shares AS shares ON shares.id = comments.share_id
+           JOIN chapters ON chapters.id = comments.chapter_id AND chapters.deleted_at IS NULL
+          WHERE shares.project_id = ? AND shares.owner_email = ? AND chapters.project_id = shares.project_id
+            ${chapter_id ? "AND comments.chapter_id = ?" : ""}
+            ${include_resolved ? "" : "AND comments.resolved_at IS NULL"}
+          ORDER BY comments.created_at DESC, comments.rowid DESC LIMIT ? OFFSET ?`,
+      ).bind(novel_id, email, ...(chapter_id ? [chapter_id] : []), limit + 1, offset).all<{
+        id: string; chapter_id: string; chapter_title: string; link_label: string; reader_name: string;
+        body: string; resolved_at: string | null; created_at: string;
+      }>();
+      const page = results.slice(0, limit);
+      return data({
+        feedback: page.map((c) => ({ ...c, resolved: c.resolved_at !== null })),
+        limit,
+        offset,
+        next_offset: results.length > limit ? offset + limit : null,
       });
     },
   );

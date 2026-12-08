@@ -41,22 +41,26 @@ export interface McpProps {
 
 type Ctx = ExecutionContext & { props?: McpProps; auth?: OAuthResourceAuth };
 
-export function createMcpServer(env: Env, { canWrite = false } = {}): McpServer {
+/**
+ * `email` is the signed-in person the OAuth grant belongs to. Tools that show
+ * owner-only data (reader feedback) use it, never an identity from arguments.
+ */
+export function createMcpServer(env: Env, { canWrite = false, email = "" }: { canWrite?: boolean; email?: string } = {}): McpServer {
   const server = new McpServer(
-    { name: "lantern", title: "Lantern", version: "1.1.0" },
+    { name: "lantern", title: "Lantern", version: "1.2.0" },
     { instructions: canWrite ? WRITE_INSTRUCTIONS : READ_ONLY_INSTRUCTIONS },
   );
-  registerTools(server, env);
+  registerTools(server, env, { email });
   if (canWrite) registerWriteTools(server, env);
   return server;
 }
 
-export async function handleMcp(req: Request, env: Env, canWrite = false): Promise<Response> {
+export async function handleMcp(req: Request, env: Env, canWrite = false, email = ""): Promise<Response> {
   if (req.method !== "POST") {
     // Stateless server: no standalone event stream and no sessions to close.
     return new Response(null, { status: 405, headers: { allow: "POST" } });
   }
-  const server = createMcpServer(env, { canWrite });
+  const server = createMcpServer(env, { canWrite, email });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -76,6 +80,6 @@ export const mcpApiHandler = {
     if (!ctx.auth || !ctx.props?.email) return new Response("Unauthorized", { status: 401 });
     if (!ctx.auth.scope.includes(READ_SCOPE)) return insufficientScope(ctx.auth, [READ_SCOPE]);
     // Connections allowed to edit see the write tools too; the others never do.
-    return handleMcp(req, env, ctx.auth.scope.includes(WRITE_SCOPE));
+    return handleMcp(req, env, ctx.auth.scope.includes(WRITE_SCOPE), ctx.props.email);
   },
 };

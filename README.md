@@ -259,6 +259,11 @@ When you connect, you choose what it may do:
   `list_submissions` reads the **Submissions** record: the **Where to submit** list, the letters, and
   every submission with its replies and what was sent. `read_letter` reads a query letter or
   synopsis, now or as it was sent. Neither can change anything.
+  `list_pending_drafts` lists the chapters with an **AI draft** waiting for you (versions, word count,
+  when it last changed), without the draft text. `list_reader_feedback` reads the chapter feedback
+  readers left through your review links, with each link's label, the reader's name, the date and
+  whether you resolved it; it only shows links you created, never a link's address. Passage
+  comments stay in margin notes. Neither can change anything.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
