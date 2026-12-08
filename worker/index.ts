@@ -62,7 +62,7 @@ import {
 } from "./handlers/projects";
 import { importManuscript } from "./handlers/imports";
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
-import { arrangeScenes, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
+import { arrangeScenes, chapterSceneLabels, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
   createPassageComment,
   createShare,
@@ -125,6 +125,7 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/scenes", createProjectScene],
   ["PUT", "/api/projects/:id/scenes/order", reorderScenes],
   ["POST", "/api/chapters/:id/scenes", createScene],
+  ["GET", "/api/chapters/:id/scene-labels", chapterSceneLabels],
   ["PUT", "/api/chapters/:id/scenes/arrangement", arrangeScenes],
   ["PATCH", "/api/scenes/:id", updateScene],
   ["POST", "/api/scenes/:id/move", moveScene],

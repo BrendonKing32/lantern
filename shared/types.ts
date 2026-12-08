@@ -369,6 +369,14 @@ export interface SceneListing {
   placeholders: ScenePlaceholder[];
 }
 
+/** One chapter's scene labels: the text, version and title they were matched against, and its cards. */
+export interface ChapterSceneLabels {
+  chapter: { id: string; title: string; version: number };
+  text: string;
+  scenes: SceneMeta[];
+  placeholders: ScenePlaceholder[];
+}
+
 /** The English a novel is written in, for grammar and spelling checks. */
 export const DIALECTS = [
   { id: "american", name: "US English" },

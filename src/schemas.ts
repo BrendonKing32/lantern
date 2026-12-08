@@ -18,6 +18,7 @@ import {
   type ChapterReading,
   type ChapterStops,
   type ChapterMeta,
+  type ChapterSceneLabels,
   type ChapterWithContent,
   type ClaudeChange,
   type ClaudeDraft,
@@ -494,9 +495,18 @@ export const sceneMeta: Check<SceneMeta> = object({
   updated_at: string,
 });
 
+const scenePlaceholder = object({ chapter_id: string, passage_index: number, words: number, excerpt: string });
+
 export const sceneListing: Check<SceneListing> = object({
   scenes: array(sceneMeta),
-  placeholders: array(object({ chapter_id: string, passage_index: number, words: number, excerpt: string })),
+  placeholders: array(scenePlaceholder),
+});
+
+export const chapterSceneLabels: Check<ChapterSceneLabels> = object({
+  chapter: object({ id: string, title: string, version: number }),
+  text: string,
+  scenes: array(sceneMeta),
+  placeholders: array(scenePlaceholder),
 });
 
 const passageIndex: Check<number> = (value, path) => {
