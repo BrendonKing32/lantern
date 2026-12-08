@@ -455,7 +455,10 @@ app and private API protected.
   focus session, then choose when to start a 5-minute break; every fourth focus session offers a
   15-minute break. Start each interval yourself, pause or reset at any time, and change the
   durations between intervals: new lengths apply from the next one, and your count of focus
-  sessions is kept. Escape closes the timer. The timer also opens from the Focus mode bar, works offline and
+  sessions is kept. Escape closes the timer. While an interval is under way the timer stays out
+  of sight: move the pointer to the bottom-right corner to see the time left, or press Ctrl+Alt+O
+  (⌘⌥O on a Mac) to open or close the timer. When an interval ends, the timer shows itself again.
+  On a touch screen, open it from **Tools** (**More** on phones). The timer also opens from the Focus mode bar, works offline and
   continues while this tab is open or reloaded. Its on-screen notice appears when you return to
   the tab; it does not send browser notifications. Durations are kept on this device.
 - **Lock:** stepping away? Press **Lock** on the shelf, **More → Lock** in a novel, or Ctrl+Alt+L

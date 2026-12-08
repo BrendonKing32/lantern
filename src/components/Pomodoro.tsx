@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  canChangeDurations, displayTime, finishIfDue, INTERVAL_LABELS, newTimer, nextTimer, readDurations, readTimer, remainingAt,
+  canChangeDurations, displayTime, finishIfDue, INTERVAL_LABELS, isPomodoroShortcut, newTimer, nextTimer, readDurations, readTimer, remainingAt,
   withDurations,
   type Durations, type Interval,
 } from "../pomodoro";
@@ -38,6 +38,19 @@ export function Pomodoro({ open, beside = false, onOpen, onClose }: {
     };
   }, [timer.deadline]);
 
+  // Ctrl+Alt+O opens or closes the panel from anywhere in the novel, the editor included.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!isPomodoroShortcut(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (open) onClose();
+      else onOpen();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [open, onOpen, onClose]);
+
   // Escape closes the panel before anything else on the page (such as Focus mode) sees it.
   useEffect(() => {
     if (!open) return;
@@ -61,7 +74,10 @@ export function Pomodoro({ open, beside = false, onOpen, onClose }: {
     <div className={`pomodoro${beside ? " is-beside" : ""}`}>
       <div className="visually-hidden" role="status">{message}</div>
       {!open && active && (
-        <button className="btn pomodoro-badge" onClick={onOpen}>
+        // Out of sight while an interval is under way: hovering the corner shows it. A finished
+        // interval stays in view, so the break isn't missed.
+        <button className={`btn pomodoro-badge${timer.finished ? "" : " is-tucked"}`} onClick={onOpen}
+          title="Pomodoro timer (Ctrl+Alt+O)">
           {timer.finished ? `${INTERVAL_LABELS[timer.interval]} finished` : `${INTERVAL_LABELS[timer.interval]} ${time}`}
         </button>
       )}

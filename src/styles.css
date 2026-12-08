@@ -1691,9 +1691,35 @@ dialog[open]::backdrop {
   margin-top: 0.5rem;
 }
 .pomodoro-badge {
+  position: relative;
   background: var(--shade);
   color: var(--wick);
   font-variant-numeric: tabular-nums;
+  transition: opacity 0.2s ease;
+}
+/* While an interval is under way the badge waits out of sight; hovering the corner brings it back. */
+.pomodoro-badge.is-tucked {
+  opacity: 0;
+}
+.pomodoro-badge.is-tucked::before {
+  content: "";
+  position: absolute;
+  inset: -1rem;
+}
+.pomodoro-badge.is-tucked:hover,
+.pomodoro-badge.is-tucked:focus-visible {
+  opacity: 1;
+}
+/* With no pointer to hover, Tools (More on phones) opens the timer instead. */
+@media (hover: none) {
+  .pomodoro-badge.is-tucked {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pomodoro-badge {
+    transition: none;
+  }
 }
 
 /* ---------- version history ---------- */

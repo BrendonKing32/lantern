@@ -56,6 +56,13 @@ export function withDurations(timer: Timer, durations: Durations): Timer {
   return { ...timer, remaining: durations[timer.interval] * 60_000, deadline: null };
 }
 
+/** Ctrl+Alt+O (⌘⌥O on a Mac) opens or closes the timer, alongside Lantern's other Ctrl+Alt shortcuts. */
+export function isPomodoroShortcut(e: Pick<KeyboardEvent, "code" | "key" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): boolean {
+  // On a Mac, Option changes e.key (⌥O types “ø”), so match the physical key too.
+  const isO = e.code === "KeyO" || e.key.toLowerCase() === "o";
+  return isO && e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey);
+}
+
 export function displayTime(milliseconds: number): string {
   const seconds = Math.ceil(milliseconds / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
