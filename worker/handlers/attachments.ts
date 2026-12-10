@@ -132,16 +132,22 @@ async function ownerProjectId(env: Env, owner: Owner): Promise<string> {
   return row.project_id;
 }
 
-async function findAttachment(env: Env, id: string): Promise<Attachment> {
-  const row = await env.DB.prepare(
-    `SELECT ${ATTACHMENT_COLS} FROM attachments a
-      WHERE a.id = ? AND a.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
+/**
+ * SQL for an attachment (aliased `a`) that can be opened: its novel, and its Story Guide entry
+ * or its scene's chapter, aren't in Trash.
+ */
+export const VISIBLE_ATTACHMENT = `a.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
         AND (a.entry_id IS NULL OR EXISTS (SELECT 1 FROM bible_entries b
           WHERE b.id = a.entry_id AND b.project_id = a.project_id AND b.deleted_at IS NULL))
         AND (a.scene_id IS NULL OR EXISTS (SELECT 1 FROM scenes s
           WHERE s.id = a.scene_id AND s.project_id = a.project_id
             AND (s.chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters c
-              WHERE c.id = s.chapter_id AND c.project_id = s.project_id AND c.deleted_at IS NULL))))`,
+              WHERE c.id = s.chapter_id AND c.project_id = s.project_id AND c.deleted_at IS NULL))))`;
+
+async function findAttachment(env: Env, id: string): Promise<Attachment> {
+  const row = await env.DB.prepare(
+    `SELECT ${ATTACHMENT_COLS} FROM attachments a
+      WHERE a.id = ? AND ${VISIBLE_ATTACHMENT}`,
   ).bind(id).first<AttachmentRow>();
   if (!row) throw new HttpError(404, "Attachment not found");
   return toAttachment(row);

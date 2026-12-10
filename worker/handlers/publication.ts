@@ -2,6 +2,7 @@ import { DEFAULT_PUBLICATION, MATTER_PAGES, PRINT_TRIMS, type Publication } from
 import { requireProject } from "../db";
 import { body, HttpError, json, type Handler } from "../http";
 import type { Env } from "../env";
+import { VISIBLE_ATTACHMENT } from "./attachments";
 
 const columns = [...MATTER_PAGES.map((page) => page.id), "author", "series", "language", "trim", "cover_id"] as const;
 
@@ -47,10 +48,13 @@ export const savePublication: Handler = async (req, env, p) => {
   if (b.cover_id !== null) {
     if (typeof b.cover_id !== "string") throw new HttpError(400, "Choose a cover image or no cover.");
     const cover = await env.DB.prepare(
-      `SELECT id FROM attachments WHERE id = ? AND project_id = ?
-       AND content_type IN ('image/jpeg', 'image/png')`,
+      `SELECT a.id FROM attachments a WHERE a.id = ? AND a.project_id = ?
+       AND a.content_type IN ('image/jpeg', 'image/png') AND ${VISIBLE_ATTACHMENT}`,
     ).bind(b.cover_id, p.id).first();
-    if (!cover) throw new HttpError(400, "Choose a JPEG or PNG attachment from this novel for the cover.");
+    // An image whose Story Guide entry or chapter is in Trash can't be opened, so it can't be exported.
+    if (!cover) {
+      throw new HttpError(400, "Choose a JPEG or PNG attached to this novel for the cover. The selected image may be in Trash with its Story Guide entry or chapter.");
+    }
   }
   const values = columns.map((column) => b[column]);
   // The insert and update each claim the read version in one SQL statement.

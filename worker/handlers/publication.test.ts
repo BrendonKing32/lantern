@@ -69,6 +69,22 @@ describe("publication settings", () => {
     expect(await (await read()).json()).toMatchObject({ cover_id: null });
   });
 
+  it("refuses a cover that is in Trash with its Story Guide entry or chapter", async () => {
+    attachment("cover", "p", "image/png");
+    db.raw.exec(`INSERT INTO scenes (id, project_id, chapter_id, title, position, created_at, updated_at)
+        VALUES ('scene', 'p', 'c', 'Harbour', 0, 'today', 'today');
+      INSERT INTO attachments (id, project_id, scene_id, name, content_type, bytes, position, created_at, updated_at)
+        VALUES ('scene-cover', 'p', 'scene', 'Cover', 'image/jpeg', 10, 0, 'today', 'today');`);
+    db.raw.exec("UPDATE bible_entries SET deleted_at = 'today' WHERE id = 'entry'; UPDATE chapters SET deleted_at = 'today' WHERE id = 'c';");
+    for (const cover_id of ["cover", "scene-cover"]) {
+      await expect(save({ ...DEFAULT_PUBLICATION, cover_id })).rejects.toMatchObject({ status: 400 });
+    }
+    // Back out of Trash, the same images can be chosen again.
+    db.raw.exec("UPDATE bible_entries SET deleted_at = NULL WHERE id = 'entry'; UPDATE chapters SET deleted_at = NULL WHERE id = 'c';");
+    const saved = await (await save({ ...DEFAULT_PUBLICATION, cover_id: "scene-cover" })).json() as Publication;
+    expect(saved.cover_id).toBe("scene-cover");
+  });
+
   it("keeps settings through deletion and restoration but refuses deleted-project access", async () => {
     await save({ ...DEFAULT_PUBLICATION, copyright: "My rights" });
     db.raw.exec("UPDATE projects SET deleted_at = 'today' WHERE id = 'p'");

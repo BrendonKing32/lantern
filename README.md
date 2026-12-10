@@ -856,11 +856,13 @@ app and private API protected.
   These optional Markdown pages are not chapters and do not count toward writing totals.
   Save the publication author, series, language tag and print trim there too. Choose an EPUB
   cover from JPEG/PNG attachments already on a **Story Guide** entry or scene card: only that
-  selected image will be published, never its private caption or other research.
+  selected image will be published, never its private caption or other research. An image
+  whose **Story Guide** entry or chapter is in Trash can't be the cover: restore it from Trash
+  or choose another.
   Loading and saving settings need a connection. A stale save keeps your form text and asks
   you to reopen **Export** to load the other device's version. Closing with unsaved changes
-  asks before discarding them. Nightly backups preserve these settings and pages;
-  **Download everything** and manuscript import do not include publication data yet.
+  asks before discarding them. Nightly backups and **Download everything** keep these settings
+  and pages, and restoring a novel from its ZIP brings them back.
   For the current novel's EPUB or PDF, choose **Include saved publication pages and settings**.
   EPUB puts the cover and front matter before the story, and acknowledgements and author page
   after it, with saved author, series and language metadata. Ordinary exports and milestone
