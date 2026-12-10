@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import type { TextAnchor } from "../../shared/anchors";
 import type { SharedProject } from "../../shared/types";
@@ -172,11 +172,15 @@ export function PublicShareView({ token }: Props) {
     if ("error" in chosen.selection) { setPassageStatus(chosen.selection.error); return; }
     setPassage(chosen.selection.anchor);
     setPassageStatus("");
-    window.setTimeout(() => {
-      passageRef.current?.scrollIntoView({ block: "center" });
-      passageRef.current?.focus();
-    }, 0);
   };
+
+  // Take the reader to the comment box as the passage form appears. Done as the form is drawn,
+  // not on a timer: a late focus would move typing already under way (their name, say) into it.
+  useLayoutEffect(() => {
+    if (!passage) return;
+    passageRef.current?.scrollIntoView({ block: "center" });
+    passageRef.current?.focus();
+  }, [passage]);
 
   const sendPassage = async (event: FormEvent) => {
     event.preventDefault();
