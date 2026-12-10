@@ -801,7 +801,8 @@ app and private API protected.
   are kept without those links, with a preview warning.
   The nightly backup keeps History, milestones and AI drafts.
   Older ZIPs keep their stored final newlines and cannot recover sent-letter copies; the preview
-  warns about this. Missing files or text stop the restore rather than silently dropping work.
+  warns about this. Missing files or text stop that novel's restore rather than silently dropping
+  work; other healthy novels in the ZIP can still be selected.
   The ZIP can expand to at most 64 MB on this device; the restore request (including base64
   attachments) must also fit in 64 MB. Manuscripts are limited to 500 chapters, 20 MB of text,
   and 5 MB per chapter, with up to 5,000 items per other metadata list.

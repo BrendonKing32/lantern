@@ -93,7 +93,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
   const novels = parsed?.kind === "split" ? parsed.novels ?? [] : [];
   const pickNovel = (index: number) => {
     const novel = novels[index];
-    if (!novel || parsed?.kind !== "split") return;
+    if (!novel || novel.error || parsed?.kind !== "split") return;
     const next: ParsedFile = { ...parsed, title: novel.title, acts: novel.acts, restore: novel.restore, warnings: novel.warnings ?? [] };
     setParsed(next);
     setOpened(null);
@@ -186,9 +186,15 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
               <label className="import-field">Novel
                 <select disabled={busy} value={novels.findIndex((n) => parsed?.kind === "split" && n.acts === parsed.acts)}
                   onChange={(e) => pickNovel(Number(e.target.value))}>
-                  {novels.map((n, i) => <option key={i} value={i}>{n.title}</option>)}
+                  {novels.map((n, i) => <option key={i} value={i} disabled={!!n.error}>{n.title}{n.error ? " (can't restore)" : ""}</option>)}
                 </select>
               </label>
+            )}
+            {novels.some((n) => n.error) && (
+              <details className="import-details">
+                <summary>Novels that can't be restored ({novels.filter((n) => n.error).length})</summary>
+                <ul>{novels.filter((n) => n.error).map((n, i) => <li key={i}>{n.title}: {n.error}</li>)}</ul>
+              </details>
             )}
             {!project && (
               <label className="import-field">Novel title

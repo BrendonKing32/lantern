@@ -7,6 +7,8 @@ This extension restores one novel at a time from the shelf ZIP, as a **new novel
 
 - Read and validate `lantern.json` and referenced files on the device. A manifest is
   authoritative: malformed or unsupported backups fail rather than importing a partial book.
+  A damaged novel is unavailable with its reason in the preview; other healthy novels in
+  the same ZIP can still be restored.
 - Preview the novel and record counts. Keep chapter order and text fixed during restore,
   so scene and note anchors still refer to the same passages. The new novel can be renamed.
 - Restore project settings, acts (including empty acts), chapter metadata, Story Guide,

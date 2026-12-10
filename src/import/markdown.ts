@@ -102,12 +102,17 @@ export function parseMarkdownZip(data: Uint8Array, fileName: string): ParsedFile
   const number = /^\d+\s+/;
   const manifests = Object.keys(files).filter((name) => /(^|\/)lantern\.json$/.test(name));
   if (manifests.length) {
-    const novels = manifests.map((name) => {
+    const novels: NonNullable<Extract<ParsedFile, { kind: "split" }>["novels"]> = manifests.map((name) => {
       try { return readBackup(files, name); } catch (e) {
-        throw new ImportFileError(e instanceof Error ? e.message : "The backup couldn't be read. Download it again.");
+        return {
+          title: name.split("/").slice(-2, -1)[0] ?? titleFromName(fileName),
+          acts: [], error: e instanceof Error ? e.message : "The backup couldn't be read. Download it again.",
+        };
       }
     });
-    return { kind: "split", ...novels[0], novels };
+    const first = novels.find((novel) => !novel.error);
+    if (!first) throw new ImportFileError(novels[0].error);
+    return { kind: "split", ...first, warnings: first.warnings ?? [], novels };
   }
   if (lantern.length) {
     // Novels in the order the zip lists them (the shelf's), not by name.

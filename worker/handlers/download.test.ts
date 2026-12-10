@@ -347,6 +347,7 @@ describe("Download everything", () => {
 
     it("supports older ZIPs with a warning and rejects broken manifests or missing files", async () => {
       const zip = await files(await download());
+      delete zip["The Lamplighter 2/lantern.json"];
       const path = "The Lamplighter/lantern.json";
       const manifest = JSON.parse(strFromU8(zip[path]));
       const legacy = { ...structuredClone(manifest), format_version: 1 };
@@ -366,6 +367,17 @@ describe("Download everything", () => {
       manifest.attachments[0].file = "../The Lamplighter 2/lantern.json";
       zip[path] = strToU8(JSON.stringify(manifest));
       expect(() => readImportFile("path.zip", zipSync(zip))).toThrow("invalid path");
+    });
+
+    it("still lets a healthy novel restore when another novel in the ZIP is damaged", async () => {
+      bucket.objects.delete("projects/p/attachments/at1");
+      const parsed = readImportFile("backup.zip", new Uint8Array(await (await download()).arrayBuffer()));
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      expect(parsed.title).toBe("The Lamplighter");
+      expect(parsed.restore.project.id).toBe("q");
+      expect(parsed.novels?.[0].error).toContain("missing");
+      expect(parsed.novels?.[1].error).toBeUndefined();
+      expect((await restore(parsed.restore)).status).toBe(201);
     });
 
     it("bounds ZIP expansion before decompressing an oversized member", () => {

@@ -28,7 +28,7 @@ export type ParsedFile =
     warnings: ImportWarning[];
     restore?: RestoreBackup;
     /** Every novel in a zip from Download everything; `title` and `acts` are the first one's. */
-    novels?: { title: string; acts: ImportAct[]; restore?: RestoreBackup; warnings?: ImportWarning[] }[];
+    novels?: { title: string; acts: ImportAct[]; restore?: RestoreBackup; warnings?: ImportWarning[]; error?: string }[];
   };
 
 const SCENE_BREAK = "***";
