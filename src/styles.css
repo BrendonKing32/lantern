@@ -2072,6 +2072,66 @@ dialog[open]::backdrop {
 .analytics-chapters li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; border-top: 1px solid var(--rule); padding: 0.35rem 0; }
 .analytics-chapters li span { color: var(--text-faint); font-size: 0.78rem; }
 
+.revision-pass {
+  width: min(100% - 2rem, 76rem);
+  margin: 1.5rem auto;
+  color: var(--page-text);
+}
+.revision-pass-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.revision-pass-head h2 { margin: 0; font: 500 1.35rem/1.2 var(--font-prose); }
+.revision-pass-head p { margin: 0.35rem 0 0; color: var(--text-faint); }
+.revision-pass-empty { color: var(--text-faint); padding: 1rem 0; }
+.revision-pass-chapter {
+  margin-top: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--night);
+}
+.revision-pass-chapter > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid var(--rule);
+}
+.revision-pass-chapter > header span { color: var(--text-faint); font-size: 0.78rem; }
+.revision-pass-items { list-style: none; margin: 0; padding: 0 0.85rem; }
+.revision-pass-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.revision-pass-item:last-child { border-bottom: 0; }
+.revision-pass-item-copy { min-width: 0; }
+.revision-pass-item-copy p { margin: 0 0 0.35rem; }
+.revision-pass-item-kind { font-size: 0.8rem; font-weight: 600; }
+.revision-pass-item-kind span,
+.revision-pass-item-context { color: var(--text-faint); font-weight: 400; }
+.revision-pass-item-context,
+.revision-pass-item-quote,
+.revision-pass-item-suggestion { font-size: 0.85rem; }
+.revision-pass-item-quote { color: var(--text-soft); font-family: var(--font-prose); }
+.revision-pass-item-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
+.revision-pass-item-suggestion { color: var(--text-faint); }
+.revision-pass-item-actions { display: flex; flex: 0 0 auto; gap: 0.35rem; }
+.revision-done { color: var(--sage); font-size: 0.8rem !important; }
+@media (max-width: 700px) {
+  .revision-pass { width: calc(100% - 1rem); }
+  .revision-pass-head { align-items: flex-start; }
+  .revision-pass-item { flex-direction: column; }
+  .revision-pass-item-actions { flex-wrap: wrap; }
+}
+
 @media (max-width: 700px) {
   .analytics { width: calc(100% - 1rem); }
   .analytics-head { align-items: flex-start; }

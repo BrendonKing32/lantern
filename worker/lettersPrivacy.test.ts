@@ -76,7 +76,9 @@ describe("letter privacy", () => {
     await server.close();
 
     // The checks.
-    checks.chapter.mockResolvedValue({});
+    checks.chapter.mockResolvedValue({
+      summary: "Consistent.", findings: [], entries_checked: [], model: "test", cost_usd: 0, checked_at: timestamp,
+    });
     checks.book.mockResolvedValue({
       call: { reservedUsd: 0 }, chapters: 1, words: 3,
       finish: async () => ({ checked_at: timestamp }),

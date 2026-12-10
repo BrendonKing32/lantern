@@ -32,6 +32,7 @@ import {
   type Milestone,
   type MilestoneChapter,
   type ProjectAnalytics,
+  type RevisionPass,
   type ProjectDetail,
   type ProjectSummary,
   type Submission,
@@ -345,6 +346,8 @@ export const bibleEntryDraft: Check<BibleEntryDraft> = object({
 });
 
 export const checkResult: Check<CheckResult> = object({
+  check_id: optional(string),
+  done_findings: optional(array(number)),
   summary: string,
   findings: array(
     object({
@@ -362,6 +365,8 @@ export const checkResult: Check<CheckResult> = object({
 });
 
 export const bookCheckResult: Check<BookCheckResult> = object({
+  check_id: optional(string),
+  done_findings: optional(array(number)),
   summary: string,
   findings: array(
     object({
@@ -445,6 +450,29 @@ export const projectAnalytics: Check<ProjectAnalytics> = object({
   })),
   weekday: array(object({ period: number, words: number, revised: number, saves: number })),
   hours: array(object({ period: number, words: number, revised: number, saves: number })),
+});
+
+export const revisionPass: Check<RevisionPass> = object({
+  items: array(tagged("kind", {
+    note: object({
+      kind: literal("note"), id: string, chapter_id: string, chapter_title: string, quote: string,
+      body: string, author: literal("writer", "claude"), created_at: string,
+    }),
+    feedback: object({
+      kind: literal("feedback"), feedback_kind: literal("chapter", "passage"), id: string,
+      chapter_id: string, chapter_title: string, reader_name: string, body: string, quote: nullable(string),
+      share_label: string, created_at: string,
+    }),
+    finding: object({
+      kind: literal("finding"), check_id: string, check_type: literal("chapter", "book"),
+      finding_index: number, finding_kind: string, chapter_id: string, chapter_title: string,
+      quote: string, detail: string, suggestion: string, created_at: string,
+    }),
+    draft: object({
+      kind: literal("draft"), id: string, chapter_id: string, chapter_title: string,
+      version: number, word_count: number, updated_at: string, created_at: string,
+    }),
+  })),
 });
 
 export const goal = object({ daily_goal: nullable(number) });

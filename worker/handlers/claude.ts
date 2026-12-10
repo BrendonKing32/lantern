@@ -6,6 +6,7 @@ import { chapterKey, getChapterRow, MAX_CHAPTER_BYTES, requireProject } from "..
 import { body, HttpError, json, newId, type Handler } from "../http";
 import { BIBLE_COLS, toEntry, type BibleRow } from "./bible";
 import { chapterSceneContext, loadSceneContext } from "../sceneContext";
+import { doneFindingIndexes } from "./revisionPass";
 
 export const getAiStatus: Handler = async (_req, env) => json(await aiStatus(env));
 
@@ -63,7 +64,18 @@ export const checkChapterHandler: Handler = async (req, env, p) => {
     scenes: context.own,
     neighbours: context.neighbours,
   });
-  return json(result);
+  const checkId = newId();
+  const saved = { ...result, check_id: checkId, done_findings: [] };
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO chapter_checks (id, project_id, chapter_id, result, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).bind(checkId, row.project_id, row.id, JSON.stringify(saved), result.checked_at),
+    env.DB.prepare(
+      `DELETE FROM revision_check_done WHERE project_id = ? AND check_id IN
+       (SELECT id FROM chapter_checks WHERE chapter_id = ? AND id != ?)`,
+    ).bind(row.project_id, row.id, checkId),
+  ]);
+  return json(saved);
 };
 
 // Suggest a story-bible note from a passage the author chose in a chapter.
@@ -143,10 +155,17 @@ export const checkBook: Handler = async (req, env, p) => {
     const tick = setInterval(() => void send({ type: "progress", seconds: Math.round((Date.now() - started) / 1000) }), 10_000);
     try {
       const result = await prepared.finish();
-      await env.DB.prepare("INSERT INTO book_checks (id, project_id, result, created_at) VALUES (?, ?, ?, ?)")
-        .bind(newId(), p.id, JSON.stringify(result), result.checked_at)
-        .run();
-      await send({ type: "result", result });
+      const checkId = newId();
+      const saved = { ...result, check_id: checkId, done_findings: [] };
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO book_checks (id, project_id, result, created_at) VALUES (?, ?, ?, ?)")
+          .bind(checkId, p.id, JSON.stringify(saved), result.checked_at),
+        env.DB.prepare(
+          `DELETE FROM revision_check_done WHERE project_id = ? AND check_id IN
+           (SELECT id FROM book_checks WHERE project_id = ? AND id != ?)`,
+        ).bind(p.id, p.id, checkId),
+      ]);
+      await send({ type: "result", result: saved });
     } catch (e) {
       const err = e instanceof AiError ? e : new AiError(500, "Something went wrong checking the book.", "unknown");
       if (!(e instanceof AiError)) console.error(e);
@@ -164,8 +183,10 @@ export const checkBook: Handler = async (req, env, p) => {
 
 export const lastBookCheck: Handler = async (_req, env, p) => {
   await requireProject(env, p.id);
-  const row = await env.DB.prepare("SELECT result FROM book_checks WHERE project_id = ? ORDER BY created_at DESC LIMIT 1")
+  const row = await env.DB.prepare("SELECT id, result FROM book_checks WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
     .bind(p.id)
-    .first<{ result: string }>();
-  return json(row ? (JSON.parse(row.result) as BookCheckResult) : null);
+    .first<{ id: string; result: string }>();
+  if (!row) return json(null);
+  const result = JSON.parse(row.result) as BookCheckResult;
+  return json({ ...result, check_id: row.id, done_findings: await doneFindingIndexes(env, p.id, row.id) });
 };

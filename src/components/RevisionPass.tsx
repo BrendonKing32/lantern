@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { RevisionPassItem } from "../../shared/types";
+import { api, describeError } from "../api";
+
+interface Props {
+  projectId: string;
+  offline: boolean;
+  onOpenChapter: (chapterId: string) => void;
+  onOpenQuote: (chapterId: string, quote: string) => Promise<boolean>;
+}
+
+function itemLabel(item: RevisionPassItem): string {
+  switch (item.kind) {
+    case "note":
+      return item.author === "claude" ? "Claude note" : "Margin note";
+    case "feedback":
+      return `${item.reader_name || "Reader"} · ${item.share_label}`;
+    case "finding":
+      return item.finding_kind.replaceAll("_", " ");
+    case "draft":
+      return "AI draft";
+  }
+}
+
+function itemText(item: RevisionPassItem): string {
+  switch (item.kind) {
+    case "note":
+    case "feedback":
+      return item.body;
+    case "finding":
+      return item.detail;
+    case "draft":
+      return `Version ${item.version} · ${item.word_count.toLocaleString()} words`;
+  }
+}
+
+function itemDate(item: RevisionPassItem): string {
+  return new Date(item.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+function keyOf(item: RevisionPassItem): string {
+  if (item.kind === "finding") return `${item.check_id}:${item.finding_index}`;
+  return `${item.kind}:${item.id}`;
+}
+
+export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }: Props) {
+  const [items, setItems] = useState<RevisionPassItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const result = await api.revisionPass(projectId);
+      setItems(result.items);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setLoaded(true);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!offline) void load();
+  }, [load, offline]);
+
+  const groups = useMemo(() => {
+    const grouped = new Map<string, { title: string; items: RevisionPassItem[] }>();
+    for (const item of items) {
+      const group = grouped.get(item.chapter_id) ?? { title: item.chapter_title, items: [] };
+      group.items.push(item);
+      grouped.set(item.chapter_id, group);
+    }
+    return [...grouped.entries()];
+  }, [items]);
+
+  const open = async (item: RevisionPassItem) => {
+    const quote = item.kind === "note" || item.kind === "finding" || item.kind === "feedback" ? item.quote : null;
+    if (quote) {
+      if (!(await onOpenQuote(item.chapter_id, quote))) onOpenChapter(item.chapter_id);
+    } else {
+      onOpenChapter(item.chapter_id);
+    }
+  };
+
+  const markDone = async (item: Exclude<RevisionPassItem, { kind: "draft" }>) => {
+    const key = keyOf(item);
+    if (busy) return;
+    setBusy(key);
+    setError(null);
+    try {
+      if (item.kind === "note" || (item.kind === "feedback" && item.feedback_kind === "passage")) {
+        await api.updateNote(item.id, { resolved: true });
+      } else if (item.kind === "feedback") {
+        await api.resolveShareComment(projectId, item.id, true);
+      } else {
+        await api.updateRevisionFinding(projectId, item.check_id, item.finding_index, true);
+      }
+      setItems((current) => current.filter((entry) => keyOf(entry) !== key));
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (offline) return <div className="screen-message">Revision pass needs a connection. Reconnect and try again.</div>;
+  if (!loaded && !error) return <div className="screen-message">Loading revision items…</div>;
+
+  return (
+    <section className="revision-pass" aria-labelledby="revision-pass-title">
+      <header className="revision-pass-head">
+        <div>
+          <h2 id="revision-pass-title">Revision pass</h2>
+          <p>Open notes, reader feedback, check findings and AI drafts, gathered by chapter.</p>
+        </div>
+        <button className="btn btn-quiet" onClick={() => void load()} disabled={!!busy}>Refresh</button>
+      </header>
+      {error && <p className="history-note history-error" role="alert">Revision items didn't load or update. {error}</p>}
+      {loaded && !error && items.length === 0 && (
+        <p className="revision-pass-empty">Nothing is waiting for revision.</p>
+      )}
+      <div className="revision-pass-chapters">
+        {groups.map(([chapterId, group]) => (
+          <section className="revision-pass-chapter" key={chapterId} aria-labelledby={`revision-chapter-${chapterId}`}>
+            <header>
+              <button className="btn btn-quiet" id={`revision-chapter-${chapterId}`} onClick={() => onOpenChapter(chapterId)}>
+                {group.title}
+              </button>
+              <span>{group.items.length} {group.items.length === 1 ? "item" : "items"}</span>
+            </header>
+            <ul className="revision-pass-items">
+              {group.items.map((item) => {
+                const key = keyOf(item);
+                return (
+                  <li className="revision-pass-item" key={key}>
+                    <div className="revision-pass-item-copy">
+                      <p className="revision-pass-item-kind">{itemLabel(item)} <span>· {itemDate(item)}</span></p>
+                      {item.kind === "feedback" && item.feedback_kind === "chapter" && <p className="revision-pass-item-context">Whole-chapter comment</p>}
+                      {item.kind === "finding" && item.quote && <p className="revision-pass-item-quote">“{item.quote}”</p>}
+                      {item.kind === "note" && item.quote && <p className="revision-pass-item-quote">“{item.quote}”</p>}
+                      {item.kind === "feedback" && item.quote && <p className="revision-pass-item-quote">“{item.quote}”</p>}
+                      <p className="revision-pass-item-detail">{itemText(item)}</p>
+                      {item.kind === "finding" && item.suggestion && <p className="revision-pass-item-suggestion">{item.suggestion}</p>}
+                    </div>
+                    <div className="revision-pass-item-actions">
+                      <button className="btn btn-quiet" onClick={() => void open(item)}>
+                        {item.kind === "draft" ? "Review draft" : item.quote ? "Open passage" : "Open chapter"}
+                      </button>
+                      {item.kind !== "draft" && (
+                        <button className="btn btn-quiet" onClick={() => void markDone(item)} disabled={!!busy}>
+                          {busy === key ? "Saving…" : "Mark done"}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}

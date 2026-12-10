@@ -187,11 +187,13 @@ function ChapterCheck({
   status,
   canRun,
   limitReached,
+  offline,
   loadStatus,
   onBusy,
   onEntryCreated,
 }: Props & Shared) {
   const [result, setResult] = useState<CheckResult | null>(() => savedResult(chapter.id));
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState<Set<number>>(new Set());
@@ -201,6 +203,24 @@ function ChapterCheck({
   const [addedEntries, setAddedEntries] = useState<Record<number, string>>({});
   const [draftError, setDraftError] = useState<string | null>(null);
   const earlier = useMemo(() => chapters.slice(0, chapters.findIndex((c) => c.id === chapter.id)), [chapters, chapter.id]);
+
+  useEffect(() => {
+    if (offline) return;
+    let active = true;
+    api.lastChapterCheck(chapter.id).then((saved) => {
+      if (!active || !saved) return;
+      setResult(saved);
+      try {
+        localStorage.setItem(resultKey(chapter.id), JSON.stringify(saved));
+      } catch {
+        /* only a convenience */
+      }
+      setHistoryError(null);
+    }).catch((e) => {
+      if (active) setHistoryError(describeError(e));
+    });
+    return () => { active = false; };
+  }, [chapter.id, offline]);
 
   const preview = useMemo(() => {
     const text = controls.current?.text() ?? "";
@@ -344,6 +364,7 @@ function ChapterCheck({
           {error}
         </p>
       )}
+      {historyError && <p className="history-note history-error" role="alert">The saved chapter check didn't load. {historyError}</p>}
       {draftError && (
         <p className="history-note history-error" role="alert">
           {draftError}
@@ -374,6 +395,7 @@ function ChapterCheck({
                   {missing.has(i) && <p className="history-note">That passage isn't in the chapter any more.</p>}
                   <p className="finding-text">{f.explanation}</p>
                   {f.suggestion && <p className="finding-fix">{f.suggestion}</p>}
+                  {result.done_findings?.includes(i) && <p className="revision-done">Marked done in Revision pass.</p>}
                   {f.kind === "new_fact" && (
                     addedEntries[i] ? (
                       <p className="entry-draft-added" role="status">Added “{addedEntries[i]}” to the story guide.</p>
@@ -665,6 +687,7 @@ function BookCheck({
                     {missing.has(i) && <p className="history-note">That passage isn't in the chapter any more.</p>}
                     <p className="finding-text">{f.explanation}</p>
                     {f.suggestion && <p className="finding-fix">{f.suggestion}</p>}
+                    {result.done_findings?.includes(i) && <p className="revision-done">Marked done in Revision pass.</p>}
                   </li>
                 );
               })}

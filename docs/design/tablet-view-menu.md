@@ -1,7 +1,7 @@
 # One-row desk bar on tablets in portrait: implementation spec
 
 On an iPad in landscape the desk bar is one row (the theme menu moved into **More** and the
-buttons sit closer). In portrait it still drops onto two rows: the seven views sit in a switch
+buttons sit closer). In portrait it still drops onto two rows: the views sit in a switch
 that is wider than the screen leaves room for. This spec replaces the switch with a **View** menu
 wherever it can't fit, so the bar is one row on every common tablet size.
 
@@ -17,14 +17,14 @@ Widths measured in Chromium with Instrument Sans loaded, Write view, after the c
 | Piece | Width |
 |---|---|
 | **Chapters** (drawer widths, 1024px and below) | 87px |
-| View switch (seven views) | 574px |
+| View switch (seven views, before Revision pass) | 574px |
 | **Search**, **Focus**, **Tools**, **More** | 285px |
 | Bar padding and gaps | about 40px |
 
-So the switch fits when the bar has about 990px (drawer widths, with **Chapters**) or about 900px
-(sidebar widths, without it):
+Before Revision pass, the seven-view switch fit when the bar had about 990px (drawer widths, with
+**Chapters**) or about 900px (sidebar widths, without it):
 
-| Screen | Bar width | Today |
+| Screen | Bar width | Before the View menu |
 |---|---|---|
 | iPad mini portrait, 744×1133 | 744px | wraps |
 | iPad Air 11" / iPad portrait, 820×1180 | 820px | wraps |
@@ -40,7 +40,8 @@ above.
 ## 2. Decisions
 
 1. **One View menu in place of the switch, where the switch can't fit.** It replaces the switch
-   at `(min-width: 601px) and (max-width: 999px), (min-width: 1025px) and (max-width: 1169px)`.
+   at `(min-width: 601px) and (max-width: 1299px)`. Revision pass adds a view, so this wider
+   range keeps the switch from wrapping at smaller laptop widths.
    Keep that query in one constant beside `THEME_IN_MORE` in `ProjectView.tsx`, with a matching
    comment in `styles.css`. Wider screens keep the switch, so the iPad Air landscape bar and the
    desktop bar don't change. Phones (600px and below) keep the views under **More**, as they do
@@ -93,7 +94,7 @@ above.
   - Choose **Story Guide** from the menu: the Story Guide opens, the button reads **Story Guide**,
     the menu is closed. Opening **Tools** while the menu is open closes it. Escape closes it and
     focuses its button.
-  - At 1180×820 and 1280×800: the switch is shown and there is no View menu.
+  - At 1300×800 and 1440×900: the switch is shown and there is no View menu.
   - At 390×844 (phone): the views are still under **More**.
 - **Vitest** (`ProjectView.test.tsx`), if the existing tests can stub `matchMedia`: the button's
   accessible name follows the view, and reads **View** with no item pressed while **Search** is

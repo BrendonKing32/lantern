@@ -206,6 +206,8 @@ export const api = {
   deleteEntry: (id: string) => request(schema.ok, "DELETE", `/api/bible/${id}`),
   checkChapter: (chapterId: string, content: string) =>
     request(schema.checkResult, "POST", `/api/chapters/${chapterId}/check`, { content }),
+  lastChapterCheck: (chapterId: string) =>
+    request(nullable(schema.checkResult), "GET", `/api/chapters/${chapterId}/check`),
   draftBibleEntry: (chapterId: string, content: string, quote: string) =>
     request(schema.bibleEntryDraft, "POST", `/api/chapters/${chapterId}/draft-entry`, { content, quote }),
   lastBookCheck: (projectId: string) =>
@@ -215,6 +217,10 @@ export const api = {
   stats: () => request(schema.stats, "GET", `/api/stats?today=${localDay()}`),
   projectAnalytics: (projectId: string) =>
     request(schema.projectAnalytics, "GET", `/api/projects/${projectId}/analytics?today=${localDay()}`),
+  revisionPass: (projectId: string) =>
+    request(schema.revisionPass, "GET", `/api/projects/${projectId}/revision-pass`),
+  updateRevisionFinding: (projectId: string, checkId: string, findingIndex: number, done: boolean) =>
+    request(schema.ok, "PATCH", `/api/projects/${projectId}/revision-pass/${checkId}`, { finding_index: findingIndex, done }),
   setGoal: (dailyGoal: number | null) => request(schema.goal, "PUT", "/api/goal", { daily_goal: dailyGoal }),
   setStreakRevision: (enabled: boolean) => request(schema.streakRevision, "PUT", "/api/streak-revision", { streak_counts_revision: enabled }),
   setTarget: (projectId: string, words: number | null, date: string | null) =>

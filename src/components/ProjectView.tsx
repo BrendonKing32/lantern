@@ -23,6 +23,7 @@ import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
+import { RevisionPass } from "./RevisionPass";
 import { SubmissionsView } from "./SubmissionsView";
 import { LinkPeek } from "./LinkPeek";
 import { loadBible } from "../sync";
@@ -46,8 +47,8 @@ import { arrangeChapters } from "../../shared/acts";
 import { splitScenes } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
-type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "submissions" | "analytics";
-const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "submissions", "analytics"];
+type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "submissions" | "analytics" | "revision";
+const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "submissions", "analytics", "revision"];
 const VIEW_LABELS = [
   ["write", "Write"],
   ["board", "Corkboard"],
@@ -56,17 +57,17 @@ const VIEW_LABELS = [
   ["bible", "Story Guide"],
   ["submissions", "Submissions"],
   ["analytics", "Analytics"],
+  ["revision", "Revision pass"],
 ] as const;
 
 /** Keep in step with the compact desk bar in styles.css. */
 const THEME_IN_MORE = "(max-width: 1439px)";
 /**
- * Where the seven views don't fit in the switch beside Search, Focus, Tools and
- * More, they go in a View menu (docs/design/tablet-view-menu.md): tablets in
- * portrait, with Chapters, and small tablets in landscape, beside the sidebar.
- * Phones keep the views under More. Keep in step with .view-menu in styles.css.
+ * Where the views don't fit in the switch beside Search, Focus, Tools and
+ * More, they go in a View menu (docs/design/tablet-view-menu.md). Phones keep
+ * the views under More. Keep in step with .view-menu in styles.css.
  */
-const VIEW_MENU = "(min-width: 601px) and (max-width: 999px), (min-width: 1025px) and (max-width: 1169px)";
+const VIEW_MENU = "(min-width: 601px) and (max-width: 1299px)";
 
 const overdueWords = (count: number) => `${count} ${count === 1 ? "reply" : "replies"} overdue`;
 
@@ -1637,6 +1638,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
                 if (milestone) setComparison({ milestone, activeText: null });
               }, (e) => alert(describeError(e)));
             }} />
+        ) : view === "revision" ? (
+          <RevisionPass
+            projectId={projectId}
+            offline={offline || disconnected}
+            onOpenChapter={openFromBoard}
+            onOpenQuote={(id, quote) => {
+              setView("write");
+              return openQuote(id, quote);
+            }}
+          />
         ) : view === "analytics" ? (
           <AnalyticsView
             projectId={projectId}

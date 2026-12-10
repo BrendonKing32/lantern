@@ -36,10 +36,41 @@ function setup() {
   const request = (path: string) => worker.fetch(new Request(`https://lantern.test${path}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: "{}",
   }), env);
-  return { db, scene, request };
+  return { db, env, scene, request };
 }
 
 describe("timeline-aware check prompts", () => {
+  it("saves chapter check findings for the Revision pass across devices", async () => {
+    const { db, env, request } = setup();
+    try {
+      ai.chapter.mockResolvedValue({
+        text: JSON.stringify({
+          summary: "Review this passage.",
+          findings: [{ kind: "internal", quote: "Text of current.", entry: "", explanation: "Check this.", suggestion: "" }],
+        }),
+        model: "test",
+        costUsd: 0,
+        stopReason: "end_turn",
+      });
+      const created = await request("/api/chapters/current/check");
+      expect(created.status).toBe(200);
+      const result = await created.json() as { check_id: string; done_findings: number[] };
+      expect(result.check_id).toBeTruthy();
+      expect(result.done_findings).toEqual([]);
+
+      const saved = await worker.fetch(new Request("https://lantern.test/api/chapters/current/check"), env);
+      expect(await saved.json()).toMatchObject({ check_id: result.check_id, done_findings: [] });
+      const marked = await worker.fetch(new Request(`https://lantern.test/api/projects/p/revision-pass/${result.check_id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ finding_index: 0, done: true }),
+      }), env);
+      expect(marked.status).toBe(200);
+      const synced = await worker.fetch(new Request("https://lantern.test/api/chapters/current/check"), env);
+      expect(await synced.json()).toMatchObject({ check_id: result.check_id, done_findings: [0] });
+    } finally { db.raw.close(); }
+  });
+
   it("adds escaped cards to each chapter before its text, omitting blank cards, deleted chapters and other novels", async () => {
     const { db, scene, request } = setup();
     try {
