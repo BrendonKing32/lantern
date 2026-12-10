@@ -1083,7 +1083,8 @@ select {
 
 .desk-status {
   position: sticky;
-  bottom: 0;
+  /* Sits on the on-screen keyboard rather than behind it (set while one is up). */
+  bottom: var(--keyboard-inset, 0px);
   display: flex;
   gap: 1.1rem;
   align-items: center;
@@ -4223,10 +4224,27 @@ dialog[open]::backdrop {
   .page-reading .cm-content {
     caret-color: transparent;
   }
+  /* Notices and their choices stay easy to tap, keyboard up or not. */
+  .conflict-actions .btn,
+  .claude-draft-notice .btn {
+    min-height: 2.75rem;
+  }
+  .desk-status .btn.save-state {
+    min-height: 2.75rem;
+    padding: 0.45rem 0.6rem;
+    margin: -0.45rem 0;
+    color: var(--rose);
+    font-size: inherit;
+  }
   .desk-status {
     flex-wrap: wrap;
     gap: 0.4rem 0.9rem;
     padding: 0.5rem max(1rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+  /* With the keyboard up the status sits on it, so the home-bar inset doesn't apply. */
+  :root.has-keyboard .desk-status {
+    padding-bottom: 0.5rem;
+    background: var(--night);
   }
 }
 

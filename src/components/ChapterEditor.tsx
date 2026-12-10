@@ -8,8 +8,8 @@ import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved
 import { refreshChapter } from "../chapterRefresh";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
-import { basicSetup, proseExtensions } from "../editorSetup";
-import { entriesChanged, wikilinks } from "../wikilinkEditor";
+import { basicSetup, proseBehaviour, prosePresentation } from "../editorSetup";
+import { entriesChanged, wikilinkCompletion, wikilinkMarks } from "../wikilinkEditor";
 import { grammar, recheckGrammar } from "../grammar";
 import { onGrammarListsChange } from "../grammarLists";
 import { countWords } from "../../shared/wordcount";
@@ -18,7 +18,8 @@ import { splitScenes } from "../../shared/scenes";
 import { createSceneLabelCache, sceneBreakKeymap, sceneLabels, type LabelSnapshot } from "../sceneLabels";
 import { minimalChange } from "../minimalChange";
 import { findAnchor, makeAnchor, type TextAnchor } from "../../shared/anchors";
-import { noteDecorations, notesChanged } from "../noteDecorations";
+import { noteExtensions, notesChanged } from "../noteDecorations";
+import { followVisibleViewport, keyboardScrollMargin, plainTextPresentation } from "../phoneWriting";
 import { NoteLoadGate } from "../noteLoad";
 import { NotesPanel } from "./NotesPanel";
 import { revisedWords } from "../revisedWords";
@@ -76,6 +77,11 @@ interface Props {
   /** The novel the chapter belongs to, whose grammar dictionary applies. */
   projectId: string;
   readOnly: boolean;
+  /**
+   * Writing on a phone: show the markdown as the literal characters, with no styling,
+   * link marks, scene labels or note markers over the text. The text itself is untouched.
+   */
+  plainText?: boolean;
   /** Keep the line being written at the middle of the screen (focus mode). */
   typewriter?: boolean;
   /** Dim every paragraph but the one being written (focus mode). */
@@ -158,6 +164,7 @@ export function ChapterEditor({
   dialect,
   projectId,
   readOnly,
+  plainText = false,
   typewriter = false,
   dimming = false,
   controls,
@@ -264,8 +271,10 @@ export function ChapterEditor({
   const sceneSlot = useRef(new Compartment());
   // One per editor, kept across reconfigures so refreshes of the same snapshot don't split it again.
   const sceneCache = useRef(createSceneLabelCache());
+  const plainTextRef = useRef(plainText);
+  plainTextRef.current = plainText;
   const labelExtensions = () =>
-    sceneLabelsOn && sceneHost.current.labelSnapshot?.chapterId === chapterId
+    sceneLabelsOn && !plainTextRef.current && sceneHost.current.labelSnapshot?.chapterId === chapterId
       ? sceneLabels({
           snapshot: () => {
             const snapshot = sceneHost.current.labelSnapshot!;
@@ -378,19 +387,34 @@ export function ChapterEditor({
     follower.current.destroy();
     window.clearTimeout(finishedTimer.current);
   }, []);
-  const [extensions] = useState(() => [
-    readingField,
-    // Reading keeps its place while the writer types.
-    EditorView.updateListener.of((update) => { if (update.docChanged) reader.current?.map(update.changes); }),
-    ...proseExtensions,
-    wikilinks({ entries: () => linkHost.current.entries, open: (n) => linkHost.current.onOpenLink(n) }),
-    sceneBreakKeymap,
-    noteDecorations({
+  // How the text is shown: styled markdown, link marks and note markers, or (writing on a
+  // phone) the plain characters. One set of extension objects, so switching keeps their state.
+  const presentationSlot = useRef(new Compartment());
+  const [presentationParts] = useState(() => {
+    const notes = noteExtensions({
       notes: () => noteHost.current.notes,
       add: () => noteHost.current.add(),
       open: (id) => noteHost.current.open(id),
       changed: (content) => noteHost.current.changed(content),
-    }),
+    });
+    const linkHostFns = { entries: () => linkHost.current.entries, open: (n: string) => linkHost.current.onOpenLink(n) };
+    return {
+      notes: notes.core,
+      links: wikilinkCompletion(linkHostFns),
+      styled: [...prosePresentation, wikilinkMarks(linkHostFns), notes.marks],
+    };
+  });
+  const presentation = (plain: boolean) => (plain ? plainTextPresentation : presentationParts.styled);
+  const [extensions] = useState(() => [
+    readingField,
+    // Reading keeps its place while the writer types.
+    EditorView.updateListener.of((update) => { if (update.docChanged) reader.current?.map(update.changes); }),
+    ...proseBehaviour,
+    presentationParts.links,
+    sceneBreakKeymap,
+    presentationParts.notes,
+    keyboardScrollMargin,
+    presentationSlot.current.of(presentation(plainTextRef.current)),
     sceneSlot.current.of([]),
     grammarSlot.current.of(proofing(grammarOnRef.current)),
     readingSlot.current.of(readingMode(readOnlyRef.current)),
@@ -416,12 +440,29 @@ export function ChapterEditor({
     const editor = view.current;
     if (!editor) return;
     editor.dispatch({ effects: readingSlot.current.reconfigure(readingMode(readOnly)) });
-    if (readOnly) {
-      if (editor.hasFocus) editor.contentDOM.blur();
-    } else {
-      editor.focus();
-    }
+    // Edit doesn't focus the text: on a phone that would bring up the keyboard before the
+    // writer has chosen where to write. Tapping the text places the caret.
+    if (readOnly && editor.hasFocus) editor.contentDOM.blur();
   }, [readOnly]);
+  useEffect(() => {
+    const editor = view.current;
+    if (plainText) setDraftOpen(false); // nothing beside or over the text while writing on a phone
+    if (!editor) return;
+    // Only the presentation changes: the document, selection and undo history stay as they are.
+    editor.dispatch({ effects: [
+      presentationSlot.current.reconfigure(presentation(plainText)),
+      sceneSlot.current.reconfigure(labelExtensions()),
+    ] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plainText]);
+  // Keep the caret in sight when the on-screen keyboard opens, closes or resizes.
+  useEffect(() => followVisibleViewport(() => {
+    const editor = view.current;
+    if (!editor?.hasFocus) return;
+    requestAnimationFrame(() => {
+      if (editor.hasFocus) editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main.head) });
+    });
+  }), []);
   useEffect(() => {
     if (!view.current) return;
     view.current.dispatch({ effects: entriesChanged.of(null) });
@@ -1088,7 +1129,7 @@ export function ChapterEditor({
         onClose={() => setDraftOpen(false)}
       />
     )}
-    <article className={`page${readOnly ? " page-reading" : ""}`}>
+    <article className={`page${readOnly ? " page-reading" : ""}${plainText ? " page-writing" : ""}`}>
       {conflict && (
         <div className="conflict" role="alert">
           <p>
@@ -1135,6 +1176,7 @@ export function ChapterEditor({
               notesChanged.of(noteHost.current.notes),
               grammarSlot.current.reconfigure(proofing(grammarOnRef.current)),
               readingSlot.current.reconfigure(readingMode(readOnlyRef.current)),
+              presentationSlot.current.reconfigure(presentation(plainTextRef.current)),
               sceneSlot.current.reconfigure(labelExtensions()),
               typewriterSlot.current.reconfigure(typewriterExt(typewriterRef.current)),
               dimSlot.current.reconfigure(dimExt(dimmingRef.current)),

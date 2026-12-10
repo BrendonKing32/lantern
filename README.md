@@ -519,7 +519,18 @@ app and private API protected.
   your current text and lists the ones that don't. Save your writing, then accept the
   fitting edits or discard the draft. **More → AI changes** lists changes from all clients.
 - **On phones** (600px wide or less), chapters open for reading so the keyboard stays away.
-  Tap **Edit** for a quick change and **Done** to go back to reading; saving works as usual.
+  Tap **Edit** to write: the keyboard comes up only when you tap the text. While writing you see
+  the plain characters, markdown marks and `[[links]]` included, with no scene labels or note
+  markers over them, so you can tell exactly what you're changing. **Done** goes back to reading
+  and shows the formatting again. Switching keeps your place, your selection and **Undo**, and never
+  changes the text.
+  Writing on a phone uses the same saving as anywhere else: it works offline and is kept on the
+  device until it reaches the server. The status at the foot of the screen stays above the
+  keyboard and shows the real state (**Writing**, **Saving**, **Saved**, offline, signed out or
+  **Not saved**) in both modes. If another device saved the chapter first, tap **Choose a version**
+  in the status to reach the choice.
+  Turning the phone sideways shows the wider layout; turning it back returns to the mode you were in.
+  Opening another chapter starts in reading again.
   The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
 - **On tablets and smaller laptop windows**, the views are in the **View** menu at the left of the desk bar. It
   shows the view you're in, and a dot on it means submission replies are overdue.
