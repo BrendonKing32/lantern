@@ -26,6 +26,7 @@ import { AnalyticsView } from "./AnalyticsView";
 import { RevisionPass } from "./RevisionPass";
 import { SubmissionsView } from "./SubmissionsView";
 import { LinkPeek } from "./LinkPeek";
+import { followDeskBar } from "../phoneWriting";
 import { loadBible } from "../sync";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
@@ -204,10 +205,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, []);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 600px)");
-    const onChange = () => {
-      setPhone(media.matches);
-      setEditingChapter(null);
-    };
+    // Rotating a phone crosses the breakpoint; coming back keeps the mode the writer left.
+    const onChange = () => setPhone(media.matches);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
@@ -572,6 +571,22 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [projectId, selected?.id]);
   const readOnly = phone && editingChapter !== selected?.id;
   useEffect(() => setEditingChapter(null), [selected?.id]);
+  const phoneWriting = phone && editingChapter !== null && editingChapter === selected?.id;
+  useEffect(() => {
+    if (!phoneWriting) return;
+    // Writing starts with nothing over the text, from Edit or turning back to portrait while
+    // writing. Closing a panel leaves the chapter as it is.
+    setHistoryOpen(false);
+    setNotesOpen(false);
+    setCheckOpen(false);
+    setPeek(null);
+    setScenePeek(null);
+  }, [phoneWriting]);
+  const [deskBar, setDeskBar] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!phone || !deskBar) return;
+    return followDeskBar(deskBar);
+  }, [phone, deskBar]);
   useEffect(() => {
     if (view !== "scenes" && view !== "timeline") return;
     let active = true;
@@ -683,6 +698,11 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [chapterSaved]);
 
   const onStatus = useCallback((state: SaveState, detail?: string) => setSave({ state, detail }), []);
+  const showConflict = () => {
+    const notice = document.querySelector<HTMLElement>(".page .conflict");
+    notice?.querySelector<HTMLElement>(".conflict-actions button")?.focus({ preventScroll: true });
+    notice?.scrollIntoView({ block: "center" });
+  };
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   const select = useCallback((id: string) => {
@@ -1483,7 +1503,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
       <main className="desk" inert={drawerOpen}>
         <Pomodoro open={pomodoroOpen} beside={historyOpen} onOpen={openPomodoro} onClose={closePomodoro} />
-        <header className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
+        <header ref={setDeskBar} className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
           <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             Chapters
           </button>
@@ -1501,7 +1521,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             <button
               className={`btn${readOnly ? " btn-quiet" : " btn-lamp"}`}
               disabled={save.state === "loading"}
-              aria-pressed={!readOnly}
+              title={readOnly ? "Write in this chapter" : "Back to reading"}
               onClick={() => setEditingChapter(readOnly ? selected.id : null)}
             >
               {readOnly ? "Edit" : "Done"}
@@ -1775,6 +1795,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             dialect={dialect}
             projectId={projectId}
             readOnly={readOnly && !focus}
+            plainText={phone && !(readOnly && !focus)}
             typewriter={focus && typewriterOn}
             dimming={focus && dimmingOn}
             controls={editorControls}
@@ -1991,11 +2012,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
         <footer className="desk-status" aria-live="polite">
           {/* Only the chapter editor reports here; other views show their own save state. */}
-          {view === "write" && selected && (
+          {view === "write" && selected && (phone && save.state === "conflict" ? (
+            // The notice may be far up the page with the keyboard open: take the writer to it.
+            <button type="button" className={`btn btn-quiet save-state save-${save.state}`} onClick={showConflict}>
+              {STATUS_TEXT.conflict}
+            </button>
+          ) : (
             <span className={`save-state save-${save.state}`} title={save.detail}>
               {save.state === "error" && save.detail ? `Not saved: ${save.detail}` : STATUS_TEXT[save.state]}
             </span>
-          )}
+          ))}
           {view !== "write" ? (
             <span>{bookWords.toLocaleString()} words in the book</span>
           ) : (

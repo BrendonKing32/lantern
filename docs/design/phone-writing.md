@@ -80,6 +80,47 @@ the pull request instead of inventing a different design.
   text. Check a light and a dark theme. Record any browser limitations in the PR.
 - Update **Using it** in the README for the phone modes and their save behavior.
 
+### 2.3 Notes from implementation
+
+These clarify section 2 against the code; they don't change the decisions in section 1.
+
+- **What the presentation switch covers.** `ChapterEditor` keeps one CodeMirror view. Writing mode
+  on a phone swaps one compartment between the styled presentation (`prosePresentation` in
+  `src/editorSetup.ts`: syntax highlighting, heading/quote/list/scene-break line classes and
+  underline marks; the `[[link]]` marks and their click; note highlights, the note gutter and the
+  highlight click) and a plain one that only adds the `cm-plain-text` class. Scene labels are
+  switched off through their existing compartment. The markdown language, its list-continuing
+  Enter and Backspace, the formatting shortcuts, `[[` completion and the note anchors stay in both
+  modes, so behaviour and saved notes don't change, only what is drawn over the text.
+- **Breakpoint and orientation.** Most phones are wider than 600px in landscape, so turning one
+  sideways shows the tablet layout: styled and always editable, as on any wider screen. The writing
+  mode is not reset by crossing the breakpoint (it was before this step); coming back below 600px
+  on the same chapter returns to the mode the writer left. Opening another chapter still starts in
+  reading mode.
+- **Panels.** At phone widths History, **Notes**, the check, link and scene peeks and the AI draft
+  fill the screen, so none sits beside the text. Before this step they also covered the desk bar,
+  so **Edit** couldn't be reached while one was open. They now open below the bar (`--desk-bar-bottom`
+  on the root, measured by `followDeskBar` in `src/phoneWriting.ts` because larger text wraps the
+  bar), and the bar and its menus sit above an open panel, so **Chapters**, **Edit** / **Done** and
+  **More** stay in reach; the **Chapters** drawer sits above both. Entering writing mode on a phone,
+  by **Edit** or by turning back to portrait while writing, closes any open panel, and writing mode
+  closes the AI draft review. Opening one from **More** while writing is the writer's choice;
+  closing it returns to writing with the text untouched.
+- **Keyboard.** The editor follows `window.visualViewport` and sets `--keyboard-inset` on the root
+  to the part of the window the keyboard covers (0 when the browser resizes the window instead).
+  The status bar sits on the keyboard, and a CodeMirror scroll margin keeps the caret above the
+  status. Nothing changes while no keyboard is up, so desktop layout and scrolling are as before.
+- **Conflicts.** With the conflict notice possibly far above the caret, the phone status
+  **Choose a version** is a button that moves focus to **Keep what's on this screen**. The
+  existing History protection applies as before: keeping this screen's text keeps the other
+  device's text in History; switching to the other version replaces the editor (a new undo
+  history, as on desktop) and does not keep the local text in History.
+- **Edit / Done** is a single button whose label names the action, so it carries no
+  `aria-pressed`. Neither switch focuses the editor; **Done** blurs it.
+- **Browser tests** (`e2e/phone.spec.ts`) run in desktop Chromium at 390×844. It has no on-screen
+  keyboard, so the keyboard case stands in a smaller `visualViewport`. Real-device checks (iOS
+  Safari, Android Chrome, enlarged text, landscape with the keyboard up) remain manual.
+
 ## 3. Step 2: quick capture from the shelf
 
 ### 3.1 Writer's flow

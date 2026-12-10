@@ -41,7 +41,8 @@ function linkAt(view: EditorView, pos: number): string | null {
   return hit ? hit.name : null;
 }
 
-export function wikilinks(host: WikilinkHost) {
+/** Links marked in the text, and a click on one shows its entry. */
+export function wikilinkMarks(host: WikilinkHost) {
   const marks = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
@@ -69,23 +70,9 @@ export function wikilinks(host: WikilinkHost) {
     },
   });
 
-  const complete = (ctx: CompletionContext): CompletionResult | null => {
-    const before = ctx.matchBefore(/\[\[[^[\]|\n]*$/);
-    if (!before) return null;
-    const typed = before.text.slice(2);
-    const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2);
-    const options = host.entries().flatMap((e) => [
-      { label: e.name, detail: e.kind, apply: e.name + (after === "]]" ? "" : "]]") },
-      ...e.aliases.map((a) => ({ label: a, detail: `${e.name}, ${e.kind}`, apply: a + (after === "]]" ? "" : "]]") })),
-    ]);
-    if (!options.length && !typed) return null;
-    return { from: before.from + 2, options, validFor: /^[^[\]|\n]*$/ };
-  };
-
   return [
     marks,
     clicks,
-    autocompletion({ override: [complete], activateOnTyping: true, icons: false }),
     EditorView.baseTheme({
       ".cm-wikilink": {
         color: "var(--lamp)",
@@ -101,4 +88,25 @@ export function wikilinks(host: WikilinkHost) {
       },
     }),
   ];
+}
+
+/** Typing [[ suggests entries. */
+export function wikilinkCompletion(host: WikilinkHost) {
+  const complete = (ctx: CompletionContext): CompletionResult | null => {
+    const before = ctx.matchBefore(/\[\[[^[\]|\n]*$/);
+    if (!before) return null;
+    const typed = before.text.slice(2);
+    const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2);
+    const options = host.entries().flatMap((e) => [
+      { label: e.name, detail: e.kind, apply: e.name + (after === "]]" ? "" : "]]") },
+      ...e.aliases.map((a) => ({ label: a, detail: `${e.name}, ${e.kind}`, apply: a + (after === "]]" ? "" : "]]") })),
+    ]);
+    if (!options.length && !typed) return null;
+    return { from: before.from + 2, options, validFor: /^[^[\]|\n]*$/ };
+  };
+  return autocompletion({ override: [complete], activateOnTyping: true, icons: false });
+}
+
+export function wikilinks(host: WikilinkHost) {
+  return [wikilinkMarks(host), wikilinkCompletion(host)];
 }
