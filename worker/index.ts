@@ -30,6 +30,7 @@ import {
 } from "./handlers/claude";
 import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/acts";
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
+import { createCapture } from "./handlers/captures";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
 import { addReply, createSubmission, deleteReply, deleteSubmission, listSubmissions, submissionsDue, updateSubmission } from "./handlers/submissions";
 import { copyRecipients, createRecipient, deleteRecipient, listRecipients, reorderRecipients, updateRecipient } from "./handlers/recipients";
@@ -63,6 +64,7 @@ import {
   updateProject,
 } from "./handlers/projects";
 import { importManuscript } from "./handlers/imports";
+import { restoreNovel } from "./handlers/restore";
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
 import { arrangeScenes, chapterSceneLabels, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
@@ -141,6 +143,7 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/bible", createEntry],
   ["PATCH", "/api/bible/:id", updateEntry],
   ["DELETE", "/api/bible/:id", deleteEntry],
+  ["POST", "/api/projects/:id/captures", createCapture],
   ["GET", "/api/projects/:id/recipients", listRecipients],
   ["POST", "/api/projects/:id/recipients", createRecipient],
   ["PUT", "/api/projects/:id/recipients/order", reorderRecipients],
@@ -178,6 +181,7 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/chapters/:id/restore", restoreChapter],
   ["POST", "/api/projects", createProject],
   ["POST", "/api/imports", importManuscript],
+  ["POST", "/api/restores", restoreNovel],
   ["GET", "/api/projects/:id", getProject],
   ["PATCH", "/api/projects/:id", updateProject],
   ["DELETE", "/api/projects/:id", deleteProject],

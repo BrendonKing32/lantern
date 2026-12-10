@@ -55,7 +55,7 @@ async function requireEntry(env: Env, id: string): Promise<BibleEntry> {
 }
 
 // Names are matched case-insensitively, so two entries can't share one.
-async function assertNameFree(env: Env, projectId: string, names: string[], exceptId: string | null) {
+export async function assertNameFree(env: Env, projectId: string, names: string[], exceptId: string | null) {
   const { results } = await env.DB.prepare(
     "SELECT id, name, aliases FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL",
   )

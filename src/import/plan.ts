@@ -1,5 +1,6 @@
 import { countWords } from "../../shared/wordcount";
 import type { ImportComment } from "./comments";
+import type { RestoreBackup } from "../../shared/restore";
 
 export interface ImportChapter {
   title: string;
@@ -30,6 +31,7 @@ export interface ImportPlan {
   warnings: ImportWarning[];
   /** Word comments, marked in the chapter text until import (see comments.ts). */
   comments?: ImportComment[];
+  restore?: RestoreBackup;
 }
 
 export const MAX_IMPORT_CHAPTERS = 500;

@@ -262,7 +262,13 @@ const underlines = ViewPlugin.fromClass(class {
   }
 }, { decorations: (plugin) => plugin.decorations });
 
-export const formatting = [
+/** How underlined text looks; the commands work without it (plain-text writing on a phone). */
+export const formattingMarks = [
+  underlines,
+  EditorView.baseTheme({ ".cm-prose-underline": { textDecoration: "underline" } }),
+];
+
+export const formattingCommands = [
   Prec.high(keymap.of([
     { key: "Mod-b", run: toggleFormat("bold") },
     { key: "Mod-i", run: toggleFormat("italic") },
@@ -279,6 +285,6 @@ export const formatting = [
     { key: "Mod-Shift-.", run: toggleLines("quote") },
     { key: "Mod-Shift-/", run: showMarkdownReference },
   ])),
-  underlines,
-  EditorView.baseTheme({ ".cm-prose-underline": { textDecoration: "underline" } }),
 ];
+
+export const formatting = [...formattingCommands, ...formattingMarks];

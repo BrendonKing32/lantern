@@ -153,6 +153,12 @@ Cloudflare, use **Download everything** at the foot of the shelf now and then (s
 
 ### Restore
 
+To restore a novel from **Download everything**, choose **Import a manuscript** on the shelf,
+pick the ZIP, then choose the novel and press **Restore**. This creates a new copy, including
+its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients and submissions.
+It never overwrites an existing novel. See **Using it** for limits and older-ZIP compatibility.
+
+The steps below restore the whole app from the nightly backup, including History and milestones.
 Stop writing in Lantern while restoring, on every device. Choose a backup folder
 in `lantern-backups` that contains `manifest.json`, and use its name as
 `<backup-id>`. A restore has two steps: the database, then the manuscript files.
@@ -473,6 +479,23 @@ app and private API protected.
   backticks around the text instead.
 
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
+- **Quick capture:** on the shelf, at any screen size, **Quick capture** saves an idea straight into
+  a novel without opening it. Choose the novel (it never picks one for you; archived novels aren't
+  offered), then **Note** or **Scene card**, a title and optional text. A **Note** becomes a note in
+  that novel's **Story Guide**, with your title as its name; it isn't a passage note like those in
+  **Tools → Notes**, and its name can't match another entry's name or other names. A **Scene card**
+  becomes a planned card under **Unassigned** in **Scenes**, with your text as its summary, ready to
+  place in a chapter or link to a passage later. Story Guide names take up to 120 characters and
+  their text up to 200,000; scene titles take up to 200 and summaries up to 2,000. The form shows
+  the count and won't save over a limit rather than cutting your text. Capturing never changes a
+  chapter and doesn't count toward your daily words. **Saved** appears only once Lantern confirms
+  it; then **Open in Story Guide** or **Open in Scenes** takes you to it, and **Capture another**
+  starts a fresh one. Quick capture needs a connection: offline, **Save** is disabled, and nothing
+  is kept on the device. If Lantern refuses a capture (a name already in use, say), your text stays
+  in the form to fix. If the connection drops before Lantern answers, it may or may not have been
+  saved: **Try again** sends the same capture and never makes a second copy, and the text stays
+  locked until it does. If you close the page first, check **Story Guide** or **Scenes** before
+  capturing it again.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
   **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Scene labels** and grammar checking); **More**
@@ -519,7 +542,20 @@ app and private API protected.
   your current text and lists the ones that don't. Save your writing, then accept the
   fitting edits or discard the draft. **More → AI changes** lists changes from all clients.
 - **On phones** (600px wide or less), chapters open for reading so the keyboard stays away.
-  Tap **Edit** for a quick change and **Done** to go back to reading; saving works as usual.
+  Tap **Edit** to write: the keyboard comes up only when you tap the text. While writing you see
+  the plain characters, markdown marks and `[[links]]` included, with no scene labels or note
+  markers over them, so you can tell exactly what you're changing. **Done** goes back to reading
+  and shows the formatting again. Switching keeps your place, your selection and **Undo**, and never
+  changes the text.
+  Writing on a phone uses the same saving as anywhere else: it works offline and is kept on the
+  device until it reaches the server. The status at the foot of the screen stays above the
+  keyboard and shows the real state (**Writing**, **Saving**, **Saved**, offline, signed out or
+  **Not saved**) in both modes. If another device saved the chapter first, tap **Choose a version**
+  in the status to reach the choice.
+  Turning the phone sideways shows the wider layout; turning it back returns to the mode you were in.
+  Opening another chapter starts in reading again.
+  Panels such as **History** and **Notes** open below the bar, so **Chapters**, **Edit** / **Done**
+  and **More** stay in reach. Tapping **Edit** closes an open panel and leaves your writing as it was.
   The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
 - **On tablets and smaller laptop windows**, the views are in the **View** menu at the left of the desk bar. It
   shows the view you're in, and a dot on it means submission replies are overdue.
@@ -770,8 +806,8 @@ app and private API protected.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this
-  device; nothing is saved until you press **Import**. For a zip from **Download everything**, choose
-which novel to import under **Novel**. A preview shows the chapters it found: choose
+  device; nothing is saved until you press **Import**. A ZIP from **Download everything** restores
+  a whole novel instead (see below). For manuscripts, a preview shows the chapters it found: choose
   where chapters start (headings, "Chapter …" lines or page breaks), rename, merge or split
   chapters, and leave out a title page or contents. Italic, bold and scene breaks come across, and
   Word comments (with their replies) become margin notes on the passages they were attached to,
@@ -783,9 +819,26 @@ which novel to import under **Novel**. A preview shows the chapters it found: ch
   a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry,
   your scene cards and margin notes as readable lists, letters, attachments under their own
   names, and `lantern.json` with all of it as data. To bring a novel back, pick the zip in
-  **Import a manuscript** and choose the novel; its chapters, acts and titles come across.
-  History, milestones, review links and AI drafts aren't in the zip; the nightly backup keeps
-  those. It needs a connection, and unsaved writing still on a device isn't included until it syncs.
+  **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
+  press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
+  **Scenes** and their anchors, margin notes (including resolved notes and reader attribution),
+  letters, original attachments, recipients, submissions, replies and sent-letter copies.
+  You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived
+  novels stay archived. Restoration adds no daily words and lands whole or not at all; after
+  a connection failure, **Try again** retries the same restore without making a duplicate.
+  History, milestones, review links, AI drafts and attachment thumbnails aren't restored; milestone
+  names on submissions remain, without links. Follow-ups to submissions absent from the ZIP
+  are kept without those links, with a preview warning.
+  The nightly backup keeps History, milestones and AI drafts.
+  Older ZIPs keep their stored final newlines and cannot recover sent-letter copies; the preview
+  warns about this. Missing files or text stop that novel's restore rather than silently dropping
+  work; other healthy novels in the ZIP can still be selected.
+  The ZIP can expand to at most 64 MB on this device; the restore request (including base64
+  attachments) must also fit in 64 MB. Manuscripts are limited to 500 chapters, 20 MB of text,
+  and 5 MB per chapter, with up to 5,000 items per other metadata list.
+  The usual 20 MB attachment and 1 GB shelf attachment limits still apply.
+  Keep larger ZIPs and use the nightly backup restore instead.
+  It needs a connection, and unsaved writing still on a device isn't included until it syncs.
   If a chapter comes out with no text, `Empty chapters.txt` at the top of the zip lists it. Chapters
   Lantern last counted words in are listed first, under **Text missing**: open them in Lantern, and
   if they're empty there too, restore them from **History** or the nightly backup.
