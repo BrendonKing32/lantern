@@ -12,6 +12,23 @@ export interface Timeline {
 
 export interface Clash { pov: string; a: TimelineRow; b: TimelineRow }
 
+/** Scene numbers in chapter order, indexed once for all timeline rows. */
+export function sceneOrderNumbers(scenes: SceneMeta[]): Map<string, number> {
+  const byChapter = new Map<string, SceneMeta[]>();
+  for (const scene of scenes) {
+    if (!scene.chapter_id) continue;
+    const cards = byChapter.get(scene.chapter_id) ?? [];
+    cards.push(scene);
+    byChapter.set(scene.chapter_id, cards);
+  }
+  const numbers = new Map<string, number>();
+  for (const cards of byChapter.values()) {
+    cards.sort((a, b) => a.position - b.position);
+    cards.forEach((scene, index) => numbers.set(scene.id, index + 1));
+  }
+  return numbers;
+}
+
 export function findClashes(timeline: Timeline): Clash[] {
   const clashes: Clash[] = [];
   const normalized = (text: string) => text.trim().toLowerCase();

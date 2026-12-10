@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SceneMeta } from "../shared/types";
 import { DAY, parseStoryTime } from "../shared/storyTime";
-import { arrangeTimeline, findClashes } from "./timeline";
+import { arrangeTimeline, findClashes, sceneOrderNumbers } from "./timeline";
 
 function card(id: string, when: string, patch: Partial<SceneMeta> = {}): SceneMeta {
   const parsed = parseStoryTime(when);
@@ -15,6 +15,19 @@ function card(id: string, when: string, patch: Partial<SceneMeta> = {}): SceneMe
 }
 
 describe("arrangeTimeline", () => {
+  it("indexes scene numbers by position within each chapter without changing input order", () => {
+    const scenes = [
+      card("second", "Day 2", { position: 1 }),
+      card("first", "Day 1", { position: 0 }),
+      card("other-chapter", "Day 1", { chapter_id: "d", position: 0 }),
+      card("unassigned", "Day 1", { chapter_id: null }),
+    ];
+    const numbers = sceneOrderNumbers(scenes);
+    expect([numbers.get("first"), numbers.get("second"), numbers.get("other-chapter"), numbers.get("unassigned")])
+      .toEqual([1, 2, 1, undefined]);
+    expect(scenes.map((scene) => scene.id)).toEqual(["second", "first", "other-chapter", "unassigned"]);
+  });
+
   it("sorts by story time, breaks ties in reading order and marks flashbacks", () => {
     const scenes = [
       card("later", "Day 3", { position: 0 }),
