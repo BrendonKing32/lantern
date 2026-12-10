@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from "react-dom";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
-import { navigate } from "../router";
+import { navigate, type OpenItem } from "../router";
 import { forgetChapter, loadProject, loadScenes } from "../sync";
 import { ago, localDay } from "../when";
 import { RestoreIcon } from "./ProjectList";
@@ -175,9 +175,10 @@ const STATUS_TEXT: Record<SaveState, string> = {
 interface Props {
   projectId: string;
   chapterId?: string;
+  open?: OpenItem;
 }
 
-export function ProjectView({ projectId, chapterId }: Props) {
+export function ProjectView({ projectId, chapterId, open }: Props) {
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<Record<string, number>>({});
@@ -316,6 +317,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
   // Write (the editor), the corkboard or the story guide. Remembered per novel for this tab.
   const viewKey = `lantern:view:${projectId}`;
   const [view, setViewState] = useState<View>(() => {
+    // An entry or card to open, such as one just captured from the shelf.
+    if (open) return open.view;
     // A one-time request from the shelf, such as opening at Submissions.
     try {
       const once = sessionStorage.getItem(openViewKey(projectId)) as View | null;
@@ -369,7 +372,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
   const [entries, setEntriesState] = useState<BibleEntry[]>([]);
-  const [entryId, setEntryId] = useState<string | null>(null);
+  const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
   const [peek, setPeek] = useState<string | null>(null);
   const [scenePeek, setScenePeek] = useState<string | null>(null);
   const setEntries = useCallback(
@@ -471,7 +474,19 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
   const [scenesError, setScenesError] = useState<string | null>(null);
   const [scenesOffline, setScenesOffline] = useState(false);
-  const [selectedScene, setSelectedScene] = useState<string | null>(null);
+  const [selectedScene, setSelectedScene] = useState<string | null>(open?.view === "scenes" ? open.id : null);
+  // Opening another entry or card while this novel is open (the first one is opened above).
+  const openedItem = useRef(open ? `${open.view}:${open.id}` : null);
+  useEffect(() => {
+    if (!open) return;
+    const key = `${open.view}:${open.id}`;
+    if (openedItem.current === key) return;
+    openedItem.current = key;
+    setView(open.view);
+    if (open.view === "bible") setEntryId(open.id);
+    else setSelectedScene(open.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open?.view, open?.id]);
   const [sceneMove, setSceneMove] = useState<
     | { kind: "arrange"; chapter: ChapterMeta; sceneIds: string[]; expectedIds: string[]; title: string }
     | { kind: "across"; from: ChapterMeta; to: ChapterMeta; sceneId: string; passageIndex: number; sourceVersion: number; title: string }

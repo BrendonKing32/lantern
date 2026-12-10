@@ -192,6 +192,43 @@ those requests or create duplicates after a lost response.
   check the offline and failed-request messages. Update **Using it** in the README to distinguish
   Story Guide notes from passage notes and to state that capture needs a connection.
 
+### 3.4 Implementation details
+
+Clarifications checked against the code while building this step; they don't change the design.
+
+- **Request and answers.** `POST /api/projects/:id/captures` takes `{ captureId, kind: "note" |
+  "scene", title, text? }` and answers `201 { kind, id }`; a retry of the same capture answers
+  `200` with the same body. Refusals carry a `code`: `invalid` (with `field: "title" | "text"`),
+  `name_taken` (409, `field: "title"`), `project_archived` (409), `project_missing` (404),
+  `capture_reused` (409) and `not_saved` (500, the batch failed and nothing was written).
+- **Field rules.** The rules live in `shared/captures.ts` for both the form and the Worker. A title is
+  required for both kinds: a scene card does not fall back to “New scene” as the blank-card path does.
+  A note's title is trimmed and loses `[`, `]` and `|`, as `cleanName` in `worker/handlers/bible.ts`
+  does; a card's title is trimmed. Limits are checked after that cleaning, in JavaScript string
+  length as the existing `slice` limits are. Text is never trimmed. The existing creation and update
+  paths still truncate silently; only capture rejects.
+- **Writes.** A note is a `kind: "note"` entry with no aliases and leaves the novel's `updated_at`
+  alone, as `createEntry` does. A card is planned, unassigned and placed after the other unassigned
+  cards in the same statement, and bumps the novel's `updated_at`, as `insertScene` does. Both
+  inserts, and the receipt, run only while the novel is neither archived nor deleted; the receipt
+  insert requires the object row, so the batch lands whole or writes nothing.
+- **Receipts.** `migrations/0036_captures.sql` adds `captures (id, project_id, input_hash, kind,
+  object_id, created_at)`; `input_hash` is SHA-256 of the submitted kind, title and text, exactly
+  as sent. The receipt is checked before the novel, so a retry still reports what the first request
+  made after the novel is archived or deleted. Novels are only ever soft-deleted and restored, so a
+  receipt's novel row always exists. A request that fails after a simultaneous identical one has
+  landed (on the receipt key, or on the note's name that request just took) answers with that
+  request's result. `captures` is backed up after `imports` and cleared before `projects`.
+- **Uncertain results.** The form treats no answer, an answer it can't read and any 5xx except
+  `not_saved` as “maybe saved”. Every other refusal is “not saved”: the text unlocks for editing and
+  the next **Save** uses a new id.
+- **Navigation.** `#/p/:projectId/guide/:entryId` and `#/p/:projectId/scenes/:sceneId` open the
+  novel at **Story Guide** or **Scenes** with that entry or card selected. The novel view then returns
+  the address to its usual chapter route, as it does today.
+- **Saved lists.** After a confirmed capture the form fetches the Story Guide or scene list and saves
+  it on the device; if that fails, it drops the saved list instead. The fresh list also shows
+  whether the object still exists.
+
 ## 4. Build order
 
 | Step | PR | Depends on |

@@ -15,7 +15,7 @@ export const loadProjectView = () => import("./components/ProjectView");
 const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.ProjectView })));
 
 export function App() {
-  const { projectId, chapterId, shareToken, changelog, themes } = useRoute();
+  const { projectId, chapterId, open, shareToken, changelog, themes } = useRoute();
   const locked = useLocked();
   if (shareToken) return <PublicShareView token={shareToken} />;
   // While locked nothing else is mounted, so no writing sits in the page to be uncovered.
@@ -29,7 +29,7 @@ export function App() {
       ) : projectId ? (
         <OpenFailed key={projectId}>
           <Suspense fallback={<div className="screen-message">Opening…</div>}>
-            <ProjectView projectId={projectId} chapterId={chapterId} />
+            <ProjectView projectId={projectId} chapterId={chapterId} open={open} />
           </Suspense>
         </OpenFailed>
       ) : (

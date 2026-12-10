@@ -473,6 +473,23 @@ app and private API protected.
   backticks around the text instead.
 
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
+- **Quick capture:** on the shelf, at any screen size, **Quick capture** saves an idea straight into
+  a novel without opening it. Choose the novel (it never picks one for you; archived novels aren't
+  offered), then **Note** or **Scene card**, a title and optional text. A **Note** becomes a note in
+  that novel's **Story Guide**, with your title as its name; it isn't a passage note like those in
+  **Tools → Notes**, and its name can't match another entry's name or other names. A **Scene card**
+  becomes a planned card under **Unassigned** in **Scenes**, with your text as its summary, ready to
+  place in a chapter or link to a passage later. Story Guide names take up to 120 characters and
+  their text up to 200,000; scene titles take up to 200 and summaries up to 2,000. The form shows
+  the count and won't save over a limit rather than cutting your text. Capturing never changes a
+  chapter and doesn't count toward your daily words. **Saved** appears only once Lantern confirms
+  it; then **Open in Story Guide** or **Open in Scenes** takes you to it, and **Capture another**
+  starts a fresh one. Quick capture needs a connection: offline, **Save** is disabled, and nothing
+  is kept on the device. If Lantern refuses a capture (a name already in use, say), your text stays
+  in the form to fix. If the connection drops before Lantern answers, it may or may not have been
+  saved: **Try again** sends the same capture and never makes a second copy, and the text stays
+  locked until it does. If you close the page first, check **Story Guide** or **Scenes** before
+  capturing it again.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
   **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Scene labels** and grammar checking); **More**
