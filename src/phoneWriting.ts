@@ -64,3 +64,27 @@ export function followVisibleViewport(changed: () => void): () => void {
     root.classList.remove("has-keyboard");
   };
 }
+
+/**
+ * On a phone, panels (History, Notes, peeks, the AI draft) open below the desk bar so
+ * **Chapters**, **Edit** / **Done** and **More** stay in reach. `--desk-bar-bottom` on the root
+ * follows where the bar ends, however many rows larger text wraps it to.
+ */
+export function followDeskBar(bar: HTMLElement): () => void {
+  const root = document.documentElement;
+  const update = () => {
+    const bottom = Math.max(0, Math.round(bar.getBoundingClientRect().bottom));
+    root.style.setProperty("--desk-bar-bottom", `${bottom}px`);
+  };
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+  observer?.observe(bar);
+  window.addEventListener("resize", update);
+  window.visualViewport?.addEventListener("resize", update);
+  update();
+  return () => {
+    observer?.disconnect();
+    window.removeEventListener("resize", update);
+    window.visualViewport?.removeEventListener("resize", update);
+    root.style.setProperty("--desk-bar-bottom", "0px");
+  };
+}

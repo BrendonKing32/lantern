@@ -26,6 +26,7 @@ import { AnalyticsView } from "./AnalyticsView";
 import { RevisionPass } from "./RevisionPass";
 import { SubmissionsView } from "./SubmissionsView";
 import { LinkPeek } from "./LinkPeek";
+import { followDeskBar } from "../phoneWriting";
 import { loadBible } from "../sync";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
@@ -570,6 +571,22 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [projectId, selected?.id]);
   const readOnly = phone && editingChapter !== selected?.id;
   useEffect(() => setEditingChapter(null), [selected?.id]);
+  const phoneWriting = phone && editingChapter !== null && editingChapter === selected?.id;
+  useEffect(() => {
+    if (!phoneWriting) return;
+    // Writing starts with nothing over the text, from Edit or turning back to portrait while
+    // writing. Closing a panel leaves the chapter as it is.
+    setHistoryOpen(false);
+    setNotesOpen(false);
+    setCheckOpen(false);
+    setPeek(null);
+    setScenePeek(null);
+  }, [phoneWriting]);
+  const [deskBar, setDeskBar] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!phone || !deskBar) return;
+    return followDeskBar(deskBar);
+  }, [phone, deskBar]);
   useEffect(() => {
     if (view !== "scenes" && view !== "timeline") return;
     let active = true;
@@ -1486,7 +1503,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
       <main className="desk" inert={drawerOpen}>
         <Pomodoro open={pomodoroOpen} beside={historyOpen} onOpen={openPomodoro} onClose={closePomodoro} />
-        <header className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
+        <header ref={setDeskBar} className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
           <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             Chapters
           </button>
@@ -1505,19 +1522,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
               className={`btn${readOnly ? " btn-quiet" : " btn-lamp"}`}
               disabled={save.state === "loading"}
               title={readOnly ? "Write in this chapter" : "Back to reading"}
-              onClick={() => {
-                if (!readOnly) {
-                  setEditingChapter(null);
-                  return;
-                }
-                // Nothing beside or over the text while writing; closing these leaves the chapter as it is.
-                setHistoryOpen(false);
-                setNotesOpen(false);
-                setCheckOpen(false);
-                setPeek(null);
-                setScenePeek(null);
-                setEditingChapter(selected.id);
-              }}
+              onClick={() => setEditingChapter(readOnly ? selected.id : null)}
             >
               {readOnly ? "Edit" : "Done"}
             </button>

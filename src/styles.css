@@ -4246,6 +4246,20 @@ dialog[open]::backdrop {
     padding-bottom: 0.5rem;
     background: var(--night);
   }
+  /* Panels open below the desk bar (measured, as larger text wraps it), and the bar and its
+     menus sit above an open panel, so Chapters, Edit / Done and More stay in reach. */
+  .history {
+    top: var(--desk-bar-bottom, 0px);
+  }
+  .workspace:not(.drawer-open) .desk:has(.history) .desk-bar {
+    z-index: 26;
+  }
+  .drawer-open .scrim {
+    z-index: 26;
+  }
+  .drawer-open .sidebar {
+    z-index: 27;
+  }
 }
 
 /* ---------- sync notice: drafts on this device couldn't be read ---------- */

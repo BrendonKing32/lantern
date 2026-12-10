@@ -531,6 +531,8 @@ app and private API protected.
   in the status to reach the choice.
   Turning the phone sideways shows the wider layout; turning it back returns to the mode you were in.
   Opening another chapter starts in reading again.
+  Panels such as **History** and **Notes** open below the bar, so **Chapters**, **Edit** / **Done**
+  and **More** stay in reach. Tapping **Edit** closes an open panel and leaves your writing as it was.
   The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
 - **On tablets and smaller laptop windows**, the views are in the **View** menu at the left of the desk bar. It
   shows the view you're in, and a dot on it means submission replies are overdue.

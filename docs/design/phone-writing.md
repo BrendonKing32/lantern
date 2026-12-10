@@ -98,9 +98,14 @@ These clarify section 2 against the code; they don't change the decisions in sec
   on the same chapter returns to the mode the writer left. Opening another chapter still starts in
   reading mode.
 - **Panels.** At phone widths History, **Notes**, the check, link and scene peeks and the AI draft
-  already cover the whole screen, desk bar included, so none sits beside the text. **Edit** closes
-  any that is still open, and writing mode closes the AI draft review. Opening one from **More**
-  while writing is the writer's choice; closing it returns to writing with the text untouched.
+  fill the screen, so none sits beside the text. Before this step they also covered the desk bar,
+  so **Edit** couldn't be reached while one was open. They now open below the bar (`--desk-bar-bottom`
+  on the root, measured by `followDeskBar` in `src/phoneWriting.ts` because larger text wraps the
+  bar), and the bar and its menus sit above an open panel, so **Chapters**, **Edit** / **Done** and
+  **More** stay in reach; the **Chapters** drawer sits above both. Entering writing mode on a phone,
+  by **Edit** or by turning back to portrait while writing, closes any open panel, and writing mode
+  closes the AI draft review. Opening one from **More** while writing is the writer's choice;
+  closing it returns to writing with the text untouched.
 - **Keyboard.** The editor follows `window.visualViewport` and sets `--keyboard-inset` on the root
   to the part of the window the keyboard covers (0 when the browser resizes the window instead).
   The status bar sits on the keyboard, and a CodeMirror scroll margin keeps the caret above the

@@ -70,23 +70,44 @@ test.describe("on a phone", () => {
     expect((await serverChapter(request, chapter.chapterId)).content).toBe(written);
   });
 
-  test("opens another chapter for reading and keeps unsaved writing through a full-screen panel", async ({ page, request }) => {
+  test("keeps the desk bar in reach over a panel, and Edit closes the panel without losing writing", async ({ page, request }) => {
     const chapter = await newChapter(request, "First chapter.");
     const second = await (await request.post(`${API}/api/projects/${chapter.projectId}/chapters`, { data: { title: "The crossing" } })).json();
     const editor = await openChapter(page, chapter);
+    const more = page.locator(".desk-more > summary", { hasText: "More" });
+    const openHistory = async () => {
+      await more.click();
+      await page.locator(".desk-more-menu").getByRole("button", { name: "History", exact: true }).click();
+      await expect(page.locator(".history")).toHaveCount(1);
+    };
 
-    // History covers the whole screen on a phone; opening and closing it mid-sentence loses nothing.
+    // Write, then open History from More: it fills the screen below the desk bar, not over it.
     await editButton(page).click();
     await typeAtEnd(page, " Then more.");
-    await page.locator(".desk-more > summary", { hasText: "More" }).click();
-    await page.locator(".desk-more-menu").getByRole("button", { name: "History", exact: true }).click();
+    await openHistory();
+    const bar = await page.locator(".desk-bar").boundingBox();
+    const panel = await page.locator(".history").boundingBox();
+    expect(Math.abs(panel!.y - (bar!.y + bar!.height))).toBeLessThanOrEqual(1);
+    expect(panel!.width).toBe(PHONE.width);
+
+    // Done and Edit work over the open panel; Edit closes it and the unsaved sentence is intact.
+    await doneButton(page).click();
     await expect(page.locator(".history")).toHaveCount(1);
-    await page.getByRole("button", { name: "Close history" }).click();
+    await expect(editor).toHaveAttribute("aria-readonly", "true");
+    // More's menu opens above the panel, not behind it.
+    await more.click();
+    await page.locator(".desk-more-menu").getByRole("button", { name: "History", exact: true }).click({ trial: true });
+    await more.click();
+    await editButton(page).click();
     await expect(page.locator(".history")).toHaveCount(0);
     await expect(doneButton(page)).toBeVisible();
+    await expect(editor).toHaveAttribute("contenteditable", "true");
+    await expect(editor).not.toBeFocused();
     await expect(editor.locator(".cm-line")).toHaveText(["First chapter. Then more."]);
     await expect(saveState(page)).toHaveText("Saved");
 
+    // Chapters stays in reach too, and the drawer still covers the bar.
+    await openHistory();
     await page.getByRole("button", { name: "Chapters", exact: true }).click();
     await page.locator("#novel-sidebar").getByText("The crossing").click();
     await expect(page).toHaveURL(new RegExp(`${second.id}$`));
@@ -109,9 +130,14 @@ test.describe("on a phone", () => {
     await expect(editor).toHaveAttribute("contenteditable", "true");
     await expect(editButton(page)).toHaveCount(0);
     await expect(editor.locator(".cm-line").last()).toHaveText("Next **scene**. Turned.");
+    // History beside the text in landscape closes on turning back: writing on a phone starts with nothing over it.
+    await page.locator(".desk-more > summary", { hasText: "Tools" }).click();
+    await page.locator(".history-toggle").click();
+    await expect(page.locator(".history")).toHaveCount(1);
 
     await page.setViewportSize(PHONE);
     await expect(doneButton(page)).toBeVisible();
+    await expect(page.locator(".history")).toHaveCount(0);
     await expect(page.locator(".cm-plain-text")).toHaveCount(1);
     await expect(saveState(page)).toHaveText("Saved");
     expect((await serverChapter(request, chapter.chapterId)).content).toBe(`${TEXT} Turned.`);
