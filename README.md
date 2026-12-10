@@ -810,6 +810,11 @@ which novel to import under **Novel**. A preview shows the chapters it found: ch
   EPUB puts the cover and front matter before the story, and acknowledgements and author page
   after it, with saved author, series and language metadata. Ordinary exports and milestone
   exports remain chapter-only.
+  PDF makes an interior at 5 x 8, 5.5 x 8.5, 6 x 9 inches or A5, with embedded fonts,
+  chapter openings, alternating book/author running heads and page numbers. The title page
+  is unnumbered; all following pages count from 1, including matter. Margins are a generous,
+  symmetric 0.75 inches, not mirrored. There is no bleed, wraparound cover or automatic
+  recto-only pagination. Proof the file against your printer's requirements before publishing.
 - **Novel target:** under the novel's word count, **Set a target length**, optionally with a
   finish date, to see progress and the words a day needed to make it.
 - **Saving:** every keystroke is kept on the device first (IndexedDB), then saved about a

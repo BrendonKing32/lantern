@@ -52,6 +52,9 @@ describe("publication EPUB", () => {
   it("does not publish a supplied private image for ordinary exports and refuses a missing selected cover", () => {
     const files = unzipSync(buildEpub({ ...book, cover: { type: "image/png", bytes: new Uint8Array([1]) } }));
     expect(Object.keys(files).some((name) => name.includes("cover"))).toBe(false);
+    const unselected = unzipSync(buildEpub({ ...book, publication: DEFAULT_PUBLICATION,
+      cover: { type: "image/png", bytes: new Uint8Array([1]) } }));
+    expect(Object.keys(unselected).some((name) => name.includes("cover"))).toBe(false);
     expect(() => buildEpub({ ...book, publication: { ...DEFAULT_PUBLICATION, cover_id: "missing" } })).toThrow("cover is missing");
   });
 

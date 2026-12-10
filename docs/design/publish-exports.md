@@ -123,6 +123,13 @@ and `npx vite build` before finishing.
 
 ## 6. Out of scope and limitations
 
+Implementation note: pdfmake's public document definition supports fixed page
+margins, not alternating inside/outside margins. Step 4 uses symmetric 54-point
+(0.75-inch) margins on both sides rather than the mirrored margins originally
+specified above. This keeps a binding allowance without private renderer hooks,
+another dependency or a server-side renderer; printer-specific gutter adjustment
+remains a limitation.
+
 No editing chapter text, publishing service integration, ISBN management, custom
 fonts, bleed, crop marks, wraparound covers, automatic hyphenation, recto-only
 pagination, professional prepress certification or font glyph expansion. Series

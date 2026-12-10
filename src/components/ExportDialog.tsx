@@ -39,7 +39,7 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
   const [publicationError, setPublicationError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [publish, setPublish] = useState(false);
-  const publishing = publish && !milestone && format === "epub";
+  const publishing = publish && !milestone && (format === "epub" || format === "pdf");
   const dirty = JSON.stringify(publication) !== JSON.stringify(savedPublication);
   useEffect(() => { if (dirty) setNotice(""); }, [dirty, publication]);
 
@@ -147,14 +147,15 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
           </label>
         )}
 
-        {!milestone && format === "epub" && (
+        {!milestone && (format === "epub" || format === "pdf") && (
           <label className="export-format">
             <input type="checkbox" checked={publish} disabled={busy || loading || !savedPublication}
               onChange={(e) => setPublish(e.target.checked)} />
             <span>
               <span className="export-name">Include saved publication pages and settings</span>
               <span className="export-detail">
-                Matter, cover, author, series and language. A selected cover needs a connection.
+                {format === "epub" ? "Matter, cover, author, series and language. A selected cover needs a connection."
+                  : "Print interior at your saved trim size. Proof it against your printer's requirements."}
               </span>
             </span>
           </label>
@@ -192,6 +193,9 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
                   EPUB cover
                   <select value={publication.cover_id ?? ""} onChange={(e) => setPublication({ ...publication, cover_id: e.target.value || null })}>
                     <option value="">No cover</option>
+                    {publication.cover_id && !covers.some((cover) => cover.id === publication.cover_id) && (
+                      <option value={publication.cover_id}>Selected cover unavailable — choose another</option>
+                    )}
                     {covers.map((cover) => <option key={cover.id} value={cover.id}>{cover.name}</option>)}
                   </select>
                 </label>

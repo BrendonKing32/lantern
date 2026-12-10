@@ -80,6 +80,7 @@ export function buildEpub(book: Book): Uint8Array {
   const lang = publication?.language ?? ((typeof navigator !== "undefined" && navigator.language) || "en");
   const customTitle = publication?.title_page.trim() ? blocksHtml(parseChapter("Title page", publication.title_page).blocks) : null;
   if (publication?.cover_id && !book.cover) throw new Error("The selected cover is missing. Reconnect and try again.");
+  const cover = publication?.cover_id ? book.cover : undefined;
   const files: Zippable = {
     // The mimetype must come first and be stored uncompressed.
     mimetype: [strToU8("application/epub+zip"), { level: 0 }],
@@ -108,9 +109,9 @@ export function buildEpub(book: Book): Uint8Array {
   const spine: { id: string; href: string }[] = [];
   let parts = 0;
   const toc: string[] = [];
-  if (publication && book.cover) {
-    const ext = book.cover.type === "image/png" ? "png" : "jpg";
-    files[`OEBPS/cover.${ext}`] = book.cover.bytes;
+  if (cover) {
+    const ext = cover.type === "image/png" ? "png" : "jpg";
+    files[`OEBPS/cover.${ext}`] = cover.bytes;
     files["OEBPS/cover.xhtml"] = strToU8(page(lang, "Cover",
       `<section class="cover" epub:type="cover"><img src="cover.${ext}" alt="${esc(book.title)}"/></section>`));
     spine.push({ id: "coverpage", href: "cover.xhtml" });
@@ -173,7 +174,7 @@ ${publication?.series ? `<meta property="belongs-to-collection" id="series">${es
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="css" href="style.css" media-type="text/css"/>
 <item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>
-${publication && book.cover ? `<item id="coverimage" href="cover.${book.cover.type === "image/png" ? "png" : "jpg"}" media-type="${book.cover.type}" properties="cover-image"/>` : ""}
+${cover ? `<item id="coverimage" href="cover.${cover.type === "image/png" ? "png" : "jpg"}" media-type="${cover.type}" properties="cover-image"/>` : ""}
 ${spine.filter(({ id }) => id !== "title" && id !== "nav").map(({ id, href }) => `<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`).join("\n")}
 </manifest>
 <spine>
