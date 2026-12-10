@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ImportDialog } from "./ImportDialog";
+import { QuickCapture } from "./QuickCapture";
+import { captureNovels } from "../quickCapture";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate } from "../router";
@@ -88,6 +90,18 @@ export function ProjectList() {
   const archived = projects?.filter((p) => p.archived_at) ?? [];
 
   const [importOpen, setImportOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [disconnected, setDisconnected] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setDisconnected(!navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
+  // A scene card moves its novel up the shelf; refresh the order (and the saved shelf) after a capture.
+  const refreshShelf = () => {
+    loadShelf().then(({ data, offline }) => { if (!offline) setProjects(data); }).catch(() => {});
+  };
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -136,6 +150,18 @@ export function ProjectList() {
         <p className="shelf-error" role="alert">
           {error}
         </p>
+      )}
+
+      {projects && (
+        <p className="shelf-capture">
+          <button type="button" className="btn" onClick={() => setCaptureOpen(true)}>
+            Quick capture
+          </button>
+          <span className="shelf-capture-hint">A Story Guide note or scene card, straight into a novel.</span>
+        </p>
+      )}
+      {captureOpen && (
+        <QuickCapture novels={captureNovels(projects ?? [])} offline={offline || disconnected} onClose={() => setCaptureOpen(false)} onSaved={refreshShelf} />
       )}
 
       {active.length > 0 && (

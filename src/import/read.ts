@@ -15,7 +15,8 @@ export function readImportFile(name: string, data: Uint8Array): ParsedFile {
   if (lower.endsWith(".zip")) {
     try {
       return parseMarkdownZip(data, name);
-    } catch {
+    } catch (e) {
+      if (e instanceof ImportFileError) throw e;
       throw new ImportFileError("This .zip couldn't be opened. Check that it's a .zip of Markdown files.");
     }
   }

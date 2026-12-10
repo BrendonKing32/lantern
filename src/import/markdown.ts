@@ -1,6 +1,9 @@
 import { strFromU8, unzipSync } from "fflate";
 import type { ImportAct } from "./plan";
 import { plainTitle, titleFromName, type Block, type ParsedFile } from "./split";
+import { readBackup } from "./restore";
+import { MAX_RESTORE_BYTES, RESTORE_SIZE_ERROR } from "../../shared/restore";
+import { ImportFileError } from "./index";
 
 const HEADING = /^(#{1,3})[ \t]+(.+?)[ \t#]*$/;
 
@@ -87,11 +90,30 @@ function lanternNovel(book: string, lantern: string[], names: string[], read: (n
  * text file, in name order.
  */
 export function parseMarkdownZip(data: Uint8Array, fileName: string): ParsedFile {
-  const files = unzipSync(data);
+  let expanded = 0;
+  const files = unzipSync(data, { filter: (file) => {
+    expanded += file.originalSize;
+    if (expanded > MAX_RESTORE_BYTES) throw new ImportFileError(RESTORE_SIZE_ERROR);
+    return true;
+  } });
   const names = Object.keys(files).filter((name) => !name.endsWith("/") && !/(^|\/)(__MACOSX|\.)/.test(name)).sort();
   const lantern = names.filter((name) => /^[^/]+\/chapters\/.+\.md$/.test(name));
   const read = (name: string) => strFromU8(files[name]).replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "");
   const number = /^\d+\s+/;
+  const manifests = Object.keys(files).filter((name) => /(^|\/)lantern\.json$/.test(name));
+  if (manifests.length) {
+    const novels: NonNullable<Extract<ParsedFile, { kind: "split" }>["novels"]> = manifests.map((name) => {
+      try { return readBackup(files, name); } catch (e) {
+        return {
+          title: name.split("/").slice(-2, -1)[0] ?? titleFromName(fileName),
+          acts: [], error: e instanceof Error ? e.message : "The backup couldn't be read. Download it again.",
+        };
+      }
+    });
+    const first = novels.find((novel) => !novel.error);
+    if (!first) throw new ImportFileError(novels[0].error);
+    return { kind: "split", ...first, warnings: first.warnings ?? [], novels };
+  }
   if (lantern.length) {
     // Novels in the order the zip lists them (the shelf's), not by name.
     const inLayout = new Set(lantern);

@@ -384,4 +384,6 @@ export const cache = {
   scenes: (projectId: string) =>
     run<SceneListing>("cache", "readonly", (s) => s.get(`scenes:${projectId}`)).then((v) => v ?? null),
   setScenes: (projectId: string, list: SceneListing) => run("cache", "readwrite", (s) => s.put(list, `scenes:${projectId}`)),
+  /** Drop a novel's saved Story Guide or scene list, so an offline read can't show an older one as current. */
+  forgetList: (kind: "bible" | "scenes", projectId: string) => run("cache", "readwrite", (s) => s.delete(`${kind}:${projectId}`)),
 };

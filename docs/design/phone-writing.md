@@ -80,6 +80,47 @@ the pull request instead of inventing a different design.
   text. Check a light and a dark theme. Record any browser limitations in the PR.
 - Update **Using it** in the README for the phone modes and their save behavior.
 
+### 2.3 Notes from implementation
+
+These clarify section 2 against the code; they don't change the decisions in section 1.
+
+- **What the presentation switch covers.** `ChapterEditor` keeps one CodeMirror view. Writing mode
+  on a phone swaps one compartment between the styled presentation (`prosePresentation` in
+  `src/editorSetup.ts`: syntax highlighting, heading/quote/list/scene-break line classes and
+  underline marks; the `[[link]]` marks and their click; note highlights, the note gutter and the
+  highlight click) and a plain one that only adds the `cm-plain-text` class. Scene labels are
+  switched off through their existing compartment. The markdown language, its list-continuing
+  Enter and Backspace, the formatting shortcuts, `[[` completion and the note anchors stay in both
+  modes, so behaviour and saved notes don't change, only what is drawn over the text.
+- **Breakpoint and orientation.** Most phones are wider than 600px in landscape, so turning one
+  sideways shows the tablet layout: styled and always editable, as on any wider screen. The writing
+  mode is not reset by crossing the breakpoint (it was before this step); coming back below 600px
+  on the same chapter returns to the mode the writer left. Opening another chapter still starts in
+  reading mode.
+- **Panels.** At phone widths History, **Notes**, the check, link and scene peeks and the AI draft
+  fill the screen, so none sits beside the text. Before this step they also covered the desk bar,
+  so **Edit** couldn't be reached while one was open. They now open below the bar (`--desk-bar-bottom`
+  on the root, measured by `followDeskBar` in `src/phoneWriting.ts` because larger text wraps the
+  bar), and the bar and its menus sit above an open panel, so **Chapters**, **Edit** / **Done** and
+  **More** stay in reach; the **Chapters** drawer sits above both. Entering writing mode on a phone,
+  by **Edit** or by turning back to portrait while writing, closes any open panel, and writing mode
+  closes the AI draft review. Opening one from **More** while writing is the writer's choice;
+  closing it returns to writing with the text untouched.
+- **Keyboard.** The editor follows `window.visualViewport` and sets `--keyboard-inset` on the root
+  to the part of the window the keyboard covers (0 when the browser resizes the window instead).
+  The status bar sits on the keyboard, and a CodeMirror scroll margin keeps the caret above the
+  status. Nothing changes while no keyboard is up, so desktop layout and scrolling are as before.
+- **Conflicts.** With the conflict notice possibly far above the caret, the phone status
+  **Choose a version** is a button that moves focus to **Keep what's on this screen**. The
+  existing History protection applies as before: keeping this screen's text keeps the other
+  device's text in History; switching to the other version replaces the editor (a new undo
+  history, as on desktop) and does not keep the local text in History.
+- **Edit / Done** is a single button whose label names the action, so it carries no
+  `aria-pressed`. Neither switch focuses the editor; **Done** blurs it.
+- **Browser tests** (`e2e/phone.spec.ts`) run in desktop Chromium at 390×844. It has no on-screen
+  keyboard, so the keyboard case stands in a smaller `visualViewport`. Real-device checks (iOS
+  Safari, Android Chrome, enlarged text, landscape with the keyboard up) remain manual.
+
 ## 3. Step 2: quick capture from the shelf
 
 ### 3.1 Writer's flow
@@ -150,6 +191,43 @@ those requests or create duplicates after a lost response.
 - Manually capture each kind from a phone-sized shelf, find and edit it in its usual view, and
   check the offline and failed-request messages. Update **Using it** in the README to distinguish
   Story Guide notes from passage notes and to state that capture needs a connection.
+
+### 3.4 Implementation details
+
+Clarifications checked against the code while building this step; they don't change the design.
+
+- **Request and answers.** `POST /api/projects/:id/captures` takes `{ captureId, kind: "note" |
+  "scene", title, text? }` and answers `201 { kind, id }`; a retry of the same capture answers
+  `200` with the same body. Refusals carry a `code`: `invalid` (with `field: "title" | "text"`),
+  `name_taken` (409, `field: "title"`), `project_archived` (409), `project_missing` (404),
+  `capture_reused` (409) and `not_saved` (500, the batch failed and nothing was written).
+- **Field rules.** The rules live in `shared/captures.ts` for both the form and the Worker. A title is
+  required for both kinds: a scene card does not fall back to “New scene” as the blank-card path does.
+  A note's title is trimmed and loses `[`, `]` and `|`, as `cleanName` in `worker/handlers/bible.ts`
+  does; a card's title is trimmed. Limits are checked after that cleaning, in JavaScript string
+  length as the existing `slice` limits are. Text is never trimmed. The existing creation and update
+  paths still truncate silently; only capture rejects.
+- **Writes.** A note is a `kind: "note"` entry with no aliases and leaves the novel's `updated_at`
+  alone, as `createEntry` does. A card is planned, unassigned and placed after the other unassigned
+  cards in the same statement, and bumps the novel's `updated_at`, as `insertScene` does. Both
+  inserts, and the receipt, run only while the novel is neither archived nor deleted; the receipt
+  insert requires the object row, so the batch lands whole or writes nothing.
+- **Receipts.** `migrations/0036_captures.sql` adds `captures (id, project_id, input_hash, kind,
+  object_id, created_at)`; `input_hash` is SHA-256 of the submitted kind, title and text, exactly
+  as sent. The receipt is checked before the novel, so a retry still reports what the first request
+  made after the novel is archived or deleted. Novels are only ever soft-deleted and restored, so a
+  receipt's novel row always exists. A request that fails after a simultaneous identical one has
+  landed (on the receipt key, or on the note's name that request just took) answers with that
+  request's result. `captures` is backed up after `imports` and cleared before `projects`.
+- **Uncertain results.** The form treats no answer, an answer it can't read and any 5xx except
+  `not_saved` as “maybe saved”. Every other refusal is “not saved”: the text unlocks for editing and
+  the next **Save** uses a new id.
+- **Navigation.** `#/p/:projectId/guide/:entryId` and `#/p/:projectId/scenes/:sceneId` open the
+  novel at **Story Guide** or **Scenes** with that entry or card selected. The novel view then returns
+  the address to its usual chapter route, as it does today.
+- **Saved lists.** After a confirmed capture the form fetches the Story Guide or scene list and saves
+  it on the device; if that fails, it drops the saved list instead. The fresh list also shows
+  whether the object still exists.
 
 ## 4. Build order
 

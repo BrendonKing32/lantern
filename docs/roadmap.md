@@ -56,17 +56,18 @@ Nobody reads those until they need a backup.
 
 ### 2. A copy outside Cloudflare
 
-**In progress.** Download everything is shipped; restoring the rest from it and a second provider are next.
+**In progress.** Download everything and whole-novel restore are shipped; a second provider is optional.
 
 **Why:** the README says backups don't survive losing the Cloudflare account.
 
 - **Download everything** on the shelf: one zip of every novel's chapters, story guide, scenes,
   notes, letters and attachments, in a shape import can read back. **Shipped**: each novel is a
   folder of readable Markdown plus `lantern.json` with all of it as data; **Import a manuscript**
-  reads a novel's chapters, acts and titles back from the zip.
+  restores one novel at a time as a new copy from the zip.
 - **Restore a whole novel from the zip:** import the Story Guide, scenes (with their anchors),
   margin notes, letters, attachments, recipients and submissions from `lantern.json`, not just
-  the chapters.
+  the chapters. **Shipped**; see [`restore.md`](design/restore.md) for format compatibility,
+  limits and the atomic restore path.
 - Optionally, push the nightly backup to a second provider the writer configures.
 
 ### 3. Browser tests for the paths that can lose writing
