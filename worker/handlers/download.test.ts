@@ -5,7 +5,7 @@ import { memoryR2, sqliteD1 } from "../testing/d1";
 import { readImportFile } from "../../src/import/read";
 import type { RestoreBackup } from "../../shared/restore";
 import { chapterKey, letterKey, letterSnapshotKey, attachmentKey } from "../db";
-import { MAX_RESTORE_BYTES } from "../../shared/restore";
+import { MAX_RESTORE_BYTES, MAX_ZIP_EXPANSION_BYTES } from "../../shared/restore";
 
 let db: ReturnType<typeof sqliteD1>;
 let bucket: ReturnType<typeof memoryR2>;
@@ -352,7 +352,7 @@ describe("Download everything", () => {
         method: "POST", headers: { "content-type": "application/json", "content-length": String(MAX_RESTORE_BYTES + 1) }, body: "{}",
       }), env);
       expect(oversizedRequest.status).toBe(413);
-      expect(await oversizedRequest.json()).toMatchObject({ error: expect.stringContaining("64 MB") });
+      expect(await oversizedRequest.json()).toMatchObject({ error: expect.stringContaining("24 MB") });
       expect(db.raw.prepare("SELECT COUNT(*) AS n FROM imports").get()).toEqual({ n: 0 });
     });
 
@@ -418,12 +418,25 @@ describe("Download everything", () => {
       expect((await restore(parsed.restore)).status).toBe(201);
     });
 
+    it("marks a novel too large to restore at once and still restores the others", async () => {
+      // A 19 MB image grows past 24 MB as base64, though the ZIP stays well under its 64 MB limit.
+      const image = new Uint8Array(19 * 1024 * 1024);
+      image.set(PNG);
+      (bucket.objects as Map<string, unknown>).set("projects/p/attachments/at1", image);
+      db.raw.prepare("UPDATE attachments SET bytes = ? WHERE id = 'at1'").run(image.length);
+      const parsed = readImportFile("backup.zip", new Uint8Array(await (await download()).arrayBuffer()));
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      expect(parsed.novels?.[0].error).toContain("24 MB");
+      expect(parsed.restore.project.id).toBe("q");
+      expect((await restore(parsed.restore)).status).toBe(201);
+    });
+
     it("bounds ZIP expansion before decompressing an oversized member", () => {
       const compressed = zipSync({ "huge.md": strToU8("small") });
       const view = new DataView(compressed.buffer, compressed.byteOffset, compressed.byteLength);
       for (let i = 0; i < compressed.length - 28; i++) {
         if (view.getUint32(i, true) === 0x02014b50) {
-          view.setUint32(i + 24, MAX_RESTORE_BYTES + 1, true);
+          view.setUint32(i + 24, MAX_ZIP_EXPANSION_BYTES + 1, true);
           break;
         }
       }

@@ -30,8 +30,9 @@ This extension restores one novel at a time from the shelf ZIP, as a **new novel
   objects best-effort. No daily words, writing activity or new History.
 - Validate record shapes, uniqueness, cross-references, file paths and sizes before writes.
   Retain the manuscript limits (500 chapters, 20 MB chapter text, 5 MB per chapter);
-  bound the entire restore request to 64 MB including base64 attachment data, with a clear
-  limit message. ZIP expansion on the device is also capped at 64 MB, including readable
+  bound the entire restore request to 24 MB including base64 attachment data, with a clear
+  limit message. (First set at 64 MB; measured, parsing a request that size alone took about
+  the whole 128 MB a Worker has.) ZIP expansion on the device is also capped at 64 MB, including readable
   companion files and other novels in the shelf download. Retain the existing attachment
   file/type and shelf quota limits. At most 5,000 records per metadata list.
 

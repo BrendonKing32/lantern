@@ -835,8 +835,9 @@ app and private API protected.
   Older ZIPs keep their stored final newlines and cannot recover sent-letter copies; the preview
   warns about this. Missing files or text stop that novel's restore rather than silently dropping
   work; other healthy novels in the ZIP can still be selected.
-  The ZIP can expand to at most 64 MB on this device; the restore request (including base64
-  attachments) must also fit in 64 MB. Manuscripts are limited to 500 chapters, 20 MB of text,
+  The ZIP can expand to at most 64 MB on this device, and each novel's restore (its text plus
+  attachments, which grow by a third when sent) must fit in 24 MB; the preview says when a novel
+  is too large. Manuscripts are limited to 500 chapters, 20 MB of text,
   and 5 MB per chapter, with up to 5,000 items per other metadata list.
   The usual 20 MB attachment and 1 GB shelf attachment limits still apply.
   Keep larger ZIPs and use the nightly backup restore instead.

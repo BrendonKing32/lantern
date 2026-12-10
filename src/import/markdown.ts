@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from "fflate";
 import type { ImportAct } from "./plan";
 import { plainTitle, titleFromName, type Block, type ParsedFile } from "./split";
 import { readBackup } from "./restore";
-import { MAX_RESTORE_BYTES, RESTORE_SIZE_ERROR } from "../../shared/restore";
+import { MAX_ZIP_EXPANSION_BYTES, ZIP_SIZE_ERROR } from "../../shared/restore";
 import { ImportFileError } from "./index";
 
 const HEADING = /^(#{1,3})[ \t]+(.+?)[ \t#]*$/;
@@ -93,7 +93,7 @@ export function parseMarkdownZip(data: Uint8Array, fileName: string): ParsedFile
   let expanded = 0;
   const files = unzipSync(data, { filter: (file) => {
     expanded += file.originalSize;
-    if (expanded > MAX_RESTORE_BYTES) throw new ImportFileError(RESTORE_SIZE_ERROR);
+    if (expanded > MAX_ZIP_EXPANSION_BYTES) throw new ImportFileError(ZIP_SIZE_ERROR);
     return true;
   } });
   const names = Object.keys(files).filter((name) => !name.endsWith("/") && !/(^|\/)(__MACOSX|\.)/.test(name)).sort();
