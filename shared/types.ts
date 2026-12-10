@@ -29,6 +29,15 @@ export interface BibleEntry {
   updated_at: string;
 }
 
+/** What quick capture on the shelf makes: a Story Guide note or an unassigned scene card. */
+export type CaptureKind = "note" | "scene";
+
+/** The object a quick capture made, returned again for a retry of the same capture. */
+export interface CaptureResult {
+  kind: CaptureKind;
+  id: string;
+}
+
 export type AttachmentKind = "image" | "pdf";
 
 export interface Attachment {

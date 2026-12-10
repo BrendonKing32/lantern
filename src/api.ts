@@ -1,4 +1,4 @@
-import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, LetterKind, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, CaptureKind, Dialect, LetterKind, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
 
 /** What the writer chooses when recording a submission. */
 export interface SubmissionInput {
@@ -129,6 +129,9 @@ export const api = {
     request(schema.projectArchived, "PATCH", `/api/projects/${id}`, { archived }),
   deleteProject: (id: string) => request(schema.ok, "DELETE", `/api/projects/${id}`),
   bible: (projectId: string) => request(array(schema.bibleEntry), "GET", `/api/projects/${projectId}/bible`),
+  /** Quick capture: one request makes the whole note or card; the same captureId and text again returns it. */
+  capture: (projectId: string, input: { captureId: string; kind: CaptureKind; title: string; text: string }) =>
+    request(schema.captureResult, "POST", `/api/projects/${projectId}/captures`, input),
   listAttachments: (projectId: string) =>
     request(array(schema.attachment), "GET", `/api/projects/${projectId}/attachments`),
   attachmentUsage: () => request(schema.attachmentUsage, "GET", "/api/attachments/usage"),

@@ -2,6 +2,7 @@
 
 import {
   BIBLE_KINDS,
+  type CaptureResult,
   DIALECTS,
   type Act,
   type AiStatus,
@@ -97,6 +98,8 @@ export const projectSummary: Check<ProjectSummary> = object({
 export const projectRef = object({ id: string, title: string });
 
 export const importResult = object({ projectId: string, firstChapterId: string, chapters: number, words: number });
+
+export const captureResult: Check<CaptureResult> = object({ kind: literal("note", "scene"), id: string });
 
 export const milestone: Check<Milestone> = object({
   id: string, project_id: string, name: string, note: string,
