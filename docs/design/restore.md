@@ -12,7 +12,9 @@ This extension restores one novel at a time from the shelf ZIP, as a **new novel
 - Preview the novel and record counts. Keep chapter order and text fixed during restore,
   so scene and note anchors still refer to the same passages. The new novel can be renamed.
 - Restore project settings, acts (including empty acts), chapter metadata, Story Guide,
-  scenes and anchors, margin notes, letters, attachments, recipients, submissions and replies.
+  scenes and anchors, margin notes, letters, attachments, recipients, submissions and replies,
+  and publication pages and settings (an optional `publication` in `lantern.json`, absent from
+  earlier ZIPs; a cover whose image isn't in the ZIP is left out).
   Remap all IDs, including submission follow-ups. Scene character tags are names, not IDs.
 - Current downloads omit sent-letter snapshots and add a final newline to chapter/letter
   files. Extend the download format to version 2 with original text lengths and sent-letter

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRINT_TRIMS } from "./types";
 
 export const MAX_RESTORE_BYTES = 64 * 1024 * 1024;
 export const RESTORE_SIZE_ERROR = "This backup is larger than Lantern can restore at once (64 MB including attachments). Keep the ZIP and use the nightly backup restore instead.";
@@ -32,6 +33,16 @@ const attachment = z.object({
   width: int.positive().max(50_000).nullable(), height: int.positive().max(50_000).nullable(),
   position, file,
 }).refine((a) => (a.entry_id === null) !== (a.scene_id === null), "An attachment needs one owner.");
+const page = z.string().max(20_000);
+const languageTag = z.string().min(1).max(80).refine((tag) => {
+  try { return Intl.getCanonicalLocales(tag).length === 1; } catch { return false; }
+}, "Use a language tag such as en or en-GB.");
+/** Publication pages and settings (one per novel); absent from ZIPs made before they existed. */
+const publication = z.object({
+  title_page: page, copyright: page, dedication: page, epigraph: page, acknowledgements: page, about_author: page,
+  author: z.string().max(120), series: z.string().max(120), language: languageTag,
+  trim: z.enum(PRINT_TRIMS.map((t) => t.id) as [string, ...string[]]), cover_id: id.nullable(),
+});
 const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(5000);
 
 export const novelBackupSchema = z.object({
@@ -80,6 +91,7 @@ export const novelBackupSchema = z.object({
     })),
   })),
   letter_snapshots: list(snapshot).default([]),
+  publication: publication.nullable().default(null),
 });
 
 export const restoreBackupSchema = novelBackupSchema.extend({
@@ -110,6 +122,14 @@ export function checkBackupReferences(b: NovelBackup): void {
   b.scenes.forEach((s) => ref(s.chapter_id, chapters));
   b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
   b.attachments.forEach((a) => { ref(a.entry_id, entries); ref(a.scene_id, scenes); });
+  const cover = b.publication?.cover_id;
+  if (cover != null) {
+    const attachment = b.attachments.find((a) => a.id === cover);
+    if (!attachment) throw new Error("The backup refers to a record that isn't included. Keep the ZIP and download a fresh copy.");
+    if (attachment.content_type !== "image/jpeg" && attachment.content_type !== "image/png") {
+      throw new Error("The backup's EPUB cover isn't a JPEG or PNG. Keep the ZIP and download a fresh copy.");
+    }
+  }
   // Sent letters can outlive a letter in Trash; their metadata is kept in the snapshot.
   for (const s of b.submissions) {
     ref(s.recipient_id, recipients);

@@ -63,6 +63,9 @@ const QUERIES = {
       AND EXISTS (SELECT 1 FROM submissions sub WHERE sub.deleted_at IS NULL AND
         (sub.query_snapshot_id = s.id OR sub.synopsis_snapshot_id = s.id
           OR EXISTS (SELECT 1 FROM json_each(sub.other_snapshot_ids) WHERE value = s.id)))`,
+  publications: `SELECT project_id, title_page, copyright, dedication, epigraph, acknowledgements, about_author,
+      author, series, language, trim, cover_id
+    FROM publications WHERE project_id IN (${LIVE_PROJECTS})`,
 } as const;
 
 type Shelf = Record<keyof typeof QUERIES, Row[]>;
@@ -98,6 +101,14 @@ function namer() {
 }
 
 const byProject = (rows: Row[], id: string) => rows.filter((r) => r.project_id === id);
+
+/** A novel's publication pages and settings, or null. A cover that isn't in this ZIP is left out. */
+function publicationFor(row: Row | undefined, attachments: Row[]): Row | null {
+  if (!row) return null;
+  const { project_id: _project, ...publication } = row;
+  const coverIncluded = attachments.some((a) => a.id === publication.cover_id);
+  return { ...publication, cover_id: coverIncluded ? publication.cover_id : null };
+}
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const ensureNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
 
@@ -178,7 +189,8 @@ counted words in: their text is missing, so look in History or the nightly backu
 
 To restore a novel as a new copy, choose Import a manuscript on the shelf and pick this
 zip. History, milestones, review links and AI drafts aren't included: the nightly backup keeps those.
-Sent-letter copies are included with the submissions they belong to. Restore keeps originals of
+Sent-letter copies are included with the submissions they belong to, and publication pages and
+settings from Export are in lantern.json. Restore keeps originals of
 attachments; thumbnails aren't included.
 `;
 
@@ -356,6 +368,7 @@ async function writeNovel(
     attachments: attachments.map((a) => ({ ...a, file: inDir(attachmentFiles.get(a.id)) })),
     recipients,
     submissions: submissions.map((s) => ({ ...s, replies: shelf.replies.filter((r) => r.submission_id === s.id) })),
+    publication: publicationFor(byProject(shelf.publications, id)[0], attachments),
   };
   await sink.text(`${dir}/lantern.json`, `${JSON.stringify(data, null, 2)}\n`);
   return empty;

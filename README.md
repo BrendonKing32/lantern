@@ -155,7 +155,8 @@ Cloudflare, use **Download everything** at the foot of the shelf now and then (s
 
 To restore a novel from **Download everything**, choose **Import a manuscript** on the shelf,
 pick the ZIP, then choose the novel and press **Restore**. This creates a new copy, including
-its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients and submissions.
+its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients, submissions and
+publication pages and settings.
 It never overwrites an existing novel. See **Using it** for limits and older-ZIP compatibility.
 
 The steps below restore the whole app from the nightly backup, including History and milestones.
@@ -822,7 +823,8 @@ app and private API protected.
   **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
   press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
   **Scenes** and their anchors, margin notes (including resolved notes and reader attribution),
-  letters, original attachments, recipients, submissions, replies and sent-letter copies.
+  letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
+  publication pages and settings from **Export**, with the EPUB cover pointing at the restored image.
   You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived
   novels stay archived. Restoration adds no daily words and lands whole or not at all; after
   a connection failure, **Try again** retries the same restore without making a duplicate.
