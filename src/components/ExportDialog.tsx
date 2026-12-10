@@ -38,6 +38,8 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
   const [loading, setLoading] = useState(!milestone);
   const [publicationError, setPublicationError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [publish, setPublish] = useState(false);
+  const publishing = publish && !milestone && format === "epub";
   const dirty = JSON.stringify(publication) !== JSON.stringify(savedPublication);
   useEffect(() => { if (dirty) setNotice(""); }, [dirty, publication]);
 
@@ -87,6 +89,7 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
 
   const run = async () => {
     if (busy || dirty) return;
+    if (publishing && !savedPublication) return;
     setBusy(true);
     setError(null);
     try {
@@ -97,7 +100,7 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
     try {
       const { exportBook, chapterTexts, milestoneTexts } = await import("../export");
       const texts = milestone ? await milestoneTexts(milestone) : await chapterTexts(detail);
-      await exportBook(detail, format, author, texts, milestone?.name);
+      await exportBook(detail, format, author, texts, milestone?.name, publishing ? savedPublication ?? undefined : undefined);
       onClose();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "The export didn't work. Try again.");
@@ -137,10 +140,23 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
           ))}
         </fieldset>
 
-        {format !== "md" && (
+        {format !== "md" && !publishing && (
           <label className="export-author">
             Author name
             <input value={author} disabled={busy} onChange={(e) => setAuthor(e.target.value)} placeholder="As it should appear on the book" maxLength={120} />
+          </label>
+        )}
+
+        {!milestone && format === "epub" && (
+          <label className="export-format">
+            <input type="checkbox" checked={publish} disabled={busy || loading || !savedPublication}
+              onChange={(e) => setPublish(e.target.checked)} />
+            <span>
+              <span className="export-name">Include saved publication pages and settings</span>
+              <span className="export-detail">
+                Matter, cover, author, series and language. A selected cover needs a connection.
+              </span>
+            </span>
           </label>
         )}
 
@@ -215,7 +231,7 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
           <button type="button" className="btn btn-quiet" disabled={busy} onClick={close}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-lamp" disabled={busy || dirty}>
+          <button type="submit" className="btn btn-lamp" disabled={busy || dirty || (publishing && !savedPublication)}>
             {busy ? "Exporting…" : "Export"}
           </button>
         </div>

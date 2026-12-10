@@ -806,6 +806,10 @@ which novel to import under **Novel**. A preview shows the chapters it found: ch
   you to reopen **Export** to load the other device's version. Closing with unsaved changes
   asks before discarding them. Nightly backups preserve these settings and pages;
   **Download everything** and manuscript import do not include publication data yet.
+  For the current novel's EPUB or PDF, choose **Include saved publication pages and settings**.
+  EPUB puts the cover and front matter before the story, and acknowledgements and author page
+  after it, with saved author, series and language metadata. Ordinary exports and milestone
+  exports remain chapter-only.
 - **Novel target:** under the novel's word count, **Set a target length**, optionally with a
   finish date, to see progress and the words a day needed to make it.
 - **Saving:** every keystroke is kept on the device first (IndexedDB), then saved about a

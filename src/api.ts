@@ -118,6 +118,16 @@ export const api = {
   publication: (id: string) => request(schema.publication, "GET", `/api/projects/${id}/publication`),
   savePublication: (id: string, value: Publication) =>
     request(schema.publication, "PUT", `/api/projects/${id}/publication`, value),
+  publicationCover: async (id: string): Promise<{ bytes: Uint8Array; type: "image/jpeg" | "image/png" }> => {
+    const res = await fetch(`/api/attachments/${id}`, { credentials: "same-origin" });
+    if (!res.ok) throw await errorFrom(res);
+    const type = res.headers.get("content-type")?.split(";")[0];
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, i) => bytes[i] === byte);
+    if ((type === "image/jpeg" && jpeg) || (type === "image/png" && png)) return { bytes, type };
+    throw new Error("The cover could not be read as a JPEG or PNG. Choose another cover and try again.");
+  },
   milestones: (id: string) => request(array(schema.milestone), "GET", `/api/projects/${id}/milestones`),
   milestoneChapters: (id: string) => request(array(schema.milestoneChapter), "GET", `/api/milestones/${id}/chapters`),
   milestoneChapter: (id: string, chapterId: string) =>

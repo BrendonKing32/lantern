@@ -5,6 +5,7 @@
 import { Lexer, type Token, type Tokens } from "marked";
 import { isChapterTitle } from "../../shared/scenes";
 import { stripLinks } from "../../shared/wikilinks";
+import type { Publication } from "../../shared/types";
 
 export { partTitles, slug } from "../../shared/bookFiles";
 
@@ -39,6 +40,8 @@ export interface Book {
   chapters: Chapter[];
   /** False for a single document such as a synopsis: no title page and no END. Default true. */
   titlePage?: boolean;
+  publication?: Publication;
+  cover?: { bytes: Uint8Array; type: "image/jpeg" | "image/png" };
 }
 
 type Style = Omit<Run, "text" | "br">;

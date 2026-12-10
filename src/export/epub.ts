@@ -2,7 +2,8 @@
 // each act's title before its first chapter), a table of contents, and a light stylesheet that leaves fonts to the reader's device.
 
 import { strToU8, zipSync, type Zippable } from "fflate";
-import type { Block, Book, Run } from "./model";
+import { parseChapter, type Block, type Book, type Run } from "./model";
+import { publicationPages, type Matter } from "./publication";
 
 const esc = (s: string) =>
   s
@@ -47,7 +48,7 @@ function blocksHtml(blocks: Block[]): string {
 
 const page = (lang: string, title: string, body: string, extra = "") => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${esc(lang)}" lang="${esc(lang)}">
 <head><meta charset="utf-8"/><title>${esc(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/>${extra}</head>
 <body>
 ${body}
@@ -66,13 +67,19 @@ p.code { font-family: monospace; font-size: 0.9em; white-space: pre-wrap; margin
 .titlepage { text-align: center; margin-top: 30%; }
 .part h1 { margin-top: 30%; font-size: 1.8em; }
 .titlepage h1 { margin: 0 0 1em; font-size: 2em; }
+.cover { text-align: center; }
+.cover img { max-width: 100%; max-height: 95vh; }
 nav ol { list-style: none; padding: 0; }
 nav li { margin: 0.4em 0; }
 nav ol ol { padding-left: 1.5em; }
 `;
 
 export function buildEpub(book: Book): Uint8Array {
-  const lang = (typeof navigator !== "undefined" && navigator.language) || "en";
+  const publication = book.publication;
+  const matter = publication ? publicationPages(publication) : { front: [], back: [] };
+  const lang = publication?.language ?? ((typeof navigator !== "undefined" && navigator.language) || "en");
+  const customTitle = publication?.title_page.trim() ? blocksHtml(parseChapter("Title page", publication.title_page).blocks) : null;
+  if (publication?.cover_id && !book.cover) throw new Error("The selected cover is missing. Reconnect and try again.");
   const files: Zippable = {
     // The mimetype must come first and be stored uncompressed.
     mimetype: [strToU8("application/epub+zip"), { level: 0 }],
@@ -85,9 +92,9 @@ export function buildEpub(book: Book): Uint8Array {
       page(
         lang,
         book.title,
-        `<section class="titlepage" epub:type="titlepage"><h1>${esc(book.title)}</h1>${
+        `<section class="titlepage" epub:type="titlepage">${customTitle ?? `<h1>${esc(book.title)}</h1>${
           book.author ? `<p class="first">${esc(book.author)}</p>` : ""
-        }</section>`,
+        }`}</section>`,
       ),
     ),
   };
@@ -101,6 +108,28 @@ export function buildEpub(book: Book): Uint8Array {
   const spine: { id: string; href: string }[] = [];
   let parts = 0;
   const toc: string[] = [];
+  if (publication && book.cover) {
+    const ext = book.cover.type === "image/png" ? "png" : "jpg";
+    files[`OEBPS/cover.${ext}`] = book.cover.bytes;
+    files["OEBPS/cover.xhtml"] = strToU8(page(lang, "Cover",
+      `<section class="cover" epub:type="cover"><img src="cover.${ext}" alt="${esc(book.title)}"/></section>`));
+    spine.push({ id: "coverpage", href: "cover.xhtml" });
+  }
+  spine.push({ id: "title", href: "title.xhtml" });
+  const addMatter = (pages: Matter[]) => {
+    for (const m of pages) {
+      const type = m.kind === "copyright" ? "copyright-page" : m.kind === "acknowledgements" ? "acknowledgments"
+        : m.kind === "about_author" ? "contributors" : m.kind;
+      const id = `matter-${m.kind}`;
+      const href = `${id}.xhtml`;
+      files[`OEBPS/${href}`] = strToU8(page(lang, m.title,
+        `<section epub:type="${type}"><h1>${esc(m.title)}</h1>\n${blocksHtml(m.blocks)}\n</section>`));
+      spine.push({ id, href });
+      toc.push(`<li><a href="${href}">${esc(m.title)}</a></li>`);
+    }
+  };
+  addMatter(matter.front);
+  spine.push({ id: "nav", href: "nav.xhtml" });
   let inPart = false;
   for (const { id, href, ch } of items) {
     if (ch.part) {
@@ -122,6 +151,7 @@ export function buildEpub(book: Book): Uint8Array {
     toc.push(`<li><a href="${href}">${esc(ch.title)}</a></li>`);
   }
   if (inPart) toc.push("</ol></li>");
+  addMatter(matter.back);
 
   files["OEBPS/nav.xhtml"] = strToU8(
     page(lang, "Contents", `<nav epub:type="toc" id="toc"><h1>Contents</h1><ol>\n${toc.join("\n")}\n</ol></nav>`),
@@ -129,23 +159,24 @@ export function buildEpub(book: Book): Uint8Array {
 
   const modified = new Date().toISOString().replace(/\.\d+Z$/, "Z");
   files["OEBPS/content.opf"] = strToU8(`<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${lang}">
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${esc(lang)}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="bookid">urn:uuid:${esc(book.id)}</dc:identifier>
 <dc:title>${esc(book.title)}</dc:title>
 ${book.author ? `<dc:creator>${esc(book.author)}</dc:creator>` : ""}
 <dc:language>${esc(lang)}</dc:language>
+${publication?.series ? `<meta property="belongs-to-collection" id="series">${esc(publication.series)}</meta>
+<meta refines="#series" property="collection-type">series</meta>` : ""}
 <meta property="dcterms:modified">${modified}</meta>
 </metadata>
 <manifest>
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="css" href="style.css" media-type="text/css"/>
 <item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>
-${spine.map(({ id, href }) => `<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`).join("\n")}
+${publication && book.cover ? `<item id="coverimage" href="cover.${book.cover.type === "image/png" ? "png" : "jpg"}" media-type="${book.cover.type}" properties="cover-image"/>` : ""}
+${spine.filter(({ id }) => id !== "title" && id !== "nav").map(({ id, href }) => `<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`).join("\n")}
 </manifest>
 <spine>
-<itemref idref="title"/>
-<itemref idref="nav"/>
 ${spine.map(({ id }) => `<itemref idref="${id}"/>`).join("\n")}
 </spine>
 </package>`);
