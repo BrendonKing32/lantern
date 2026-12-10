@@ -78,6 +78,7 @@ import {
   updateShare,
 } from "./handlers/sharing";
 import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
+import { getRevisionPass, lastChapterCheck, updateRevisionFinding } from "./handlers/revisionPass";
 import { clearLock, getLock, lockActive, lockNow, requireUnlocked, setLock, unlockLock } from "./handlers/lock";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
@@ -113,9 +114,12 @@ const routes: Array<[string, string, Handler]> = [
   ["DELETE", "/api/milestones/:id", deleteMilestone],
   ["GET", "/api/stats", getStats],
   ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
+  ["GET", "/api/projects/:id/revision-pass", getRevisionPass],
+  ["PATCH", "/api/projects/:id/revision-pass/:checkId", updateRevisionFinding],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],
+  ["GET", "/api/chapters/:id/check", lastChapterCheck],
   ["POST", "/api/chapters/:id/draft-entry", draftBibleEntryHandler],
   ["POST", "/api/projects/:id/check-book", checkBook],
   ["GET", "/api/projects/:id/check-book", lastBookCheck],

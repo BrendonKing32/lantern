@@ -63,8 +63,8 @@ for (const viewport of [
 }
 
 for (const viewport of [
-  { width: 1180, height: 820 }, // iPad Air 11" in landscape
-  { width: 1280, height: 800 },
+  { width: 1300, height: 800 },
+  { width: 1440, height: 900 },
 ]) {
   test.describe(`at ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport });

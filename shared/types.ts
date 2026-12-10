@@ -529,6 +529,57 @@ export interface ProjectAnalytics {
   hours: AnalyticsPattern[];
 }
 
+export type RevisionPassItem =
+  | {
+      kind: "note";
+      id: string;
+      chapter_id: string;
+      chapter_title: string;
+      quote: string;
+      body: string;
+      author: "writer" | "claude";
+      created_at: string;
+    }
+  | {
+      kind: "feedback";
+      feedback_kind: "chapter" | "passage";
+      id: string;
+      chapter_id: string;
+      chapter_title: string;
+      reader_name: string;
+      body: string;
+      quote: string | null;
+      share_label: string;
+      created_at: string;
+    }
+  | {
+      kind: "finding";
+      check_id: string;
+      check_type: "chapter" | "book";
+      finding_index: number;
+      finding_kind: string;
+      chapter_id: string;
+      chapter_title: string;
+      quote: string;
+      detail: string;
+      suggestion: string;
+      created_at: string;
+    }
+  | {
+      kind: "draft";
+      id: string;
+      chapter_id: string;
+      chapter_title: string;
+      version: number;
+      word_count: number;
+      updated_at: string;
+      created_at: string;
+    };
+
+export interface RevisionPass {
+  items: RevisionPassItem[];
+}
+
 /** One change Claude made through the connector, for More → Changes by Claude. */
 export interface ClaudeChange {
   id: string;
@@ -671,6 +722,8 @@ export interface Finding {
 }
 
 export interface CheckResult {
+  check_id?: string;
+  done_findings?: number[];
   summary: string;
   findings: Finding[];
   /** Names of the bible entries that were sent with the chapter. */
@@ -696,6 +749,8 @@ export interface BookFinding {
 }
 
 export interface BookCheckResult {
+  check_id?: string;
+  done_findings?: number[];
   summary: string;
   findings: BookFinding[];
   chapters_checked: number;

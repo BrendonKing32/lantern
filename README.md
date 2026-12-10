@@ -521,7 +521,7 @@ app and private API protected.
 - **On phones** (600px wide or less), chapters open for reading so the keyboard stays away.
   Tap **Edit** for a quick change and **Done** to go back to reading; saving works as usual.
   The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
-- **On tablets in portrait** (and smaller tablets in landscape), the views are in the **View** menu at the left of the desk bar. It
+- **On tablets and smaller laptop windows**, the views are in the **View** menu at the left of the desk bar. It
   shows the view you're in, and a dot on it means submission replies are overdue.
 - **Rename** a chapter or the novel: double-click its title, or use the pencil button.
 - **Reorder** chapters: drag the handle beside a chapter, or focus the handle and use Space plus the arrow keys.
@@ -736,6 +736,12 @@ app and private API protected.
   weekly pace across the last 30 calendar days. The **Revision checklist** lists chapters still
   **Drafting** or **Revising**, and chapters with open margin notes, in reading order. Select the note
   count to open that chapter's **Notes**.
+- **Revision pass:** open **Revision pass** in a novel to gather open margin notes, reader feedback,
+  findings from the latest chapter and whole-book checks, and AI drafts waiting for review. Each item
+  opens its chapter or passage. Mark notes, reader feedback and check findings done from the list;
+  review AI drafts in the chapter and accept or discard them there. Chapter check findings are saved
+  across devices. Older chapter checks stay on the device where they were run. Run a check again
+  to replace that chapter's earlier findings in the list.
   **Book** measures the manuscript as it stands, from saved text (unsaved drafts aren't counted) and
   scene cards; it needs a connection and changes nothing. **Lengths** lists every chapter in reading
   order, under its act with the act's share of the book, as a bar split into its scenes (the
