@@ -192,15 +192,23 @@ test("picks up a change saved on another device, downloading the text only when 
     if (path === textPath || path === `${textPath}/version`) seen.push(path);
   });
   // The editor checks on focus as well as every 30 seconds; nothing has changed yet.
+  // Wait for the answer, not just the request: a focus while a check is still
+  // running is ignored, so the next focus must come after this one finishes.
+  const checked = page.waitForResponse((r) => new URL(r.url()).pathname === `${textPath}/version`);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect.poll(() => seen.filter((p) => p.endsWith("/version")).length).toBe(1);
+  await checked;
+  expect(seen.filter((p) => p.endsWith("/version"))).toHaveLength(1);
   expect(seen).not.toContain(textPath);
 
-  // Another device saves a new version.
+  // Another device saves a new version. The first check may still be settling
+  // when the focus arrives, so focus again until the editor picks it up.
   const saved = await request.put(`${API}${textPath}`, { data: { content: "It was a stormy night.", baseVersion: 1 } });
   expect(saved.ok()).toBe(true);
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(editor.locator(".cm-line")).toHaveText(["It was a stormy night."]);
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(editor.locator(".cm-line")).toHaveText(["It was a stormy night."], { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  // However many checks that took, the text itself was downloaded once.
   expect(seen.filter((p) => p === textPath)).toHaveLength(1);
   await expect(saveState(page)).toHaveText("Saved");
 });
