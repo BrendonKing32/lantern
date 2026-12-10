@@ -56,18 +56,27 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);
 
   const options = useMemo(() => (parsed?.kind === "blocks" ? splitOptions(parsed) : []), [parsed]);
+  const restore = plan?.restore;
   const stats = plan ? planStats(plan) : null;
+  const canImport = stats && (restore
+    ? !stats.tooLarge && !stats.tooManyChapters && !stats.largeChapters.length
+    : stats.ok);
   // How many Word comments will arrive as notes: those in chapters being imported.
   const commentNotes = useMemo(() => (plan?.comments?.length ? importRequest(plan, "count").notes?.length ?? 0 : 0), [plan]);
 
   const change = (next: ImportPlan) => { importId.current = null; setPlan(next); };
 
   const choose = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || busy) return;
     setError("");
+    setPlan(null);
+    setParsed(null);
     try {
       const { readImportFile } = await loadImportReader();
       const result = readImportFile(file.name, new Uint8Array(await file.arrayBuffer()));
+      if (project && result.kind === "split" && result.restore) {
+        throw new ImportFileError("A backup restores a whole novel as a new copy. Open Import a manuscript on the shelf instead.");
+      }
       const chosen = result.kind === "blocks" ? defaultRule(result) : null;
       setFileName(file.name);
       setParsed(result);
@@ -85,7 +94,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
   const pickNovel = (index: number) => {
     const novel = novels[index];
     if (!novel || parsed?.kind !== "split") return;
-    const next: ParsedFile = { ...parsed, title: novel.title, acts: novel.acts };
+    const next: ParsedFile = { ...parsed, title: novel.title, acts: novel.acts, restore: novel.restore, warnings: novel.warnings ?? [] };
     setParsed(next);
     setOpened(null);
     change(planFor(next));
@@ -99,13 +108,15 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
   };
 
   const send = async () => {
-    if (!plan || !stats?.ok || busy) return;
+    if (!plan || !canImport || busy) return;
     if (!navigator.onLine) { setError("Importing needs a connection. Go online and try again."); return; }
     setBusy(true);
     setError("");
     importId.current ??= crypto.randomUUID();
     try {
-      onImported(await api.importManuscript(importRequest(plan, importId.current, project?.id, { comments: withComments })));
+      onImported(restore
+        ? await api.restoreNovel({ importId: importId.current, title: plan.title, backup: restore })
+        : await api.importManuscript(importRequest(plan, importId.current, project?.id, { comments: withComments })));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -125,16 +136,16 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
     return (
       <li key={key} className="import-chapter">
         <div className="import-chapter-head">
-          <input aria-label="Chapter title" value={chapter.title} maxLength={200}
+          <input aria-label="Chapter title" value={chapter.title} maxLength={200} readOnly={!!restore}
             onChange={(e) => change(rename(plan!, at, e.target.value))} />
           <span className="import-meta">{plural(countWords(chapter.content), "word")}</span>
         </div>
         <p className="import-first-line">{firstLine(chapter.content) || "(empty)"}</p>
-        <div className="import-actions">
+        {!restore && <div className="import-actions">
           <button type="button" className="btn btn-quiet" disabled={isFirst} onClick={() => change(mergeWithPrevious(plan!, at))}>Merge with previous</button>
           <button type="button" className="btn btn-quiet" aria-expanded={opened === key} onClick={() => setOpened(opened === key ? null : key)}>Split here…</button>
           <button type="button" className="btn btn-quiet" onClick={() => change(chapterToFrontMatter(plan!, at))}>Leave out</button>
-        </div>
+        </div>}
         {opened === key && (
           <ol className="import-paragraphs">
             {starts.length === 0 && <li className="import-meta">This chapter is a single paragraph.</li>}
@@ -156,8 +167,8 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
       <div className="share-dialog-body" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <header className="share-head">
           <div>
-            <h2 id="import-title">{project ? `Import chapters into “${project.title}”` : "Import a manuscript"}</h2>
-            <p>Word (.docx), Markdown (.md or a Markdown .zip) or plain text (.txt). The file is read on this device; nothing is saved until you press <strong>Import</strong>.</p>
+            <h2 id="import-title">{restore ? "Restore a novel" : project ? `Import chapters into “${project.title}”` : "Import a manuscript"}</h2>
+            <p>Word (.docx), Markdown (.md or a Markdown .zip) or plain text (.txt). The file is read on this device; nothing is saved until you press <strong>{restore ? "Restore" : "Import"}</strong>.</p>
           </div>
           <button className="icon-btn" aria-label="Close import" onClick={() => ref.current?.close()}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
@@ -166,14 +177,14 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
 
         <label className="import-file">
           <span>{fileName ? `Reading “${fileName}”. Choose another file` : "Choose a file, or drop it here"}</span>
-          <input type="file" accept={ACCEPT} onChange={(e) => void choose(e.target.files?.[0])} />
+          <input type="file" accept={ACCEPT} disabled={busy} onChange={(e) => void choose(e.target.files?.[0])} />
         </label>
 
         {plan && stats && (
           <>
             {novels.length > 1 && (
               <label className="import-field">Novel
-                <select value={novels.findIndex((n) => parsed?.kind === "split" && n.acts === parsed.acts)}
+                <select disabled={busy} value={novels.findIndex((n) => parsed?.kind === "split" && n.acts === parsed.acts)}
                   onChange={(e) => pickNovel(Number(e.target.value))}>
                   {novels.map((n, i) => <option key={i} value={i}>{n.title}</option>)}
                 </select>
@@ -181,7 +192,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
             )}
             {!project && (
               <label className="import-field">Novel title
-                <input value={plan.title} maxLength={200} onChange={(e) => change({ ...plan, title: e.target.value })} />
+                <input value={plan.title} disabled={busy} maxLength={200} onChange={(e) => change({ ...plan, title: e.target.value })} />
               </label>
             )}
             {parsed?.kind === "blocks" && rule && (
@@ -196,12 +207,21 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
               </label>
             )}
 
+            {restore && <p className="share-note">
+              Restores a new copy, never replaces an existing novel: {plural(restore.acts.length, "act")},{" "}
+              {plural(restore.story_guide.length, "Story Guide entry")}, {plural(restore.scenes.length, "scene")},{" "}
+              {plural(restore.margin_notes.length, "margin note")}, {plural(restore.letters.length, "letter")},{" "}
+              {plural(restore.attachments.length, "attachment")}, {plural(restore.recipients.length, "recipient")},{" "}
+              {plural(restore.submissions.length, "submission")}, {plural(restore.letter_snapshots.length, "sent-letter copy")}.
+              {" "}Chapter layout stays fixed to keep scene and note anchors intact. History, milestones, review links,
+              AI drafts and thumbnails aren't restored. Archived novels stay archived.
+            </p>}
             <section aria-label="Chapters to import">
               {plan.acts.map((act, a) => (
                 <div key={a} className="import-act">
                   {(act.title || plan.acts.length > 1) && (
                     <input className="import-act-title" aria-label="Act title" placeholder="No act" value={act.title}
-                      maxLength={200} onChange={(e) => change(renameAct(plan, a, e.target.value))} />
+                      maxLength={200} readOnly={!!restore} onChange={(e) => change(renameAct(plan, a, e.target.value))} />
                   )}
                   <ol className="import-chapters">
                     {act.chapters.map((_, c) => chapterRow({ act: a, chapter: c }, seen++ === 0))}
@@ -234,7 +254,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
 
             {plan.warnings.length > 0 && (
               <details className="import-details">
-                <summary>Not imported ({plan.warnings.reduce((n, w) => n + w.count, 0)})</summary>
+                <summary>{restore ? "Backup notes" : "Not imported"} ({plan.warnings.reduce((n, w) => n + w.count, 0)})</summary>
                 <ul>
                   {plan.warnings.map((w, i) => (
                     <li key={i}>
@@ -258,8 +278,8 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
         {error && <p className="share-error" role="alert">{error}</p>}
         <footer className="share-footer">
           <button className="btn btn-quiet" onClick={() => ref.current?.close()}>Cancel</button>
-          <button className="btn btn-lamp" disabled={!stats?.ok || busy} onClick={() => void send()}>
-            {busy ? `Importing ${plural(stats?.chapters ?? 0, "chapter")}…` : error && plan ? "Try again" : "Import"}
+          <button className="btn btn-lamp" disabled={!canImport || busy || (restore && !plan?.title.trim())} onClick={() => void send()}>
+            {busy ? restore ? "Restoring novel…" : `Importing ${plural(stats?.chapters ?? 0, "chapter")}…` : error && plan ? "Try again" : restore ? "Restore" : "Import"}
           </button>
         </footer>
       </div>

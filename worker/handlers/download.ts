@@ -14,11 +14,11 @@
 
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
-import { attachmentKey, chapterKey, letterKey } from "../db";
+import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
 import type { Env } from "../env";
 
 /** Bumped when lantern.json changes in a way a reader must know about. */
-export const DOWNLOAD_FORMAT = 1;
+export const DOWNLOAD_FORMAT = 2;
 
 type Row = Record<string, unknown>;
 
@@ -44,6 +44,7 @@ const QUERIES = {
   attachments: `SELECT id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, position, created_at, updated_at
     FROM attachments WHERE project_id IN (${LIVE_PROJECTS})
       AND (entry_id IS NULL OR entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
+      AND (scene_id IS NULL OR scene_id IN (SELECT id FROM scenes WHERE chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS})))
     ORDER BY position`,
   letters: `SELECT id, project_id, kind, name, word_count, version, position, created_at, updated_at
     FROM letters WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY position`,
@@ -51,11 +52,17 @@ const QUERIES = {
       response_days, no_reply_means_no, exclusive, closed, notes, position, created_at, updated_at
     FROM recipients WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY position`,
   submissions: `SELECT id, project_id, recipient_id, follows_id, sent_on, reply_due, exclusive, milestone_id, milestone_name, sample,
-      note, status, created_at, updated_at
+      note, status, query_snapshot_id, synopsis_snapshot_id, other_snapshot_ids, created_at, updated_at
     FROM submissions WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY sent_on, created_at`,
   replies: `SELECT id, submission_id, kind, on_day, note, created_at
     FROM submission_replies WHERE deleted_at IS NULL
       AND submission_id IN (SELECT id FROM submissions WHERE deleted_at IS NULL) ORDER BY on_day, created_at`,
+  letter_snapshots: `SELECT s.id, s.letter_id, l.project_id, l.kind, l.name, s.version, s.word_count, s.reason, s.created_at
+    FROM letter_snapshots s JOIN letters l ON l.id = s.letter_id
+    WHERE s.reason = 'sent' AND l.project_id IN (${LIVE_PROJECTS})
+      AND EXISTS (SELECT 1 FROM submissions sub WHERE sub.deleted_at IS NULL AND
+        (sub.query_snapshot_id = s.id OR sub.synopsis_snapshot_id = s.id
+          OR EXISTS (SELECT 1 FROM json_each(sub.other_snapshot_ids) WHERE value = s.id)))`,
 } as const;
 
 type Shelf = Record<keyof typeof QUERIES, Row[]>;
@@ -169,8 +176,10 @@ Each folder is one novel:
 If any chapter came out with no text, Empty chapters.txt lists it, and says which ones Lantern last
 counted words in: their text is missing, so look in History or the nightly backup.
 
-To bring a novel's chapters back into Lantern, choose Import a manuscript on the shelf and pick this
+To restore a novel as a new copy, choose Import a manuscript on the shelf and pick this
 zip. History, milestones, review links and AI drafts aren't included: the nightly backup keeps those.
+Sent-letter copies are included with the submissions they belong to. Restore keeps originals of
+attachments; thumbnails aren't included.
 `;
 
 interface ZipSink {
@@ -292,13 +301,27 @@ async function writeNovel(
   await sink.text(`${dir}/margin-notes.md`, notesFile(title, chapters, notes));
 
   const letterFiles = new Map<unknown, string>();
+  const letterLengths = new Map<unknown, number>();
+  const missingLetters = new Set<unknown>();
   const letterWidth = Math.max(2, String(letters.length).length);
   for (const [i, letter] of letters.entries()) {
     const path = `${dir}/letters/${String(i + 1).padStart(letterWidth, "0")} ${slug(str(letter.name))}.md`;
     letterFiles.set(letter.id, path);
-    await sink.text(path, ensureNewline(await readText(env, letterKey(id, str(letter.id)))));
+    const object = await env.BUCKET.get(letterKey(id, str(letter.id)));
+    const content = object ? await object.text() : "";
+    if (!object && Number(letter.word_count) > 0) missingLetters.add(letter.id);
+    letterLengths.set(letter.id, content.length);
+    await sink.text(path, ensureNewline(content));
   }
 
+  const sentCopies = [];
+  for (const snapshot of byProject(shelf.letter_snapshots, id)) {
+    const path = `${dir}/sent-letters/${str(snapshot.id)}.md`;
+    const object = await env.BUCKET.get(letterSnapshotKey(id, str(snapshot.letter_id), str(snapshot.id)));
+    const content = object ? await object.text() : "";
+    await sink.text(path, ensureNewline(content));
+    sentCopies.push({ ...snapshot, file: path.slice(dir.length + 1), content_length: content.length, text_missing: !object });
+  }
   const attachmentName = namer();
   const attachmentFiles = new Map<unknown, string | null>();
   for (const attachment of attachments) {
@@ -321,12 +344,15 @@ async function writeNovel(
     acts,
     chapters: chapters.map((c, i) => {
       const blank = isEmpty.has(book.chapters[i]);
-      return { ...c, file: inDir(book.chapters[i]), empty: blank, text_missing: blank && words(c) > 0 };
+      return { ...c, file: inDir(book.chapters[i]), content_length: texts[i].content.length, empty: blank, text_missing: blank && words(c) > 0 };
     }),
     story_guide: entries.map((e) => ({ ...e, aliases: aliases(e.aliases), file: inDir(entryFiles.get(e.id)) })),
     scenes,
     margin_notes: notes,
-    letters: letters.map((l) => ({ ...l, file: inDir(letterFiles.get(l.id)) })),
+    letters: letters.map((l) => ({
+      ...l, file: inDir(letterFiles.get(l.id)), content_length: letterLengths.get(l.id), text_missing: missingLetters.has(l.id),
+    })),
+    letter_snapshots: sentCopies,
     attachments: attachments.map((a) => ({ ...a, file: inDir(attachmentFiles.get(a.id)) })),
     recipients,
     submissions: submissions.map((s) => ({ ...s, replies: shelf.replies.filter((r) => r.submission_id === s.id) })),

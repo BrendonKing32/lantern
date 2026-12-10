@@ -1,5 +1,6 @@
 import type { ImportComment } from "./comments";
 import type { ImportAct, ImportChapter, ImportPlan, ImportWarning } from "./plan";
+import type { RestoreBackup } from "../../shared/restore";
 
 /** What a parser reads a file into, before it is split into chapters. */
 export type Block =
@@ -25,8 +26,9 @@ export type ParsedFile =
     title: string;
     acts: ImportAct[];
     warnings: ImportWarning[];
+    restore?: RestoreBackup;
     /** Every novel in a zip from Download everything; `title` and `acts` are the first one's. */
-    novels?: { title: string; acts: ImportAct[] }[];
+    novels?: { title: string; acts: ImportAct[]; restore?: RestoreBackup; warnings?: ImportWarning[] }[];
   };
 
 const SCENE_BREAK = "***";
@@ -206,7 +208,7 @@ export function defaultRule(parsed: Extract<ParsedFile, { kind: "blocks" }>): Sp
 
 /** The import plan for a parsed file: its own split, or the given or default rule. */
 export function planFor(parsed: ParsedFile, rule?: SplitRule): ImportPlan {
-  if (parsed.kind === "split") return { title: parsed.title, acts: parsed.acts, frontMatter: [], warnings: parsed.warnings };
+  if (parsed.kind === "split") return { title: parsed.title, acts: parsed.acts, frontMatter: [], warnings: parsed.warnings, ...(parsed.restore ? { restore: parsed.restore } : {}) };
   const plan = splitBlocks(parsed, rule ?? defaultRule(parsed));
   return parsed.comments?.length ? { ...plan, comments: parsed.comments } : plan;
 }

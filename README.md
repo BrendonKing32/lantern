@@ -153,6 +153,12 @@ Cloudflare, use **Download everything** at the foot of the shelf now and then (s
 
 ### Restore
 
+To restore a novel from **Download everything**, choose **Import a manuscript** on the shelf,
+pick the ZIP, then choose the novel and press **Restore**. This creates a new copy, including
+its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients and submissions.
+It never overwrites an existing novel. See **Using it** for limits and older-ZIP compatibility.
+
+The steps below restore the whole app from the nightly backup, including History and milestones.
 Stop writing in Lantern while restoring, on every device. Choose a backup folder
 in `lantern-backups` that contains `manifest.json`, and use its name as
 `<backup-id>`. A restore has two steps: the database, then the manuscript files.
@@ -770,8 +776,8 @@ app and private API protected.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this
-  device; nothing is saved until you press **Import**. For a zip from **Download everything**, choose
-which novel to import under **Novel**. A preview shows the chapters it found: choose
+  device; nothing is saved until you press **Import**. A ZIP from **Download everything** restores
+  a whole novel instead (see below). For manuscripts, a preview shows the chapters it found: choose
   where chapters start (headings, "Chapter …" lines or page breaks), rename, merge or split
   chapters, and leave out a title page or contents. Italic, bold and scene breaks come across, and
   Word comments (with their replies) become margin notes on the passages they were attached to,
@@ -783,9 +789,25 @@ which novel to import under **Novel**. A preview shows the chapters it found: ch
   a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry,
   your scene cards and margin notes as readable lists, letters, attachments under their own
   names, and `lantern.json` with all of it as data. To bring a novel back, pick the zip in
-  **Import a manuscript** and choose the novel; its chapters, acts and titles come across.
-  History, milestones, review links and AI drafts aren't in the zip; the nightly backup keeps
-  those. It needs a connection, and unsaved writing still on a device isn't included until it syncs.
+  **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
+  press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
+  **Scenes** and their anchors, margin notes (including resolved notes and reader attribution),
+  letters, original attachments, recipients, submissions, replies and sent-letter copies.
+  You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived
+  novels stay archived. Restoration adds no daily words and lands whole or not at all; after
+  a connection failure, **Try again** retries the same restore without making a duplicate.
+  History, milestones, review links, AI drafts and attachment thumbnails aren't restored; milestone
+  names on submissions remain, without links. Follow-ups to submissions absent from the ZIP
+  are kept without those links, with a preview warning.
+  The nightly backup keeps History, milestones and AI drafts.
+  Older ZIPs keep their stored final newlines and cannot recover sent-letter copies; the preview
+  warns about this. Missing files or text stop the restore rather than silently dropping work.
+  The ZIP can expand to at most 64 MB on this device; the restore request (including base64
+  attachments) must also fit in 64 MB. Manuscripts are limited to 500 chapters, 20 MB of text,
+  and 5 MB per chapter, with up to 5,000 items per other metadata list.
+  The usual 20 MB attachment and 1 GB shelf attachment limits still apply.
+  Keep larger ZIPs and use the nightly backup restore instead.
+  It needs a connection, and unsaved writing still on a device isn't included until it syncs.
   If a chapter comes out with no text, `Empty chapters.txt` at the top of the zip lists it. Chapters
   Lantern last counted words in are listed first, under **Text missing**: open them in Lantern, and
   if they're empty there too, restore them from **History** or the nightly backup.

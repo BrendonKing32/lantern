@@ -1,0 +1,134 @@
+import { z } from "zod";
+
+export const MAX_RESTORE_BYTES = 64 * 1024 * 1024;
+export const RESTORE_SIZE_ERROR = "This backup is larger than Lantern can restore at once (64 MB including attachments). Keep the ZIP and use the nightly backup restore instead.";
+const id = z.string().min(1).max(200);
+const text = z.string().max(5 * 1024 * 1024);
+const int = z.number().int().safe();
+const flag = z.union([z.literal(0), z.literal(1)]);
+const date = z.string().max(40);
+const row = { id, created_at: date, updated_at: date };
+const position = int;
+const file = z.string().min(1).max(1000).nullable();
+const textFile = { file, content_length: int.nonnegative().optional(), text_missing: z.boolean().optional() };
+const chapter = z.object({
+  ...row, act_id: id.nullable(), title: text, synopsis: text, position,
+  word_count: int.nonnegative(), version: int.nonnegative(),
+  revision_status: z.enum(["drafting", "revising", "done"]), ...textFile,
+});
+const letter = z.object({
+  ...row, kind: z.enum(["query", "synopsis", "other"]), name: text,
+  word_count: int.nonnegative(), version: int.nonnegative(), position, ...textFile,
+});
+const snapshot = z.object({
+  id, letter_id: id, kind: z.enum(["query", "synopsis", "other"]), name: text,
+  version: int.nonnegative(), word_count: int.nonnegative(), reason: z.literal("sent"),
+  created_at: date, ...textFile,
+});
+const attachment = z.object({
+  ...row, entry_id: id.nullable(), scene_id: id.nullable(), name: text, caption: text,
+  content_type: z.enum(["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"]),
+  bytes: int.nonnegative().max(20 * 1024 * 1024),
+  width: int.positive().max(50_000).nullable(), height: int.positive().max(50_000).nullable(),
+  position, file,
+}).refine((a) => (a.entry_id === null) !== (a.scene_id === null), "An attachment needs one owner.");
+const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(5000);
+
+export const novelBackupSchema = z.object({
+  format: z.literal("lantern-novel"),
+  format_version: z.union([z.literal(1), z.literal(2)]),
+  project: z.object({
+    ...row, title: text, archived_at: date.nullable(), target_words: int.nonnegative().nullable(),
+    target_date: date.nullable(), dialect: z.enum(["american", "british"]),
+  }),
+  acts: list(z.object({ ...row, title: text, position })),
+  chapters: z.array(chapter).max(500),
+  story_guide: list(z.object({
+    ...row, kind: z.enum(["character", "place", "thing", "note"]), name: text,
+    aliases: z.array(z.string().max(200)).max(1000), body: text,
+  })),
+  scenes: list(z.object({
+    ...row, chapter_id: id.nullable(), title: text, summary: text, pov: text, location: text,
+    characters: text.default(""), status: z.enum(["planned", "drafted", "revising", "done"]), position,
+    in_text: flag, anchor_head: text.nullable(), anchor_tail: text.nullable(),
+    word_count: int.nonnegative(), unlinked_at: date.nullable(), unconfirmed: flag,
+    story_time: text, story_duration: text, story_kind: z.enum(["date", "day"]).nullable(),
+    story_at: int.nullable(), story_precision: z.enum(["day", "part", "minute"]).nullable(), story_minutes: int.nullable(),
+  })),
+  margin_notes: list(z.object({
+    ...row, chapter_id: id, quote: text, prefix: text, suffix: text, body: text,
+    author: z.enum(["writer", "claude", "reader"]), reader_name: text, resolved_at: date.nullable(),
+  })),
+  letters: list(letter),
+  attachments: list(attachment),
+  recipients: list(z.object({
+    ...row, kind: z.enum(["agent", "publisher", "magazine", "competition", "other"]), name: text,
+    organisation: text, submit_at: text, wants_query: flag, wants_synopsis: flag,
+    sample_unit: z.enum(["", "chapters", "pages", "words"]), sample_amount: int.nonnegative().nullable(),
+    response_days: int.nonnegative().nullable(), no_reply_means_no: flag, exclusive: flag, closed: flag,
+    notes: text, position,
+  })),
+  submissions: list(z.object({
+    ...row, recipient_id: id, follows_id: id.nullable(), sent_on: date, reply_due: date.nullable(),
+    exclusive: flag, milestone_id: id.nullable(), milestone_name: text, sample: text, note: text,
+    status: z.enum(["waiting", "requested", "answered", "rejected", "offer", "no_reply", "withdrawn"]),
+    query_snapshot_id: id.nullable().optional(), synopsis_snapshot_id: id.nullable().optional(),
+    other_snapshot_ids: z.string().optional(),
+    replies: list(z.object({
+      id, submission_id: id, kind: z.enum(["request", "rejection", "offer", "no_reply", "withdrawn", "nudge"]),
+      on_day: date, note: text, created_at: date,
+    })),
+  })),
+  letter_snapshots: list(snapshot).default([]),
+});
+
+export const restoreBackupSchema = novelBackupSchema.extend({
+  chapters: z.array(chapter.extend({ content: text })).max(500),
+  letters: list(letter.extend({ content: z.string().max(50_000) })),
+  letter_snapshots: list(snapshot.extend({ content: z.string().max(50_000) })).default([]),
+  attachments: list(attachment.safeExtend({ data: z.string().max(28 * 1024 * 1024) })),
+});
+export type NovelBackup = z.infer<typeof novelBackupSchema>;
+export type RestoreBackup = z.infer<typeof restoreBackupSchema>;
+
+/** Validate all relationships before any storage is written, never silently drop a record. */
+export function checkBackupReferences(b: NovelBackup): void {
+  const ids = (rows: { id: string }[]) => {
+    const set = new Set(rows.map((r) => r.id));
+    if (set.size !== rows.length) throw new Error("The backup has duplicate record IDs. Download it again.");
+    return set;
+  };
+  const acts = ids(b.acts), chapters = ids(b.chapters), entries = ids(b.story_guide), scenes = ids(b.scenes);
+  ids(b.letters);
+  const snapshots = ids(b.letter_snapshots), recipients = ids(b.recipients);
+  ids(b.submissions);
+  ids(b.margin_notes); ids(b.attachments); ids(b.submissions.flatMap((s) => s.replies));
+  const ref = (value: string | null | undefined, set: Set<string>) => {
+    if (value != null && !set.has(value)) throw new Error("The backup refers to a record that isn't included. Keep the ZIP and download a fresh copy.");
+  };
+  b.chapters.forEach((c) => ref(c.act_id, acts));
+  b.scenes.forEach((s) => ref(s.chapter_id, chapters));
+  b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
+  b.attachments.forEach((a) => { ref(a.entry_id, entries); ref(a.scene_id, scenes); });
+  // Sent letters can outlive a letter in Trash; their metadata is kept in the snapshot.
+  for (const s of b.submissions) {
+    ref(s.recipient_id, recipients);
+    // Deleting a submission leaves live follow-ups pointing to its now-unexported row.
+    if (s.follows_id === s.id) throw new Error("A submission cannot follow itself.");
+    ref(s.query_snapshot_id, snapshots); ref(s.synopsis_snapshot_id, snapshots);
+    otherSnapshotIds(s.other_snapshot_ids).forEach((value) => ref(value, snapshots));
+    s.replies.forEach((r) => {
+      if (r.submission_id !== s.id) throw new Error("A reply belongs to a different submission.");
+    });
+  }
+}
+
+export function otherSnapshotIds(value: string | undefined): string[] {
+  let parsed: unknown;
+  try { parsed = JSON.parse(value ?? "[]"); } catch {
+    throw new Error("The backup has invalid sent-letter references. Download it again.");
+  }
+  const result = z.array(id).max(5000).safeParse(parsed);
+  if (!result.success) throw new Error("The backup has invalid sent-letter references.");
+  return result.data;
+}
