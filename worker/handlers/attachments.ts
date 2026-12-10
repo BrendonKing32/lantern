@@ -4,7 +4,7 @@ import type { Env } from "../env";
 import { body, formData as readFormData, HttpError, json, newId, now, type Handler } from "../http";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 const MAX_THUMB_BYTES = 300 * 1024;
 const MAX_REQUEST_BYTES = MAX_FILE_BYTES + MAX_THUMB_BYTES + 128 * 1024;
 const MAX_DIMENSION = 50_000;
@@ -53,7 +53,7 @@ function imageType(bytes: Uint8Array): string | null {
   return null;
 }
 
-function fileType(bytes: Uint8Array): string {
+export function fileType(bytes: Uint8Array): string {
   const type = imageType(bytes);
   if (type) return type;
   if (String.fromCharCode(...bytes.slice(4, 8)) === "ftyp" &&
