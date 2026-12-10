@@ -796,6 +796,16 @@ which novel to import under **Novel**. A preview shows the chapters it found: ch
   from what's on screen, unsaved writing included, so export works offline too. A heading at
   the top of a chapter that repeats its title is dropped, and `***`, `---` or a lone `#` marks
   a scene break.
+- **Publication pages and settings:** open this section in **Export** to keep a title page,
+  copyright, dedication, epigraph, acknowledgements and about-the-author page with the novel.
+  These optional Markdown pages are not chapters and do not count toward writing totals.
+  Save the publication author, series, language tag and print trim there too. Choose an EPUB
+  cover from JPEG/PNG attachments already on a **Story Guide** entry or scene card: only that
+  selected image will be published, never its private caption or other research.
+  Loading and saving settings need a connection. A stale save keeps your form text and asks
+  you to reopen **Export** to load the other device's version. Closing with unsaved changes
+  asks before discarding them. Nightly backups preserve these settings and pages;
+  **Download everything** and manuscript import do not include publication data yet.
 - **Novel target:** under the novel's word count, **Set a target length**, optionally with a
   finish date, to see progress and the words a day needed to make it.
 - **Saving:** every keystroke is kept on the device first (IndexedDB), then saved about a

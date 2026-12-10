@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { Milestone, ProjectDetail } from "../../shared/types";
+import { MATTER_PAGES, PRINT_TRIMS, type Attachment, type Milestone, type ProjectDetail, type Publication } from "../../shared/types";
 import type { ExportFormat } from "../export";
+import { api } from "../api";
 
 const AUTHOR_KEY = "lantern:author";
 
@@ -31,6 +32,53 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
   const [author, setAuthor] = useState(savedAuthor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [publication, setPublication] = useState<Publication | null>(null);
+  const [savedPublication, setSavedPublication] = useState<Publication | null>(null);
+  const [covers, setCovers] = useState<Attachment[]>([]);
+  const [loading, setLoading] = useState(!milestone);
+  const [publicationError, setPublicationError] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const dirty = JSON.stringify(publication) !== JSON.stringify(savedPublication);
+  useEffect(() => { if (dirty) setNotice(""); }, [dirty, publication]);
+
+  useEffect(() => {
+    if (milestone) return;
+    let active = true;
+    void Promise.all([api.publication(detail.project.id), api.listAttachments(detail.project.id)])
+      .then(([value, attachments]) => {
+        if (!active) return;
+        setPublication(value);
+        setSavedPublication(value);
+        setCovers(attachments.filter((a) => a.content_type === "image/jpeg" || a.content_type === "image/png"));
+      })
+      .catch((e: unknown) => {
+        if (active) setPublicationError(e instanceof Error ? e.message : "Publication settings could not load. Reconnect and reopen Export.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [detail.project.id, milestone]);
+
+  const close = () => {
+    if (busy) return;
+    if (!dirty || window.confirm("Discard unsaved publication pages and settings?")) onClose();
+  };
+
+  const save = async () => {
+    if (!publication) return;
+    setBusy(true);
+    setPublicationError(null);
+    setNotice("");
+    try {
+      const value = await api.savePublication(detail.project.id, publication);
+      setPublication(value);
+      setSavedPublication(value);
+      setNotice("Publication settings saved.");
+    } catch (e) {
+      setPublicationError(e instanceof Error ? e.message : "Publication settings did not save. Reconnect and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     const d = ref.current;
@@ -38,6 +86,7 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
   }, []);
 
   const run = async () => {
+    if (busy || dirty) return;
     setBusy(true);
     setError(null);
     try {
@@ -58,7 +107,7 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
   };
 
   return (
-    <dialog ref={ref} className="export" onClose={onClose} aria-labelledby="export-title">
+    <dialog ref={ref} className="export" onClose={onClose} onCancel={(e) => { e.preventDefault(); close(); }} aria-labelledby="export-title">
       <form
         method="dialog"
         onSubmit={(e) => {
@@ -77,6 +126,7 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
                 name="format"
                 value={c.id}
                 checked={format === c.id}
+                disabled={busy}
                 onChange={() => setFormat(c.id)}
               />
               <span>
@@ -90,8 +140,64 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
         {format !== "md" && (
           <label className="export-author">
             Author name
-            <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="As it should appear on the book" maxLength={120} />
+            <input value={author} disabled={busy} onChange={(e) => setAuthor(e.target.value)} placeholder="As it should appear on the book" maxLength={120} />
           </label>
+        )}
+
+        {!milestone && (
+          <details className="publication-settings">
+            <summary>Publication pages and settings</summary>
+            <p className="export-note">Kept with this novel, outside chapters and word counts. Loading and saving need a connection.</p>
+            {loading && <p role="status">Loading publication settings…</p>}
+            {publication && (
+              <fieldset disabled={busy}>
+                <label className="export-author">
+                  Publication author
+                  <input value={publication.author} maxLength={120} onChange={(e) => setPublication({ ...publication, author: e.target.value })} />
+                </label>
+                <label className="export-author">
+                  Series
+                  <input value={publication.series} maxLength={120} onChange={(e) => setPublication({ ...publication, series: e.target.value })} />
+                </label>
+                <label className="export-author">
+                  Language tag
+                  <input value={publication.language} maxLength={80} placeholder="en or en-GB" onChange={(e) => setPublication({ ...publication, language: e.target.value })} />
+                </label>
+                <label className="export-author">
+                  Print trim size
+                  <select value={publication.trim} onChange={(e) => {
+                    const trim = PRINT_TRIMS.find((t) => t.id === e.target.value);
+                    if (trim) setPublication({ ...publication, trim: trim.id });
+                  }}>
+                    {PRINT_TRIMS.map((trim) => <option key={trim.id} value={trim.id}>{trim.label}</option>)}
+                  </select>
+                </label>
+                <label className="export-author">
+                  EPUB cover
+                  <select value={publication.cover_id ?? ""} onChange={(e) => setPublication({ ...publication, cover_id: e.target.value || null })}>
+                    <option value="">No cover</option>
+                    {covers.map((cover) => <option key={cover.id} value={cover.id}>{cover.name}</option>)}
+                  </select>
+                </label>
+                <p className="export-note">Attach a JPEG or PNG to a Story Guide entry or scene card first. Only the selected cover image will be published, without its private caption. PDF exports are interiors, without a cover.</p>
+                <p className="export-note">Each optional page accepts up to 20,000 characters. Empty pages are left out.</p>
+                {MATTER_PAGES.map(({ id, label }) => (
+                  <label key={id} className="export-author">
+                    {label}
+                    <textarea rows={4} value={publication[id]} maxLength={20_000}
+                      placeholder={id === "title_page" ? "Leave empty for the book title and author" : "Optional markdown page"}
+                      onChange={(e) => setPublication({ ...publication, [id]: e.target.value })} />
+                  </label>
+                ))}
+                <button type="button" className="btn btn-lamp" disabled={!dirty} onClick={() => void save()}>
+                  {busy ? "Saving…" : "Save publication settings"}
+                </button>
+                {dirty && <p className="export-note">Unsaved publication changes. Save them before exporting, or close to discard.</p>}
+              </fieldset>
+            )}
+            {publicationError && <p className="export-error" role="alert">{publicationError}</p>}
+            <p role="status">{notice}</p>
+          </details>
         )}
 
         <p className="export-note">
@@ -106,10 +212,10 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
         )}
 
         <div className="export-actions">
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
+          <button type="button" className="btn btn-quiet" disabled={busy} onClick={close}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-lamp" disabled={busy}>
+          <button type="submit" className="btn btn-lamp" disabled={busy || dirty}>
             {busy ? "Exporting…" : "Export"}
           </button>
         </div>
