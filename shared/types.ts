@@ -1,3 +1,33 @@
+export const MATTER_PAGES = [
+  { id: "title_page", label: "Title page" },
+  { id: "copyright", label: "Copyright" },
+  { id: "dedication", label: "Dedication" },
+  { id: "epigraph", label: "Epigraph" },
+  { id: "acknowledgements", label: "Acknowledgements" },
+  { id: "about_author", label: "About the author" },
+] as const;
+export type MatterPage = (typeof MATTER_PAGES)[number]["id"];
+export const PRINT_TRIMS = [
+  { id: "5x8", label: "5 x 8 inches", width: 360, height: 576 },
+  { id: "5.5x8.5", label: "5.5 x 8.5 inches", width: 396, height: 612 },
+  { id: "6x9", label: "6 x 9 inches", width: 432, height: 648 },
+  { id: "a5", label: "A5", width: 419.53, height: 595.28 },
+] as const;
+export type PrintTrim = (typeof PRINT_TRIMS)[number]["id"];
+export type Publication = Record<MatterPage, string> & {
+  author: string;
+  series: string;
+  language: string;
+  trim: PrintTrim;
+  cover_id: string | null;
+  version: number;
+};
+export const DEFAULT_PUBLICATION: Publication = {
+  title_page: "", copyright: "", dedication: "", epigraph: "",
+  acknowledgements: "", about_author: "",
+  author: "", series: "", language: "en", trim: "6x9", cover_id: null, version: 0,
+};
+
 export interface ChangelogEntry {
   number: number;
   title: string;

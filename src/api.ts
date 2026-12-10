@@ -1,4 +1,4 @@
-import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, LetterKind, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, Dialect, LetterKind, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
 
 /** What the writer chooses when recording a submission. */
 export interface SubmissionInput {
@@ -115,6 +115,9 @@ export const api = {
   createProject: (title: string) => request(schema.projectRef, "POST", "/api/projects", { title }),
   importManuscript: (input: import("./import/request").ImportRequest) => request(schema.importResult, "POST", "/api/imports", input),
   getProject: (id: string) => request(schema.projectDetail, "GET", `/api/projects/${id}`),
+  publication: (id: string) => request(schema.publication, "GET", `/api/projects/${id}/publication`),
+  savePublication: (id: string, value: Publication) =>
+    request(schema.publication, "PUT", `/api/projects/${id}/publication`, value),
   milestones: (id: string) => request(array(schema.milestone), "GET", `/api/projects/${id}/milestones`),
   milestoneChapters: (id: string) => request(array(schema.milestoneChapter), "GET", `/api/milestones/${id}/chapters`),
   milestoneChapter: (id: string, chapterId: string) =>

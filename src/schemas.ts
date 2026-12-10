@@ -1,6 +1,8 @@
 // The shapes the app expects back from the API, checked at runtime by api.ts.
 
 import {
+  PRINT_TRIMS,
+  type Publication,
   BIBLE_KINDS,
   DIALECTS,
   type Act,
@@ -59,6 +61,13 @@ import {
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged } from "./validate";
 
 export const ok = object({ ok: literal(true) });
+export const publication: Check<Publication> = object({
+  title_page: string, copyright: string, dedication: string, epigraph: string,
+  acknowledgements: string, about_author: string,
+  author: string, series: string, language: string,
+  trim: literal(...PRINT_TRIMS.map((trim) => trim.id)),
+  cover_id: nullable(string), version: number,
+});
 
 export const changelogEntry: Check<ChangelogEntry> = object({
   number,

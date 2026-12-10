@@ -139,6 +139,8 @@ describe("scheduled backups", () => {
       INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES ('e', 'p', 'place', 'Place', '2026', '2026');
       INSERT INTO attachments (id, project_id, entry_id, name, caption, content_type, bytes, width, height, has_thumb, position, created_at, updated_at)
         VALUES ('a', 'p', 'e', 'Map', 'Private map', 'image/jpeg', 42, 640, 480, 1, 0, '2026', '2026');
+      INSERT INTO publications (project_id, dedication, author, cover_id, version)
+        VALUES ('p', 'For you', 'A. Writer', 'a', 2);
       INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Draft', '2026', 1);
       INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, milestone_id) VALUES ('s', 'p', 'writer', 'hash', '2026', 'm');
       INSERT INTO share_comments (id, share_id, chapter_id, body, created_at) VALUES ('f', 's', 'c', 'Note', '2026');
@@ -154,6 +156,8 @@ describe("scheduled backups", () => {
     expect(db.raw.prepare("SELECT body FROM share_comments WHERE id = 'f'").get()).toEqual({ body: "Note" });
     expect(db.raw.prepare("SELECT share_id, reader_name FROM margin_notes WHERE id = 'r'").get()).toEqual({ share_id: "s", reader_name: "Sam" });
     expect(db.raw.prepare("SELECT caption FROM attachments WHERE id = 'a'").get()).toEqual({ caption: "Private map" });
+    expect(db.raw.prepare("SELECT dedication, author, cover_id, version FROM publications WHERE project_id = 'p'").get())
+      .toEqual({ dedication: "For you", author: "A. Writer", cover_id: "a", version: 2 });
     expect(db.raw.prepare("SELECT result FROM chapter_checks WHERE id = 'check'").get()).toEqual({ result: '{"findings":[]}' });
     expect(db.raw.prepare("SELECT finding_index FROM revision_check_done WHERE check_id = 'check'").get()).toEqual({ finding_index: 0 });
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
