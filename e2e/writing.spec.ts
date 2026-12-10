@@ -1,5 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { API, historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd } from "./lantern";
+
+async function chooseView(page: Page, label: string) {
+  const menu = page.locator(".view-menu");
+  if (await menu.count()) {
+    await menu.locator("summary").click();
+    await menu.getByRole("group", { name: "View" }).getByRole("button", { name: label, exact: true }).click();
+    return;
+  }
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: label, exact: true }).click();
+}
 
 test("uses Analytics to plan writing and review changes in the book", async ({ page, request }) => {
   const chapter = await newChapter(request, "Mara left.\n\n***\n\nTime passed slowly.");
@@ -24,14 +34,13 @@ test("uses Analytics to plan writing and review changes in the book", async ({ p
   expect((await request.put(`${project}/target`, { data: { target_words: 1000, target_date } })).ok()).toBe(true);
 
   await openChapter(page, chapter);
-  const analytics = page.getByRole("button", { name: "Analytics", exact: true });
-  await analytics.click();
+  await chooseView(page, "Analytics");
   await expect(page.getByText("per week to meet the deadline.", { exact: false })).toBeVisible();
   const checklist = page.getByRole("region", { name: "Revision checklist" });
   await checklist.getByRole("button", { name: "The return: 1 open margin note" }).click();
   await expect(page.getByRole("complementary", { name: "Notes for The return" }).getByText("Check the timing.")).toBeVisible();
 
-  await analytics.click();
+  await chooseView(page, "Analytics");
   await page.getByRole("tab", { name: "Book" }).click();
   await page.getByRole("button", { name: "Compare with now" }).click();
   const comparison = page.getByRole("dialog", { name: "Compare First draft with now" });
@@ -118,7 +127,7 @@ test("inserts links and Markdown structure, and opens the shortcut reference", a
   await expect(page.getByRole("dialog", { name: "Markdown shortcuts" })).toBeVisible();
   await page.getByRole("button", { name: "Close Markdown shortcuts" }).click();
 
-  await page.getByRole("button", { name: "Submissions", exact: true }).click();
+  await chooseView(page, "Submissions");
   await page.getByRole("tab", { name: "Query and synopsis" }).click();
   await page.getByRole("button", { name: "Start a query letter" }).click();
   await expect(page.locator(".letter-editor .cm-content")).toBeVisible();
