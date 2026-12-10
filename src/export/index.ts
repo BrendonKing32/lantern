@@ -8,7 +8,7 @@ import { drafts } from "../local";
 import { loadChapter } from "../sync";
 import { api } from "../api";
 import { countWords } from "../../shared/wordcount";
-import type { Milestone, ProjectDetail } from "../../shared/types";
+import type { Milestone, ProjectDetail, Publication } from "../../shared/types";
 import { buildDocx } from "./docx";
 import { buildEpub } from "./epub";
 import { markdownBookFiles } from "../../shared/bookFiles";
@@ -70,7 +70,10 @@ export function markdownZip(title: string, texts: ChapterText[]): Uint8Array {
   return zipSync(files);
 }
 
-export async function exportBook(detail: ProjectDetail, format: ExportFormat, author: string, texts: ChapterText[], milestoneName?: string) {
+export async function exportBook(detail: ProjectDetail, format: ExportFormat, author: string, texts: ChapterText[], milestoneName?: string, publication?: Publication) {
+  if (publication && (milestoneName || (format !== "epub" && format !== "pdf"))) {
+    throw new Error("Publication pages are available only for the current novel's EPUB or PDF.");
+  }
   const title = detail.project.title;
   const { ext, type } = FORMATS[format];
   let blob: Blob;
@@ -80,10 +83,12 @@ export async function exportBook(detail: ProjectDetail, format: ExportFormat, au
     const book: Book = {
       id: detail.project.id,
       title,
-      author: author.trim(),
+      author: (publication?.author ?? author).trim(),
       words: texts.reduce((n, t) => n + countWords(t.content), 0),
       chapters: texts.map((t) => ({ ...parseChapter(t.title, t.content), part: t.part })),
+      publication,
     };
+    if (format === "epub" && publication?.cover_id) book.cover = await api.publicationCover(publication.cover_id);
     if (format === "pdf") {
       const { buildPdf } = await import("./pdf");
       blob = await buildPdf(book);

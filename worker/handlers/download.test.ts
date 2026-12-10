@@ -212,6 +212,44 @@ describe("Download everything", () => {
       expect((await restore({ ...b, project: { ...b.project, title: "Different data" } })).status).toBe(409);
     });
 
+    it("carries publication pages and settings, pointing the cover at the restored image", async () => {
+      db.raw.exec(`PRAGMA foreign_keys = ON;
+        INSERT INTO attachments (id, project_id, scene_id, name, caption, content_type, bytes, position, created_at, updated_at)
+          VALUES ('at2', 'p', 's2', 'Cover.png', '', 'image/png', 9, 0, '${ts}', '${ts}');
+        INSERT INTO publications (project_id, dedication, author, series, language, trim, cover_id, version)
+          VALUES ('p', 'For M.', 'A. Writer', 'Harbour Lights', 'en-GB', 'a5', 'at2', 4);`);
+      (bucket.objects as Map<string, unknown>).set("projects/p/attachments/at2", PNG);
+      const b = await backup();
+      expect(b.publication).toMatchObject({ dedication: "For M.", trim: "a5", cover_id: "at2" });
+      const response = await restore(b);
+      expect(response.status).toBe(201);
+      const { projectId } = await response.json() as { projectId: string };
+      const cover = db.raw.prepare("SELECT id FROM attachments WHERE project_id = ? AND name = 'Cover.png'").get(projectId) as { id: string };
+      expect(db.raw.prepare("SELECT * FROM publications WHERE project_id = ?").get(projectId)).toMatchObject({
+        dedication: "For M.", author: "A. Writer", series: "Harbour Lights", language: "en-GB", trim: "a5", cover_id: cover.id, version: 1,
+      });
+      // A ZIP from before publication pages existed still restores, without a row.
+      const { publication: _publication, ...older } = b;
+      const restoredOlder = await restore(older as RestoreBackup, crypto.randomUUID());
+      expect(restoredOlder.status).toBe(201);
+      const olderId = (await restoredOlder.json() as { projectId: string }).projectId;
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM publications WHERE project_id = ?").get(olderId)).toEqual({ n: 0 });
+      // A cover that isn't in the backup is refused before anything is written.
+      expect((await restore({ ...b, publication: { ...b.publication!, cover_id: "elsewhere" } }, crypto.randomUUID())).status).toBe(400);
+    });
+
+    it("leaves out a cover whose image isn't in the download", async () => {
+      db.raw.exec(`INSERT INTO publications (project_id, author, cover_id) VALUES ('p', 'A. Writer', NULL);
+        INSERT INTO bible_entries (id, project_id, kind, name, aliases, body, created_at, updated_at, deleted_at)
+          VALUES ('gone', 'p', 'thing', 'Gone', '[]', '', '${ts}', '${ts}', '${ts}');
+        INSERT INTO attachments (id, project_id, entry_id, name, caption, content_type, bytes, position, created_at, updated_at)
+          VALUES ('hidden', 'p', 'gone', 'Hidden.png', '', 'image/png', 9, 0, '${ts}', '${ts}');
+        UPDATE publications SET cover_id = 'hidden' WHERE project_id = 'p';`);
+      const b = await backup();
+      expect(b.publication).toMatchObject({ author: "A. Writer", cover_id: null });
+      expect((await restore(b)).status).toBe(201);
+    });
+
     it("restores an empty archived novel and its loose scene", async () => {
       const b = await backup();
       b.chapters = []; b.margin_notes = []; b.scenes = b.scenes.filter((s) => s.chapter_id === null);

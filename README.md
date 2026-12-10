@@ -155,7 +155,8 @@ Cloudflare, use **Download everything** at the foot of the shelf now and then (s
 
 To restore a novel from **Download everything**, choose **Import a manuscript** on the shelf,
 pick the ZIP, then choose the novel and press **Restore**. This creates a new copy, including
-its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients and submissions.
+its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients, submissions and
+publication pages and settings.
 It never overwrites an existing novel. See **Using it** for limits and older-ZIP compatibility.
 
 The steps below restore the whole app from the nightly backup, including History and milestones.
@@ -822,7 +823,8 @@ app and private API protected.
   **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
   press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
   **Scenes** and their anchors, margin notes (including resolved notes and reader attribution),
-  letters, original attachments, recipients, submissions, replies and sent-letter copies.
+  letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
+  publication pages and settings from **Export**, with the EPUB cover pointing at the restored image.
   You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived
   novels stay archived. Restoration adds no daily words and lands whole or not at all; after
   a connection failure, **Try again** retries the same restore without making a duplicate.
@@ -849,6 +851,27 @@ app and private API protected.
   from what's on screen, unsaved writing included, so export works offline too. A heading at
   the top of a chapter that repeats its title is dropped, and `***`, `---` or a lone `#` marks
   a scene break.
+- **Publication pages and settings:** open this section in **Export** to keep a title page,
+  copyright, dedication, epigraph, acknowledgements and about-the-author page with the novel.
+  These optional Markdown pages are not chapters and do not count toward writing totals.
+  Save the publication author, series, language tag and print trim there too. Choose an EPUB
+  cover from JPEG/PNG attachments already on a **Story Guide** entry or scene card: only that
+  selected image will be published, never its private caption or other research. An image
+  whose **Story Guide** entry or chapter is in Trash can't be the cover: restore it from Trash
+  or choose another.
+  Loading and saving settings need a connection. A stale save keeps your form text and asks
+  you to reopen **Export** to load the other device's version. Closing with unsaved changes
+  asks before discarding them. Nightly backups and **Download everything** keep these settings
+  and pages, and restoring a novel from its ZIP brings them back.
+  For the current novel's EPUB or PDF, choose **Include saved publication pages and settings**.
+  EPUB puts the cover and front matter before the story, and acknowledgements and author page
+  after it, with saved author, series and language metadata. Ordinary exports and milestone
+  exports remain chapter-only.
+  PDF makes an interior at 5 x 8, 5.5 x 8.5, 6 x 9 inches or A5, with embedded fonts,
+  chapter openings, alternating book/author running heads and page numbers. The title page
+  is unnumbered; all following pages count from 1, including matter. Margins are a generous,
+  symmetric 0.75 inches, not mirrored. There is no bleed, wraparound cover or automatic
+  recto-only pagination. Proof the file against your printer's requirements before publishing.
 - **Novel target:** under the novel's word count, **Set a target length**, optionally with a
   finish date, to see progress and the words a day needed to make it.
 - **Saving:** every keystroke is kept on the device first (IndexedDB), then saved about a

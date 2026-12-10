@@ -129,6 +129,10 @@ export const restoreNovel: Handler = async (req, env) => {
     insert("attachments", { ...meta, ...owned("attachments", a), entry_id: ref("bible_entries", a.entry_id), scene_id: ref("scenes", a.scene_id) });
     writes.push({ key: attachmentKey(projectId, mapped("attachments", a.id)), value: binaries[i], contentType: a.content_type });
   }
+  // A fresh row at version 1, as a first save from Export would make.
+  if (b.publication) {
+    insert("publications", { ...b.publication, project_id: projectId, cover_id: ref("attachments", b.publication.cover_id), version: 1 });
+  }
   for (const r of b.recipients) insert("recipients", { ...r, ...owned("recipients", r) });
   const submissionIds = new Set(b.submissions.map((s) => s.id));
   for (const s of b.submissions) {

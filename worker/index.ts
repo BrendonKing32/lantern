@@ -1,6 +1,7 @@
 // Worker entry point: route registration, authorization and error handling.
 // Handlers live in ./handlers, one module per feature area.
 import { AiError } from "./ai";
+import { getPublication, savePublication } from "./handlers/publication";
 import { authorize } from "./auth";
 import { runScheduledBackup } from "./backups";
 import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
@@ -99,6 +100,8 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/lock/lock", lockNow],
   ["POST", "/api/lock/active", lockActive],
   ["GET", "/api/projects", listProjects],
+  ["GET", "/api/projects/:id/publication", getPublication],
+  ["PUT", "/api/projects/:id/publication", savePublication],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
   ["GET", "/api/projects/:id/attachments", listAttachments],
