@@ -23,7 +23,7 @@ function Comparison({ draft, chapterText }: { draft: string; chapterText: string
   const result = useComparison(chapterText, draft);
   return (
     <section className="history-text" aria-label="Changes from your chapter to the AI draft">
-      <p className="history-note">Removed lines are in your chapter now; added lines are from the AI draft.</p>
+      <p className="history-note">Removed lines and struck-through words are in your chapter now; added lines and highlighted words are from the AI draft.</p>
       <ComparisonRows
         result={result}
         identical="The AI draft is the same as your chapter."
