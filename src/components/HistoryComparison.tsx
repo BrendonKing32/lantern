@@ -45,21 +45,48 @@ export function ComparisonRows({ result, identical, tooLarge }: {
   if (result.kind !== "changes") {
     return <p className="history-note" role="status">{result.kind === "identical" ? identical : tooLarge}</p>;
   }
+  const { added, removed, changed } = result.counts;
+  const summary = [
+    changed && `${changed.toLocaleString()} changed`,
+    added && `${added.toLocaleString()} added`,
+    removed && `${removed.toLocaleString()} removed`,
+  ].filter(Boolean).join(" · ");
   return (
     <>
+      <p className="history-diff-summary">{summary} {changed + added + removed === 1 ? "line" : "lines"}</p>
       <ul className="history-diff">
-        {result.rows.map((row, i) => row.kind === "unchanged" ? (
-          <li key={i} className="history-diff-gap">
-            {row.count.toLocaleString()} unchanged {row.count === 1 ? "line" : "lines"} hidden
-          </li>
-        ) : (
-          <li key={i} className={`history-diff-${row.kind}`}>
-            <span aria-label={row.kind === "added" ? "Added:" : "Removed:"}>
-              {row.kind === "added" ? "+" : "−"}
-            </span>
-            <span>{row.text}</span>
-          </li>
-        ))}
+        {result.rows.map((row, i) => {
+          if (row.kind === "unchanged") {
+            return (
+              <li key={i} className="history-diff-gap">
+                {row.count.toLocaleString()} unchanged {row.count === 1 ? "line" : "lines"} hidden
+              </li>
+            );
+          }
+          if (row.kind === "context") {
+            return (
+              <li key={i} className="history-diff-context">
+                <span aria-hidden="true" />
+                <span>{row.text}</span>
+              </li>
+            );
+          }
+          const label = row.spans
+            ? row.kind === "added" ? "Changed to:" : "Changed from:"
+            : row.kind === "added" ? "Added:" : "Removed:";
+          return (
+            <li key={i} className={`history-diff-${row.kind}${row.spans ? " is-changed" : ""}`}>
+              <span aria-label={label}>{row.kind === "added" ? "+" : "−"}</span>
+              <span>
+                {row.spans
+                  ? row.spans.map((span, j) => span.changed
+                    ? row.kind === "added" ? <ins key={j}>{span.text}</ins> : <del key={j}>{span.text}</del>
+                    : span.text)
+                  : row.text}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {result.truncated && <p className="history-note">Only the beginning of this comparison is shown.</p>}
     </>

@@ -305,8 +305,9 @@ Anthropic; this connector doesn't change them.
   you accept it, your chapter, word counts, search and export show only your own text.
 - **You review, then accept or discard.** When a chapter you open has a draft waiting, a
   notice above the title says so. **Review draft** opens it beside the chapter: **Compare
-  with your chapter** shows the lines the client added and removed, **Read draft** shows the
-  whole text. **Accept draft** puts it in the chapter; **Discard draft** throws it away and
+  with your chapter** shows the lines the client added, removed and changed, with a couple of
+  unchanged lines around each for context; in a changed line the replaced words are struck
+  through and the new words highlighted. **Read draft** shows the whole text. **Accept draft** puts it in the chapter; **Discard draft** throws it away and
   leaves the chapter as it is. Both need a connection.
 - **Accepting can be undone.** The chapter's text goes into its History first, marked
   **Before AI changes**; if that copy can't be kept, nothing is changed. Restore it
@@ -882,7 +883,8 @@ app and private API protected.
 - **History:** the History button shows earlier versions of the open chapter. Lantern keeps a
   copy at most every 10 minutes while you write, plus one before every restore, whole-book
   replacement and accepted AI draft, and before you replace another device's version. Pick one to read it, or switch to
-  **Compare with current draft** to see added and removed lines, including unsaved edits.
+  **Compare with current draft** to see added, removed and changed lines, with the changed words
+  highlighted, including unsaved edits.
   Refresh the comparison to include newer edits. To revert the chapter, use **Restore this version**
   at the bottom of the panel; it asks before changing anything. Restoring
   is itself undoable from History. Copies live in R2 under each chapter's `history/` folder.
