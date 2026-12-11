@@ -34,7 +34,7 @@ export const restoreNovel: Handler = async (req, env) => {
   const parsed = requestSchema.safeParse(raw);
   if (!parsed.success) {
     if (parsed.error.issues.some((issue) => issue.code === "too_big")) {
-      throw new HttpError(413, "This backup exceeds Lantern's restore limits (500 chapters, 5 MB per chapter, 20 MB manuscript text or 64 MB including attachments). Keep the ZIP and use the nightly backup restore.");
+      throw new HttpError(413, "This backup exceeds Lantern's restore limits (500 chapters, 5 MB per chapter, 20 MB manuscript text or 24 MB including attachments). Keep the ZIP and use the nightly backup restore.");
     }
     throw new HttpError(400, "This backup has invalid or unsupported data. Keep the ZIP and download a fresh copy.");
   }

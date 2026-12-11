@@ -1,8 +1,16 @@
 import { z } from "zod";
 import { PRINT_TRIMS } from "./types";
 
-export const MAX_RESTORE_BYTES = 64 * 1024 * 1024;
-export const RESTORE_SIZE_ERROR = "This backup is larger than Lantern can restore at once (64 MB including attachments). Keep the ZIP and use the nightly backup restore instead.";
+/**
+ * The restore request, including base64 attachment data. The Worker parses it as one JSON
+ * document, so the text and its parsed copy are in memory together; measured near 64 MB, that
+ * alone used up a Worker's 128 MB.
+ */
+export const MAX_RESTORE_BYTES = 24 * 1024 * 1024;
+export const RESTORE_SIZE_ERROR = "This novel is larger than Lantern can restore at once (24 MB including attachments). Keep the ZIP and use the nightly backup restore instead.";
+/** How far a ZIP may expand on this device, every novel and readable file in it included. */
+export const MAX_ZIP_EXPANSION_BYTES = 64 * 1024 * 1024;
+export const ZIP_SIZE_ERROR = "This ZIP is larger than Lantern can open at once (64 MB unpacked). Keep the ZIP and use the nightly backup restore instead.";
 const id = z.string().min(1).max(200);
 const text = z.string().max(5 * 1024 * 1024);
 const int = z.number().int().safe();
