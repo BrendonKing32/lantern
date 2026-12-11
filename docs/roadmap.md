@@ -119,8 +119,9 @@ the desk layout, and there's no way to catch an idea without opening a chapter.
 ## Phase 4: the finished book (proposed)
 
 Phase 4 is about what comes after the draft is good: turning it into a book, writing the next
-one, and working through feedback without hunting for it. Each item needs a design spec in
-`docs/design/` before any code.
+one, and working through feedback without hunting for it. The build spec is
+[`phase-4.md`](design/phase-4.md); connector prompts are already specified in
+[`mcp-tools.md`](design/mcp-tools.md) and shipped.
 
 ### 1. Front and back matter, and publish-ready exports
 
