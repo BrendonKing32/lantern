@@ -28,7 +28,8 @@ export async function serverChapter(request: APIRequestContext, chapterId: strin
 /** Open a chapter for writing and wait until it has loaded. */
 export async function openChapter(page: Page, { projectId, chapterId }: Chapter) {
   await page.goto(`/#/p/${projectId}/${chapterId}`);
-  await expect(saveState(page)).toHaveText("Saved");
+  // A busy CI runner can take longer than the usual 5 s to open a chapter; the tests check what follows, not how fast it opens.
+  await expect(saveState(page)).toHaveText("Saved", { timeout: 15_000 });
   return page.locator(".cm-content");
 }
 
