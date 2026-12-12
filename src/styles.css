@@ -1864,18 +1864,51 @@ dialog[open]::backdrop {
   margin: 0 0 1rem;
   padding: 0;
 }
+.history-diff-summary {
+  margin: 0 0 0.5rem;
+  color: var(--text-soft);
+  font: 400 0.8125rem var(--font-ui);
+}
 .history-diff-added,
-.history-diff-removed {
+.history-diff-removed,
+.history-diff-context {
   display: grid;
   grid-template-columns: 1em minmax(0, 1fr);
   gap: 0.4rem;
+  min-height: 1.7em;
   padding-inline: 0.4rem;
+  border-left: 3px solid transparent;
+}
+.history-diff-context {
+  color: var(--text-soft);
 }
 .history-diff-added {
+  border-left-color: rgb(var(--lamp-rgb) / 0.7);
   background: rgb(var(--lamp-rgb) / 0.12);
 }
 .history-diff-removed {
+  border-left-color: rgb(var(--rose-rgb) / 0.7);
   background: rgb(var(--rose-rgb) / 0.12);
+}
+.history-diff-removed.is-changed {
+  background: rgb(var(--rose-rgb) / 0.07);
+}
+.history-diff-added.is-changed {
+  background: rgb(var(--lamp-rgb) / 0.07);
+}
+.history-diff ins,
+.history-diff del {
+  border-radius: 3px;
+  color: inherit;
+}
+.history-diff ins {
+  text-decoration: none;
+  background: rgb(var(--lamp-rgb) / 0.38);
+}
+.history-diff del {
+  text-decoration: line-through;
+  text-decoration-color: rgb(var(--rose-rgb) / 0.9);
+  background: rgb(var(--rose-rgb) / 0.36);
 }
 .history-diff-gap {
   padding: 0.4rem;
