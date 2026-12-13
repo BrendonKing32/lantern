@@ -890,7 +890,8 @@ app and private API protected.
   is itself undoable from History. Copies live in R2 under each chapter's `history/` folder.
 - **Offline:** once a novel has been opened online, the app, the shelf and every chapter of that
   novel are kept on the device, so Lantern opens and lets you write with no connection. Unsaved
-  writing from any chapter is sent when you reconnect. Creating, renaming, reordering, deleting
+  writing from any chapter is sent when you reconnect, with up to four closed chapters saving
+  at once. The open chapter saves through its editor. Creating, renaming, reordering, deleting
   and restoring still need a connection.
 - **Two devices:** if a chapter was saved somewhere else while you were writing (on another
   device), Lantern stops and asks which version to keep instead of overwriting
