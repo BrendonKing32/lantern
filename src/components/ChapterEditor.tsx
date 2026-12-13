@@ -1,28 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { api, ApiError, describeError } from "../api";
 import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
-import { HistoryPanel } from "./HistoryPanel";
+import { refreshChapter } from "../chapterRefresh";
+import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
-import { basicSetup, proseExtensions } from "../editorSetup";
-import { entriesChanged, wikilinks } from "../wikilinkEditor";
+import { basicSetup, proseBehaviour, prosePresentation } from "../editorSetup";
+import { entriesChanged, wikilinkCompletion, wikilinkMarks } from "../wikilinkEditor";
 import { grammar, recheckGrammar } from "../grammar";
 import { onGrammarListsChange } from "../grammarLists";
 import { countWords } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
 import { splitScenes } from "../../shared/scenes";
-import { sceneBreakKeymap, sceneLabels } from "../sceneLabels";
+import { createSceneLabelCache, sceneBreakKeymap, sceneLabels, type LabelSnapshot } from "../sceneLabels";
 import { minimalChange } from "../minimalChange";
 import { findAnchor, makeAnchor, type TextAnchor } from "../../shared/anchors";
-import { noteDecorations, notesChanged } from "../noteDecorations";
+import { noteExtensions, notesChanged } from "../noteDecorations";
+import { followVisibleViewport, keyboardScrollMargin, plainTextPresentation } from "../phoneWriting";
 import { NoteLoadGate } from "../noteLoad";
 import { NotesPanel } from "./NotesPanel";
 import { revisedWords } from "../revisedWords";
+import { EditorWordCount } from "../editorWordCount";
 import { waitForChapterActivity } from "../chapterActivity";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
+import { ReadAloud, type ReaderHost, type ReaderState, type Synth } from "../readAloud";
+import { Follower, noteTarget, readAloudShown, readingField, readingRange } from "../readAloudEditor";
+import {
+  NO_LOCAL_VOICE, chooseVoice, clampRate, deviceVoices, onlineVoices, readVoiceSettings, saveVoiceSettings, usableVoices,
+  type VoiceSettings,
+} from "../readAloudSettings";
+import { ReadAloudPlayer } from "./ReadAloudPlayer";
 import type { BibleEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
 
@@ -57,8 +67,8 @@ interface Props {
   /** Story guide entries, for [[links]]. */
   entries: BibleEntry[];
   onOpenLink: (name: string) => void;
-  scenes: SceneMeta[] | null;
-  sceneBaseline: string | null;
+  /** This chapter's scene-label snapshot, or null until it loads. */
+  labelSnapshot: LabelSnapshot | null;
   sceneLabelsOn: boolean;
   onOpenScene: (scene: SceneMeta) => void;
   /** Check grammar and spelling with Harper (otherwise the browser's spellcheck is used). */
@@ -68,6 +78,11 @@ interface Props {
   /** The novel the chapter belongs to, whose grammar dictionary applies. */
   projectId: string;
   readOnly: boolean;
+  /**
+   * Writing on a phone: show the markdown as the literal characters, with no styling,
+   * link marks, scene labels or note markers over the text. The text itself is untouched.
+   */
+  plainText?: boolean;
   /** Keep the line being written at the middle of the screen (focus mode). */
   typewriter?: boolean;
   /** Dim every paragraph but the one being written (focus mode). */
@@ -85,7 +100,23 @@ export interface EditorControls {
   /** Select and scroll to a quoted passage. False if it isn't in the chapter. */
   reveal: (quote: string) => boolean;
   revealScene: (index: number) => boolean;
+  /** Where the writer is: the selection, to come back to later. */
+  place: () => EditorPlace | null;
+  /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
+  returnTo: (place: EditorPlace) => boolean;
   addNote?: () => void;
+  /** Read the chapter aloud from the caret, or just the selection. */
+  readAloud?: () => void;
+  /** The shortcut: start reading, or pause and resume while reading. */
+  toggleReadAloud?: () => void;
+}
+
+/** How long "Finished" stays in the player before it closes. */
+const FINISHED_SHOWN = 3000;
+
+export interface EditorPlace {
+  anchor: number;
+  head: number;
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -127,14 +158,14 @@ export function ChapterEditor({
   onCloseHistory,
   entries,
   onOpenLink,
-  scenes,
-  sceneBaseline,
+  labelSnapshot,
   sceneLabelsOn,
   onOpenScene,
   grammarOn,
   dialect,
   projectId,
   readOnly,
+  plainText = false,
   typewriter = false,
   dimming = false,
   controls,
@@ -156,6 +187,20 @@ export function ChapterEditor({
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
   const noteLoad = useRef(new NoteLoadGate());
+  const [readerState, setReaderState] = useState<ReaderState>("idle");
+  const [readerError, setReaderError] = useState<string | null>(null);
+  const [followPaused, setFollowPaused] = useState(false);
+  const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(readVoiceSettings);
+  const voiceList = useSyncExternalStore(deviceVoices.subscribe, deviceVoices.get, deviceVoices.get);
+  const onlineOn = useSyncExternalStore(onlineVoices.subscribe, onlineVoices.get, onlineVoices.get);
+  const voices = usableVoices(voiceList.voices, onlineOn);
+  const hasOnlineVoices = voiceList.voices.some((v) => !v.localService);
+  const voice = chooseVoice(voices, voiceSettings, dialect);
+  const speakWith = useRef({ voice, rate: voiceSettings.rate });
+  speakWith.current = { voice, rate: voiceSettings.rate };
+  const reader = useRef<ReadAloud | null>(null);
+  const follower = useRef(new Follower());
+  const finishedTimer = useRef<number | undefined>(undefined);
 
   const text = useRef("");
   const version = useRef(0);
@@ -172,6 +217,7 @@ export function ChapterEditor({
   const blocked = useRef(false); // true while a conflict waits for a decision
   const timer = useRef<number | undefined>(undefined);
   const wordCountTimer = useRef<number | undefined>(undefined);
+  const wordCount = useRef<EditorWordCount | null>(null);
   const alive = useRef(true);
   const applyingRemote = useRef(false); // set while text saved elsewhere is put on screen
   const refreshing = useRef(false);
@@ -183,19 +229,25 @@ export function ChapterEditor({
   const view = useRef<EditorView | null>(null);
   const noteHost = useRef({
     notes,
-    add: () => {},
+    add: (_fromPlayer?: boolean) => {},
     open: (_id: string) => {},
     changed: (_text: string) => {},
   });
   noteHost.current = {
     notes,
-    add: () => {
+    add: (fromPlayer = false) => {
       onOpenNotes();
       setDraftOpen(false);
       setSelectedNote(null);
       setNoteAnchor(null);
       setNoteSelectionError(null);
       const editor = view.current;
+      // While listening, a note goes on the sentence being read: reading pauses there.
+      const sentence = editor && noteTarget(editor.state.selection.main, readingRange(editor.state), fromPlayer);
+      if (editor && sentence) {
+        reader.current?.pause();
+        editor.dispatch({ selection: EditorSelection.range(sentence.from, sentence.to) });
+      }
       const selection = editor?.state.selection.main;
       if (!editor || !selection || selection.empty) {
         setNoteSelectionError("Select a passage in the chapter, then choose Add note.");
@@ -216,18 +268,29 @@ export function ChapterEditor({
     },
     changed: setNoteText,
   };
-  const sceneHost = useRef({ scenes, sceneBaseline, title, onOpenScene });
-  sceneHost.current = { scenes, sceneBaseline, title, onOpenScene };
+  const sceneHost = useRef({ labelSnapshot, onOpenScene });
+  sceneHost.current = { labelSnapshot, onOpenScene };
   const sceneSlot = useRef(new Compartment());
+  // One per editor, kept across reconfigures so refreshes of the same snapshot don't split it again.
+  const sceneCache = useRef(createSceneLabelCache());
+  const plainTextRef = useRef(plainText);
+  plainTextRef.current = plainText;
   const labelExtensions = () =>
-    sceneLabelsOn && sceneHost.current.scenes && sceneHost.current.sceneBaseline !== null
+    sceneLabelsOn && !plainTextRef.current && sceneHost.current.labelSnapshot?.chapterId === chapterId
       ? sceneLabels({
-          snapshot: () => ({
-            baselineText: sceneHost.current.sceneBaseline!,
-            chapterTitle: sceneHost.current.title,
-            cards: (sceneHost.current.scenes ?? []).filter((scene) => scene.chapter_id === chapterId),
-          }),
+          snapshot: () => {
+            const snapshot = sceneHost.current.labelSnapshot!;
+            return {
+              chapterId: snapshot.chapterId,
+              baselineVersion: snapshot.version,
+              baselineText: snapshot.baseline,
+              // The title the baseline was read with; a rename refreshes the snapshot.
+              chapterTitle: snapshot.title,
+              cards: snapshot.scenes.filter((scene) => scene.chapter_id === snapshot.chapterId),
+            };
+          },
           open: (scene) => sceneHost.current.onOpenScene(scene),
+          cache: sceneCache.current,
         })
       : [];
   const readingSlot = useRef(new Compartment());
@@ -262,16 +325,98 @@ export function ChapterEditor({
   const dimmingRef = useRef(dimming);
   dimmingRef.current = dimming;
   const dimExt = (on: boolean) => (on ? paragraphDimming() : []);
-  const [extensions] = useState(() => [
-    ...proseExtensions,
-    wikilinks({ entries: () => linkHost.current.entries, open: (n) => linkHost.current.onOpenLink(n) }),
-    sceneBreakKeymap,
-    noteDecorations({
+  const readerHost: ReaderHost = {
+    text: () => view.current?.state.doc.toString() ?? "",
+    show: (sentence) => {
+      const v = view.current;
+      if (!v) return;
+      v.dispatch({ effects: readAloudShown.of(sentence && { from: sentence.from, to: sentence.to }) });
+      if (sentence) setFollowPaused(!follower.current.show(v, sentence));
+    },
+    changed: (state, error) => {
+      window.clearTimeout(finishedTimer.current);
+      setReaderState(state);
+      setReaderError(error);
+      if (state !== "speaking" && state !== "paused") setFollowPaused(false);
+      if (state === "finished") {
+        finishedTimer.current = window.setTimeout(
+          () => setReaderState((current) => (current === "finished" ? "idle" : current)),
+          FINISHED_SHOWN,
+        );
+      }
+    },
+  };
+  const startReading = () => {
+    const v = view.current;
+    if (!v || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    // Never fall back to the browser's default voice: it may be an online one.
+    const chosen = voiceFor(onlineVoices.get());
+    if (!chosen) {
+      reader.current?.stop();
+      setReaderError(NO_LOCAL_VOICE);
+      return;
+    }
+    setReaderError(null);
+    speakWith.current = { voice: chosen, rate: voiceSettings.rate };
+    reader.current ??= new ReadAloud(readerHost, window.speechSynthesis as unknown as Synth, () => speakWith.current);
+    follower.current.attach(v);
+    const selection = v.state.selection.main;
+    if (selection.empty) reader.current.start(selection.head);
+    else reader.current.start(selection.from, selection.to);
+  };
+  const voiceFor = (online: boolean) => chooseVoice(usableVoices(voiceList.voices, online), voiceSettings, dialect);
+  const changeOnline = (on: boolean) => {
+    onlineVoices.set(on);
+    if (on && readerError === NO_LOCAL_VOICE && readerState === "idle") startReading();
+  };
+  // Turning online voices off while one is reading, with no voice on the device to go on with.
+  useEffect(() => {
+    if (voice || (readerState !== "speaking" && readerState !== "paused")) return;
+    reader.current?.stop();
+    setReaderError(NO_LOCAL_VOICE);
+  }, [voice, readerState]);
+  const startReadingRef = useRef(startReading);
+  startReadingRef.current = startReading;
+  const changeVoice = (update: Partial<VoiceSettings>) => {
+    setVoiceSettings((current) => {
+      const next = { ...current, ...update, rate: clampRate(update.rate ?? current.rate) };
+      saveVoiceSettings(next);
+      return next;
+    });
+  };
+  useEffect(() => () => {
+    reader.current?.stop();
+    follower.current.destroy();
+    window.clearTimeout(finishedTimer.current);
+  }, []);
+  // How the text is shown: styled markdown, link marks and note markers, or (writing on a
+  // phone) the plain characters. One set of extension objects, so switching keeps their state.
+  const presentationSlot = useRef(new Compartment());
+  const [presentationParts] = useState(() => {
+    const notes = noteExtensions({
       notes: () => noteHost.current.notes,
       add: () => noteHost.current.add(),
       open: (id) => noteHost.current.open(id),
       changed: (content) => noteHost.current.changed(content),
-    }),
+    });
+    const linkHostFns = { entries: () => linkHost.current.entries, open: (n: string) => linkHost.current.onOpenLink(n) };
+    return {
+      notes: notes.core,
+      links: wikilinkCompletion(linkHostFns),
+      styled: [...prosePresentation, wikilinkMarks(linkHostFns), notes.marks],
+    };
+  });
+  const presentation = (plain: boolean) => (plain ? plainTextPresentation : presentationParts.styled);
+  const [extensions] = useState(() => [
+    readingField,
+    // Reading keeps its place while the writer types.
+    EditorView.updateListener.of((update) => { if (update.docChanged) reader.current?.map(update.changes); }),
+    ...proseBehaviour,
+    presentationParts.links,
+    sceneBreakKeymap,
+    presentationParts.notes,
+    keyboardScrollMargin,
+    presentationSlot.current.of(presentation(plainTextRef.current)),
     sceneSlot.current.of([]),
     grammarSlot.current.of(proofing(grammarOnRef.current)),
     readingSlot.current.of(readingMode(readOnlyRef.current)),
@@ -297,12 +442,29 @@ export function ChapterEditor({
     const editor = view.current;
     if (!editor) return;
     editor.dispatch({ effects: readingSlot.current.reconfigure(readingMode(readOnly)) });
-    if (readOnly) {
-      if (editor.hasFocus) editor.contentDOM.blur();
-    } else {
-      editor.focus();
-    }
+    // Edit doesn't focus the text: on a phone that would bring up the keyboard before the
+    // writer has chosen where to write. Tapping the text places the caret.
+    if (readOnly && editor.hasFocus) editor.contentDOM.blur();
   }, [readOnly]);
+  useEffect(() => {
+    const editor = view.current;
+    if (plainText) setDraftOpen(false); // nothing beside or over the text while writing on a phone
+    if (!editor) return;
+    // Only the presentation changes: the document, selection and undo history stay as they are.
+    editor.dispatch({ effects: [
+      presentationSlot.current.reconfigure(presentation(plainText)),
+      sceneSlot.current.reconfigure(labelExtensions()),
+    ] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plainText]);
+  // Keep the caret in sight when the on-screen keyboard opens, closes or resizes.
+  useEffect(() => followVisibleViewport(() => {
+    const editor = view.current;
+    if (!editor?.hasFocus) return;
+    requestAnimationFrame(() => {
+      if (editor.hasFocus) editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main.head) });
+    });
+  }), []);
   useEffect(() => {
     if (!view.current) return;
     view.current.dispatch({ effects: entriesChanged.of(null) });
@@ -310,7 +472,7 @@ export function ChapterEditor({
   }, [entries]);
   useEffect(() => {
     view.current?.dispatch({ effects: sceneSlot.current.reconfigure(labelExtensions()) });
-  }, [scenes, sceneBaseline, sceneLabelsOn, title]);
+  }, [labelSnapshot, sceneLabelsOn]);
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
@@ -378,7 +540,31 @@ export function ChapterEditor({
         if (!readOnlyRef.current) v.focus();
         return true;
       },
+      place: () => {
+        const sel = view.current?.state.selection.main;
+        return sel ? { anchor: sel.anchor, head: sel.head } : null;
+      },
+      returnTo: (place) => {
+        const v = view.current;
+        if (!v) return false;
+        const end = v.state.doc.length;
+        const anchor = Math.min(place.anchor, end);
+        const head = Math.min(place.head, end);
+        v.dispatch({
+          selection: EditorSelection.range(anchor, head),
+          effects: EditorView.scrollIntoView(head, { y: "center" }),
+        });
+        if (!readOnlyRef.current) v.focus();
+        return true;
+      },
       addNote: () => noteHost.current.add(),
+      readAloud: () => startReadingRef.current(),
+      toggleReadAloud: () => {
+        const r = reader.current;
+        if (r?.state === "speaking") r.pause();
+        else if (r?.state === "paused") r.resume();
+        else startReadingRef.current();
+      },
     };
     return () => {
       controls.current = null;
@@ -393,13 +579,13 @@ export function ChapterEditor({
   const flushWordCount = () => {
     window.clearTimeout(wordCountTimer.current);
     wordCountTimer.current = undefined;
-    cb.current.onWords(chapterId, countWords(text.current), false);
+    cb.current.onWords(chapterId, wordCount.current?.count() ?? countWords(text.current), false);
   };
   const scheduleWordCount = () => {
     window.clearTimeout(wordCountTimer.current);
     wordCountTimer.current = window.setTimeout(() => {
       wordCountTimer.current = undefined;
-      cb.current.onWords(chapterId, countWords(text.current), false);
+      cb.current.onWords(chapterId, wordCount.current?.count() ?? countWords(text.current), false);
     }, WORD_COUNT_DELAY);
   };
   const status = (s: SaveState, detail?: string) => {
@@ -561,13 +747,14 @@ export function ChapterEditor({
       let ch: ChapterWithContent;
       let offline: boolean;
       try {
-        ({ data: ch, offline } = await loadChapter(chapterId));
+        ({ data: ch, offline } = await loadChapter(chapterId, knownVersion));
       } catch (e) {
         if (cancelled) return;
         if (draft && isNetworkError(e)) {
           // Offline with nothing cached but a draft: write on from the draft.
           version.current = draft.baseVersion;
           text.current = draft.content;
+          wordCount.current = null;
           pendingRevised.current = draft.revised ?? 0;
           keepCopy.current = draft.snapshot;
           replacementBase.current = draft.replacementBase;
@@ -612,6 +799,7 @@ export function ChapterEditor({
         void drafts.clearOwned(chapterId, draftGeneration.current);
       }
       text.current = content;
+      wordCount.current = null;
       setInitialDoc(content);
       cb.current.onWords(chapterId, countWords(ch.content), true);
       if (content !== ch.content) cb.current.onWords(chapterId, countWords(content), false);
@@ -664,38 +852,43 @@ export function ChapterEditor({
     if (!loaded) return;
     void refreshDraft();
     const quiet = () => !dirty.current && !inFlight.current && !blocked.current;
+    const applyRemote = (server: ChapterWithContent) => {
+      version.current = server.version;
+      if (server.content !== text.current) {
+        const v = view.current;
+        if (v && v.state.doc.toString() === text.current) {
+          // Replace only what changed, so the cursor and scroll stay put;
+          // undo takes the change back out like any other edit.
+          applyingRemote.current = true;
+          try {
+            v.dispatch({ changes: minimalChange(text.current, server.content) });
+          } finally {
+            applyingRemote.current = false;
+          }
+        } else {
+          setInitialDoc(server.content);
+          setEditorKey((k) => k + 1);
+        }
+        text.current = server.content;
+        wordCount.current = null;
+        flushWordCount();
+      }
+      const info = { version: server.version, word_count: server.word_count, updated_at: server.updated_at };
+      cb.current.onSaved(chapterId, info, true);
+      void rememberSaved(chapterId, server.content, info);
+    };
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       void refreshDraft();
       if (refreshing.current || !quiet()) return;
       refreshing.current = true;
       try {
-        const server = await api.getChapter(chapterId);
-        if (!alive.current || !quiet() || server.version <= version.current) return;
-        version.current = server.version;
-        if (server.content !== text.current) {
-          const v = view.current;
-          if (v && v.state.doc.toString() === text.current) {
-            // Replace only what changed, so the cursor and scroll stay put;
-            // undo takes the change back out like any other edit.
-            applyingRemote.current = true;
-            try {
-              v.dispatch({ changes: minimalChange(text.current, server.content) });
-            } finally {
-              applyingRemote.current = false;
-            }
-          } else {
-            setInitialDoc(server.content);
-            setEditorKey((k) => k + 1);
-          }
-          text.current = server.content;
-          flushWordCount();
-        }
-        const info = { version: server.version, word_count: server.word_count, updated_at: server.updated_at };
-        cb.current.onSaved(chapterId, info, true);
-        void rememberSaved(chapterId, server.content, info);
-      } catch {
-        // Offline or signed out: the next check tries again.
+        await refreshChapter(chapterId, {
+          quiet: () => alive.current && quiet(),
+          version: () => version.current,
+          apply: applyRemote,
+          signedOut: () => { if (alive.current) status("signedout"); },
+        });
       } finally {
         refreshing.current = false;
       }
@@ -718,6 +911,11 @@ export function ChapterEditor({
       pendingRevised.current += revisedWords(update.changes, update.startState.doc);
       editSerial.current++;
       text.current = value;
+      if (wordCount.current?.doc === update.startState.doc) {
+        wordCount.current.update(update.changes, update.state.doc);
+      } else {
+        wordCount.current = new EditorWordCount(update.state.doc);
+      }
       dirty.current = true;
       persistDraft(value, version.current);
       scheduleWordCount();
@@ -749,6 +947,7 @@ export function ChapterEditor({
     const previousGeneration = draftGeneration.current;
     version.current = conflict.version;
     text.current = conflict.content;
+    wordCount.current = null;
     dirty.current = false;
     pendingRevised.current = 0;
     revisionEpoch.current++;
@@ -774,6 +973,7 @@ export function ChapterEditor({
   const restore = async (content: string) => {
     if (blocked.current) return;
     text.current = content;
+    wordCount.current = null;
     dirty.current = true;
     pendingRevised.current = 0;
     revisionEpoch.current++;
@@ -853,6 +1053,7 @@ export function ChapterEditor({
       }
       blocked.current = false;
       text.current = res.content;
+      wordCount.current = null;
       dirty.current = false;
       void drafts.clearOwned(chapterId, draftGeneration.current);
       setInitialDoc(res.content);
@@ -900,7 +1101,7 @@ export function ChapterEditor({
     <>
     {historyOpen && initialDoc !== null && (
       <HistoryPanel
-        chapterId={chapterId}
+        source={chapterHistory(chapterId)}
         title={title}
         currentText={() => text.current}
         canRestore={!conflict}
@@ -941,7 +1142,7 @@ export function ChapterEditor({
         onClose={() => setDraftOpen(false)}
       />
     )}
-    <article className={`page${readOnly ? " page-reading" : ""}`}>
+    <article className={`page${readOnly ? " page-reading" : ""}${plainText ? " page-writing" : ""}`}>
       {conflict && (
         <div className="conflict" role="alert">
           <p>
@@ -980,12 +1181,15 @@ export function ChapterEditor({
           onChange={handleChange}
           extensions={extensions}
           onCreateEditor={(v) => {
+            // A new editor (restore, the other version, an accepted draft) ends any reading.
+            if (view.current !== v) reader.current?.stop();
             view.current = v;
             setNoteText(v.state.doc.toString());
             v.dispatch({ effects: [
               notesChanged.of(noteHost.current.notes),
               grammarSlot.current.reconfigure(proofing(grammarOnRef.current)),
               readingSlot.current.reconfigure(readingMode(readOnlyRef.current)),
+              presentationSlot.current.reconfigure(presentation(plainTextRef.current)),
               sceneSlot.current.reconfigure(labelExtensions()),
               typewriterSlot.current.reconfigure(typewriterExt(typewriterRef.current)),
               dimSlot.current.reconfigure(dimExt(dimmingRef.current)),
@@ -997,6 +1201,41 @@ export function ChapterEditor({
         />
       )}
     </article>
+    {(readerState !== "idle" || readerError) && (
+      <ReadAloudPlayer
+        state={readerState}
+        error={readerError}
+        followPaused={followPaused}
+        voices={voices}
+        voice={voice}
+        rate={voiceSettings.rate}
+        online={onlineOn}
+        hasOnline={hasOnlineVoices}
+        onBack={() => reader.current?.back()}
+        onPause={() => reader.current?.pause()}
+        onResume={() => reader.current?.resume()}
+        onForward={() => reader.current?.forward()}
+        onStop={() => {
+          reader.current?.stop();
+          setReaderError(null);
+        }}
+        onFollow={() => {
+          const v = view.current;
+          const current = reader.current?.current;
+          if (v && current) follower.current.show(v, current, true);
+          setFollowPaused(false);
+        }}
+        onAddNote={() => noteHost.current.add(true)}
+        onLeave={() => {
+          const v = view.current;
+          if (v && !readOnlyRef.current) v.focus();
+          else (document.activeElement as HTMLElement | null)?.blur();
+        }}
+        onVoice={(voiceURI) => changeVoice({ voiceURI })}
+        onRate={(rate) => changeVoice({ rate })}
+        onOnline={changeOnline}
+      />
+    )}
     </>
   );
 }

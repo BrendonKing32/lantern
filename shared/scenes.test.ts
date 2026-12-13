@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { Lexer } from "marked";
 import { parseChapter } from "../src/export/model";
 import {
   arrangeText,
+  countScenePassages,
   insertPassage,
   matchScenes,
   normalizeAnchor,
@@ -13,6 +15,31 @@ import {
 } from "./scenes";
 
 describe("normalizeText and splitScenes", () => {
+  it.each([
+    ["empty", ""],
+    ["leading, trailing and consecutive breaks", "***\n\n---\n\n#"],
+    ["line endings", "A\r\n\r\n***\r\n\r\nB\r---\rC"],
+    ["setext heading", "A heading\n---\n\nB"],
+    ["fenced and indented code", "```md\n***\n```\n\n    ---"],
+    ["nested blocks", "> ***\n\n- item\n\n  ---"],
+    ["headings and rules", "# Chapter\n\nA\n\n##\n\nB\n\n* * *\n\nC"],
+    ["html", "<div>\n\n***\n\n</div>"],
+  ])("counts the same passages as the full split for %s", (_name, text) => {
+    expect(countScenePassages(text)).toBe(splitScenes(text, "Chapter").length);
+  });
+
+  it("uses the same single-passage fallback when tokens do not match the source", () => {
+    const lex = vi.spyOn(Lexer.prototype, "lex").mockReturnValueOnce(Object.assign([], { links: {} }));
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(countScenePassages("A\n\n***\n\nB")).toBe(1);
+      expect(warning).toHaveBeenCalled();
+    } finally {
+      lex.mockRestore();
+      warning.mockRestore();
+    }
+  });
+
   it("strips wiki links, markdown marks, case, and repeated whitespace from anchors", () => {
     expect(normalizeAnchor("  **[[Mara|her]]**\n *lantern*  ")).toBe("her lantern");
   });
@@ -336,6 +363,19 @@ describe("passage text edits", () => {
       "Existing.\n\n---\n\n    indented code line\n\nAfter.\n\n---\n\nEnd.",
     );
     expect(inserted).toContain("\n    indented code line");
+  });
+
+  it("preserves trailing spaces on a passage's last line when moving it", () => {
+    const text = "Opening.\n\n***\n\nLine one  \nlast line  \n\n\n";
+    const passages = splitScenes(text);
+    expect(arrangeText(text, passages, [1, 0])).toBe(
+      "Line one  \nlast line  \n\n***\n\nOpening.\n",
+    );
+    const taken = takePassage(text, passages, 1);
+    expect(taken.body).toBe("Line one  \nlast line  ");
+    expect(insertPassage(taken.rest, splitScenes(taken.rest), taken.body, null)).toBe(
+      "Opening.\n\n***\n\nLine one  \nlast line  \n",
+    );
   });
 
   it("keeps a matching chapter-title heading pinned while rearranging passages", () => {

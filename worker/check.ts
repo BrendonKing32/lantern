@@ -6,6 +6,7 @@ import { AiError, guardedMessage, type AiEnv } from "./ai";
 import { BIBLE_KINDS } from "../shared/types";
 import { entriesMentioned } from "../shared/wikilinks";
 import type { BibleEntry, BibleEntryDraft, BibleKind, CheckResult, Finding, FindingKind } from "../shared/types";
+import { sceneLines, type SceneDetails } from "./sceneContext";
 
 const KINDS: FindingKind[] = ["contradiction", "internal", "new_fact"];
 
@@ -42,6 +43,8 @@ Report:
 
 Silence in the story guide is not a contradiction. Don't comment on style, pacing, word choice or plot quality; this is a continuity pass only. Don't stretch to find problems: if the chapter is consistent, say so and return no findings.
 
+Scene cards give the writer's intended story times. Flag text that contradicts them, and cards that contradict each other, using the existing finding kinds. Neighbouring scene cards are immediately before or after this chapter's scenes in story order, not necessarily reading order.
+
 For each finding, "quote" must be copied exactly from the chapter, character for character, and kept short (a phrase or one sentence) so the author can find it. "entry" is the story guide entry's name, or "" if none applies. "explanation" says plainly what conflicts with what, citing the story guide or earlier chapter. "suggestion" is a brief possible fix, or "".
 
 "summary" is one or two sentences on how the chapter holds up.
@@ -53,6 +56,8 @@ export interface CheckInput {
   chapter: { title: string; position: number; content: string };
   earlier: { title: string; synopsis: string }[];
   entries: BibleEntry[];
+  scenes?: SceneDetails[];
+  neighbours?: SceneDetails[];
 }
 
 function prompt(input: CheckInput, mentioned: BibleEntry[]): string {
@@ -82,8 +87,11 @@ function prompt(input: CheckInput, mentioned: BibleEntry[]): string {
     );
   }
 
+  const neighbours = sceneLines(input.neighbours);
+  if (neighbours.length) parts.push("<neighbouring_scenes>", ...neighbours, "</neighbouring_scenes>");
   parts.push(
-    `<chapter_to_check number="${input.chapter.position + 1}" title="${attr(input.chapter.title)}">\n${xmlEsc(input.chapter.content)}\n</chapter_to_check>`,
+    [`<chapter_to_check number="${input.chapter.position + 1}" title="${attr(input.chapter.title)}">`,
+      ...sceneLines(input.scenes), xmlEsc(input.chapter.content), "</chapter_to_check>"].join("\n"),
     "</novel>",
     "",
     "Check the chapter for continuity problems as described.",

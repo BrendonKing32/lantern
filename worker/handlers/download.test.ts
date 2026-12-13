@@ -1,0 +1,491 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "../index";
+import { memoryR2, sqliteD1 } from "../testing/d1";
+import { readImportFile } from "../../src/import/read";
+import type { RestoreBackup } from "../../shared/restore";
+import { chapterKey, letterKey, letterSnapshotKey, attachmentKey } from "../db";
+import { MAX_RESTORE_BYTES, MAX_ZIP_EXPANSION_BYTES } from "../../shared/restore";
+
+let db: ReturnType<typeof sqliteD1>;
+let bucket: ReturnType<typeof memoryR2>;
+let env: Env;
+const ts = "2026-12-01T00:00:00.000Z";
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 255]);
+
+beforeEach(() => {
+  db = sqliteD1();
+  bucket = memoryR2();
+  env = { DB: db, BUCKET: bucket, ASSETS: { fetch: async () => new Response() }, DEV_BYPASS: "true" } as unknown as Env;
+  db.raw.exec(`
+    INSERT INTO projects (id, title, created_at, updated_at) VALUES
+      ('p', 'The Lamplighter', '${ts}', '${ts}'),
+      ('q', 'The Lamplighter', '2026-12-02T00:00:00.000Z', '${ts}'),
+      ('gone', 'Trashed', '${ts}', '${ts}');
+    UPDATE projects SET deleted_at = '${ts}' WHERE id = 'gone';
+    UPDATE projects SET archived_at = '${ts}' WHERE id = 'q';
+    INSERT INTO acts (id, project_id, title, position, created_at, updated_at) VALUES ('a1', 'p', 'Act One: Dusk', 0, '${ts}', '${ts}');
+    INSERT INTO chapters (id, project_id, act_id, title, synopsis, position, version, created_at, updated_at, deleted_at) VALUES
+      ('c1', 'p', 'a1', 'The Harbour?', 'Mara arrives.', 0, 3, '${ts}', '${ts}', NULL),
+      ('c2', 'p', 'a1', 'Oil', '', 1, 1, '${ts}', '${ts}', NULL),
+      ('cx', 'p', NULL, 'Cut', '', 2, 1, '${ts}', '${ts}', '${ts}'),
+      ('q1', 'q', NULL, 'Only', '', 0, 1, '${ts}', '${ts}', NULL),
+      ('g1', 'gone', NULL, 'Lost', '', 0, 1, '${ts}', '${ts}', NULL);
+    INSERT INTO bible_entries (id, project_id, kind, name, aliases, body, created_at, updated_at) VALUES
+      ('e1', 'p', 'character', 'Mara Vell', '["Mara"]', 'Keeps the lamps.', '${ts}', '${ts}'),
+      ('e2', 'p', 'place', 'The Harbour', '[]', 'Cold.', '${ts}', '${ts}');
+    INSERT INTO scenes (id, project_id, chapter_id, title, summary, pov, location, position, created_at, updated_at) VALUES
+      ('s1', 'p', 'c1', 'Arrival', 'She steps off the boat.', 'Mara', 'The Harbour', 0, '${ts}', '${ts}'),
+      ('s2', 'p', NULL, 'Someday', '', '', '', 1, '${ts}', '${ts}'),
+      ('sx', 'p', 'cx', 'In a cut chapter', '', '', '', 2, '${ts}', '${ts}');
+    INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, reader_name, created_at, updated_at) VALUES
+      ('n1', 'p', 'c1', 'dark night', '', '', 'Too plain?', 'writer', '', '${ts}', '${ts}');
+    INSERT INTO attachments (id, project_id, entry_id, name, content_type, bytes, position, created_at, updated_at) VALUES
+      ('at1', 'p', 'e2', 'harbour map.png', 'image/png', 9, 0, '${ts}', '${ts}');
+    INSERT INTO letters (id, project_id, kind, name, position, created_at, updated_at) VALUES
+      ('l1', 'p', 'query', 'Query letter', 0, '${ts}', '${ts}');
+    INSERT INTO recipients (id, project_id, kind, name, position, created_at, updated_at) VALUES
+      ('r1', 'p', 'agent', 'A. Agent', 0, '${ts}', '${ts}');
+    INSERT INTO submissions (id, project_id, recipient_id, sent_on, created_at, updated_at) VALUES
+      ('sub1', 'p', 'r1', '2026-11-01', '${ts}', '${ts}');
+    INSERT INTO submission_replies (id, submission_id, kind, on_day, note, created_at) VALUES
+      ('rep1', 'sub1', 'request', '2026-11-20', 'Asked for the full', '${ts}');
+  `);
+  bucket.objects.set("projects/p/chapters/c1.md", "It was a dark night.\n\n***\n\nThe lamps were out.");
+  bucket.objects.set("projects/p/chapters/c2.md", "Oil, and more oil.\n");
+  bucket.objects.set("projects/p/chapters/cx.md", "Cut words.");
+  bucket.objects.set("projects/q/chapters/q1.md", "Another book.");
+  bucket.objects.set("projects/gone/chapters/g1.md", "Trashed words.");
+  (bucket.objects as Map<string, unknown>).set("projects/p/attachments/at1", PNG);
+  bucket.objects.set("projects/p/letters/l1.md", "Dear Agent,");
+});
+
+const download = () => worker.fetch(new Request("https://lantern.test/api/download"), env);
+
+async function files(res: Response) {
+  return unzipSync(new Uint8Array(await res.arrayBuffer()));
+}
+
+describe("Download everything", () => {
+  it("zips every novel on the shelf, readable and as data", async () => {
+    const res = await download();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/zip");
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="Lantern \d{4}-\d{2}-\d{2}\.zip"$/);
+    const zip = await files(res);
+    const text = (path: string) => strFromU8(zip[path]);
+
+    expect(Object.keys(zip).sort()).toEqual([
+      "README.txt",
+      "The Lamplighter 2/The Lamplighter 2.md",
+      "The Lamplighter 2/chapters/01 Only.md",
+      "The Lamplighter 2/lantern.json",
+      "The Lamplighter 2/margin-notes.md",
+      "The Lamplighter 2/scenes.md",
+      "The Lamplighter/The Lamplighter.md",
+      "The Lamplighter/attachments/harbour map.png",
+      "The Lamplighter/chapters/01 Act One Dusk/01 The Harbour.md",
+      "The Lamplighter/chapters/01 Act One Dusk/02 Oil.md",
+      "The Lamplighter/lantern.json",
+      "The Lamplighter/letters/01 Query letter.md",
+      "The Lamplighter/margin-notes.md",
+      "The Lamplighter/scenes.md",
+      "The Lamplighter/story-guide/characters/Mara Vell.md",
+      "The Lamplighter/story-guide/places/The Harbour.md",
+    ]);
+    // Chapter text is copied as written.
+    expect(text("The Lamplighter/chapters/01 Act One Dusk/01 The Harbour.md")).toBe("It was a dark night.\n\n***\n\nThe lamps were out.\n");
+    expect(zip["The Lamplighter/attachments/harbour map.png"]).toEqual(PNG);
+    expect(text("The Lamplighter/story-guide/characters/Mara Vell.md")).toBe("# Mara Vell\n\nAlso called: Mara\n\nKeeps the lamps.\n");
+    expect(text("The Lamplighter/scenes.md")).toContain("## The Harbour?\n\n### Arrival\n\n- Point of view: Mara\n- Location: The Harbour\n- Status: planned\n\nShe steps off the boat.");
+    expect(text("The Lamplighter/scenes.md")).toContain("## Not in a chapter\n\n### Someday");
+    expect(text("The Lamplighter/scenes.md")).not.toContain("In a cut chapter");
+    expect(text("The Lamplighter/margin-notes.md")).toContain("> dark night\n\n**You**: Too plain?");
+    expect(text("The Lamplighter/letters/01 Query letter.md")).toBe("Dear Agent,\n");
+    expect(text("README.txt")).toContain("Import a manuscript");
+
+    const data = JSON.parse(text("The Lamplighter/lantern.json"));
+    expect(data).toMatchObject({ format: "lantern-novel", format_version: 2, project: { id: "p", title: "The Lamplighter" } });
+    expect(data.chapters.map((c: { id: string; file: string; synopsis: string }) => [c.id, c.file, c.synopsis])).toEqual([
+      ["c1", "chapters/01 Act One Dusk/01 The Harbour.md", "Mara arrives."],
+      ["c2", "chapters/01 Act One Dusk/02 Oil.md", ""],
+    ]);
+    expect(data.story_guide[0]).toMatchObject({ name: "Mara Vell", aliases: ["Mara"], file: "story-guide/characters/Mara Vell.md" });
+    expect(data.scenes.map((s: { id: string }) => s.id)).toEqual(["s1", "s2"]);
+    expect(data.attachments[0]).toMatchObject({ entry_id: "e2", name: "harbour map.png", file: "attachments/harbour map.png" });
+    expect(data.letters[0]).toMatchObject({ name: "Query letter", file: "letters/01 Query letter.md" });
+    expect(data.submissions[0]).toMatchObject({ recipient_id: "r1", replies: [{ kind: "request", note: "Asked for the full" }] });
+    expect(JSON.parse(text("The Lamplighter 2/lantern.json")).project.archived_at).toBe(ts);
+    expect(Object.values(zip).some((bytes) => strFromU8(bytes).includes("Trashed words") || strFromU8(bytes).includes("Cut words"))).toBe(false);
+  });
+
+  it("imports back: each novel's chapters, acts and exact titles", async () => {
+    const parsed = readImportFile("Lantern 2026-12-06.zip", new Uint8Array(await (await download()).arrayBuffer()));
+    expect(parsed.kind).toBe("split");
+    if (parsed.kind !== "split") return;
+    expect(parsed.novels?.map((n) => n.title)).toEqual(["The Lamplighter", "The Lamplighter"]);
+    expect(parsed.title).toBe("The Lamplighter");
+    expect(parsed.acts).toEqual([{
+      title: "Act One: Dusk",
+      chapters: [
+        { title: "The Harbour?", content: "It was a dark night.\n\n***\n\nThe lamps were out." },
+        { title: "Oil", content: "Oil, and more oil.\n" },
+      ],
+    }]);
+    expect(parsed.novels?.[1].acts).toEqual([{ title: "", chapters: [{ title: "Only", content: "Another book." }] }]);
+  });
+
+  const importId = "00000000-0000-4000-8000-000000000099";
+  async function backup(): Promise<RestoreBackup> {
+    const parsed = readImportFile("backup.zip", new Uint8Array(await (await download()).arrayBuffer()));
+    if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore plan");
+    return parsed.restore;
+  }
+  const restore = (b: RestoreBackup, id = importId) => worker.fetch(new Request("https://lantern.test/api/restores", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ importId: id, title: "Restored novel", backup: b }),
+  }), env);
+  const readRow = (table: string, project: string) => db.raw.prepare(`SELECT * FROM ${table} WHERE project_id = ? ORDER BY position`).get(project) as Record<string, unknown>;
+
+  describe("restoring a whole novel", () => {
+    it("round-trips exact text and every linked record into a new novel", async () => {
+      db.raw.exec(`PRAGMA foreign_keys = ON;
+        UPDATE projects SET target_words = 90000, target_date = '2027-01-01', dialect = 'british' WHERE id = 'p';
+        INSERT INTO acts (id, project_id, title, position, created_at, updated_at) VALUES ('empty', 'p', 'Empty act', 1, '${ts}', '${ts}');
+        UPDATE scenes SET in_text = 1, anchor_head = 'It was a dark night.', anchor_tail = 'It was a dark night.',
+          characters = 'Mara Vell, Captain', story_time = 'Day 2', story_kind = 'day', story_at = 1440, story_precision = 'day' WHERE id = 's1';
+        UPDATE margin_notes SET author = 'reader', reader_name = 'An editor', resolved_at = '${ts}' WHERE id = 'n1';
+        INSERT INTO attachments (id, project_id, scene_id, name, caption, content_type, bytes, position, created_at, updated_at)
+          VALUES ('at2', 'p', 's2', 'Another map.png', 'A caption', 'image/png', 9, 0, '${ts}', '${ts}');
+        INSERT INTO letter_snapshots (id, letter_id, version, word_count, reason, created_at)
+          VALUES ('sent', 'l1', 2, 3, 'sent', '${ts}');
+        UPDATE submissions SET query_snapshot_id = 'sent', milestone_id = 'lost', milestone_name = 'First draft', status = 'answered' WHERE id = 'sub1';
+        INSERT INTO submissions (id, project_id, recipient_id, follows_id, sent_on, created_at, updated_at)
+          VALUES ('sub2', 'p', 'r1', 'sub1', '2026-11-25', '${ts}', '${ts}');`);
+      const manuscript = "\uFEFF  First.\r\n\r\n***\r\n\r\nLast.  \n\n";
+      bucket.objects.set("projects/p/chapters/c1.md", manuscript);
+      bucket.objects.set("projects/p/letters/l1.md", " \r\nDear Agent,\n\n");
+      bucket.objects.set("projects/p/letters/l1/history/sent.md", "The actual sent copy.\r\n");
+      (bucket.objects as Map<string, unknown>).set("projects/p/attachments/at2", PNG);
+      const b = await backup();
+      const response = await restore(b);
+      expect(response.status).toBe(201);
+      const result = await response.json() as { projectId: string; firstChapterId: string };
+      const p = result.projectId;
+      expect(p).not.toBe("p");
+      expect(readRow("chapters", p)).toMatchObject({ id: result.firstChapterId, synopsis: "Mara arrives.", version: 0 });
+      expect(bucket.objects.get(chapterKey(p, result.firstChapterId))).toBe(manuscript);
+      expect(db.raw.prepare("SELECT title, target_words, target_date, dialect FROM projects WHERE id = ?").get(p))
+        .toEqual({ title: "Restored novel", target_words: 90000, target_date: "2027-01-01", dialect: "british" });
+      expect(db.raw.prepare("SELECT title FROM acts WHERE project_id = ? ORDER BY position").all(p))
+        .toEqual([{ title: "Act One: Dusk" }, { title: "Empty act" }]);
+      const scene = readRow("scenes", p);
+      expect(scene).toMatchObject({ chapter_id: result.firstChapterId, in_text: 1, anchor_head: "It was a dark night.", characters: "Mara Vell, Captain", story_at: 1440 });
+      expect(scene.id).not.toBe("s1");
+      expect(db.raw.prepare("SELECT chapter_id FROM scenes WHERE project_id = ? AND title = 'Someday'").get(p)).toEqual({ chapter_id: null });
+      const note = db.raw.prepare("SELECT * FROM margin_notes WHERE project_id = ?").get(p);
+      expect(note).toMatchObject({ chapter_id: result.firstChapterId, quote: "dark night", body: "Too plain?", author: "reader", reader_name: "An editor", share_id: null, resolved_at: ts });
+      const entry = db.raw.prepare("SELECT * FROM bible_entries WHERE project_id = ? AND kind = 'character'").get(p);
+      expect(entry).toMatchObject({ name: "Mara Vell", aliases: '["Mara"]', body: "Keeps the lamps." });
+      const attachments = db.raw.prepare(`SELECT a.*, b.name AS entry_name, s.title AS scene_title FROM attachments a
+        LEFT JOIN bible_entries b ON b.id = a.entry_id LEFT JOIN scenes s ON s.id = a.scene_id WHERE a.project_id = ? ORDER BY a.name`).all(p) as Record<string, unknown>[];
+      expect(attachments).toHaveLength(2);
+      expect(attachments[0]).toMatchObject({ scene_title: "Someday", has_thumb: 0, caption: "A caption" });
+      expect(attachments[1]).toMatchObject({ entry_name: "The Harbour", has_thumb: 0 });
+      for (const a of attachments) expect(bucket.objects.get(attachmentKey(p, String(a.id)))).toEqual(PNG);
+      const l = readRow("letters", p);
+      expect(bucket.objects.get(letterKey(p, String(l.id)))).toBe(" \r\nDear Agent,\n\n");
+      const sub = db.raw.prepare("SELECT * FROM submissions WHERE project_id = ? ORDER BY sent_on").all(p) as Record<string, unknown>[];
+      const r = readRow("recipients", p);
+      expect(sub[0]).toMatchObject({ recipient_id: r.id, milestone_id: null, milestone_name: "First draft", status: "answered" });
+      expect(sub[1].follows_id).toBe(sub[0].id);
+      expect(db.raw.prepare("SELECT * FROM submission_replies WHERE submission_id = ?").get(String(sub[0].id)))
+        .toMatchObject({ kind: "request", note: "Asked for the full" });
+      expect(bucket.objects.get(letterSnapshotKey(p, String(l.id), String(sub[0].query_snapshot_id)))).toBe("The actual sent copy.\r\n");
+      for (const table of ["daily_words", "writing_activity", "chapter_snapshots"]) {
+        expect(db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+      }
+      expect(bucket.objects.get("projects/p/chapters/c1.md")).toBe(manuscript);
+      const again = await restore(b);
+      expect(again.status).toBe(200);
+      expect(await again.json()).toEqual(result);
+      expect((await restore({ ...b, project: { ...b.project, title: "Different data" } })).status).toBe(409);
+    });
+
+    it("carries publication pages and settings, pointing the cover at the restored image", async () => {
+      db.raw.exec(`PRAGMA foreign_keys = ON;
+        INSERT INTO attachments (id, project_id, scene_id, name, caption, content_type, bytes, position, created_at, updated_at)
+          VALUES ('at2', 'p', 's2', 'Cover.png', '', 'image/png', 9, 0, '${ts}', '${ts}');
+        INSERT INTO publications (project_id, dedication, author, series, language, trim, cover_id, version)
+          VALUES ('p', 'For M.', 'A. Writer', 'Harbour Lights', 'en-GB', 'a5', 'at2', 4);`);
+      (bucket.objects as Map<string, unknown>).set("projects/p/attachments/at2", PNG);
+      const b = await backup();
+      expect(b.publication).toMatchObject({ dedication: "For M.", trim: "a5", cover_id: "at2" });
+      const response = await restore(b);
+      expect(response.status).toBe(201);
+      const { projectId } = await response.json() as { projectId: string };
+      const cover = db.raw.prepare("SELECT id FROM attachments WHERE project_id = ? AND name = 'Cover.png'").get(projectId) as { id: string };
+      expect(db.raw.prepare("SELECT * FROM publications WHERE project_id = ?").get(projectId)).toMatchObject({
+        dedication: "For M.", author: "A. Writer", series: "Harbour Lights", language: "en-GB", trim: "a5", cover_id: cover.id, version: 1,
+      });
+      // A ZIP from before publication pages existed still restores, without a row.
+      const { publication: _publication, ...older } = b;
+      const restoredOlder = await restore(older as RestoreBackup, crypto.randomUUID());
+      expect(restoredOlder.status).toBe(201);
+      const olderId = (await restoredOlder.json() as { projectId: string }).projectId;
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM publications WHERE project_id = ?").get(olderId)).toEqual({ n: 0 });
+      // A cover that isn't in the backup is refused before anything is written.
+      expect((await restore({ ...b, publication: { ...b.publication!, cover_id: "elsewhere" } }, crypto.randomUUID())).status).toBe(400);
+    });
+
+    it("leaves out a cover whose image isn't in the download", async () => {
+      db.raw.exec(`INSERT INTO publications (project_id, author, cover_id) VALUES ('p', 'A. Writer', NULL);
+        INSERT INTO bible_entries (id, project_id, kind, name, aliases, body, created_at, updated_at, deleted_at)
+          VALUES ('gone', 'p', 'thing', 'Gone', '[]', '', '${ts}', '${ts}', '${ts}');
+        INSERT INTO attachments (id, project_id, entry_id, name, caption, content_type, bytes, position, created_at, updated_at)
+          VALUES ('hidden', 'p', 'gone', 'Hidden.png', '', 'image/png', 9, 0, '${ts}', '${ts}');
+        UPDATE publications SET cover_id = 'hidden' WHERE project_id = 'p';`);
+      const b = await backup();
+      expect(b.publication).toMatchObject({ author: "A. Writer", cover_id: null });
+      expect((await restore(b)).status).toBe(201);
+    });
+
+    it("restores an empty archived novel and its loose scene", async () => {
+      const b = await backup();
+      b.chapters = []; b.margin_notes = []; b.scenes = b.scenes.filter((s) => s.chapter_id === null);
+      b.project.archived_at = ts;
+      const response = await restore(b);
+      expect(response.status).toBe(201);
+      const result = await response.json() as { projectId: string; firstChapterId: string; chapters: number };
+      expect(result).toMatchObject({ chapters: 0, firstChapterId: "" });
+      expect(db.raw.prepare("SELECT archived_at FROM projects WHERE id = ?").get(result.projectId)).toEqual({ archived_at: ts });
+    });
+
+    it("keeps sent copies whose original letter is in Trash", async () => {
+      db.raw.exec(`INSERT INTO letter_snapshots (id, letter_id, version, word_count, reason, created_at)
+        VALUES ('sent', 'l1', 2, 3, 'sent', '${ts}');
+        UPDATE submissions SET other_snapshot_ids = '["sent"]' WHERE id = 'sub1';
+        UPDATE letters SET deleted_at = '${ts}' WHERE id = 'l1';`);
+      bucket.objects.set("projects/p/letters/l1/history/sent.md", "Sent before deletion.");
+      const b = await backup();
+      expect(b.letters).toEqual([]);
+      expect(b.letter_snapshots).toHaveLength(1);
+      const res = await restore(b);
+      expect(res.status).toBe(201);
+      const { projectId } = await res.json() as { projectId: string };
+      const l = readRow("letters", projectId);
+      expect(l.deleted_at).toBe(ts);
+      const sub = db.raw.prepare("SELECT other_snapshot_ids FROM submissions WHERE project_id = ?").get(projectId) as { other_snapshot_ids: string };
+      expect(bucket.objects.get(letterSnapshotKey(projectId, String(l.id), JSON.parse(sub.other_snapshot_ids)[0]))).toBe("Sent before deletion.");
+    });
+
+    it("warns about a deleted submission parent and keeps its live follow-up", async () => {
+      db.raw.exec(`INSERT INTO submissions (id, project_id, recipient_id, follows_id, sent_on, created_at, updated_at)
+        VALUES ('sub2', 'p', 'r1', 'sub1', '2026-11-25', '${ts}', '${ts}');
+        UPDATE submissions SET deleted_at = '${ts}' WHERE id = 'sub1';`);
+      const parsed = readImportFile("backup.zip", new Uint8Array(await (await download()).arrayBuffer()));
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      expect(parsed.warnings).toEqual([expect.objectContaining({ where: "Submission follow-ups", count: 1 })]);
+      const response = await restore(parsed.restore);
+      expect(response.status).toBe(201);
+      const { projectId } = await response.json() as { projectId: string };
+      expect(db.raw.prepare("SELECT follows_id FROM submissions WHERE project_id = ?").all(projectId)).toEqual([{ follows_id: null }]);
+    });
+
+    it.each(["R2", "D1"])("reports a %s failure, leaves no partial novel and retries safely", async (failure) => {
+      const b = await backup();
+      const before = [...bucket.objects.keys()].sort();
+      if (failure === "R2") bucket.failPuts = /letters/;
+      else db.raw.exec("CREATE TRIGGER fail_restore BEFORE INSERT ON imports BEGIN SELECT RAISE(ABORT, 'no'); END");
+      const response = await restore(b);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: "The restore didn't finish, so no novel was added. Keep the ZIP and try again." });
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM projects").get()).toEqual({ n: 3 });
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM imports").get()).toEqual({ n: 0 });
+      expect([...bucket.objects.keys()].sort()).toEqual(before);
+      bucket.failPuts = null;
+      if (failure === "D1") db.raw.exec("DROP TRIGGER fail_restore");
+      expect((await restore(b)).status).toBe(201);
+    });
+
+    it("concurrent retries retain only the winning novel and its intact files", async () => {
+      const b = await backup();
+      const responses = await Promise.all([restore(b), restore(b)]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
+      const results = await Promise.all(responses.map((r) => r.json())) as { projectId: string; firstChapterId: string }[];
+      expect(results[0]).toEqual(results[1]);
+      const p = results[0].projectId;
+      expect(bucket.objects.get(chapterKey(p, results[0].firstChapterId))).toBe(b.chapters[0].content);
+      expect([...bucket.objects.keys()].filter((k) => k.startsWith(`projects/${p}/`))).toHaveLength(4);
+      expect(new Set([...bucket.objects.keys()].map((k) => k.split("/")[1])).size).toBe(4);
+    });
+
+    it("rejects malformed, oversized and cross-novel data before writing anything", async () => {
+      const b = await backup();
+      const before = [...bucket.objects.keys()];
+      const bad: RestoreBackup[] = [
+        { ...b, scenes: [{ ...b.scenes[0], chapter_id: "another-novel" }] },
+        { ...b, acts: [...b.acts, b.acts[0]] },
+        { ...b, attachments: [{ ...b.attachments[0], data: btoa("wrong") }] },
+        { ...b, chapters: [{ ...b.chapters[0], text_missing: true }] },
+        { ...b, chapters: [{ ...b.chapters[0], content: "x", content_length: 2 }] },
+      ];
+      for (const input of bad) expect((await restore(input)).status).toBe(400);
+      expect((await restore({ ...b, chapters: [{ ...b.chapters[0], content: "x".repeat(5 * 1024 * 1024 + 1) }] })).status).toBe(413);
+      db.raw.exec("UPDATE attachments SET bytes = 1073741824 WHERE id = 'at1'");
+      expect((await restore(b)).status).toBe(413);
+      expect([...bucket.objects.keys()]).toEqual(before);
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM imports").get()).toEqual({ n: 0 });
+    });
+
+    it("checks byte limits, total manuscript size, chapter count and the request bound", async () => {
+      const b = await backup();
+      const oversizedChapter = { ...b.chapters[0], content: "\u00e9".repeat(5 * 1024 * 1024 / 2 + 1) };
+      expect((await restore({ ...b, chapters: [oversizedChapter] })).status).toBe(413);
+      const many = Array.from({ length: 501 }, (_, i) => ({ ...b.chapters[0], id: `c${i}` }));
+      expect((await restore({ ...b, chapters: many })).status).toBe(413);
+      const large = Array.from({ length: 5 }, (_, i) => ({
+        ...b.chapters[0], id: `c${i + 1}`, content: "x".repeat(4 * 1024 * 1024 + (i === 0 ? 1 : 0)),
+      }));
+      expect((await restore({ ...b, chapters: large })).status).toBe(413);
+      const oversizedRequest = await worker.fetch(new Request("https://lantern.test/api/restores", {
+        method: "POST", headers: { "content-type": "application/json", "content-length": String(MAX_RESTORE_BYTES + 1) }, body: "{}",
+      }), env);
+      expect(oversizedRequest.status).toBe(413);
+      expect(await oversizedRequest.json()).toMatchObject({ error: expect.stringContaining("24 MB") });
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM imports").get()).toEqual({ n: 0 });
+    });
+
+    it("keeps a successful commit's objects when the batch response is lost", async () => {
+      const b = await backup();
+      const batch = db.batch.bind(db);
+      vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+        await batch(statements);
+        throw new Error("response lost after commit");
+      });
+      const response = await restore(b);
+      expect(response.status).toBe(200);
+      const result = await response.json() as { projectId: string; firstChapterId: string };
+      expect(bucket.objects.get(chapterKey(result.projectId, result.firstChapterId))).toBe(b.chapters[0].content);
+      expect((await restore(b)).status).toBe(200);
+    });
+
+    it("rolls back when a concurrent upload fills the attachment quota", async () => {
+      const b = await backup();
+      const batch = db.batch.bind(db);
+      vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+        db.raw.exec("UPDATE attachments SET bytes = 1073741824 WHERE id = 'at1'");
+        return batch(statements);
+      });
+      expect((await restore(b)).status).toBe(500);
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM projects").get()).toEqual({ n: 3 });
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM imports").get()).toEqual({ n: 0 });
+      expect(new Set([...bucket.objects.keys()].map((k) => k.split("/")[1])).size).toBe(3);
+    });
+
+    it("supports older ZIPs with a warning and rejects broken manifests or missing files", async () => {
+      const zip = await files(await download());
+      delete zip["The Lamplighter 2/lantern.json"];
+      const path = "The Lamplighter/lantern.json";
+      const manifest = JSON.parse(strFromU8(zip[path]));
+      const legacy = { ...structuredClone(manifest), format_version: 1 };
+      for (const c of [...legacy.chapters, ...legacy.letters]) delete c.content_length;
+      zip[path] = strToU8(JSON.stringify(legacy));
+      const parsed = readImportFile("old.zip", zipSync(zip));
+      expect(parsed.kind).toBe("split");
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      expect(parsed.warnings[0].detail).toContain("original final newlines");
+      expect(parsed.restore.chapters[0].content.endsWith("\n")).toBe(true);
+      expect((await restore(parsed.restore)).status).toBe(201);
+      zip[path] = strToU8(JSON.stringify({ ...manifest, format_version: 99 }));
+      expect(() => readImportFile("future.zip", zipSync(zip))).toThrow("unsupported");
+      zip[path] = strToU8(JSON.stringify(manifest));
+      delete zip[`The Lamplighter/${manifest.attachments[0].file}`];
+      expect(() => readImportFile("missing.zip", zipSync(zip))).toThrow("missing");
+      manifest.attachments[0].file = "../The Lamplighter 2/lantern.json";
+      zip[path] = strToU8(JSON.stringify(manifest));
+      expect(() => readImportFile("path.zip", zipSync(zip))).toThrow("invalid path");
+    });
+
+    it("still lets a healthy novel restore when another novel in the ZIP is damaged", async () => {
+      bucket.objects.delete("projects/p/attachments/at1");
+      const parsed = readImportFile("backup.zip", new Uint8Array(await (await download()).arrayBuffer()));
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      expect(parsed.title).toBe("The Lamplighter");
+      expect(parsed.restore.project.id).toBe("q");
+      expect(parsed.novels?.[0].error).toContain("missing");
+      expect(parsed.novels?.[1].error).toBeUndefined();
+      expect((await restore(parsed.restore)).status).toBe(201);
+    });
+
+    it("marks a novel too large to restore at once and still restores the others", async () => {
+      // A 19 MB image grows past 24 MB as base64, though the ZIP stays well under its 64 MB limit.
+      const image = new Uint8Array(19 * 1024 * 1024);
+      image.set(PNG);
+      (bucket.objects as Map<string, unknown>).set("projects/p/attachments/at1", image);
+      db.raw.prepare("UPDATE attachments SET bytes = ? WHERE id = 'at1'").run(image.length);
+      const parsed = readImportFile("backup.zip", new Uint8Array(await (await download()).arrayBuffer()));
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      expect(parsed.novels?.[0].error).toContain("24 MB");
+      expect(parsed.restore.project.id).toBe("q");
+      expect((await restore(parsed.restore)).status).toBe(201);
+    });
+
+    it("bounds ZIP expansion before decompressing an oversized member", () => {
+      const compressed = zipSync({ "huge.md": strToU8("small") });
+      const view = new DataView(compressed.buffer, compressed.byteOffset, compressed.byteLength);
+      for (let i = 0; i < compressed.length - 28; i++) {
+        if (view.getUint32(i, true) === 0x02014b50) {
+          view.setUint32(i + 24, MAX_ZIP_EXPANSION_BYTES + 1, true);
+          break;
+        }
+      }
+      expect(() => readImportFile("oversized.zip", compressed)).toThrow("64 MB");
+    });
+  });
+
+  it("gives an empty shelf a zip with just the README", async () => {
+    db.raw.exec("UPDATE projects SET deleted_at = '2026' WHERE deleted_at IS NULL");
+    expect(Object.keys(await files(await download()))).toEqual(["README.txt"]);
+  });
+
+  it("flags empty chapters, and says which ones had text that's now missing", async () => {
+    // Oil had words, but its text is gone; Only was never written in.
+    db.raw.exec("UPDATE chapters SET word_count = 4 WHERE id = 'c2'");
+    bucket.objects.delete("projects/p/chapters/c2.md");
+    bucket.objects.set("projects/q/chapters/q1.md", "  \n");
+    const zip = await files(await download());
+    const text = (path: string) => strFromU8(zip[path]);
+
+    // The chapter files stay as they are: empty.
+    expect(text("The Lamplighter/chapters/01 Act One Dusk/02 Oil.md")).toBe("\n");
+    expect(text("Empty chapters.txt")).toBe([
+      "Lantern: empty chapters in the download of " + text("README.txt").match(/\d{4}-\d{2}-\d{2}/)![0],
+      "",
+      "Text missing. Lantern last counted words in these chapters, but no text was found for them, so",
+      "their files are empty. Open each one in Lantern: if it's empty there too, restore it from",
+      "History or from the nightly backup.",
+      "",
+      "- The Lamplighter/chapters/01 Act One Dusk/02 Oil.md (last counted 4 words)",
+      "",
+      "No text yet. These chapters have nothing written in them.",
+      "",
+      "- The Lamplighter 2/chapters/01 Only.md",
+      "",
+    ].join("\n"));
+    const flags = (novel: string) => JSON.parse(text(`${novel}/lantern.json`)).chapters
+      .map((c: { id: string; empty: boolean; text_missing: boolean }) => [c.id, c.empty, c.text_missing]);
+    expect(flags("The Lamplighter")).toEqual([["c1", false, false], ["c2", true, true]]);
+    expect(flags("The Lamplighter 2")).toEqual([["q1", true, false]]);
+  });
+
+  it("adds no empty-chapters list when every chapter has text", async () => {
+    expect(Object.keys(await files(await download()))).not.toContain("Empty chapters.txt");
+  });
+
+  it("leaves out a missing attachment rather than failing the download", async () => {
+    bucket.objects.delete("projects/p/attachments/at1");
+    const zip = await files(await download());
+    expect(JSON.parse(strFromU8(zip["The Lamplighter/lantern.json"])).attachments[0].file).toBeNull();
+  });
+});

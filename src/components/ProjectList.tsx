@@ -1,13 +1,28 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ImportDialog } from "./ImportDialog";
+import { QuickCapture } from "./QuickCapture";
+import { captureNovels } from "../quickCapture";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate } from "../router";
 import { loadShelf } from "../sync";
 import { TodayPanel } from "./TodayPanel";
 import { ClaudePanel } from "./ClaudePanel";
-import { LanternMark } from "./ProjectView";
+import { LanternMark } from "./LanternMark";
 import { ago } from "../when";
-import type { DeletedProject, ProjectSummary } from "../../shared/types";
+import type { BackupStatus, DeletedProject, ProjectSummary, SubmissionsDue } from "../../shared/types";
+import { backupNotice } from "../backupStatus";
+import { localDay } from "../when";
+import { openLockSettings, requestLock } from "../lock";
+
+/** "2 replies overdue · 1 to send", or "" with nothing due. */
+export function dueLine(due: SubmissionsDue | undefined): string {
+  if (!due) return "";
+  return [
+    due.overdue ? `${due.overdue} ${due.overdue === 1 ? "reply" : "replies"} overdue` : "",
+    due.to_send ? `${due.to_send} to send` : "",
+  ].filter(Boolean).join(" · ");
+}
 
 const lastEdited = (iso: string) => ago("Edited", iso);
 
@@ -19,6 +34,8 @@ export function ProjectList() {
   const [offline, setOffline] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
   const [deleted, setDeleted] = useState<DeletedProject[]>([]);
+  const [due, setDue] = useState<SubmissionsDue[]>([]);
+  const [backups, setBackups] = useState<BackupStatus | null>(null);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--glow", "0.35");
@@ -30,6 +47,10 @@ export function ProjectList() {
       .catch((e) => setError(describeError(e)));
     // Deleted novels are only listed online; offline the section just stays hidden.
     api.deletedProjects().then(setDeleted).catch(() => {});
+    // Submission reminders, online only; offline the line is simply absent.
+    api.submissionsDue(localDay()).then(setDue).catch(() => {});
+    // How the nightly backups have gone, online only.
+    api.backupStatus().then(setBackups).catch(() => {});
   }, []);
 
   const setArchived = async (p: ProjectSummary, archived: boolean) => {
@@ -68,6 +89,20 @@ export function ProjectList() {
   const active = projects?.filter((p) => !p.archived_at) ?? [];
   const archived = projects?.filter((p) => p.archived_at) ?? [];
 
+  const [importOpen, setImportOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [disconnected, setDisconnected] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setDisconnected(!navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
+  // A scene card moves its novel up the shelf; refresh the order (and the saved shelf) after a capture.
+  const refreshShelf = () => {
+    loadShelf().then(({ data, offline }) => { if (!offline) setProjects(data); }).catch(() => {});
+  };
+
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (creating) return;
@@ -96,6 +131,9 @@ export function ProjectList() {
             Claude
           </button>
         )}
+        <button className="btn btn-quiet" title="Cover Lantern until you type your passcode (Ctrl+Alt+L)" onClick={requestLock}>
+          Lock
+        </button>
       </header>
       {claudeOpen && <ClaudePanel onClose={() => setClaudeOpen(false)} />}
 
@@ -114,10 +152,22 @@ export function ProjectList() {
         </p>
       )}
 
+      {projects && (
+        <p className="shelf-capture">
+          <button type="button" className="btn" onClick={() => setCaptureOpen(true)}>
+            Quick capture
+          </button>
+          <span className="shelf-capture-hint">A Story Guide note or scene card, straight into a novel.</span>
+        </p>
+      )}
+      {captureOpen && (
+        <QuickCapture novels={captureNovels(projects ?? [])} offline={offline || disconnected} onClose={() => setCaptureOpen(false)} onSaved={refreshShelf} />
+      )}
+
       {active.length > 0 && (
         <ul className="books">
           {active.map((p) => (
-            <Book key={p.id} project={p} onArchive={() => setArchived(p, true)} onDelete={() => remove(p)} />
+            <Book key={p.id} project={p} due={dueLine(due.find((d) => d.project_id === p.id))} onArchive={() => setArchived(p, true)} onDelete={() => remove(p)} />
           ))}
         </ul>
       )}
@@ -147,7 +197,15 @@ export function ProjectList() {
               {creating ? "Creating…" : "Create novel"}
             </button>
           </div>
+          {!offline && (
+            <button type="button" className="btn btn-quiet new-book-import" onClick={() => setImportOpen(true)}>
+              Import a manuscript
+            </button>
+          )}
         </form>
+      )}
+      {importOpen && (
+        <ImportDialog onClose={() => setImportOpen(false)} onImported={(r) => navigate(r.projectId, r.firstChapterId)} />
       )}
 
       {archived.length > 0 && (
@@ -187,18 +245,48 @@ export function ProjectList() {
       )}
 
       {!projects && !error && <p className="shelf-empty">Opening your shelf…</p>}
+
+      {backups && !offline && <BackupLine status={backups} />}
+
+      <p className="shelf-lock-settings">
+        {!offline && projects && projects.length > 0 && (
+          <a
+            className="btn btn-quiet"
+            href="/api/download"
+            download
+            title="One zip of every novel: chapters, Story Guide, scenes, notes, letters and attachments"
+            onClick={(e) => {
+              if (navigator.onLine) return;
+              e.preventDefault();
+              setError("Downloading needs a connection. Go online and try again.");
+            }}
+          >
+            Download everything
+          </a>
+        )}
+        <button type="button" className="btn btn-quiet" onClick={openLockSettings}>
+          Lock settings
+        </button>
+      </p>
     </div>
   );
 }
 
+export function BackupLine({ status }: { status: BackupStatus }) {
+  const { warn, text } = backupNotice(status);
+  return <p className={warn ? "backup-line backup-warn" : "backup-line"}>{text}</p>;
+}
+
 interface BookProps {
   project: ProjectSummary;
+  /** Submission reminders, opening the novel at Submissions. */
+  due?: string;
   onArchive?: () => void;
   onRestore?: () => void;
   onDelete: () => void;
 }
 
-function Book({ project: p, onArchive, onRestore, onDelete }: BookProps) {
+function Book({ project: p, due, onArchive, onRestore, onDelete }: BookProps) {
   return (
     <li className="book-item">
       <a className="book" href={`#/p/${p.id}`}>
@@ -208,6 +296,20 @@ function Book({ project: p, onArchive, onRestore, onDelete }: BookProps) {
           {p.chapter_count === 1 ? "chapter" : "chapters"}
         </span>
         <span className="book-meta book-edited">{lastEdited(p.updated_at)}</span>
+        {due && (
+          <span
+            className="book-due"
+            onClick={() => {
+              try {
+                sessionStorage.setItem(`lantern:open-view:${p.id}`, "submissions");
+              } catch {
+                /* opens at the last view instead */
+              }
+            }}
+          >
+            {due}
+          </span>
+        )}
         <span className="book-meta">Continue writing →</span>
       </a>
       <span className="book-tools">

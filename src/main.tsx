@@ -1,8 +1,16 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { App, loadProjectView } from "./App";
 import { startSync } from "./sync";
 import { initTheme } from "./theme";
+// The fonts ship with the app, so Lantern makes no request to a font service and looks the
+// same offline. Literata with its optical sizes (as the text grows, its shapes adjust), and
+// italics; Instrument Sans and IBM Plex Mono at the weights the styles use.
+import "@fontsource-variable/literata/opsz.css";
+import "@fontsource-variable/literata/opsz-italic.css";
+import "@fontsource-variable/instrument-sans/index.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/600.css";
 import "./styles.css";
 
 initTheme();
@@ -13,6 +21,14 @@ if (!publicShare) startSync();
 if (import.meta.env.PROD && !publicShare && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+// Fetch the novel view in the background once the page is up, so opening a
+// novel is instant and the service worker has it for offline use.
+if (!publicShare) {
+  window.addEventListener("load", () => {
+    setTimeout(() => loadProjectView().catch(() => {}), 0);
   });
 }
 

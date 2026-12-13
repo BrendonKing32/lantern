@@ -1,9 +1,23 @@
 // Worker entry point: route registration, authorization and error handling.
 // Handlers live in ./handlers, one module per feature area.
 import { AiError } from "./ai";
+import { getPublication, savePublication } from "./handlers/publication";
 import { authorize } from "./auth";
-import { createBackup } from "./backups";
+import { runScheduledBackup } from "./backups";
+import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
+import { downloadEverything } from "./handlers/download";
 import { ChangelogError } from "./changelog";
+import {
+  attachmentUsage,
+  deleteAttachment,
+  getAttachment,
+  getAttachmentThumb,
+  listAttachments,
+  reorderAttachments,
+  sweepAttachmentObjects,
+  updateAttachment,
+  uploadAttachment,
+} from "./handlers/attachments";
 import type { Env } from "./env";
 import { HttpError, json, type Handler, type Params } from "./http";
 import {
@@ -16,12 +30,18 @@ import {
 } from "./handlers/claude";
 import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/acts";
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
+import { createCapture } from "./handlers/captures";
+import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
+import { addReply, createSubmission, deleteReply, deleteSubmission, listSubmissions, submissionsDue, updateSubmission } from "./handlers/submissions";
+import { copyRecipients, createRecipient, deleteRecipient, listRecipients, reorderRecipients, updateRecipient } from "./handlers/recipients";
+import { getStructure } from "./handlers/structure";
 import { listClaudeChanges } from "./handlers/claudeChanges";
 import { acceptClaudeDraft, discardClaudeDraft, getClaudeDraft } from "./handlers/claudeDrafts";
 import {
   createChapter,
   deleteChapter,
   getChapter,
+  getChapterVersion,
   listDeletedChapters,
   restoreChapter,
   saveChapter,
@@ -43,8 +63,10 @@ import {
   setTarget,
   updateProject,
 } from "./handlers/projects";
+import { importManuscript } from "./handlers/imports";
+import { restoreNovel } from "./handlers/restore";
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
-import { arrangeScenes, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
+import { arrangeScenes, chapterSceneLabels, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
   createPassageComment,
   createShare,
@@ -59,16 +81,37 @@ import {
   updateShare,
 } from "./handlers/sharing";
 import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
+import { getRevisionPass, lastChapterCheck, updateRevisionFinding } from "./handlers/revisionPass";
+import { clearLock, getLock, lockActive, lockNow, requireUnlocked, setLock, unlockLock } from "./handlers/lock";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
 export type { Env } from "./env";
 
 // ---------- router ----------
 
+// Everything else behind Access is refused while this device is locked.
+const openWhileLocked = new Set(["GET /api/lock", "POST /api/lock/unlock", "POST /api/lock/lock"]);
+
 const routes: Array<[string, string, Handler]> = [
+  ["GET", "/api/lock", getLock],
+  ["PUT", "/api/lock", setLock],
+  ["DELETE", "/api/lock", clearLock],
+  ["POST", "/api/lock/unlock", unlockLock],
+  ["POST", "/api/lock/lock", lockNow],
+  ["POST", "/api/lock/active", lockActive],
   ["GET", "/api/projects", listProjects],
+  ["GET", "/api/projects/:id/publication", getPublication],
+  ["PUT", "/api/projects/:id/publication", savePublication],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
+  ["GET", "/api/projects/:id/attachments", listAttachments],
+  ["POST", "/api/projects/:id/attachments", uploadAttachment],
+  ["GET", "/api/attachments/usage", attachmentUsage],
+  ["GET", "/api/attachments/:id/thumb", getAttachmentThumb],
+  ["GET", "/api/attachments/:id", getAttachment],
+  ["PATCH", "/api/attachments/:id", updateAttachment],
+  ["PUT", "/api/attachments/order", reorderAttachments],
+  ["DELETE", "/api/attachments/:id", deleteAttachment],
   ["POST", "/api/projects/:id/milestones", createMilestone],
   ["GET", "/api/milestones/:id/chapters", listMilestoneChapters],
   ["GET", "/api/milestones/:id/chapters/:chapterId", getMilestoneChapter],
@@ -76,18 +119,23 @@ const routes: Array<[string, string, Handler]> = [
   ["DELETE", "/api/milestones/:id", deleteMilestone],
   ["GET", "/api/stats", getStats],
   ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
+  ["GET", "/api/projects/:id/revision-pass", getRevisionPass],
+  ["PATCH", "/api/projects/:id/revision-pass/:checkId", updateRevisionFinding],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],
+  ["GET", "/api/chapters/:id/check", lastChapterCheck],
   ["POST", "/api/chapters/:id/draft-entry", draftBibleEntryHandler],
   ["POST", "/api/projects/:id/check-book", checkBook],
   ["GET", "/api/projects/:id/check-book", lastBookCheck],
   ["GET", "/api/projects/:id/bible", listBible],
+  ["GET", "/api/projects/:id/structure", getStructure],
   ["GET", "/api/projects/:id/claude-changes", listClaudeChanges],
   ["GET", "/api/projects/:id/scenes", listScenes],
   ["POST", "/api/projects/:id/scenes", createProjectScene],
   ["PUT", "/api/projects/:id/scenes/order", reorderScenes],
   ["POST", "/api/chapters/:id/scenes", createScene],
+  ["GET", "/api/chapters/:id/scene-labels", chapterSceneLabels],
   ["PUT", "/api/chapters/:id/scenes/arrangement", arrangeScenes],
   ["PATCH", "/api/scenes/:id", updateScene],
   ["POST", "/api/scenes/:id/move", moveScene],
@@ -95,6 +143,32 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/bible", createEntry],
   ["PATCH", "/api/bible/:id", updateEntry],
   ["DELETE", "/api/bible/:id", deleteEntry],
+  ["POST", "/api/projects/:id/captures", createCapture],
+  ["GET", "/api/projects/:id/recipients", listRecipients],
+  ["POST", "/api/projects/:id/recipients", createRecipient],
+  ["PUT", "/api/projects/:id/recipients/order", reorderRecipients],
+  ["POST", "/api/projects/:id/recipients/copy", copyRecipients],
+  ["PATCH", "/api/recipients/:id", updateRecipient],
+  ["DELETE", "/api/recipients/:id", deleteRecipient],
+  ["GET", "/api/projects/:id/submissions", listSubmissions],
+  ["POST", "/api/projects/:id/submissions", createSubmission],
+  ["GET", "/api/submissions/due", submissionsDue],
+  ["GET", "/api/backups/status", backupStatus],
+  ["GET", "/api/download", downloadEverything],
+  ["GET", "/api/backups/:id", getBackup],
+  ["POST", "/api/backups/:id/restore-files", restoreBackupFiles],
+  ["PATCH", "/api/submissions/:id", updateSubmission],
+  ["DELETE", "/api/submissions/:id", deleteSubmission],
+  ["POST", "/api/submissions/:id/replies", addReply],
+  ["DELETE", "/api/replies/:id", deleteReply],
+  ["GET", "/api/projects/:id/letters", listLetters],
+  ["POST", "/api/projects/:id/letters", createLetter],
+  ["GET", "/api/letters/:id/history/:snapshotId", getLetterSnapshot],
+  ["GET", "/api/letters/:id/history", listLetterHistory],
+  ["PUT", "/api/letters/:id/text", saveLetterText],
+  ["GET", "/api/letters/:id", getLetter],
+  ["PATCH", "/api/letters/:id", updateLetter],
+  ["DELETE", "/api/letters/:id", deleteLetter],
   ["PUT", "/api/goal", setGoal],
   ["PUT", "/api/streak-revision", setStreakRevision],
   ["PUT", "/api/projects/:id/target", setTarget],
@@ -106,6 +180,8 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/trash", listDeletedChapters],
   ["POST", "/api/chapters/:id/restore", restoreChapter],
   ["POST", "/api/projects", createProject],
+  ["POST", "/api/imports", importManuscript],
+  ["POST", "/api/restores", restoreNovel],
   ["GET", "/api/projects/:id", getProject],
   ["PATCH", "/api/projects/:id", updateProject],
   ["DELETE", "/api/projects/:id", deleteProject],
@@ -115,6 +191,7 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/acts/:id", updateAct],
   ["DELETE", "/api/acts/:id", deleteAct],
   ["GET", "/api/chapters/:id", getChapter],
+  ["GET", "/api/chapters/:id/version", getChapterVersion],
   ["PUT", "/api/chapters/:id", saveChapter],
   ["PATCH", "/api/chapters/:id", updateChapter],
   ["DELETE", "/api/chapters/:id", deleteChapter],
@@ -189,7 +266,10 @@ export default {
       if (publicMatch) return await publicMatch.route.handler(req, env, publicMatch.params);
       const email = await authorize(req, env);
       const match = matchRoute(compiled, req, url.pathname);
-      if (match) return await match.route.handler(req, env, match.params, email);
+      if (match) {
+        if (!openWhileLocked.has(`${req.method} ${url.pathname}`)) await requireUnlocked(req, env);
+        return await match.route.handler(req, env, match.params, email);
+      }
       return json({ error: "Not found" }, 404);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
@@ -203,7 +283,9 @@ export default {
     ctx.waitUntil(
       cleanupIncompleteMilestones(env).catch((e) => {
         console.error("scheduled milestone cleanup failed", e);
-      }).then(() => createBackup(env)).catch((e) => {
+      }).then(() => sweepAttachmentObjects(env).catch((e) => {
+        console.error("scheduled attachment cleanup failed", e);
+      })).then(() => runScheduledBackup(env)).catch((e) => {
         console.error("scheduled backup failed", e);
         throw e;
       }),

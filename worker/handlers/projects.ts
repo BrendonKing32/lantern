@@ -1,8 +1,8 @@
 import { DIALECTS } from "../../shared/types";
-import type { ChapterMeta, DeletedProject, ProjectSummary } from "../../shared/types";
-import { CHAPTER_COLS, insertChapter, requireProject } from "../db";
+import type { Act, ChapterMeta, DeletedProject, ProjectInfo, ProjectSummary } from "../../shared/types";
+import { CHAPTER_COLS, insertChapter, projectQuery, requireProject } from "../db";
 import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
-import { listActs } from "./acts";
+import { actsQuery } from "./acts";
 
 const PROJECT_SUMMARY = `
   SELECT p.id, p.title, p.created_at, p.updated_at, p.archived_at, p.deleted_at,
@@ -56,13 +56,17 @@ export const createProject: Handler = async (req, env) => {
 };
 
 export const getProject: Handler = async (_req, env, p) => {
-  const project = await requireProject(env, p.id);
-  const { results } = await env.DB.prepare(
-    `SELECT ${CHAPTER_COLS} FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
-  )
-    .bind(p.id)
-    .all<ChapterMeta>();
-  return json({ project, chapters: results, acts: await listActs(env, p.id) });
+  // One round trip and one transaction: writes cannot interleave these reads.
+  const [projects, chapters, acts] = await env.DB.batch([
+    projectQuery(env, p.id),
+    env.DB.prepare(
+      `SELECT ${CHAPTER_COLS} FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
+    ).bind(p.id),
+    actsQuery(env, p.id),
+  ]);
+  const project = (projects.results as ProjectInfo[])[0];
+  if (!project) throw new HttpError(404, "Project not found");
+  return json({ project, chapters: chapters.results as ChapterMeta[], acts: acts.results as Act[] });
 };
 
 export const updateProject: Handler = async (req, env, p) => {

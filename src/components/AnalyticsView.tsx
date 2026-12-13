@@ -1,27 +1,122 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, describeError } from "../api";
-import type { ProjectAnalytics } from "../../shared/types";
+import type { Milestone, ProjectAnalytics } from "../../shared/types";
+import { STATUS_NAMES, countOf } from "../bookStructure";
+import { BookStructure } from "./BookStructure";
 
 interface Props {
   projectId: string;
   onOpenChapter: (chapterId: string) => void;
+  onOpenPassage: (chapterId: string, passageIndex: number) => void;
+  onOpenNotes: (chapterId: string) => void;
+  milestones: Milestone[];
+  milestonesError: string | null;
+  onCompareMilestone: (milestone: Milestone) => void;
+  offline: boolean;
+}
+
+export type AnalyticsTab = "writing" | "book";
+const TAB_KEY = "lantern:analytics-tab";
+
+/** The last tab chosen on this device. */
+export function rememberedTab(): AnalyticsTab {
+  try {
+    return localStorage.getItem(TAB_KEY) === "book" ? "book" : "writing";
+  } catch {
+    return "writing";
+  }
+}
+
+function rememberTab(tab: AnalyticsTab) {
+  try {
+    localStorage.setItem(TAB_KEY, tab);
+  } catch {
+    /* only a convenience */
+  }
+}
+
+/** Analytics: **Writing** (habits) and **Book** (the manuscript's shape). */
+export function AnalyticsView({ projectId, onOpenChapter, onOpenPassage, onOpenNotes, milestones, milestonesError, onCompareMilestone, offline }: Props) {
+  const [tab, setTab] = useState<AnalyticsTab>(rememberedTab);
+  const choose = (next: AnalyticsTab) => {
+    setTab(next);
+    rememberTab(next);
+  };
+  return (
+    <div className="analytics-tabs-wrap">
+      <div className="analytics-tabs" role="tablist" aria-label="Analytics">
+        {(["writing", "book"] as const).map((t) => (
+          <button
+            key={t}
+            role="tab"
+            id={`analytics-tab-${t}`}
+            aria-selected={tab === t}
+            aria-controls="analytics-panel"
+            className={`btn btn-quiet${tab === t ? " is-on" : ""}`}
+            onClick={() => choose(t)}
+          >
+            {t === "writing" ? "Writing" : "Book"}
+          </button>
+        ))}
+      </div>
+      <div id="analytics-panel" role="tabpanel" aria-labelledby={`analytics-tab-${tab}`}>
+        {tab === "writing" ? (
+          <WritingAnalytics projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenNotes={onOpenNotes} />
+        ) : (
+          <section className="analytics" aria-label="Book structure">
+            <header className="analytics-head">
+              <h2>Book</h2>
+            </header>
+            <MilestonePicker key={projectId} milestones={milestones} error={milestonesError} offline={offline} onCompare={onCompareMilestone} />
+            <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} />
+          </section>
+        )}
+      </div>
+    </div>
+  );
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function AnalyticsView({ projectId, onOpenChapter }: Props) {
+function MilestonePicker({ milestones, error, offline, onCompare }: { milestones: Milestone[]; error: string | null; offline: boolean; onCompare: Props["onCompareMilestone"] }) {
+  const [id, setId] = useState("");
+  const milestone = milestones.find((item) => item.id === id) ?? milestones[0];
+  return (
+    <section className="book-panel analytics-milestone" aria-labelledby="analytics-milestone">
+      <h3 id="analytics-milestone">Milestone comparison</h3>
+      {offline ? <p className="book-note">Comparing milestones needs a connection. Reconnect and try again.</p>
+        : error ? <p role="alert">{error}</p>
+        : !milestone ? <p className="book-note">Save a milestone to compare it with your novel as it is now.</p>
+        : <>
+          <p className="book-note">See which chapters changed since a saved milestone.</p>
+          <label className="book-note">Milestone{" "}
+            <select value={milestone.id} onChange={(event) => setId(event.target.value)}>
+              {milestones.map((item) => (
+                <option key={item.id} value={item.id}>{item.name} ({new Date(item.created_at).toLocaleDateString()})</option>
+              ))}
+            </select>
+          </label>{" "}
+          <button className="btn" onClick={() => onCompare(milestone)}>Compare with now</button>
+        </>}
+    </section>
+  );
+}
+
+function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pick<Props, "projectId" | "offline" | "onOpenChapter" | "onOpenNotes">) {
   const [analytics, setAnalytics] = useState<ProjectAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (offline) return;
     let alive = true;
+    setError(null);
     api.projectAnalytics(projectId).then((value) => {
       if (alive) setAnalytics(value);
     }).catch((err) => {
       if (alive) setError(describeError(err));
     });
     return () => { alive = false; };
-  }, [projectId]);
+  }, [projectId, offline]);
 
   const dayPeak = useMemo(
     () => Math.max(1, ...(analytics?.days.map((day) => Math.max(day.words, day.revised)) ?? [1])),
@@ -30,10 +125,13 @@ export function AnalyticsView({ projectId, onOpenChapter }: Props) {
   const weekdayPeak = Math.max(1, ...(analytics?.weekday.map((row) => row.words + row.revised) ?? [1]));
   const hourPeak = Math.max(1, ...(analytics?.hours.map((row) => row.words + row.revised) ?? [1]));
 
+  if (offline) return <div className="screen-message">Writing analytics needs a connection. Reconnect and try again.</div>;
   if (error) return <div className="screen-message" role="alert"><p>Analytics didn't load.</p><p className="screen-message-detail">{error}</p></div>;
   if (!analytics) return <div className="screen-message">Loading analytics…</div>;
 
   const stalled = analytics.chapters.filter((chapter) => chapter.stalled);
+  const checklist = analytics.chapters.filter((chapter) => chapter.revision_status !== "done" || chapter.open_notes > 0);
+  const pace = analytics.deadline_pace;
   const projected = analytics.projected_date
     ? new Date(`${analytics.projected_date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
     : null;
@@ -112,6 +210,15 @@ export function AnalyticsView({ projectId, onOpenChapter }: Props) {
               <p><strong>{analytics.project_words.toLocaleString()}</strong> of {analytics.target_words.toLocaleString()} words</p>
               {projected && <p>At this pace: finish around <strong>{projected}</strong>.</p>}
               {analytics.target_date && <p>Deadline: {new Date(`${analytics.target_date}T00:00:00`).toLocaleDateString()}</p>}
+              {pace && pace.needed === null && <p>The deadline has passed. Set a new date to get a weekly target.</p>}
+              {pace && pace.needed !== null && <p>
+                <strong>{countOf(pace.needed, "net word")}</strong>{pace.days > 7 ? " per week to meet the deadline." : " left to write by the deadline."}
+              </p>}
+              {pace && <p className="analytics-small">
+                {pace.recent_weekly === null
+                  ? "No writing saves in the last 30 days to compare."
+                  : `Recent pace: ${countOf(pace.recent_weekly, "net word")} per week over the last 30 days.`}
+              </p>}
               {analytics.project_words >= analytics.target_words && <p><strong>Target reached.</strong></p>}
             </>
           )}
@@ -138,6 +245,23 @@ export function AnalyticsView({ projectId, onOpenChapter }: Props) {
           )}
         </div>
       </div>
+      <section className="analytics-panel" aria-labelledby="analytics-checklist">
+        <h3 id="analytics-checklist">Revision checklist</h3>
+        {checklist.length === 0 ? <p className="analytics-empty">No chapters left to revise and no open margin notes.</p> : (
+          <ol className="analytics-chapters">
+            {checklist.map((chapter) => (
+              <li key={chapter.id}>
+                <button className="btn btn-quiet" onClick={() => onOpenChapter(chapter.id)}>{chapter.title}</button>
+                <span>{STATUS_NAMES[chapter.revision_status]}</span>
+                {chapter.open_notes > 0 && (
+                  <button className="btn btn-quiet" aria-label={`${chapter.title}: ${countOf(chapter.open_notes, "open margin note")}`}
+                    onClick={() => onOpenNotes(chapter.id)}>{countOf(chapter.open_notes, "open margin note")}</button>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
     </section>
   );
 }

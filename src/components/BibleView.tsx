@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, describeError } from "../api";
 import { chapterText } from "../sync";
 import { findLinks, linkKey, stripLinks } from "../../shared/wikilinks";
-import { BIBLE_KINDS, type BibleEntry, type BibleKind, type ChapterMeta } from "../../shared/types";
+import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta } from "../../shared/types";
+import { attachmentCounts, deleteConfirm, ownerAttachments } from "../attachments";
+import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
 
 export const KIND_LABEL: Record<BibleKind, string> = {
   character: "Characters",
@@ -25,12 +27,19 @@ interface Props {
   onSelect: (id: string | null) => void;
   chapters: ChapterMeta[];
   onOpenChapter: (id: string) => void;
+  /** The chapter being written, to go straight back to. */
+  returnChapter: ChapterMeta | null;
+  onReturn: () => void;
   offline: boolean;
+  /** Every attachment in the novel; the view shows each entry's own. */
+  attachments: Attachment[];
+  onAttachments: (entryId: string, next: Attachment[]) => void;
 }
 
 /** The story guide: characters, places, things and notes for this novel. */
-export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, offline }: Props) {
+export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments }: Props) {
   const [query, setQuery] = useState("");
+  const counts = useMemo(() => attachmentCounts(attachments), [attachments]);
   const [error, setError] = useState<string | null>(null);
   const selected = entries.find((e) => e.id === selectedId) ?? null;
 
@@ -59,6 +68,13 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
 
   return (
     <section className={`bible${selected ? " has-selection" : ""}`} aria-label="Story Guide">
+      {returnChapter && (
+        <div className="bible-return">
+          <button className="btn btn-quiet" onClick={onReturn} title="Back to where you were writing">
+            ← Back to <span className="bible-return-title">{returnChapter.title}</span>
+          </button>
+        </div>
+      )}
       <div className="bible-list">
         <input
           className="bible-search"
@@ -101,7 +117,10 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
                       aria-current={e.id === selectedId ? "true" : undefined}
                       onClick={() => onSelect(e.id)}
                     >
-                      <span className="bible-item-name">{e.name}</span>
+                      <span className="bible-item-name">
+                        {e.name}
+                        {counts.get(e.id) ? <AttachmentCount count={counts.get(e.id)!} /> : null}
+                      </span>
                       {e.aliases.length > 0 && <span className="bible-item-aka">{e.aliases.join(", ")}</span>}
                     </button>
                   </li>
@@ -127,10 +146,14 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             onSaved={(e) => onEntries((list) => list.map((x) => (x.id === e.id ? e : x)))}
             onDeleted={() => {
               onEntries((list) => list.filter((x) => x.id !== selected.id));
+              onAttachments(selected.id, []); // the Worker deleted them with the entry
               onSelect(null);
             }}
             chapters={chapters}
             onOpenChapter={onOpenChapter}
+            projectId={projectId}
+            attachments={ownerAttachments(attachments, { entry_id: selected.id })}
+            onAttachments={(next) => onAttachments(selected.id, next)}
           />
         ) : (
           <p className="bible-empty">
@@ -149,9 +172,16 @@ interface EditorProps {
   onDeleted: () => void;
   chapters: ChapterMeta[];
   onOpenChapter: (id: string) => void;
+  projectId: string;
+  attachments: Attachment[];
+  onAttachments: (next: Attachment[]) => void;
 }
 
 const SAVE_DELAY = 800;
+
+/** The confirm before deleting an entry, naming its attachments when it has any. */
+export const entryDeleteConfirm = (name: string, attachments: number) =>
+  deleteConfirm(`Delete “${name}” from the story guide? Links to it in chapters stay as plain [[text]].`, attachments);
 
 type EntryPatch = Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>;
 type EntryField = keyof EntryPatch;
@@ -160,7 +190,7 @@ type EntryStatus = { state: "saved" | "saving" | "editing" } | { state: "error";
 const parseAliases = (text: string) => text.split(",").map((a) => a.trim()).filter(Boolean);
 const sameList = (a: string[], b: string[]) => a.join("\n") === b.join("\n");
 
-function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapter }: EditorProps) {
+function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapter, projectId, attachments, onAttachments }: EditorProps) {
   const [name, setName] = useState(entry.name);
   const [aliases, setAliases] = useState(entry.aliases.join(", "));
   const [body, setBody] = useState(entry.body);
@@ -266,7 +296,7 @@ function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapt
   };
 
   const remove = async () => {
-    if (!confirm(`Delete “${entry.name}” from the story guide? Links to it in chapters stay as plain [[text]].`)) return;
+    if (!confirm(entryDeleteConfirm(entry.name, attachments.length))) return;
     try {
       await api.deleteEntry(entry.id);
       onDeleted();
@@ -378,6 +408,17 @@ function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapt
           refresh();
         }}
       />
+
+      <section className="entry-attachments" aria-label="Attachments">
+        <h3>Attachments</h3>
+        <AttachmentStrip
+          projectId={projectId}
+          owner={{ entry_id: entry.id }}
+          attachments={attachments}
+          offline={offline}
+          onChange={onAttachments}
+        />
+      </section>
 
       <Mentions entry={entry} chapters={chapters} onOpenChapter={onOpenChapter} />
     </article>

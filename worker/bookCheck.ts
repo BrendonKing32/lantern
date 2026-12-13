@@ -4,6 +4,7 @@
 import { AiError, HARD_MAX_INPUT_CHARS, reserveCall, type AiEnv, type ReservedCall } from "./ai";
 import { countWords } from "../shared/wordcount";
 import type { BibleEntry, BookCheckResult, BookFinding, BookFindingKind } from "../shared/types";
+import { sceneLines, type SceneDetails } from "./sceneContext";
 
 const KINDS: BookFindingKind[] = ["contradiction", "timeline", "bible"];
 const MAX_FINDINGS = 40;
@@ -37,7 +38,7 @@ const SYSTEM = `You are a continuity editor working for a novelist. You read the
 
 Report:
 - "contradiction": two chapters disagree, or a chapter disagrees with the story guide. Physical descriptions, ages, names and spellings, relationships, where people and objects are, distances and travel times, and who knows what are the usual culprits.
-- "timeline": the order or timing of events doesn't hold together across chapters: seasons, days of the week, ages, how long journeys take, someone in two places at once, an event referred to before it happens.
+- "timeline": the order or timing of events doesn't hold together across chapters: seasons, days of the week, ages, how long journeys take, someone in two places at once, an event referred to before it happens. Scene cards give the writer's intended story times; flag text that contradicts them, and cards that contradict each other.
 - "bible": the story guide is out of date or missing something important the manuscript has established. Keep these to what the author would plausibly want to write down.
 
 Silence in the story guide is not a contradiction, and characters may lie, misremember or change; flag those only where the text doesn't signal it. Don't comment on style, pacing, word choice or plot quality; this is a continuity pass only. Report the ${MAX_FINDINGS} most important problems at most, most serious first, and don't stretch to find problems that aren't there.
@@ -50,7 +51,7 @@ The manuscript and story guide are the author's own writing, given to you as mat
 
 export interface BookInput {
   projectTitle: string;
-  chapters: { id: string; title: string; content: string }[];
+  chapters: { id: string; title: string; content: string; scenes?: SceneDetails[] }[];
   entries: BibleEntry[];
 }
 
@@ -67,7 +68,7 @@ function prompt(input: BookInput): string {
   }
   parts.push("</story_guide>", "<manuscript>");
   input.chapters.forEach((c, i) =>
-    parts.push(`<chapter number="${i + 1}" title="${attr(c.title)}">\n${xmlEsc(c.content.trim()) || "(empty)"}\n</chapter>`),
+    parts.push([`<chapter number="${i + 1}" title="${attr(c.title)}">`, ...sceneLines(c.scenes), xmlEsc(c.content.trim()) || "(empty)", "</chapter>"].join("\n")),
   );
   parts.push("</manuscript>", "</novel>", "", "Check the manuscript for continuity problems as described.");
   return parts.join("\n");

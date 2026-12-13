@@ -1,6 +1,6 @@
 import { countWords } from "../../shared/wordcount";
 import type { ChapterMeta, MilestoneChapter } from "../../shared/types";
-import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterTextVersion, MARKDOWN, milestoneKey, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, CHAPTER_COLS, chapterMoveToken, MARKDOWN, milestoneKey, readChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
 
@@ -39,7 +39,8 @@ async function removeMilestone(env: Pick<Env, "DB" | "BUCKET">, projectId: strin
   let cursor: string | undefined;
   do {
     const page = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
-    for (const object of page.objects) await env.BUCKET.delete(object.key);
+    // One request per page: R2 deletes up to 1,000 keys at once.
+    if (page.objects.length) await env.BUCKET.delete(page.objects.map((object) => object.key));
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   await env.DB.batch([
@@ -81,13 +82,9 @@ export const createMilestone: Handler = async (req, env, p) => {
     let words = 0;
     for (const chapter of results) {
       await assertChapterUnlocked(env, chapter.id);
-      const row = await reconcileChapter(env, chapter);
       const moveToken = await chapterMoveToken(env, chapter.id);
-      await assertChapterUnlocked(env, chapter.id);
-      const object = await env.BUCKET.get(chapterKey(p.id, row.id));
-      const version = chapterTextVersion(object, row.version);
+      const { row, text, textVersion: version } = await readChapter(env, chapter);
       if (version === null) throw new Error("Chapter version is invalid");
-      const text = object ? await object.text() : "";
       await assertChapterUnlocked(env, chapter.id);
       if (await chapterMoveToken(env, chapter.id) !== moveToken) {
         throw new HttpError(423, "A scene was moved in this chapter. Try again shortly.");

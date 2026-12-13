@@ -8,9 +8,10 @@ import { drafts } from "../local";
 import { loadChapter } from "../sync";
 import { api } from "../api";
 import { countWords } from "../../shared/wordcount";
-import type { Milestone, ProjectDetail } from "../../shared/types";
+import type { Milestone, ProjectDetail, Publication } from "../../shared/types";
 import { buildDocx } from "./docx";
 import { buildEpub } from "./epub";
+import { markdownBookFiles } from "../../shared/bookFiles";
 import { parseChapter, partTitles, slug, type Book } from "./model";
 
 export type ExportFormat = "docx" | "epub" | "pdf" | "md";
@@ -64,31 +65,15 @@ export async function milestoneTexts(milestone: Milestone): Promise<ChapterText[
 }
 
 export function markdownZip(title: string, texts: ChapterText[]): Uint8Array {
-  const dir = slug(title);
-  const width = String(texts.length).length < 2 ? 2 : String(texts.length).length;
   const files: Zippable = {};
-  const whole: string[] = [`# ${title}`];
-  // With acts, each act is a folder and a "##" heading, and chapters drop to "###".
-  const hasParts = texts.some((t) => t.part);
-  const partCount = texts.filter((t) => t.part).length;
-  const partWidth = String(partCount).length < 2 ? 2 : String(partCount).length;
-  let folder = "";
-  let parts = 0;
-  texts.forEach((t, i) => {
-    if (t.part) {
-      parts += 1;
-      folder = `${String(parts).padStart(partWidth, "0")} ${slug(t.part)}/`;
-      whole.push(`## ${t.part}`);
-    }
-    const n = String(i + 1).padStart(width, "0");
-    files[`${dir}/chapters/${folder}${n} ${slug(t.title)}.md`] = strToU8(t.content.endsWith("\n") ? t.content : `${t.content}\n`);
-    whole.push(`${hasParts ? "###" : "##"} ${t.title}`, t.content.trim());
-  });
-  files[`${dir}/${dir}.md`] = strToU8(`${whole.join("\n\n")}\n`);
+  for (const [path, text] of Object.entries(markdownBookFiles(title, texts).files)) files[path] = strToU8(text);
   return zipSync(files);
 }
 
-export async function exportBook(detail: ProjectDetail, format: ExportFormat, author: string, texts: ChapterText[], milestoneName?: string) {
+export async function exportBook(detail: ProjectDetail, format: ExportFormat, author: string, texts: ChapterText[], milestoneName?: string, publication?: Publication) {
+  if (publication && (milestoneName || (format !== "epub" && format !== "pdf"))) {
+    throw new Error("Publication pages are available only for the current novel's EPUB or PDF.");
+  }
   const title = detail.project.title;
   const { ext, type } = FORMATS[format];
   let blob: Blob;
@@ -98,10 +83,12 @@ export async function exportBook(detail: ProjectDetail, format: ExportFormat, au
     const book: Book = {
       id: detail.project.id,
       title,
-      author: author.trim(),
+      author: (publication?.author ?? author).trim(),
       words: texts.reduce((n, t) => n + countWords(t.content), 0),
       chapters: texts.map((t) => ({ ...parseChapter(t.title, t.content), part: t.part })),
+      publication,
     };
+    if (format === "epub" && publication?.cover_id) book.cover = await api.publicationCover(publication.cover_id);
     if (format === "pdf") {
       const { buildPdf } = await import("./pdf");
       blob = await buildPdf(book);
@@ -111,6 +98,37 @@ export async function exportBook(detail: ProjectDetail, format: ExportFormat, au
     }
   }
   download(blob, `${slug(title)}${milestoneName ? ` – ${slug(milestoneName)}` : ""}.${ext}`);
+}
+
+/** A submission's sample as a manuscript-format Word file, title page included. */
+export function exportSampleDocx(
+  projectId: string,
+  novelTitle: string,
+  author: string,
+  sample: { chapters: { title: string; part?: string; content: string }[]; words: number },
+  sampleName: string,
+) {
+  const book: Book = {
+    id: projectId,
+    title: novelTitle,
+    author: author.trim(),
+    words: sample.words,
+    chapters: sample.chapters.map((c) => ({ ...parseChapter(c.title, c.content), part: c.part })),
+  };
+  download(new Blob([buildDocx(book) as BlobPart], { type: FORMATS.docx.type }), `${slug(novelTitle)} – ${slug(sampleName)}.docx`);
+}
+
+/** A synopsis or other letter as a Word file: one section with the letter's name, no title page. */
+export function exportLetter(novelTitle: string, letterName: string, author: string, markdown: string) {
+  const book: Book = {
+    id: letterName,
+    title: novelTitle,
+    author: author.trim(),
+    words: countWords(markdown),
+    chapters: [parseChapter(letterName, markdown)],
+    titlePage: false,
+  };
+  download(new Blob([buildDocx(book) as BlobPart], { type: FORMATS.docx.type }), `${slug(novelTitle)} – ${slug(letterName)}.docx`);
 }
 
 function download(blob: Blob, name: string) {

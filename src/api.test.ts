@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, describeError, INVALID_RESPONSE, streamBookCheck } from "./api";
+import {
+  api,
+  ApiError,
+  attachmentThumbUrl,
+  attachmentUrl,
+  describeError,
+  INVALID_RESPONSE,
+  streamBookCheck,
+} from "./api";
 import type { BookCheckEvent, BookCheckResult, ProjectSummary } from "../shared/types";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -63,6 +71,46 @@ describe("request validation", () => {
     fetchMock.mockResolvedValueOnce(json([{ ...note, author: "someone" }]));
     expect((await failure(api.notes("c", true))).data?.code).toBe(INVALID_RESPONSE);
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/chapters/c/notes?resolved=1");
+  });
+  it("uses the checked attachment API and sends uploads as multipart data", async () => {
+    const attachment = {
+      id: "a1", project_id: "p1", entry_id: "e1", scene_id: null, name: "Map.jpg", caption: "Map",
+      kind: "image", content_type: "image/jpeg", bytes: 42, width: 640, height: 480,
+      has_thumb: true, position: 0, created_at: "now", updated_at: "now",
+    };
+    fetchMock.mockResolvedValueOnce(json([attachment]))
+      .mockResolvedValueOnce(json({ used: 42, limit: 1_073_741_824, per_file: 20_971_520 }))
+      .mockResolvedValueOnce(json(attachment))
+      .mockResolvedValueOnce(json(attachment))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ ok: true }));
+    await expect(api.listAttachments("p1")).resolves.toEqual([attachment]);
+    await expect(api.attachmentUsage()).resolves.toMatchObject({ used: 42 });
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "Map.jpg", { type: "text/plain" });
+    await expect(api.uploadAttachment("p1", { entry_id: "e1" }, file, new Blob(["thumb"]), {
+      width: 640, height: 480,
+    }, "Map")).resolves.toEqual(attachment);
+    const [uploadUrl, uploadInit] = fetchMock.mock.calls[2];
+    expect(uploadUrl).toBe("/api/projects/p1/attachments");
+    expect(uploadInit?.method).toBe("POST");
+    expect(uploadInit?.headers).toBeUndefined();
+    const form = uploadInit?.body as FormData;
+    expect(form.get("entry_id")).toBe("e1");
+    expect(form.get("width")).toBe("640");
+    expect(form.get("height")).toBe("480");
+    expect(form.get("caption")).toBe("Map");
+    expect(form.get("file")).toBeInstanceOf(File);
+    expect(form.get("thumb")).toBeInstanceOf(Blob);
+    await api.updateAttachment("a1", "New caption");
+    await api.reorderAttachments({ entry_id: "e1" }, ["a1"]);
+    await api.deleteAttachment("a1");
+    expect(fetchMock.mock.calls.slice(3).map(([url, init]) => [url, init?.method])).toEqual([
+      ["/api/attachments/a1", "PATCH"],
+      ["/api/attachments/order", "PUT"],
+      ["/api/attachments/a1", "DELETE"],
+    ]);
+    expect(attachmentUrl("a/1")).toBe("/api/attachments/a%2F1");
+    expect(attachmentThumbUrl("a1")).toBe("/api/attachments/a1/thumb");
   });
   it("sends a versioned chapter scene arrangement", async () => {
     fetchMock.mockResolvedValue(json({ version: 4, word_count: 3, updated_at: "now" }));

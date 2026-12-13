@@ -5,8 +5,31 @@ import { countWords } from "../../shared/wordcount";
 import type { Snapshot, SnapshotReason, SnapshotWithContent } from "../../shared/types";
 import { HistoryComparison } from "./HistoryComparison";
 
+/** Where a panel's versions come from: a chapter's History, or a letter's. */
+export interface HistorySource {
+  /** Changes when the document does, so the list reloads. */
+  key: string;
+  list: () => Promise<Snapshot[]>;
+  read: (snapshotId: string) => Promise<SnapshotWithContent>;
+  /** "chapter" or "letter", for the panel's wording. */
+  noun: string;
+  /** What the panel says about when copies are kept. */
+  note: string;
+  /** Overrides for how a reason reads, such as "Sent to … on …". */
+  reasonLabel?: (snapshot: Snapshot) => string | null;
+}
+
+/** History for a chapter, as the chapter editor shows it. */
+export const chapterHistory = (chapterId: string): HistorySource => ({
+  key: chapterId,
+  list: () => api.listHistory(chapterId),
+  read: (snapshotId) => api.getSnapshot(chapterId, snapshotId),
+  noun: "chapter",
+  note: "Lantern keeps a copy at most every 10 minutes while you write, and always before a restore, a whole-book replacement or accepting an AI draft.",
+});
+
 interface Props {
-  chapterId: string;
+  source: HistorySource;
   title: string;
   /** The text in the editor now, read when needed so typing doesn't re-render this. */
   currentText: () => string;
@@ -22,6 +45,7 @@ const REASON: Record<SnapshotReason, string> = {
   replace: "Before a find and replace",
   claude: "Before AI changes",
   move: "Before moving a scene",
+  sent: "Sent",
 };
 
 function when(iso: string): string {
@@ -42,7 +66,7 @@ function delta(then: number, now: number): string {
   return `${Math.abs(diff).toLocaleString()} ${diff > 0 ? "more" : "fewer"} than now`;
 }
 
-export function HistoryPanel({ chapterId, title, currentText, canRestore, onRestore, onClose }: Props) {
+export function HistoryPanel({ source, title, currentText, canRestore, onRestore, onClose }: Props) {
   const [list, setList] = useState<Snapshot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<SnapshotWithContent | null>(null);
@@ -56,8 +80,8 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
 
   useEffect(() => {
     let live = true;
-    api
-      .listHistory(chapterId)
+    source
+      .list()
       .then((l) => live && setList(l))
       .catch((e) =>
         live && setError(isNetworkError(e) ? "History needs a connection. Your writing is still safe on this device." : describeError(e)),
@@ -65,7 +89,8 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
     return () => {
       live = false;
     };
-  }, [chapterId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source.key]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,7 +108,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
   const open = async (s: Snapshot) => {
     setOpening(s.id);
     try {
-      setPreview(await api.getSnapshot(chapterId, s.id));
+      setPreview(await source.read(s.id));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -93,7 +118,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
 
   const restore = () => {
     if (!preview) return;
-    if (!confirm("Put this version back? What's in the chapter now is kept in history, so you can switch back.")) return;
+    if (!confirm(`Put this version back? What's in the ${source.noun} now is kept in history, so you can switch back.`)) return;
     onRestore(preview.content);
   };
 
@@ -132,7 +157,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
           </div>
           <footer className="history-restore">
             <p className="history-note">
-              {canRestore ? "Restoring replaces the chapter. What's there now is kept in history." : "Choose a version in the notice first."}
+              {canRestore ? `Restoring replaces the ${source.noun}. What's there now is kept in history.` : "Choose a version in the notice first."}
             </p>
             <button className="btn" onClick={restore} disabled={!canRestore}>
               Restore this version
@@ -141,9 +166,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
         </>
       ) : (
         <div className="history-body">
-          <p className="history-note">
-            Lantern keeps a copy at most every 10 minutes while you write, and always before a restore, a whole-book replacement or accepting an AI draft.
-          </p>
+          <p className="history-note">{source.note}</p>
           {error && (
             <p className="history-note history-error" role="alert">
               {error}
@@ -161,7 +184,7 @@ export function HistoryPanel({ chapterId, title, currentText, canRestore, onRest
                     <span className="history-when">{when(s.created_at)}</span>
                     <span className="history-words">
                       {opening === s.id ? "Opening…" : `${s.word_count.toLocaleString()} words`}
-                      {REASON[s.reason] && <> · {REASON[s.reason]}</>}
+                      {(source.reasonLabel?.(s) ?? REASON[s.reason]) && <> · {source.reasonLabel?.(s) ?? REASON[s.reason]}</>}
                     </span>
                   </button>
                 </li>

@@ -1,8 +1,8 @@
 # Lantern
 
-A markdown novel-writing app on Cloudflare. Milestone 1 covers projects, a
-drag-to-reorder chapter list, a live-markdown editor with autosave, word
-counts, and conflict protection across devices.
+A single-writer markdown novel app on Cloudflare, with a live CodeMirror editor,
+autosave and conflict protection, offline drafts, scenes and revision tools,
+story and submission research, exports and an MCP connector.
 
 - **Front end:** React, TypeScript, and CodeMirror 6, served as static assets
 - **API:** a Cloudflare Worker (`worker/index.ts` is the entry point and route table; handlers live in `worker/handlers/`, one module per feature)
@@ -126,35 +126,89 @@ npx wrangler r2 bucket create lantern-backups
 
 The Worker runs the backup at 03:17 UTC. Each complete backup contains a
 restorable SQL export of every D1 table, every object in `lantern-manuscripts`
-(including chapter history), and a manifest. Backups older than 30 days are
-deleted. A backup is marked complete only when it is a consistent snapshot of
+(including chapter history and attachments), and a manifest. Attachments are
+included with each nightly copy, so the 1 GB attachment limit can use about 30 GB
+across the 30 days of retained backups. Backups older than 30 days are deleted.
+A backup is marked complete only when it is a consistent snapshot of
 both stores: after copying the objects, the Worker exports the database again
 and lists the bucket again, and it writes the manifest only if the second export
 is identical to the first and every object (chapters and history alike) still
 has the version that was copied, with none added or removed. Any change to a
 database row or a manuscript object during the run leaves it incomplete; the
-next scheduled run tries again. Check the Worker logs for `scheduled backup
-failed`; an incomplete run has no manifest and should not be used for recovery.
+next scheduled run tries again. An incomplete run has no manifest and should
+not be used for recovery.
+
+The foot of the shelf says when the last complete backup ran. If none has completed
+for two days, it turns into a warning that says why: no run at all (check the
+Worker's **Triggers** and that `lantern-backups` exists), something changed while it
+copied, or a failure. For a failure, open the Worker's **Logs** in the Cloudflare
+dashboard (`[observability]` in `wrangler.toml` keeps them) and look for
+`scheduled backup failed`.
 
 The backup bucket is separate but in the same Cloudflare account, so it helps
 recover from accidental changes or loss of the primary bucket/database; it
-doesn't protect against loss of the entire Cloudflare account.
+doesn't protect against loss of the entire Cloudflare account. For a copy outside
+Cloudflare, use **Download everything** at the foot of the shelf now and then (see
+**Using it**) and keep the zip somewhere else.
 
 ### Restore
 
-Stop writing in Lantern while restoring. Choose a backup directory containing
-`manifest.json` in the R2 dashboard, then use its timestamp as `<backup-id>`.
-The D1 SQL restore replaces the app's current rows, so review the file and make
-sure the database migrations are already applied:
+To restore a novel from **Download everything**, choose **Import a manuscript** on the shelf,
+pick the ZIP, then choose the novel and press **Restore**. This creates a new copy, including
+its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients, submissions and
+publication pages and settings.
+It never overwrites an existing novel. See **Using it** for limits and older-ZIP compatibility.
 
-```powershell
-npx wrangler r2 object get lantern-backups/backups/<backup-id>/database.sql --file .\database.sql
-npx wrangler d1 execute lantern-db --remote --file .\database.sql
-.\scripts\restore-r2-backup.ps1 -BackupId <backup-id>
+The steps below restore the whole app from the nightly backup, including History and milestones.
+Stop writing in Lantern while restoring, on every device. Choose a backup folder
+in `lantern-backups` that contains `manifest.json`, and use its name as
+`<backup-id>`. A restore has two steps: the database, then the manuscript files.
+
+**1. The database.** The SQL file replaces the app's current rows, so review it
+first, and make sure the database migrations are already applied:
+
+```sh
+npx wrangler r2 object get lantern-backups/backups/<backup-id>/database.sql --remote --file database.sql
+npx wrangler d1 execute lantern-db --remote --file database.sql
 ```
 
-The PowerShell script restores the listed manuscript and history objects into
-`lantern-manuscripts`, overwriting matching keys without deleting any others.
+**2. The files.** `scripts/restore-backup.mjs` asks the Worker to copy the
+backup's files back into `lantern-manuscripts`: chapters, History, AI drafts,
+milestones, attachments and letters. The Worker does the copying, so each file
+keeps its stored chapter version, content type and name (`wrangler r2 object put`
+can't keep those). Files that match overwrite the current ones; files made since
+the backup are left alone. The script runs on any machine with Node.
+
+The script has to get past Cloudflare Access, which needs a service token:
+
+1. In **Zero Trust → Access → Service auth → Service Tokens**, create a token and
+   copy its Client ID and Client Secret.
+2. In Lantern's Access application, add a policy with the action **Service Auth**
+   that includes that service token.
+3. Run the script with the token's values:
+
+```sh
+LANTERN_ACCESS_CLIENT_ID=<client-id> LANTERN_ACCESS_CLIENT_SECRET=<client-secret> \
+  node scripts/restore-backup.mjs --url https://lantern.bkbuilds.dev --backup <backup-id>
+```
+
+In PowerShell, set the two values with `$env:LANTERN_ACCESS_CLIENT_ID = "<client-id>"`
+(and the same for the secret), then run the `node` line.
+
+Leave out `--backup` to use the last complete backup shown on the shelf. It shows
+what the backup holds and asks you to type the backup id before it
+changes anything. It restores in batches and can be run again if it stops partway.
+The token can reach Lantern's whole private API, so delete it (or the policy) once
+you're done.
+
+A restore replaces what's there without a History copy. The nightly backup before
+it still holds that state as of that night, if you need to go back.
+
+**Practise first.** The same steps work locally, with no token: start the Worker
+with `mkdir -p dist && npx wrangler dev --test-scheduled`, write a little, open
+`http://127.0.0.1:8787/cdn-cgi/handler/scheduled` to make a backup, change the
+chapter, then run the script with `--url http://127.0.0.1:8787` and use `--local`
+in place of `--remote` for the database step.
 
 ## Claude (optional)
 
@@ -195,14 +249,46 @@ When you connect, you choose what it may do:
   cannot be changed through the connector. Margin notes include readers' passage comments
   from review links, with the reader's name and the link's label. Margin notes come in pages of 50 by default;
   the client can continue from the `next_offset` value. Long chapter, History and milestone
-  reads are sliced; continue from the offset in the reply. Searches cover at most 20 chapters
-  and 50 matches per call; the client continues from `next_offset` when it appears.
+  reads are sliced; continue from the offset in the reply. A chapter or AI draft slice also gives
+  its version, and the next slice must name it: if you save the chapter (or the draft changes) in
+  between, the client is told to start again from the beginning rather than mixing two versions. Searches cover at most 20 chapters
+  and 50 matches per call; when there's more, the client continues from `next_cursor` and gets
+  every remaining match in order, none skipped or repeated, even within one chapter. Each reply
+  says whether the search reached the end of the novel and what its match count covers. If a
+  chapter is saved again or the chapters are reordered while a search is paged, the client is
+  told to start the search again.
+  **History** lists come 100 versions at a time, newest first; the client continues from
+  `next_cursor`. If a version's saved text is missing from storage, the client is told so rather
+  than shown an empty version.
+  `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
+  scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
+  without sending any chapter text.
+  `list_submissions` reads the **Submissions** record: the **Where to submit** list, the letters, and
+  every submission with its replies and what was sent. `read_letter` reads a query letter or
+  synopsis, now or as it was sent. Neither can change anything.
+  `list_pending_drafts` lists the chapters with an **AI draft** waiting for you (versions, word count,
+  when it last changed), without the draft text. `list_reader_feedback` reads the chapter feedback
+  readers left through your review links, with each link's label, the reader's name, the date and
+  whether you resolved it; it only shows links you created, never a link's address. Passage
+  comments stay in margin notes. Neither can change anything.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change story guide
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
   use `move_scene` to move in-text scenes with their passages, keeping a copy in
-  **History**. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
+  **History**, and `link_scene` to tie a planned scene card to an uncarded passage in its own
+  chapter, as **Scenes** does when you choose a passage for a card. Linking needs the chapter
+  version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
   through the connector.
+
+Clients that support MCP prompts also list four ready-made jobs, each filled in with the novel
+or chapter you choose: **continuity_pass** (check a chapter against the **Story Guide** and the
+chapters around it), **synopsis_draft** (a synopsis from the outline and chapters),
+**query_letter_draft** (a query letter from the synopsis, optionally for one recipient on your
+**Where to submit** list) and **scene_card_check** (does a chapter still match its **Scenes**
+cards?). They only tell your client which tools to use; they give it no new powers. On a read-only
+connection they suggest changes in the reply. On a read-and-edit connection they still say that
+text changes go into an **AI draft**, and wait for you to ask before making any. They keep your
+submissions out of the story and leave reader feedback alone unless you ask for it.
 
 If adding a chapter reports that its creation is still in progress, retry with the same
 `operation_id`; using a different one starts a separate chapter creation.
@@ -219,8 +305,9 @@ Anthropic; this connector doesn't change them.
   you accept it, your chapter, word counts, search and export show only your own text.
 - **You review, then accept or discard.** When a chapter you open has a draft waiting, a
   notice above the title says so. **Review draft** opens it beside the chapter: **Compare
-  with your chapter** shows the lines the client added and removed, **Read draft** shows the
-  whole text. **Accept draft** puts it in the chapter; **Discard draft** throws it away and
+  with your chapter** shows the lines the client added, removed and changed, with a couple of
+  unchanged lines around each for context; in a changed line the replaced words are struck
+  through and the new words highlighted. **Read draft** shows the whole text. **Accept draft** puts it in the chapter; **Discard draft** throws it away and
   leaves the chapter as it is. Both need a connection.
 - **Accepting can be undone.** The chapter's text goes into its History first, marked
   **Before AI changes**; if that copy can't be kept, nothing is changed. Restore it
@@ -233,7 +320,9 @@ Anthropic; this connector doesn't change them.
 - **Nothing changes unseen.** Every edit names the version the client read: the chapter's, or
   the draft's once there is one. If that has changed since, the edit is refused and
   the client reads it again. If a client edits the draft while you're reviewing it, accepting
-  is refused until you've looked again.
+  is refused until you've looked again. Two edits made at once can't overwrite each other: one
+  lands and the other is refused. A draft change is stored whole before it counts, so a read
+  or an accept never sees half of one, and a change that fails leaves the draft as it was.
 - **Small, exact changes.** Clients replace passages they quote exactly, and each must
   appear exactly once, so an edit can't land in the wrong place.
 - **Your streak is yours.** AI words don't count toward your daily words, even
@@ -354,6 +443,12 @@ npm run dev                      # UI with hot reload on :5173 (proxies /api)
 
 Local data is simulated and lives in `.wrangler/`. It never touches your real bucket.
 
+`npm run test:e2e` runs the browser tests. They start their own Worker on :8788 with
+an empty database and bucket in `.wrangler/e2e`, and the UI on :5174, so they don't
+touch your local data or a dev server you have running. They cover writing that must
+never be lost: autosave and reload, writing offline, two devices saving the same chapter,
+accepting and discarding an AI draft, and a reader's comment from a review link.
+
 ## Installing as an app
 
 Open Lantern in Chrome or Edge over HTTPS (or localhost), then use the browser's
@@ -370,7 +465,73 @@ app and private API protected.
 
 ## Using it
 
+- **Formatting:** select text in a chapter or letter, then press Cmd/Ctrl+B for bold,
+  Cmd/Ctrl+I for italic, Cmd/Ctrl+U for underline, or Cmd/Ctrl+Shift+X for strikethrough.
+  Press the same shortcut again to remove that style. With nothing selected, the shortcut
+  inserts formatting marks with the cursor between them. Underline uses `<u>text</u>`
+  because Markdown has no standard underline syntax; it carries through to Word, EPUB,
+  PDF and copied letters.
+- **Markdown shortcuts:** Cmd/Ctrl+K inserts a link; Cmd/Ctrl+Shift+C formats inline code;
+  Cmd/Ctrl+Alt+1–6 sets a heading; Cmd/Ctrl+Shift+7 or 8 toggles numbered or bulleted lists;
+  Cmd/Ctrl+Shift+. toggles a quote. Press Cmd/Ctrl+Shift+/ or choose **Tools → Markdown shortcuts**
+  to open the full reference. In letters, use the **Markdown shortcuts** button. Headings, lists
+  and quotes leave blank lines in a selection unchanged; on a blank caret line they insert a marker.
+  Inline code handles text containing backticks. In Chrome, Edge and Firefox, Cmd/Ctrl+Shift+C also
+  opens the browser's developer tools, and the browser may take the shortcut first; if it does, type
+  backticks around the text instead.
+
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
+- **Quick capture:** on the shelf, at any screen size, **Quick capture** saves an idea straight into
+  a novel without opening it. Choose the novel (it never picks one for you; archived novels aren't
+  offered), then **Note** or **Scene card**, a title and optional text. A **Note** becomes a note in
+  that novel's **Story Guide**, with your title as its name; it isn't a passage note like those in
+  **Tools → Notes**, and its name can't match another entry's name or other names. A **Scene card**
+  becomes a planned card under **Unassigned** in **Scenes**, with your text as its summary, ready to
+  place in a chapter or link to a passage later. Story Guide names take up to 120 characters and
+  their text up to 200,000; scene titles take up to 200 and summaries up to 2,000. The form shows
+  the count and won't save over a limit rather than cutting your text. Capturing never changes a
+  chapter and doesn't count toward your daily words. **Saved** appears only once Lantern confirms
+  it; then **Open in Story Guide** or **Open in Scenes** takes you to it, and **Capture another**
+  starts a fresh one. Quick capture needs a connection: offline, **Save** is disabled, and nothing
+  is kept on the device. If Lantern refuses a capture (a name already in use, say), your text stays
+  in the form to fix. If the connection drops before Lantern answers, it may or may not have been
+  saved: **Try again** sends the same capture and never makes a second copy, and the text stays
+  locked until it does. If you close the page first, check **Story Guide** or **Scenes** before
+  capturing it again.
+- **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
+  of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
+  **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Scene labels** and grammar checking); **More**
+  keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
+  count to show the target and your change since the latest milestone. The line at the bottom is
+  one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
+- **Pomodoro timer:** open **Tools → Pomodoro timer** (or **More** on phones). Start a 25-minute
+  focus session, then choose when to start a 5-minute break; every fourth focus session offers a
+  15-minute break. Start each interval yourself, pause or reset at any time, and change the
+  durations between intervals: new lengths apply from the next one, and your count of focus
+  sessions is kept. Escape closes the timer. While an interval is under way the timer stays out
+  of sight: move the pointer to the bottom-right corner to see the time left, or press Ctrl+Alt+O
+  (⌘⌥O on a Mac) to open or close the timer. When an interval ends, the timer shows itself again.
+  On a touch screen, open it from **Tools** (**More** on phones). The timer also opens from the Focus mode bar, works offline and
+  continues while this tab is open or reloaded. Its on-screen notice appears when you return to
+  the tab; it does not send browser notifications. Durations are kept on this device.
+- **Lock:** stepping away? Press **Lock** on the shelf, **More → Lock** in a novel, or Ctrl+Alt+L
+  (⌘⌥L on a Mac). Lantern closes your writing in every tab on this device and shows the lock screen
+  until you type your passcode, through a reload too. You stay signed in to Cloudflare Access. The
+  Worker enforces the lock: while this device is locked it refuses every request for your writing,
+  so developer tools can't get past it. Locking works offline; unlocking needs a connection. Writing
+  in a chapter is kept as you type, but a half-filled form (a note, a rename) is closed without
+  saving. The first time, Lantern asks you to set a passcode. The Worker keeps it, as a slow salted
+  hash, and it's the same on every device; your other devices ask for it once the first time it's
+  set, and after that locking or unlocking one device leaves the others as they are. After
+  five wrong tries, each try waits longer, up to an hour. **Lock settings** (on the shelf, or under
+  **More**) changes or removes the passcode (your other devices stay unlocked; the new passcode is
+  the one they'll ask for next time) and can lock
+  Lantern by itself after 5, 15, 30 or 60 minutes without use. Forgot it? Clear it from your
+  Cloudflare account, then reload: in your Lantern folder run
+  `npx wrangler d1 execute lantern-db --remote --command "DELETE FROM lock_settings"`, or run
+  `DELETE FROM lock_settings` in the **lantern-db** console under **D1** in the Cloudflare dashboard.
+  The lock doesn't cover the Claude connector, which has its own sign-in, or the copies kept on this
+  device for offline use, which someone with developer tools could still read.
 - **Milestones:** use **More → Milestones** to save a named copy of every chapter, with an
   optional note. Lantern saves your unsaved writing first; this needs a connection. Rename or
   delete milestones there without changing your chapters. The novel sidebar shows how many words
@@ -383,8 +544,23 @@ app and private API protected.
   your current text and lists the ones that don't. Save your writing, then accept the
   fitting edits or discard the draft. **More → AI changes** lists changes from all clients.
 - **On phones** (600px wide or less), chapters open for reading so the keyboard stays away.
-  Tap **Edit** for a quick change and **Done** to go back to reading; saving works as usual.
-  The other views, Search and the theme are under **More**, and **Chapters** opens the list.
+  Tap **Edit** to write: the keyboard comes up only when you tap the text. While writing you see
+  the plain characters, markdown marks and `[[links]]` included, with no scene labels or note
+  markers over them, so you can tell exactly what you're changing. **Done** goes back to reading
+  and shows the formatting again. Switching keeps your place, your selection and **Undo**, and never
+  changes the text.
+  Writing on a phone uses the same saving as anywhere else: it works offline and is kept on the
+  device until it reaches the server. The status at the foot of the screen stays above the
+  keyboard and shows the real state (**Writing**, **Saving**, **Saved**, offline, signed out or
+  **Not saved**) in both modes. If another device saved the chapter first, tap **Choose a version**
+  in the status to reach the choice.
+  Turning the phone sideways shows the wider layout; turning it back returns to the mode you were in.
+  Opening another chapter starts in reading again.
+  Panels such as **History** and **Notes** open below the bar, so **Chapters**, **Edit** / **Done**
+  and **More** stay in reach. Tapping **Edit** closes an open panel and leaves your writing as it was.
+  The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
+- **On tablets and smaller laptop windows**, the views are in the **View** menu at the left of the desk bar. It
+  shows the view you're in, and a dot on it means submission replies are overdue.
 - **Rename** a chapter or the novel: double-click its title, or use the pencil button.
 - **Reorder** chapters: drag the handle beside a chapter, or focus the handle and use Space plus the arrow keys.
 - **Acts:** group chapters into acts, parts or any buckets you like. **Add act** puts every
@@ -404,6 +580,10 @@ app and private API protected.
   **Open** a card to write that chapter.
 - **Scenes:** the **Scenes** view shows planned cards and cards matched to passages between
   scene breaks. Set each card's status to **Planned**, **Drafted**, **Revising** or **Done**.
+  **When** says when the scene happens in the story, in your own words, and **How long** how long
+  it lasts. Lantern places dates (`14 June 1888`), day numbers (`Day 3`) and times of day
+  (`evening`, `9:30 pm`) on the story timeline, and says under the field how it reads what you
+  typed; anything else (`Before the war`) is kept as written but not placed.
   In-text cards show their word counts and excerpts; **Open** takes you to the
   passage in **Write**. For a passage with no card, use **Add card** or **This is…** to link
   a planned card. Check suggested matches with **Looks right** or **Not this one**.
@@ -413,11 +593,31 @@ app and private API protected.
   moving needs a connection, and **Undo** or **History** can reverse a move. To take a scene
   out of a chapter without placing it in another, cut its text in the editor. Edit summaries,
   POV and locations without changing chapter text.
+  **Edit** on a card also shows its **Attachments**, which work as they do in the Story Guide.
+  A card with an image shows its first image at its top right; select it to see the card's
+  images full size. A card with only PDFs shows a paperclip and count, as do scenes on the
+  **Corkboard** and in **Timeline**. Attachments stay with the card when it moves, and deleting
+  the card deletes them, after the confirm says so.
   In **Write**, scene labels show each passage's card; click a label to see its notes beside
-  the page. Turn **Scene labels** on or off under **More** on this device. Press
+  the page. Turn **Scene labels** on or off under **Tools** on this device. Press
   ⌘/Ctrl+Shift+Enter to insert a scene break in the chapter's usual style.
-- **Notes:** select a passage and choose **More → Add note**, or press ⌘/Ctrl+Alt+M.
-  Open **More → Notes** to jump to, edit, resolve or delete notes; resolved notes and notes
+- **Timeline:** see scene cards in story order without changing the manuscript. Each row shows
+  its reading order, point of view and location; **By point of view** puts them in labelled lanes
+  on wider screens. Flashbacks are marked **Told earlier**, and gaps longer than a day are labelled.
+  Cards with missing or unreadable times appear under **Unplaced**. Dates and day numbers are
+  never mixed: the kind used by most cards sets the timeline (ties use the first in reading order).
+  Select a title to find its card in **Scenes**, or **Show in chapter** to open its passage.
+  **Timeline** and **Scenes** can show the last scene list kept on this device offline; editing
+  cards needs a connection. Both views flag a point-of-view character at different locations
+  at overlapping story times, without calling Claude. Missing points of view or locations
+  aren't treated as clashes. Without a duration, a date or day number with no time of day
+  covers the whole day; durations
+  that just touch don't clash.
+  **Continuity** checks use the chapter's cards and its neighbours in story time.
+  **Whole book** checks use every chapter's cards, so Claude can flag text that contradicts
+  your intended story times.
+- **Notes:** select a passage and choose **Tools → Add note**, or press ⌘/Ctrl+Alt+M.
+  Open **Tools → Notes** to jump to, edit, resolve or delete notes; resolved notes and notes
   whose passage is no longer found are listed separately. Highlights and margin markers open
   notes beside the page, and AI notes are labelled. Readers' comments from review links appear
   under **Reader feedback**, with a diamond marker and the reader's name, followed by the chapter's
@@ -425,6 +625,21 @@ app and private API protected.
   passage, but not edit what a reader wrote. An MCP connection can read notes;
   a read-and-edit connection can also add them. Notes need a connection and stay
   private: they are not part of the chapter, its word count, search, exports or review links.
+- **Read aloud:** choose **Tools → Read aloud** to hear the chapter from the caret, or select a
+  passage to hear just that. The sentence being read is highlighted and the page follows it; if you
+  scroll away, **Follow** brings it back. **Back** and **Forward** move a sentence at a time,
+  **Pause** stops at the sentence and **Resume** starts it again, and **Stop** ends reading. Keep
+  writing while you listen: reading keeps its place. **Voice** chooses the voice and speed, kept
+  on this device. Lantern uses only the speech voices on your device, so the text never leaves it,
+  and it works offline. For more natural voices, download an Enhanced or Premium voice in your
+  system's spoken-content settings. Where the browser also has online voices (Chrome's "Google …"
+  voices, Edge's "… Online (Natural)" voices), **Voice → Online voices** lets you use them too:
+  they often sound better, but they send the text being read to the browser's speech service and
+  need a connection. It's off unless you turn it on, and kept on this device.
+  **Add note** in the player pauses and opens a note on the sentence being read; so do
+  **Tools → Add note** and ⌘/Ctrl+Alt+M when nothing is selected. Press ⌘/Ctrl+Alt+P to start
+  reading from the caret, or to pause and resume. With focus in the player, Space pauses or
+  resumes, ← and → go back and forward, and Escape stops and returns you to the page.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
   drafts saved on this device. Choose whether to match case, then open a result to jump to it
   in the chapter editor. Search shows up to 500 matches at a time. **Replace across the book**
@@ -451,6 +666,56 @@ app and private API protected.
   a name with no entry are dotted. Click a link to see the entry beside the page, or add it.
   Each entry lists the chapters that mention it, linked or not. Exports show links as plain
   text (`[[Mara|her]]` becomes "her"); the Markdown export keeps them as written.
+  **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
+  (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
+  1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file
+  exactly as uploaded. Select an image to see it full size (← and → go through the entry's
+  images); PDFs open in a new tab. Each tile's ⋯ menu edits its caption, moves it left or right,
+  downloads it or removes it. Attachments are private like notes: they aren't in exports, review
+  links, search or anything sent to Claude, but they are in the nightly backup. The entry list
+  shows a paperclip and count, and the link peek beside the page shows an entry's images and lists
+  its PDFs. Attaching and changes need a connection; images already seen still show offline.
+- **Submissions:** the **Submissions** view keeps everything about sending the novel out, in
+  three tabs. It's all private: never in the book, exports or review links. It's in the nightly
+  backup, reads from this device offline, and needs a connection to change.
+  The **Submissions** tab, where the view opens, is the record of everywhere the novel has gone.
+  **Record a submission** (there, or on a **Where to submit** row) notes who it went to, the day,
+  which milestone it sent, which letters went (those the recipient wants are checked), the sample
+  ("First 3 chapters", filled in from what they want), when a reply is due (from how long they
+  usually take, or **No reminder**) and whether it's exclusive. Lantern saves any unsaved letter
+  first and keeps a copy of each letter as it was that day, so later edits never change the
+  record; before **Record** it warns about an exclusive elsewhere, an open submission to the same
+  place, or an earlier no. **Export the sample** builds the sample from the milestone as a Word
+  file: whole chapters, or whole paragraphs up to the pages (250 words each) or words asked for.
+  **Record a reply** notes a request, a no, an offer, no reply or a withdrawal; after an offer
+  Lantern lists your other open submissions so you can tell each one. A reply that's overdue
+  appears under **Overdue** (with **Nudged**, which moves the reminder four weeks on, and **Change
+  date**), and a request for more under **To send** with **Record sending**. Lantern never marks
+  anything as no reply by itself. Overdue replies and requests also show as a line under the
+  novel on the shelf, and the overdue count on the **Submissions** button. Select a submission to
+  see its replies and what was sent. A recipient or letter used by a submission can't be deleted;
+  mark the recipient **Closed to submissions** or rename the letter instead. Deleting a milestone
+  leaves its submissions with its name.
+  **Where to submit** lists the agents, publishers, magazines and competitions you might send the
+  novel to. **Add** one with how to reach them (a web address or email address becomes a link),
+  what they want (**Query letter**, **Synopsis**, and a **Sample** of chapters, pages or words),
+  how long they **Usually replies in**, and your notes; agents start at 8 weeks and publishers and
+  magazines at 90 days. Mark one **Closed to submissions** to keep it on the list, dimmed. Drag the
+  handle (or Space and the arrow keys) to put the list in your order. **Copy from another novel**
+  copies recipients from your other novels; the copies are separate.
+  **Query and synopsis** keeps the novel's query letter, synopsis and other short pieces (a bio,
+  a pitch), apart from the chapters: they're not in the book's word count, exports, **Search**,
+  review links, milestones or the checks, and writing them adds nothing to daily words.
+  **Start a query letter** or **Start a synopsis**, or **New letter** for anything else. Letters
+  save as you write and keep **History** like chapters do; under the editor is the word count,
+  and for a synopsis about how many single-spaced pages it fills. **Copy** puts a letter on the
+  clipboard with its formatting, ready to paste into an email or a form; **Export** saves a
+  synopsis as a Word file. Double-click a letter's name to rename it. Writing works offline and
+  saves when you reconnect; if the letter changed on another device meanwhile, Lantern asks which
+  version to keep, and keeps the other in **History**.
+  An AI client connected to Lantern can read all of this (see **Connect an AI client**), so it can
+  help with querying, but it can't change any of it: it suggests changes to a letter in its reply,
+  and you make them.
 - **Continuity check:** while writing, **Check** sends the chapter on screen to Claude with
   the story guide entries it links to or names, the names of the other entries, and the synopses
   of earlier chapters. Claude returns contradictions with the story guide or earlier chapters,
@@ -481,9 +746,16 @@ app and private API protected.
   before dictionaries belonged to novels are copied into that device's existing novels the
   first time each is opened. With Grammar off, the browser's own spellcheck is used instead.
 - **Continue writing:** open a novel from the shelf to return to its last-used chapter on this device. If that chapter is no longer available, Lantern opens the first chapter instead.
-- **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **Clay**
+- **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **GitHub Light**, **Clay**
   (warm greys and terracotta, like the Claude desktop app), or **Parchment** (a light theme) from the menu on the shelf or in the desk bar. Each device remembers
-  its own choice.
+  its own choice. On tablets and smaller laptops the theme menu is under **More**, so the desk bar stays one row.
+- **Theme designer:** choose **Design a theme…** at the bottom of the theme menu. Start from any
+  built-in theme and change its background, panels, lines, text, lamp, warning and done colours,
+  with a colour picker or by typing a hex code. The whole app shows each change as you make it,
+  and **Readability** flags any pair of colours that's hard to read (you can still save). **Save
+  theme** keeps it on this device and switches to it; your themes appear under **Your themes** in
+  the theme menu. To use a theme on another device, choose **Export theme code**, copy it, and paste
+  it into **Import theme code** there. Leaving without saving puts your saved theme back.
 - **The lamp:** the light behind the page brightens as you write. With a daily goal it reaches
   full glow when you meet the goal; without one, at 1,000 words in a session.
 - **Daily goal and streak:** the panel at the top of the shelf shows today's words, your
@@ -493,10 +765,87 @@ app and private API protected.
   version from History doesn't count; your edits after a restore do.
   The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward my streak**
   to count a day when either net words or revised words meet the goal; it's off by default.
-- **Analytics:** open **Analytics** in a novel to see the last 30 days of net writing and revision,
+- **Analytics:** open **Analytics** in a novel. It has two tabs, and remembers the last one on this
+  device. **Writing** shows the last 30 days of net writing and revision,
   active writing days, local writing-time patterns, chapter progress, and stalled chapters.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
+  Set a target length and date to see how many net words per week you need, alongside your average
+  weekly pace across the last 30 calendar days. The **Revision checklist** lists chapters still
+  **Drafting** or **Revising**, and chapters with open margin notes, in reading order. Select the note
+  count to open that chapter's **Notes**.
+- **Revision pass:** open **Revision pass** in a novel to gather open margin notes, reader feedback,
+  findings from the latest chapter and whole-book checks, and AI drafts waiting for review. Each item
+  opens its chapter or passage. Mark notes, reader feedback and check findings done from the list;
+  review AI drafts in the chapter and accept or discard them there. Chapter check findings are saved
+  across devices. Older chapter checks stay on the device where they were run. Run a check again
+  to replace that chapter's earlier findings in the list.
+  **Book** measures the manuscript as it stands, from saved text (unsaved drafts aren't counted) and
+  scene cards; it needs a connection and changes nothing. **Lengths** lists every chapter in reading
+  order, under its act with the act's share of the book, as a bar split into its scenes (the
+  passages between scene breaks). A dashed line marks your typical (median) chapter. A chapter or
+  scene at twice the typical length or more is marked **Long**, and at half or less **Short**, with
+  how many times typical it is; chapters are marked once the book has 5 chapters with text, scenes
+  once it has 8. Select a chapter to list its scenes (named after their scene cards) and cards not in
+  the text; select a scene to open the chapter there, or **Open** for the chapter. **Revision
+  status** shows every chapter in a strip sized by words (outlined for Drafting, half filled for
+  Revising, filled for Done), with chapter and word totals per status, and counts scene cards by status.
+  **Point of view** and **Locations** come from scene cards tied to passages: each one's words,
+  share and scenes (names match ignoring capitals and spaces), cards with it not in the text, and
+  the words in carded passages with none. Shares are of the words in passages with cards, and the
+  panel says how much of the book cards cover. Under each point of view, a strip shows the
+  chapters it appears in; when it goes unseen for more than a quarter of the book, Lantern says
+  where (select it to open the chapter after the gap). **Locations** lists the ten largest, then
+  **Show all**. **Dialogue** shows each chapter's share of text inside quotation marks, against a
+  line for the whole book; select a chapter for its scenes. Lantern finds dialogue only by
+  quotation marks, so speech marked with dashes, or not marked, isn't counted.
+  For **Character appearances**, enter names separated by commas in the **Characters** field on a
+  scene card. Only cards tied to the text count. Select a name to see its scenes or select the
+  longest gap to jump to the scene where the character returns. Untagged scenes can make a gap look
+  longer. In **Milestone comparison**, choose a saved milestone to see chapters added, removed,
+  renamed, reordered, or edited, even when the word count stayed the same. Select **Open** to review
+  a chapter's changes without changing the current draft.
+- **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
+  novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
+  (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this
+  device; nothing is saved until you press **Import**. A ZIP from **Download everything** restores
+  a whole novel instead (see below). For manuscripts, a preview shows the chapters it found: choose
+  where chapters start (headings, "Chapter …" lines or page breaks), rename, merge or split
+  chapters, and leave out a title page or contents. Italic, bold and scene breaks come across, and
+  Word comments (with their replies) become margin notes on the passages they were attached to,
+  unless you untick them; images, tables and footnotes don't, and the preview lists them (footnote
+  text included). An import lands whole or not at all, and imported words don't count toward your daily
+  goal, streak or analytics.
+- **Download everything:** at the foot of the shelf, **Download everything** saves one zip of
+  every novel, archived ones included, for a copy that doesn't depend on Cloudflare. Each novel is
+  a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry,
+  your scene cards and margin notes as readable lists, letters, attachments under their own
+  names, and `lantern.json` with all of it as data. To bring a novel back, pick the zip in
+  **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
+  press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
+  **Scenes** and their anchors, margin notes (including resolved notes and reader attribution),
+  letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
+  publication pages and settings from **Export**, with the EPUB cover pointing at the restored image.
+  You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived
+  novels stay archived. Restoration adds no daily words and lands whole or not at all; after
+  a connection failure, **Try again** retries the same restore without making a duplicate.
+  History, milestones, review links, AI drafts and attachment thumbnails aren't restored; milestone
+  names on submissions remain, without links. Follow-ups to submissions absent from the ZIP
+  are kept without those links, with a preview warning.
+  The nightly backup keeps History, milestones and AI drafts.
+  Older ZIPs keep their stored final newlines and cannot recover sent-letter copies; the preview
+  warns about this. Missing files or text stop that novel's restore rather than silently dropping
+  work; other healthy novels in the ZIP can still be selected.
+  The ZIP can expand to at most 64 MB on this device, and each novel's restore (its text plus
+  attachments, which grow by a third when sent) must fit in 24 MB; the preview says when a novel
+  is too large. Manuscripts are limited to 500 chapters, 20 MB of text,
+  and 5 MB per chapter, with up to 5,000 items per other metadata list.
+  The usual 20 MB attachment and 1 GB shelf attachment limits still apply.
+  Keep larger ZIPs and use the nightly backup restore instead.
+  It needs a connection, and unsaved writing still on a device isn't included until it syncs.
+  If a chapter comes out with no text, `Empty chapters.txt` at the top of the zip lists it. Chapters
+  Lantern last counted words in are listed first, under **Text missing**: open them in Lantern, and
+  if they're empty there too, restore them from **History** or the nightly backup.
 - **Export:** the Export button in a novel saves it as a Word manuscript (.docx: standard
   manuscript format with a title page, running header and `#` scene breaks), a typeset PDF
   for reading or printing, an EPUB e-book, or a Markdown .zip (a file per chapter plus the whole
@@ -504,6 +853,27 @@ app and private API protected.
   from what's on screen, unsaved writing included, so export works offline too. A heading at
   the top of a chapter that repeats its title is dropped, and `***`, `---` or a lone `#` marks
   a scene break.
+- **Publication pages and settings:** open this section in **Export** to keep a title page,
+  copyright, dedication, epigraph, acknowledgements and about-the-author page with the novel.
+  These optional Markdown pages are not chapters and do not count toward writing totals.
+  Save the publication author, series, language tag and print trim there too. Choose an EPUB
+  cover from JPEG/PNG attachments already on a **Story Guide** entry or scene card: only that
+  selected image will be published, never its private caption or other research. An image
+  whose **Story Guide** entry or chapter is in Trash can't be the cover: restore it from Trash
+  or choose another.
+  Loading and saving settings need a connection. A stale save keeps your form text and asks
+  you to reopen **Export** to load the other device's version. Closing with unsaved changes
+  asks before discarding them. Nightly backups and **Download everything** keep these settings
+  and pages, and restoring a novel from its ZIP brings them back.
+  For the current novel's EPUB or PDF, choose **Include saved publication pages and settings**.
+  EPUB puts the cover and front matter before the story, and acknowledgements and author page
+  after it, with saved author, series and language metadata. Ordinary exports and milestone
+  exports remain chapter-only.
+  PDF makes an interior at 5 x 8, 5.5 x 8.5, 6 x 9 inches or A5, with embedded fonts,
+  chapter openings, alternating book/author running heads and page numbers. The title page
+  is unnumbered; all following pages count from 1, including matter. Margins are a generous,
+  symmetric 0.75 inches, not mirrored. There is no bleed, wraparound cover or automatic
+  recto-only pagination. Proof the file against your printer's requirements before publishing.
 - **Novel target:** under the novel's word count, **Set a target length**, optionally with a
   finish date, to see progress and the words a day needed to make it.
 - **Saving:** every keystroke is kept on the device first (IndexedDB), then saved about a
@@ -513,13 +883,16 @@ app and private API protected.
 - **History:** the History button shows earlier versions of the open chapter. Lantern keeps a
   copy at most every 10 minutes while you write, plus one before every restore, whole-book
   replacement and accepted AI draft, and before you replace another device's version. Pick one to read it, or switch to
-  **Compare with current draft** to see added and removed lines, including unsaved edits.
+  **Compare with current draft** to see added, removed and changed lines, with the changed words
+  highlighted, including unsaved edits.
   Refresh the comparison to include newer edits. To revert the chapter, use **Restore this version**
   at the bottom of the panel; it asks before changing anything. Restoring
   is itself undoable from History. Copies live in R2 under each chapter's `history/` folder.
 - **Offline:** once a novel has been opened online, the app, the shelf and every chapter of that
-  novel are kept on the device, so Lantern opens and lets you write with no connection. Unsaved
-  writing from any chapter is sent when you reconnect. Creating, renaming, reordering, deleting
+  novel are kept on the device, so Lantern opens and lets you write with no connection.
+  Chapters download in the background; opening one can use its download already in progress.
+  Unsaved writing from any chapter is sent when you reconnect, with up to four closed chapters
+  saving at once. The open chapter saves through its editor. Creating, renaming, reordering, deleting
   and restoring still need a connection.
 - **Two devices:** if a chapter was saved somewhere else while you were writing (on another
   device), Lantern stops and asks which version to keep instead of overwriting
@@ -530,3 +903,5 @@ app and private API protected.
   move to the **Archived** section at the bottom, where the arrow button puts them back.
 - **Delete a novel:** the trash button, on the shelf or in Archived. It moves to **Deleted**
   at the bottom of the shelf, where the arrow button restores it with all its chapters.
+- **Backups:** the last line on the shelf says when Lantern last made a complete backup. If
+  two days pass without one, the line is outlined and says what went wrong and where to look.

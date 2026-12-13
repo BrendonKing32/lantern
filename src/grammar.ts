@@ -10,9 +10,9 @@ import { forceLinting, linter, type Action, type Diagnostic } from "@codemirror/
 import { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Lint, WorkerLinter } from "harper.js";
-import { findLinks } from "../shared/wikilinks";
+import { findLinks, overlapsLink } from "../shared/wikilinks";
 import type { BibleEntry, Dialect as GrammarDialect } from "../shared/types";
-import { dialogueRanges, inRanges } from "./dialogue";
+import { dialogueRanges, inRanges } from "../shared/dialogue";
 import { addDictionaryWord, addIgnoredProblem, grammarLists } from "./grammarLists";
 
 const ENABLED_KEY = "lantern-grammar";
@@ -227,7 +227,7 @@ export function grammar(host: GrammarHost) {
         const cat = category(kind);
         // Names from the story bible, and [[links]] to it, aren't errors.
         if (cat === "spelling" && names.has(problem.toLowerCase())) continue;
-        if (links.some((l) => from < l.to && to > l.from)) continue;
+        if (overlapsLink(links, from, to)) continue;
         if (inRanges(dialogue, from, to) && !checkedInDialogue(rule, kind)) continue;
 
         const actions: Action[] = lint

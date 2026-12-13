@@ -67,7 +67,17 @@ export function memoryR2() {
     failPuts: null as RegExp | null,
     async get(key: string) {
       const value = objects.get(key);
-      return value === undefined ? null : { text: async () => value, key, customMetadata: metadata.get(key) };
+      return value === undefined ? null : {
+        text: async () => value,
+        get body() { return new Response(value).body; },
+        key,
+        customMetadata: metadata.get(key),
+      };
+    },
+    /** Metadata only, as R2's head(): no body to read. */
+    async head(key: string) {
+      const value = objects.get(key);
+      return value === undefined ? null : { key, size: value.length, customMetadata: metadata.get(key) };
     },
     async list({ prefix = "" }: { prefix?: string } = {}) {
       return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })), truncated: false };
@@ -79,9 +89,11 @@ export function memoryR2() {
       else metadata.delete(key);
       return { key };
     },
-    async delete(key: string) {
-      objects.delete(key);
-      metadata.delete(key);
+    async delete(keys: string | string[]) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        objects.delete(key);
+        metadata.delete(key);
+      }
     },
   };
 }

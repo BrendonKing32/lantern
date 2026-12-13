@@ -21,8 +21,7 @@ export const entriesChanged = StateEffect.define<null>();
 const known = Decoration.mark({ class: "cm-wikilink" });
 const missing = Decoration.mark({ class: "cm-wikilink cm-wikilink-missing" });
 
-function decorate(view: EditorView, host: WikilinkHost): DecorationSet {
-  const index = entryIndex(host.entries());
+function decorate(view: EditorView, index: ReturnType<typeof entryIndex>): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   for (const { from, to } of view.visibleRanges) {
     // Links never span lines, so scanning whole visible lines is enough.
@@ -41,16 +40,21 @@ function linkAt(view: EditorView, pos: number): string | null {
   return hit ? hit.name : null;
 }
 
-export function wikilinks(host: WikilinkHost) {
+/** Links marked in the text, and a click on one shows its entry. */
+export function wikilinkMarks(host: WikilinkHost) {
   const marks = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private index: ReturnType<typeof entryIndex>;
       constructor(view: EditorView) {
-        this.decorations = decorate(view, host);
+        this.index = entryIndex(host.entries());
+        this.decorations = decorate(view, this.index);
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.viewportChanged || u.transactions.some((t) => t.effects.some((e) => e.is(entriesChanged)))) {
-          this.decorations = decorate(u.view, host);
+        const changed = u.transactions.some((t) => t.effects.some((e) => e.is(entriesChanged)));
+        if (changed) this.index = entryIndex(host.entries());
+        if (u.docChanged || u.viewportChanged || changed) {
+          this.decorations = decorate(u.view, this.index);
         }
       }
     },
@@ -69,23 +73,9 @@ export function wikilinks(host: WikilinkHost) {
     },
   });
 
-  const complete = (ctx: CompletionContext): CompletionResult | null => {
-    const before = ctx.matchBefore(/\[\[[^[\]|\n]*$/);
-    if (!before) return null;
-    const typed = before.text.slice(2);
-    const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2);
-    const options = host.entries().flatMap((e) => [
-      { label: e.name, detail: e.kind, apply: e.name + (after === "]]" ? "" : "]]") },
-      ...e.aliases.map((a) => ({ label: a, detail: `${e.name}, ${e.kind}`, apply: a + (after === "]]" ? "" : "]]") })),
-    ]);
-    if (!options.length && !typed) return null;
-    return { from: before.from + 2, options, validFor: /^[^[\]|\n]*$/ };
-  };
-
   return [
     marks,
     clicks,
-    autocompletion({ override: [complete], activateOnTyping: true, icons: false }),
     EditorView.baseTheme({
       ".cm-wikilink": {
         color: "var(--lamp)",
@@ -101,4 +91,25 @@ export function wikilinks(host: WikilinkHost) {
       },
     }),
   ];
+}
+
+/** Typing [[ suggests entries. */
+export function wikilinkCompletion(host: WikilinkHost) {
+  const complete = (ctx: CompletionContext): CompletionResult | null => {
+    const before = ctx.matchBefore(/\[\[[^[\]|\n]*$/);
+    if (!before) return null;
+    const typed = before.text.slice(2);
+    const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2);
+    const options = host.entries().flatMap((e) => [
+      { label: e.name, detail: e.kind, apply: e.name + (after === "]]" ? "" : "]]") },
+      ...e.aliases.map((a) => ({ label: a, detail: `${e.name}, ${e.kind}`, apply: a + (after === "]]" ? "" : "]]") })),
+    ]);
+    if (!options.length && !typed) return null;
+    return { from: before.from + 2, options, validFor: /^[^[\]|\n]*$/ };
+  };
+  return autocompletion({ override: [complete], activateOnTyping: true, icons: false });
+}
+
+export function wikilinks(host: WikilinkHost) {
+  return [wikilinkMarks(host), wikilinkCompletion(host)];
 }

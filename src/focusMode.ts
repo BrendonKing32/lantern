@@ -1,5 +1,6 @@
 import { EditorState, RangeSetBuilder, type Extension, type Text, type Transaction } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { readingRange } from "./readAloudEditor";
 
 /**
  * Focus mode: the page alone, for long writing sessions. The workspace hides
@@ -147,12 +148,16 @@ const dimmed = Decoration.line({ class: "cm-dimmed" });
 function dimDecorations(view: EditorView): DecorationSet {
   const { doc, selection } = view.state;
   const { first, last } = activeParagraph(doc, selection.main.from, selection.main.to);
+  // The paragraph being read aloud stays lit too, as if it were being written.
+  const reading = readingRange(view.state);
+  const read = reading && reading.to <= doc.length ? activeParagraph(doc, reading.from, reading.to) : null;
+  const lit = (n: number) => (n >= first && n <= last) || (read !== null && n >= read.first && n <= read.last);
   const builder = new RangeSetBuilder<Decoration>();
   // Only the lines on screen are decorated, so long chapters stay quick.
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to; ) {
       const line = doc.lineAt(pos);
-      if (line.number < first || line.number > last) builder.add(line.from, line.from, dimmed);
+      if (!lit(line.number)) builder.add(line.from, line.from, dimmed);
       pos = line.to + 1;
     }
   }
@@ -168,7 +173,10 @@ export function paragraphDimming(): Extension {
         this.decorations = dimDecorations(view);
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) this.decorations = dimDecorations(update.view);
+        if (
+          update.docChanged || update.selectionSet || update.viewportChanged ||
+          readingRange(update.startState) !== readingRange(update.state)
+        ) this.decorations = dimDecorations(update.view);
       }
     },
     { decorations: (plugin) => plugin.decorations },

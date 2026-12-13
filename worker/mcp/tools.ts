@@ -5,12 +5,17 @@ import { createAnchorMatcher } from "../../shared/anchors";
 import { splitScenes } from "../../shared/scenes";
 import type { BibleEntry, ChapterMeta, Snapshot } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
-import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, milestoneKey, reconcileChapter, requireProject, snapshotKey } from "../db";
+import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
 import type { Env } from "../env";
 import { listActs } from "../handlers/acts";
 import { BIBLE_COLS, toEntry, type BibleRow } from "../handlers/bible";
 import { draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { sceneListing } from "../handlers/scenes";
+import { bookStructure, trimStructure } from "../handlers/structure";
+import { letterText, liveLetters, requireLetter } from "../handlers/letters";
+import { listRows as liveRecipients } from "../handlers/recipients";
+import { liveSubmissions } from "../handlers/submissions";
+import { describeSample } from "../../shared/submissions";
 import { HttpError } from "../http";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
@@ -40,13 +45,36 @@ async function chapterText(env: Env, row: Pick<ChapterMeta, "project_id" | "id">
   return obj ? await obj.text() : "";
 }
 
-function sliced(content: string, offset: number) {
+/**
+ * One slice of a text. For text that can change (a chapter or a draft), `pin`
+ * names the version and parameter a continuation must pass back, so later
+ * slices come from the same version.
+ */
+function sliced(content: string, offset: number, pin?: { param: string; version: number }) {
   const slice = content.slice(offset, offset + READ_LIMIT);
   const end = offset + slice.length;
+  const next = pin ? `continue with offset ${end} and ${pin.param} ${pin.version}` : `continue with offset ${end}`;
   const range = offset > 0 || end < content.length
-    ? `characters ${offset}–${end} of ${content.length}` + (end < content.length ? `; continue with offset ${end}` : "")
+    ? `characters ${offset}–${end} of ${content.length}` + (end < content.length ? `; ${next}` : "")
     : "";
   return { slice, range };
+}
+
+/**
+ * Refuse to continue a sliced read from a different version than its first
+ * slice. A first slice (offset 0) needs no version.
+ */
+function assertSameVersion(what: "chapter" | "draft", offset: number, expected: number | undefined, current: number | null) {
+  const param = what === "draft" ? "draft_version" : "version";
+  const reread = what === "draft" ? "Read the draft again with read_draft" : "Read the chapter again with read_chapter";
+  if (offset > 0 && expected === undefined) {
+    throw new HttpError(400, `Give ${param} with offset, as the earlier slice said, so every slice comes from the same text.`);
+  }
+  if (expected === undefined || expected === current) return;
+  throw new HttpError(409, current === null
+    ? "The AI draft you were reading is gone: the author accepted or discarded it. Read the chapter again with read_chapter from offset 0."
+    : `The ${what} changed since your earlier slice (it was ${param} ${expected}, now ${current}). ` +
+      `Nothing was returned, so slices from different versions don't mix. ${reread} from offset 0.`);
 }
 
 /** Translate a position in LF-normalized text back to the stored text. */
@@ -66,15 +94,23 @@ export function findMatches(
   query: string,
   matchCase: boolean,
   limit = SEARCH_LIMIT,
+  /** Matches to pass over first (already returned by an earlier page); not counted in total. */
+  skip = 0,
 ) {
   const needle = matchCase ? query : query.toLowerCase();
   const matches: { chapter_id: string; chapter: number; title: string; line: number; text: string }[] = [];
   let total = 0;
+  let skipped = 0;
   for (const { chapter, number, content } of books) {
     content.split("\n").forEach((line, i) => {
       const hay = matchCase ? line : line.toLowerCase();
       let at = hay.indexOf(needle);
       while (at !== -1) {
+        if (skipped < skip) {
+          skipped++;
+          at = hay.indexOf(needle, at + needle.length);
+          continue;
+        }
         total++;
         if (matches.length < limit) {
           const start = Math.max(0, at - 120);
@@ -94,7 +130,68 @@ export function findMatches(
   return { total, matches };
 }
 
-export function registerTools(server: McpServer, env: Env) {
+/**
+ * Where a paged search goes on: chapter index c (with its id, to notice a
+ * reordered novel), and s matches already returned from it. When the page
+ * stopped inside a chapter, v pins that chapter's text version, so the rest of
+ * its matches never come from a different save.
+ */
+interface SearchCursor { q: string; c: number; id: string; v?: number; s: number }
+
+/** Ties a cursor to the search it came from, so it can't continue a different one. */
+function searchFingerprint(novelId: string, query: string, matchCase: boolean): string {
+  let hash = 0x811c9dc5;
+  for (const ch of `${novelId}\u0000${matchCase ? 1 : 0}\u0000${query}`) {
+    hash ^= ch.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+/** An opaque, URL-safe cursor. Its fields are ASCII ids, numbers and timestamps. */
+function encodeCursor(value: object): string {
+  return btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The object in a cursor, or null if it isn't one. */
+function decodeCursor(value: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(atob(value.replace(/-/g, "+").replace(/_/g, "/")));
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+function decodeSearchCursor(value: string, searchId: string): SearchCursor {
+  const cursor = decodeCursor(value) as SearchCursor | null;
+  const whole = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!cursor || typeof cursor.id !== "string" || !whole(cursor.c) || !whole(cursor.s) ||
+      (cursor.v !== undefined && !whole(cursor.v))) {
+    throw new HttpError(400, "That cursor isn't one search_book gave. Start the search again without a cursor.");
+  }
+  if (cursor.q !== searchId) {
+    throw new HttpError(400, "That cursor belongs to a different search. Use the same novel_id, query and match_case " +
+      "as the call that returned it, or start again without a cursor.");
+  }
+  return cursor;
+}
+
+const HISTORY_LIMIT = 100;
+
+/** The last History entry a page returned, for the next page to start after. */
+interface HistoryCursor { ch: string; t: string; id: string }
+
+function decodeHistoryCursor(value: string, chapterId: string): HistoryCursor {
+  const cursor = decodeCursor(value) as HistoryCursor | null;
+  if (!cursor || typeof cursor.t !== "string" || typeof cursor.id !== "string" || typeof cursor.ch !== "string") {
+    throw new HttpError(400, "That cursor isn't one list_history gave. List again without a cursor.");
+  }
+  if (cursor.ch !== chapterId) throw new HttpError(400, "That cursor is from another chapter's History. List again without a cursor.");
+  return cursor;
+}
+
+export function registerTools(server: McpServer, env: Env, { email = "" }: { email?: string } = {}) {
   registerConnectorTool(
     server,
     "list_milestones",
@@ -225,6 +322,96 @@ export function registerTools(server: McpServer, env: Env) {
 
   registerConnectorTool(
     server,
+    "list_pending_drafts",
+    {
+      title: "List AI drafts waiting for the author",
+      description:
+        "Chapters with an AI draft waiting for the author to accept or discard in Lantern, newest change first: " +
+        "novel and chapter ids, chapter title, draft version, the chapter version the draft began from (and the " +
+        "chapter's version now), draft word count and when it last changed. No draft text: read it with read_draft. " +
+        "A snapshot: the author may accept or discard a draft at any time.",
+      inputSchema: { novel_id: z.string().optional().describe("Only this novel's drafts (from list_novels)") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => {
+      if (novel_id) await requireProject(env, novel_id);
+      const { results } = await env.DB.prepare(
+        `SELECT d.project_id AS novel_id, p.title AS novel_title, d.chapter_id, c.title AS chapter_title,
+                d.version AS draft_version, d.base_version, c.version AS chapter_version,
+                d.word_count, d.created_at, d.updated_at
+           FROM claude_drafts d
+           JOIN chapters c ON c.id = d.chapter_id AND c.deleted_at IS NULL
+           JOIN projects p ON p.id = c.project_id AND p.deleted_at IS NULL
+          ${novel_id ? "WHERE c.project_id = ?" : ""}
+          ORDER BY d.updated_at DESC, d.chapter_id`,
+      ).bind(...(novel_id ? [novel_id] : [])).all<{
+        novel_id: string; novel_title: string; chapter_id: string; chapter_title: string; draft_version: number;
+        base_version: number; chapter_version: number; word_count: number; created_at: string; updated_at: string;
+      }>();
+      return data({
+        drafts: results.map((d) => ({ ...d, chapter_changed_since_draft_began: d.chapter_version !== d.base_version })),
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "list_reader_feedback",
+    {
+      title: "List reader feedback on chapters",
+      description:
+        "Chapter-level feedback readers left through the author's review links, newest first: the link's label, " +
+        "the chapter, the reader's name as they gave it, the comment, its date and whether the author resolved it. " +
+        "Only feedback from links the signed-in author created. Comments on passages are in list_margin_notes instead. " +
+        "Private to the author: don't quote it outside your conversation with them. Read-only. " +
+        "Returns up to 50 by default (100 maximum); continue from next_offset.",
+      inputSchema: {
+        novel_id: z.string().describe("From list_novels"),
+        chapter_id: z.string().optional().describe("Only this chapter's feedback (from get_outline)"),
+        include_resolved: z.boolean().optional().describe("Include feedback the author resolved (default false)"),
+        limit: z.number().int().min(1).max(100).optional().describe("Comments per page (default 50, maximum 100)"),
+        offset: z.number().int().min(0).max(1000000).optional().describe("Number of comments to skip (default 0)"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id, chapter_id, include_resolved = false, limit = 50, offset = 0 }) => {
+      // Ownership comes from the signed-in grant, never from arguments.
+      if (!email || email === "unknown") {
+        throw new HttpError(403, "Reader feedback needs a connection signed in with the author's verified email. Reconnect the connector.");
+      }
+      await requireProject(env, novel_id);
+      if (chapter_id) {
+        const chapter = await getChapterRow(env, chapter_id);
+        if (chapter.project_id !== novel_id) throw new HttpError(400, "That chapter isn't in that novel.");
+      }
+      const { results } = await env.DB.prepare(
+        `SELECT comments.id, comments.chapter_id, chapters.title AS chapter_title, shares.label AS link_label,
+                comments.display_name AS reader_name, comments.body, comments.resolved_at, comments.created_at
+           FROM share_comments AS comments
+           JOIN project_shares AS shares ON shares.id = comments.share_id
+           JOIN chapters ON chapters.id = comments.chapter_id AND chapters.deleted_at IS NULL
+          WHERE shares.project_id = ? AND shares.owner_email = ? AND chapters.project_id = shares.project_id
+            ${chapter_id ? "AND comments.chapter_id = ?" : ""}
+            ${include_resolved ? "" : "AND comments.resolved_at IS NULL"}
+          ORDER BY comments.created_at DESC, comments.rowid DESC LIMIT ? OFFSET ?`,
+      ).bind(novel_id, email, ...(chapter_id ? [chapter_id] : []), limit + 1, offset).all<{
+        id: string; chapter_id: string; chapter_title: string; link_label: string; reader_name: string;
+        body: string; resolved_at: string | null; created_at: string;
+      }>();
+      const page = results.slice(0, limit);
+      return data({
+        feedback: page.map((c) => ({ ...c, resolved: c.resolved_at !== null })),
+        limit,
+        offset,
+        next_offset: results.length > limit ? offset + limit : null,
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
     "list_novels",
     {
       title: "List novels",
@@ -271,9 +458,9 @@ export function registerTools(server: McpServer, env: Env) {
       ]);
       const list = snapshots.map(({ chapter }) => chapter);
       const scenesByChapter = new Map<string | null, unknown[]>();
-      for (const { id, chapter_id, title, summary, pov, location, status, in_text, word_count, passage_index } of listing.scenes) {
+      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration } of listing.scenes) {
         const list = scenesByChapter.get(chapter_id) ?? [];
-        list.push({ id, title, summary, pov, location, status, in_text, word_count, passage_index });
+        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration });
         scenesByChapter.set(chapter_id, list);
       }
       const actTitle = new Map(acts.map((a) => [a.id, a.title]));
@@ -309,6 +496,115 @@ export function registerTools(server: McpServer, env: Env) {
 
   registerConnectorTool(
     server,
+    "get_book_structure",
+    {
+      title: "Get the book's structure",
+      description:
+        "Measurements of the whole book: chapter and scene lengths with unusually long or short ones " +
+        "marked, revision status, each point of view's and location's share of the words, tagged character appearances, and dialogue " +
+        "per chapter. Computed from saved text and scene cards; reads no chapter text into the reply.",
+      inputSchema: { novel_id: z.string().describe("From list_novels") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => data(trimStructure(await bookStructure(env, novel_id))),
+  );
+
+  registerConnectorTool(
+    server,
+    "list_submissions",
+    {
+      title: "List where the novel has been sent",
+      description:
+        "The writer's private record of where the novel has been sent. Use it to help with querying; never " +
+        "mention it in the book. Returns the Where to submit list (with what each recipient wants), the novel's " +
+        "letters (query letter, synopsis and others; read one with read_letter), and every submission with its " +
+        "replies, status and what was sent: the milestone, the sample and each letter's History copy (snapshot_id).",
+      inputSchema: { novel_id: z.string().describe("From list_novels") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => {
+      await requireProject(env, novel_id);
+      const [recipients, letters, submissions] = await Promise.all([
+        liveRecipients(env, novel_id),
+        liveLetters(env, novel_id),
+        liveSubmissions(env, novel_id),
+      ]);
+      return data({
+        recipients: recipients.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          name: r.name,
+          organisation: r.organisation,
+          submit_at: r.submit_at,
+          wants: {
+            query_letter: r.wants_query,
+            synopsis: r.wants_synopsis,
+            sample: describeSample(r.sample_unit, r.sample_amount) || null,
+          },
+          usually_replies_in_days: r.response_days,
+          no_reply_means_no: r.no_reply_means_no,
+          exclusive: r.exclusive,
+          closed: r.closed,
+          notes: r.notes,
+        })),
+        letters: letters.map(({ id, kind, name, word_count, version, updated_at }) => ({ id, kind, name, word_count, version, updated_at })),
+        submissions: submissions.map((s) => ({
+          id: s.id,
+          recipient_id: s.recipient_id,
+          recipient: s.recipient_name,
+          follows_id: s.follows_id,
+          sent_on: s.sent_on,
+          reply_due: s.reply_due,
+          exclusive: s.exclusive,
+          status: s.status,
+          sent: {
+            milestone: s.milestone_id ? { id: s.milestone_id, name: s.milestone_name, deleted: s.milestone_deleted } : null,
+            sample: s.sample,
+            letters: s.sent_letters.map((l) => ({ letter_id: l.letter_id, name: l.name, kind: l.kind, snapshot_id: l.snapshot_id })),
+          },
+          note: s.note,
+          replies: s.replies.map(({ kind, on_day, note }) => ({ kind, on_day, note })),
+        })),
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "read_letter",
+    {
+      title: "Read a query letter or synopsis",
+      description:
+        "A letter's current text (a query letter, synopsis or other short piece kept with the novel, apart from " +
+        "its chapters), or, with snapshot_id, one version from its History, such as the copy sent with a submission. " +
+        "Ids come from list_submissions. Read-only: suggest changes in your reply; the writer makes them.",
+      inputSchema: {
+        letter_id: z.string().describe("From list_submissions"),
+        snapshot_id: z.string().optional().describe("A History version of this letter, from list_submissions"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ letter_id, snapshot_id }) => {
+      const letter = await requireLetter(env, letter_id);
+      if (!snapshot_id) {
+        return data({ id: letter.id, kind: letter.kind, name: letter.name, version: letter.version, word_count: letter.word_count, content: await letterText(env, letter) });
+      }
+      // Only this letter's own History: another letter's or novel's copy is not found.
+      const snap = await env.DB.prepare(
+        "SELECT id, version, word_count, reason, created_at FROM letter_snapshots WHERE id = ? AND letter_id = ?",
+      ).bind(snapshot_id, letter.id).first<Snapshot>();
+      if (!snap) throw new HttpError(404, "That version of the letter wasn't found");
+      const obj = await env.BUCKET.get(letterSnapshotKey(letter.project_id, letter.id, snap.id));
+      if (!obj) throw new HttpError(404, "That version's text is missing from storage");
+      return data({ id: letter.id, kind: letter.kind, name: letter.name, snapshot: snap, content: await obj.text() });
+    },
+  );
+
+  registerConnectorTool(
+    server,
     "read_chapter",
     {
       title: "Read a chapter",
@@ -316,17 +612,23 @@ export function registerTools(server: McpServer, env: Env) {
         "The chapter's saved markdown text and its version (edits need it as base_version). " +
         "[[Name]] and [[Name|shown words]] are links to story guide " +
         `entries. Long chapters come back in slices of ${READ_LIMIT.toLocaleString("en-US")} characters; ` +
-        "pass the offset the reply gives to read on. If an AI draft of the chapter is waiting for the " +
+        "pass the offset and version the reply gives to read on. If the chapter is saved again between slices, " +
+        "the next slice is refused: read again from offset 0. If an AI draft of the chapter is waiting for the " +
         "author, the reply says so; read it with read_draft. Give scene_id to read only that scene's passage from the chapter, not the draft.",
       inputSchema: {
         chapter_id: z.string().describe("From get_outline"),
         scene_id: z.string().optional().describe("An in-text scene from this chapter"),
         offset: z.number().int().min(0).optional().describe("Character offset to start from (default 0)"),
+        version: z.number().int().min(0).optional()
+          .describe("With offset: the chapter version the earlier slice gave, so every slice comes from the same text"),
       },
       annotations: READ_ONLY,
     },
-    async ({ chapter_id, scene_id, offset = 0 }) => {
-      let row = await reconcileChapter(env, await getChapterRow(env, chapter_id));
+    async ({ chapter_id, scene_id, offset = 0, version }) => {
+      const fresh = await getChapterRow(env, chapter_id);
+      // A scene read checks its own snapshot below; a whole-chapter read pairs text with its row.
+      const read = scene_id ? null : await readChapter(env, fresh);
+      let row = read ? read.row : await reconcileChapter(env, fresh);
       let content: string;
       let passageIndex: number | null = null;
       if (scene_id) {
@@ -351,12 +653,13 @@ export function registerTools(server: McpServer, env: Env) {
           originalOffset(originalText, passage.end),
         );
       } else {
-        content = await chapterText(env, row);
+        content = read?.text ?? "";
       }
-      const { slice, range } = sliced(content, offset);
+      assertSameVersion("chapter", offset, version, row.version);
+      const { slice, range } = sliced(content, offset, { param: "version", version: row.version });
       const draft = await draftRow(env, row.id);
       const header = [
-        `# ${row.title}`,
+        `# ${row.title} (saved chapter text${draft ? ", not the AI draft" : ""})`,
         `chapter_id: ${row.id} · version ${row.version} · ${row.word_count} words · saved ${row.updated_at}`,
         passageIndex !== null ? `scene_id: ${scene_id} · passage_index: ${passageIndex}` : "",
         draft
@@ -379,23 +682,27 @@ export function registerTools(server: McpServer, env: Env) {
       description:
         "The text of the AI draft of a chapter: changes made through this connector that wait beside the " +
         "chapter until the author accepts or discards them in Lantern. While a draft exists, chapter edits " +
-        "apply to it and need its draft version as base_version. Long drafts come back in slices like read_chapter.",
+        "apply to it and need its draft version as base_version. Long drafts come back in slices like read_chapter: " +
+        "pass the offset and draft_version the reply gives to read on.",
       inputSchema: {
         chapter_id: z.string().describe("From get_outline"),
         offset: z.number().int().min(0).optional().describe("Character offset to start from (default 0)"),
+        draft_version: z.number().int().min(0).optional()
+          .describe("With offset: the draft version the earlier slice gave, so every slice comes from the same text"),
       },
       annotations: READ_ONLY,
     },
-    async ({ chapter_id, offset = 0 }) => {
+    async ({ chapter_id, offset = 0, draft_version }) => {
       const row = await getChapterRow(env, chapter_id);
       const draft = await readClaudeDraft(env, row.project_id, row.id);
+      assertSameVersion("draft", offset, draft_version, draft ? draft.version : null);
       if (!draft) {
         return text(
           `There's no AI draft of “${row.title}”: the author accepted or discarded it, or none was made. ` +
             `Read the chapter with read_chapter; the next edit starts a new draft from it (chapter version ${row.version}).`,
         );
       }
-      const { slice, range } = sliced(draft.content, offset);
+      const { slice, range } = sliced(draft.content, offset, { param: "draft_version", version: draft.version });
       const header = [
         `# ${row.title} (AI draft, not yet accepted)`,
         `chapter_id: ${row.id} · draft version ${draft.version} · ${draft.word_count} words · ` +
@@ -415,53 +722,95 @@ export function registerTools(server: McpServer, env: Env) {
     {
       title: "Search a novel",
       description:
-        `Find a literal word or phrase across up to ${SEARCH_CHAPTER_LIMIT} chapters per call (up to ${SEARCH_LIMIT} ` +
-        "matches, with the line and surrounding text). Searches saved text only. If next_offset is returned, " +
-        "continue with chapter_offset to search the next page; total counts matches in the scanned chapters.",
+        `Find a literal word or phrase in the novel's saved text, in reading order (up to ${SEARCH_LIMIT} matches ` +
+        `and ${SEARCH_CHAPTER_LIMIT} chapters per call, with the line and surrounding text). Searches saved text only. ` +
+        "When next_cursor is returned, call again with the same query, match_case and that cursor to get the next " +
+        "matches; nothing is skipped or repeated. complete is true only when the search reached the end of the novel. " +
+        "total counts the matches from where this call started to the end of the last chapter it scanned, including " +
+        "any past the matches returned; it is not a count for the whole novel unless the call started at the beginning " +
+        "and complete is true.",
       inputSchema: {
         novel_id: z.string(),
         query: z.string().min(1).max(200),
         match_case: z.boolean().optional(),
-        chapter_offset: z.number().int().min(0).optional().describe("Chapter offset from get_outline (default 0)"),
+        chapter_offset: z.number().int().min(0).optional()
+          .describe("Start a new search at this chapter (0 is the first; default 0). Ignored with cursor"),
+        cursor: z.string().max(1000).optional().describe("next_cursor from the previous call of this search"),
       },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
     },
-    async ({ novel_id, query, match_case = false, chapter_offset = 0 }) => {
+    async ({ novel_id, query, match_case = false, chapter_offset = 0, cursor }) => {
       await requireProject(env, novel_id);
+      const searchId = searchFingerprint(novel_id, query, match_case);
+      const from = cursor ? decodeSearchCursor(cursor, searchId) : null;
       const allChapters = await chapters(env, novel_id);
-      const list = allChapters.slice(chapter_offset, chapter_offset + SEARCH_CHAPTER_LIMIT);
+      const start = from ? from.c : chapter_offset;
+      if (from && allChapters[start]?.id !== from.id) {
+        throw new HttpError(409, "The novel's chapters were added, removed or reordered since this search began, so " +
+          "the cursor no longer points to the same place. Start the search again without a cursor.");
+      }
       const matches: ReturnType<typeof findMatches>["matches"] = [];
       let total = 0;
       let bytesScanned = 0;
       let chaptersScanned = 0;
-      for (let i = 0; i < list.length; i++) {
-        const chapter = list[i];
+      let skip = from?.s ?? 0;
+      let next: SearchCursor | null = null;
+      let stoppedBecause: "match_limit" | "chapter_limit" | "byte_limit" | null = null;
+      let index = start;
+      for (; index < allChapters.length; index++) {
+        const chapter = allChapters[index];
+        if (matches.length >= SEARCH_LIMIT) { stoppedBecause = "match_limit"; break; }
+        if (chaptersScanned >= SEARCH_CHAPTER_LIMIT) { stoppedBecause = "chapter_limit"; break; }
         const object = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
+        const textVersion = chapterTextVersion(object, chapter.version) ?? chapter.version;
+        if (from && index === start && from.v !== undefined && from.v !== textVersion) {
+          throw new HttpError(409, `“${chapter.title}” was saved again since this search began, so the matches ` +
+            "left in it may have moved. Start the search again without a cursor, or with chapter_offset " +
+            `${start} to search on from that chapter.`);
+        }
         const estimatedBytes = object?.size ?? 0;
         if (chaptersScanned > 0 &&
             (bytesScanned >= SEARCH_BYTE_LIMIT ||
-              (estimatedBytes > 0 && bytesScanned + estimatedBytes > SEARCH_BYTE_LIMIT))) break;
+              (estimatedBytes > 0 && bytesScanned + estimatedBytes > SEARCH_BYTE_LIMIT))) {
+          stoppedBecause = "byte_limit";
+          break;
+        }
         const content = object ? await object.text() : "";
         const contentBytes = estimatedBytes || new TextEncoder().encode(content).length;
         const result = findMatches(
-          [{ chapter, number: chapter_offset + i + 1, content }],
+          [{ chapter, number: index + 1, content }],
           query,
           match_case,
-          Math.max(0, SEARCH_LIMIT - matches.length),
+          SEARCH_LIMIT - matches.length,
+          skip,
         );
         total += result.total;
         matches.push(...result.matches);
         bytesScanned += contentBytes;
         chaptersScanned++;
+        if (result.matches.length < result.total) {
+          // The match limit fell inside this chapter: continue from the next match in this same text.
+          next = { q: searchId, c: index, id: chapter.id, v: textVersion, s: skip + result.matches.length };
+          stoppedBecause = "match_limit";
+          break;
+        }
+        skip = 0;
       }
+      if (!next && index < allChapters.length) next = { q: searchId, c: index, id: allChapters[index].id, s: 0 };
       return data({
-        total,
         matches,
-        chapter_offset,
+        total,
+        total_scope: next === null && start === 0
+          ? "the whole novel"
+          : `chapters ${start + 1}–${start + chaptersScanned} from where this call started` +
+            (next ? "; more chapters remain" : ""),
+        complete: next === null,
+        stopped_because: next ? stoppedBecause : null,
+        chapter_offset: start,
         chapters_scanned: chaptersScanned,
         bytes_scanned: bytesScanned,
-        next_offset: chapter_offset + chaptersScanned < allChapters.length ? chapter_offset + chaptersScanned : null,
+        next_cursor: next ? encodeCursor(next) : null,
       });
     },
   );
@@ -539,20 +888,34 @@ export function registerTools(server: McpServer, env: Env) {
       title: "List a chapter's saved versions",
       description:
         "Earlier versions of a chapter kept in History, newest first (Lantern keeps one at most every " +
-        "10 minutes while writing, and one before every restore or replacement).",
-      inputSchema: { chapter_id: z.string() },
+        "10 minutes while writing, and one before every restore or replacement). Returns up to 100 per call " +
+        "(limit sets fewer); when next_cursor is returned, pass it back to list older versions, none repeated or skipped.",
+      inputSchema: {
+        chapter_id: z.string(),
+        limit: z.number().int().min(1).max(HISTORY_LIMIT).optional().describe(`Versions per page (default and maximum ${HISTORY_LIMIT})`),
+        cursor: z.string().max(500).optional().describe("next_cursor from the previous page"),
+      },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
     },
-    async ({ chapter_id }) => {
+    async ({ chapter_id, limit = HISTORY_LIMIT, cursor }) => {
       const row = await getChapterRow(env, chapter_id);
+      const after = cursor ? decodeHistoryCursor(cursor, row.id) : null;
+      // created_at alone can tie; id breaks the tie the same way on every page.
       const { results } = await env.DB.prepare(
         `SELECT id, version, word_count, reason, created_at FROM chapter_snapshots
-          WHERE chapter_id = ? ORDER BY created_at DESC LIMIT 100`,
+          WHERE chapter_id = ? ${after ? "AND (created_at < ? OR (created_at = ? AND id < ?))" : ""}
+          ORDER BY created_at DESC, id DESC LIMIT ?`,
       )
-        .bind(row.id)
+        .bind(...(after ? [row.id, after.t, after.t, after.id] : [row.id]), limit + 1)
         .all<Snapshot>();
-      return data(results);
+      const page = results.slice(0, limit);
+      const last = page.at(-1);
+      return data({
+        versions: page,
+        limit,
+        next_cursor: results.length > limit && last ? encodeCursor({ ch: row.id, t: last.created_at, id: last.id }) : null,
+      });
     },
   );
 
@@ -578,9 +941,13 @@ export function registerTools(server: McpServer, env: Env) {
       )
         .bind(version_id, row.id)
         .first<Snapshot>();
-      if (!snap) throw new HttpError(404, "That version isn't in this chapter's history");
+      if (!snap) throw new HttpError(404, "That version isn't in this chapter's history. List them again with list_history.");
       const obj = await env.BUCKET.get(snapshotKey(row.project_id, row.id, snap.id));
-      const content = obj ? await obj.text() : "";
+      if (!obj) {
+        throw new HttpError(404, `The text of the version from ${snap.created_at} is missing from storage, so it can't be read. ` +
+          "Its History entry is still listed; choose another version.");
+      }
+      const content = await obj.text();
       const { slice, range } = sliced(content, offset);
       return text(
         `# ${row.title} (version from ${snap.created_at}, ${snap.word_count} words, ${snap.reason})` +

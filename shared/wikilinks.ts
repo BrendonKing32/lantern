@@ -22,6 +22,18 @@ export function findLinks(text: string): Link[] {
   return out;
 }
 
+/** Whether a span overlaps any of the ordered, non-overlapping links returned by findLinks. */
+export function overlapsLink(links: Link[], from: number, to: number): boolean {
+  let lo = 0;
+  let hi = links.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (links[mid].to <= from) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < links.length && to > links[lo].from;
+}
+
 /** The text a reader should see: [[Mara|her]] becomes "her", [[Mara]] becomes "Mara". */
 export const stripLinks = (text: string) => text.replace(WIKILINK, (_m, name: string, shown?: string) => (shown ?? name).trim());
 

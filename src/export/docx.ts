@@ -24,6 +24,7 @@ function run(r: Run): string {
     r.bold ? "<w:b/>" : "",
     r.italic ? "<w:i/>" : "",
     r.strike ? "<w:strike/>" : "",
+    r.underline ? '<w:u w:val="single"/>' : "",
     r.code ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : "",
   ].join("");
   return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;
@@ -42,18 +43,21 @@ function block(b: Block): string {
 }
 
 function documentXml(book: Book): string {
-  const body: string[] = [
-    // Title page.
-    para("TitleLength", aboutWords(book.words)),
-    para("Title", book.title),
-    book.author ? para("Byline", `by ${book.author}`) : "",
-  ];
-  for (const ch of book.chapters) {
+  const titlePage = book.titlePage !== false;
+  const body: string[] = titlePage
+    ? [
+      para("TitleLength", aboutWords(book.words)),
+      para("Title", book.title),
+      book.author ? para("Byline", `by ${book.author}`) : "",
+    ]
+    : [];
+  book.chapters.forEach((ch, i) => {
     if (ch.part) body.push(para("PartTitle", ch.part));
-    body.push(para("ChapterTitle", ch.title));
+    // Without a title page, the first heading starts the first page rather than a new one.
+    body.push(para(!titlePage && i === 0 ? "DocumentTitle" : "ChapterTitle", ch.title));
     body.push(...ch.blocks.map(block));
-  }
-  body.push(para("SceneBreak", "END"));
+  });
+  if (titlePage) body.push(para("SceneBreak", "END"));
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document ${W}><w:body>${body.join("")}<w:sectPr>
 <w:headerReference w:type="default" r:id="rHeader"/>
@@ -87,6 +91,7 @@ ${style("Byline", "Byline", CENTER)}
 ${style("TitleLength", "Word Count", '<w:jc w:val="right"/><w:ind w:firstLine="0"/>')}
 ${style("PartTitle", "Part Title", `<w:pageBreakBefore/>${CENTER}<w:spacing w:before="4320"/><w:outlineLvl w:val="0"/>`, '<w:sz w:val="32"/><w:szCs w:val="32"/>')}
 ${style("ChapterTitle", "Chapter Title", `<w:pageBreakBefore/><w:keepNext/>${CENTER}<w:spacing w:before="2880" w:after="480"/><w:outlineLvl w:val="0"/>`)}
+${style("DocumentTitle", "Document Title", `<w:keepNext/>${CENTER}<w:spacing w:after="480"/><w:outlineLvl w:val="0"/>`)}
 ${style("Subheading", "Subheading", `<w:keepNext/>${CENTER}<w:outlineLvl w:val="1"/>`, "<w:b/>")}
 ${style("Subheading2", "Subheading 2", `<w:keepNext/>${CENTER}<w:outlineLvl w:val="2"/>`, "<w:i/>")}
 ${style("SceneBreak", "Scene Break", CENTER)}

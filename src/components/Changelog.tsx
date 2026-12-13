@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ChangelogEntry } from "../../shared/types";
 import { api, describeError } from "../api";
-import { LanternMark } from "./ProjectView";
+import { LanternMark } from "./LanternMark";
 import { ThemePicker } from "./ThemePicker";
 
 export function Changelog() {

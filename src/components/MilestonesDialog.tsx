@@ -77,7 +77,9 @@ export function MilestonesDialog({ milestones, loadError, onCreate, onChanged, o
                 if (!navigator.onLine) throw new Error("Deleting a milestone needs a connection. Go online and try again.");
                 const links = (await api.shares(milestone.project_id)).filter((link) => link.milestone_id === milestone.id);
                 const affected = links.length ? ` The review links ${links.map((link) => `“${link.label || "Review link"}”`).join(", ")} that read it will stop working.` : "";
-                if (!confirm(`Delete the milestone “${milestone.name}”?${affected} Your chapters aren't affected.`)) return;
+                const sending = (await api.submissions(milestone.project_id).catch(() => [])).filter((s) => s.milestone_id === milestone.id).length;
+                const recorded = sending ? ` ${sending} ${sending === 1 ? "submission records" : "submissions record"} sending this milestone. ${sending === 1 ? "It keeps" : "They keep"} its name.` : "";
+                if (!confirm(`Delete the milestone “${milestone.name}”?${affected}${recorded} Your chapters aren't affected.`)) return;
                 await api.deleteMilestone(milestone.id, links.map((link) => link.id)); await onChanged();
               });
             }}>Delete</button>

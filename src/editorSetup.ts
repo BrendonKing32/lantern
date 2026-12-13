@@ -3,6 +3,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/lang
 import { RangeSetBuilder } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { formattingCommands, formattingMarks } from "./formatting";
 
 const proseBlock = (name: string) => Decoration.line({ class: name });
 
@@ -247,10 +248,10 @@ const proseTheme = EditorView.theme({
   ".cm-placeholder": { color: "var(--text-faint)", fontStyle: "italic" },
 });
 
-export const proseExtensions = [
+/** What the editor does, whichever way the text is shown. */
+export const proseBehaviour = [
   markdown({ base: markdownLanguage }),
-  syntaxHighlighting(proseStyle),
-  proseBlocks,
+  formattingCommands,
   caretAnimation,
   EditorView.lineWrapping,
   proseTheme,
@@ -261,6 +262,18 @@ export const proseExtensions = [
     "aria-label": "Chapter text",
   }),
 ];
+
+/**
+ * How the markdown is shown: styled headings, emphasis, quotes and scene breaks.
+ * Decorations only, so leaving it out shows the literal characters without touching them.
+ */
+export const prosePresentation = [
+  syntaxHighlighting(proseStyle),
+  proseBlocks,
+  formattingMarks,
+];
+
+export const proseExtensions = [...proseBehaviour, ...prosePresentation];
 
 export const basicSetup = {
   lineNumbers: false,

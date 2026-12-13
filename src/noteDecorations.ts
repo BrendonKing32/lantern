@@ -59,6 +59,20 @@ export function noteDecorations(host: {
   add: () => void;
   changed: (text: string) => void;
 }): Extension {
+  const { core, marks } = noteExtensions(host);
+  return [core, marks];
+}
+
+/**
+ * `core` keeps the notes' places as the text changes; `marks` shows them (highlights,
+ * margin markers, clicking a highlight). Leaving `marks` out hides notes without losing them.
+ */
+export function noteExtensions(host: {
+  notes: () => readonly MarginNote[];
+  open: (id: string) => void;
+  add: () => void;
+  changed: (text: string) => void;
+}): { core: Extension; marks: Extension } {
   const field = StateField.define<NoteRanges>({
     create: (state) => noteRanges(state.doc, host.notes(), host.open),
     update(value, transaction) {
@@ -68,21 +82,10 @@ export function noteDecorations(host: {
       }
       return value;
     },
-    provide: (f) => EditorView.decorations.from(f, (value) => value.marks),
   });
-  return [
+  const core = [
     field,
-    gutter({ class: "cm-note-gutter", markers: (view) => view.state.field(field).markers }),
     keymap.of([{ key: "Mod-Alt-m", run: () => { host.add(); return true; } }]),
-    EditorView.domEventHandlers({
-      click(event) {
-        const element = event.target instanceof Element ? event.target.closest<HTMLElement>(".cm-note-highlight") : null;
-        const id = element?.dataset.noteId;
-        if (!id) return false;
-        host.open(id);
-        return true;
-      },
-    }),
     ViewPlugin.fromClass(class {
       private timer: ReturnType<typeof setTimeout> | undefined;
       update(update: import("@codemirror/view").ViewUpdate) {
@@ -97,4 +100,18 @@ export function noteDecorations(host: {
       destroy() { clearTimeout(this.timer); }
     }),
   ];
+  const marks = [
+    EditorView.decorations.from(field, (value) => value.marks),
+    gutter({ class: "cm-note-gutter", markers: (view) => view.state.field(field).markers }),
+    EditorView.domEventHandlers({
+      click(event) {
+        const element = event.target instanceof Element ? event.target.closest<HTMLElement>(".cm-note-highlight") : null;
+        const id = element?.dataset.noteId;
+        if (!id) return false;
+        host.open(id);
+        return true;
+      },
+    }),
+  ];
+  return { core, marks };
 }

@@ -1,4 +1,17 @@
-import type { BibleEntry, BibleKind, BookCheckEvent, Dialect, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, CaptureKind, Dialect, LetterKind, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
+
+/** What the writer chooses when recording a submission. */
+export interface SubmissionInput {
+  recipient_id: string;
+  sent_on: string;
+  reply_due?: string | null;
+  exclusive?: boolean;
+  milestone_id?: string | null;
+  sample?: string;
+  letter_ids?: string[];
+  follows_id?: string | null;
+  note?: string;
+}
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import * as schema from "./schemas";
@@ -47,8 +60,15 @@ async function errorFrom(res: Response): Promise<ApiError> {
   const data: unknown = await res.json().catch(() => null);
   const record = typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
   const message = typeof record?.error === "string" ? record.error : res.statusText || `Request failed (${res.status})`;
+  // The Worker refused because this device is locked: show the lock screen (see LockGate).
+  if (res.status === 403 && record?.code === LOCKED && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("lantern:locked"));
+  }
   return new ApiError(res.status, message, record);
 }
+
+/** What an ApiError's data.code says when this device is locked. */
+export const LOCKED = "locked";
 
 // A network failure (offline, or an expired Access session redirecting to the
 // login page) throws a TypeError from fetch; callers treat that as "offline".
@@ -83,10 +103,33 @@ async function requestVoid(method: string, path: string, body: unknown, opts: { 
 }
 
 export const api = {
+  lockStatus: () => request(schema.lockStatus, "GET", "/api/lock"),
+  unlock: (passcode: string) => request(schema.lockStatus, "POST", "/api/lock/unlock", { passcode }),
+  lockNow: (keepalive = false) => request(schema.lockStatus, "POST", "/api/lock/lock", {}, { keepalive }),
+  lockActive: () => request(schema.ok, "POST", "/api/lock/active", {}),
+  setLock: (input: { current?: string; passcode?: string; idle_minutes: number }) =>
+    request(schema.lockStatus, "PUT", "/api/lock", input),
+  clearLock: (current: string) => request(schema.lockStatus, "DELETE", "/api/lock", { current }),
   listProjects: () => request(array(schema.projectSummary), "GET", "/api/projects"),
   changelog: () => request(array(schema.changelogEntry), "GET", "/api/changelog"),
   createProject: (title: string) => request(schema.projectRef, "POST", "/api/projects", { title }),
+  importManuscript: (input: import("./import/request").ImportRequest) => request(schema.importResult, "POST", "/api/imports", input),
+  restoreNovel: (input: { importId: string; title: string; backup: import("../shared/restore").RestoreBackup }) =>
+    request(schema.importResult, "POST", "/api/restores", input),
   getProject: (id: string) => request(schema.projectDetail, "GET", `/api/projects/${id}`),
+  publication: (id: string) => request(schema.publication, "GET", `/api/projects/${id}/publication`),
+  savePublication: (id: string, value: Publication) =>
+    request(schema.publication, "PUT", `/api/projects/${id}/publication`, value),
+  publicationCover: async (id: string): Promise<{ bytes: Uint8Array; type: "image/jpeg" | "image/png" }> => {
+    const res = await fetch(`/api/attachments/${id}`, { credentials: "same-origin" });
+    if (!res.ok) throw await errorFrom(res);
+    const type = res.headers.get("content-type")?.split(";")[0];
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, i) => bytes[i] === byte);
+    if ((type === "image/jpeg" && jpeg) || (type === "image/png" && png)) return { bytes, type };
+    throw new Error("The cover could not be read as a JPEG or PNG. Choose another cover and try again.");
+  },
   milestones: (id: string) => request(array(schema.milestone), "GET", `/api/projects/${id}/milestones`),
   milestoneChapters: (id: string) => request(array(schema.milestoneChapter), "GET", `/api/milestones/${id}/chapters`),
   milestoneChapter: (id: string, chapterId: string) =>
@@ -101,6 +144,79 @@ export const api = {
     request(schema.projectArchived, "PATCH", `/api/projects/${id}`, { archived }),
   deleteProject: (id: string) => request(schema.ok, "DELETE", `/api/projects/${id}`),
   bible: (projectId: string) => request(array(schema.bibleEntry), "GET", `/api/projects/${projectId}/bible`),
+  /** Quick capture: one request makes the whole note or card; the same captureId and text again returns it. */
+  capture: (projectId: string, input: { captureId: string; kind: CaptureKind; title: string; text: string }) =>
+    request(schema.captureResult, "POST", `/api/projects/${projectId}/captures`, input),
+  listAttachments: (projectId: string) =>
+    request(array(schema.attachment), "GET", `/api/projects/${projectId}/attachments`),
+  attachmentUsage: () => request(schema.attachmentUsage, "GET", "/api/attachments/usage"),
+  uploadAttachment: async (
+    projectId: string,
+    owner: { entry_id?: string; scene_id?: string },
+    file: File,
+    thumb?: Blob,
+    size?: { width: number; height: number },
+    caption?: string,
+  ): Promise<Attachment> => {
+    const form = new FormData();
+    form.append("file", file);
+    if (thumb) form.append("thumb", thumb);
+    if (owner.entry_id) form.append("entry_id", owner.entry_id);
+    if (owner.scene_id) form.append("scene_id", owner.scene_id);
+    if (size) {
+      form.append("width", String(size.width));
+      form.append("height", String(size.height));
+    }
+    if (caption !== undefined) form.append("caption", caption);
+    const res = await fetch(`/api/projects/${projectId}/attachments`, {
+      method: "POST",
+      credentials: "same-origin",
+      body: form,
+    });
+    if (!res.ok) throw await errorFrom(res);
+    return parse(res.status, await res.text(), schema.attachment);
+  },
+  updateAttachment: (id: string, caption: string) =>
+    request(schema.attachment, "PATCH", `/api/attachments/${id}`, { caption }),
+  reorderAttachments: (owner: { entry_id?: string; scene_id?: string }, ids: string[]) =>
+    request(schema.ok, "PUT", "/api/attachments/order", { ...owner, ids }),
+  deleteAttachment: (id: string) => request(schema.ok, "DELETE", `/api/attachments/${id}`),
+  submissions: (projectId: string) => request(array(schema.submission), "GET", `/api/projects/${projectId}/submissions`),
+  checkSubmission: (projectId: string, input: SubmissionInput) =>
+    request(schema.submissionWarnings, "POST", `/api/projects/${projectId}/submissions?check=1`, input),
+  createSubmission: (projectId: string, input: SubmissionInput) =>
+    request(schema.recordedSubmission, "POST", `/api/projects/${projectId}/submissions`, input),
+  updateSubmission: (id: string, patch: { sent_on?: string; reply_due?: string | null; exclusive?: boolean; sample?: string; note?: string }) =>
+    request(schema.submission, "PATCH", `/api/submissions/${id}`, patch),
+  deleteSubmission: (id: string) => request(schema.ok, "DELETE", `/api/submissions/${id}`),
+  addReply: (id: string, reply: { kind: ReplyKind; on_day: string; note?: string; reply_due?: string | null }) =>
+    request(schema.submission, "POST", `/api/submissions/${id}/replies`, reply),
+  deleteReply: (id: string) => request(schema.submission, "DELETE", `/api/replies/${id}`),
+  backupStatus: () => request(schema.backupStatus, "GET", "/api/backups/status"),
+  submissionsDue: (today: string) => request(array(schema.submissionsDue), "GET", `/api/submissions/due?today=${encodeURIComponent(today)}`),
+  letters: (projectId: string) => request(array(schema.letter), "GET", `/api/projects/${projectId}/letters`),
+  letter: (id: string) => request(schema.letterWithContent, "GET", `/api/letters/${id}`),
+  createLetter: (projectId: string, kind: LetterKind, name: string) =>
+    request(schema.letter, "POST", `/api/projects/${projectId}/letters`, { kind, name }),
+  updateLetter: (id: string, patch: { name?: string; position?: number }) =>
+    request(schema.letter, "PATCH", `/api/letters/${id}`, patch),
+  saveLetter: (id: string, content: string, baseVersion: number, snapshot?: "restore" | "conflict") =>
+    request(schema.letter, "PUT", `/api/letters/${id}/text`, { content, base_version: baseVersion, ...(snapshot ? { snapshot } : {}) }),
+  deleteLetter: (id: string) => request(schema.ok, "DELETE", `/api/letters/${id}`),
+  letterHistory: (id: string) => request(array(schema.snapshot), "GET", `/api/letters/${id}/history`),
+  letterSnapshot: (id: string, snapshotId: string) =>
+    request(schema.snapshotWithContent, "GET", `/api/letters/${id}/history/${snapshotId}`),
+  recipients: (projectId: string) => request(array(schema.recipient), "GET", `/api/projects/${projectId}/recipients`),
+  createRecipient: (projectId: string, fields: Partial<RecipientFields> & { name: string }) =>
+    request(schema.recipient, "POST", `/api/projects/${projectId}/recipients`, fields),
+  updateRecipient: (id: string, patch: Partial<RecipientFields>) =>
+    request(schema.recipient, "PATCH", `/api/recipients/${id}`, patch),
+  reorderRecipients: (projectId: string, ids: string[]) =>
+    request(schema.ok, "PUT", `/api/projects/${projectId}/recipients/order`, { ids }),
+  deleteRecipient: (id: string) => request(schema.ok, "DELETE", `/api/recipients/${id}`),
+  copyRecipients: (projectId: string, fromProjectId: string, ids: string[]) =>
+    request(array(schema.recipient), "POST", `/api/projects/${projectId}/recipients/copy`, { from_project_id: fromProjectId, ids }),
+  bookStructure: (projectId: string) => request(schema.bookStructure, "GET", `/api/projects/${projectId}/structure`),
   createEntry: (projectId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.bibleEntry, "POST", `/api/projects/${projectId}/bible`, entry),
   updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>
@@ -108,6 +224,8 @@ export const api = {
   deleteEntry: (id: string) => request(schema.ok, "DELETE", `/api/bible/${id}`),
   checkChapter: (chapterId: string, content: string) =>
     request(schema.checkResult, "POST", `/api/chapters/${chapterId}/check`, { content }),
+  lastChapterCheck: (chapterId: string) =>
+    request(nullable(schema.checkResult), "GET", `/api/chapters/${chapterId}/check`),
   draftBibleEntry: (chapterId: string, content: string, quote: string) =>
     request(schema.bibleEntryDraft, "POST", `/api/chapters/${chapterId}/draft-entry`, { content, quote }),
   lastBookCheck: (projectId: string) =>
@@ -117,6 +235,10 @@ export const api = {
   stats: () => request(schema.stats, "GET", `/api/stats?today=${localDay()}`),
   projectAnalytics: (projectId: string) =>
     request(schema.projectAnalytics, "GET", `/api/projects/${projectId}/analytics?today=${localDay()}`),
+  revisionPass: (projectId: string) =>
+    request(schema.revisionPass, "GET", `/api/projects/${projectId}/revision-pass`),
+  updateRevisionFinding: (projectId: string, checkId: string, findingIndex: number, done: boolean) =>
+    request(schema.ok, "PATCH", `/api/projects/${projectId}/revision-pass/${checkId}`, { finding_index: findingIndex, done }),
   setGoal: (dailyGoal: number | null) => request(schema.goal, "PUT", "/api/goal", { daily_goal: dailyGoal }),
   setStreakRevision: (enabled: boolean) => request(schema.streakRevision, "PUT", "/api/streak-revision", { streak_counts_revision: enabled }),
   setTarget: (projectId: string, words: number | null, date: string | null) =>
@@ -145,6 +267,8 @@ export const api = {
   renameAct: (id: string, title: string) => request(schema.act, "PATCH", `/api/acts/${id}`, { title }),
   deleteAct: (id: string) => request(schema.outline, "DELETE", `/api/acts/${id}`),
   getChapter: (id: string) => request(schema.chapterWithContent, "GET", `/api/chapters/${id}`),
+  /** The chapter's version without its text, so an open editor downloads the text only when it changed. */
+  chapterVersion: (id: string) => request(schema.chapterVersion, "GET", `/api/chapters/${id}/version`),
   /** `snapshot` asks the server to keep the text being replaced in history. */
   saveChapter: (
     id: string,
@@ -179,11 +303,13 @@ export const api = {
   updateChapter: (id: string, patch: { title?: string; synopsis?: string; revision_status?: import("../shared/types").ChapterRevisionStatus }) =>
     request(schema.chapterMeta, "PATCH", `/api/chapters/${id}`, patch),
   scenes: (projectId: string) => request(schema.sceneListing, "GET", `/api/projects/${projectId}/scenes`),
+  /** One chapter's scene labels with the exact text and version they match (docs/design/performance.md, Step 2). */
+  sceneLabels: (chapterId: string) => request(schema.chapterSceneLabels, "GET", `/api/chapters/${chapterId}/scene-labels`),
   createScene: (projectId: string, chapterId: string | null) =>
     request(schema.sceneMeta, "POST", `/api/projects/${projectId}/scenes`, { chapterId }),
   updateScene: (
     id: string,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => request(schema.sceneMeta, "PATCH", `/api/scenes/${id}`, patch),
@@ -260,6 +386,9 @@ export const api = {
   postPassageComment: (token: string, input: TextAnchor & { chapterId: string; displayName: string; body: string }) =>
     request(schema.ok, "POST", `/api/share/${encodeURIComponent(token)}/passages`, input),
 };
+
+export const attachmentUrl = (id: string) => `/api/attachments/${encodeURIComponent(id)}`;
+export const attachmentThumbUrl = (id: string) => `${attachmentUrl(id)}/thumb`;
 
 export function describeError(e: unknown): string {
   if (e instanceof ApiError) {

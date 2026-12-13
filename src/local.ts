@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
 export interface Draft {
@@ -31,7 +31,9 @@ export function draftToSave(draft: Draft): Draft {
 }
 
 const DB_NAME = "lantern";
-const DB_VERSION = 1;
+// 2: the chapters store gains an index over (project id, version), to read a novel's versions without its text.
+const DB_VERSION = 2;
+const CHAPTER_VERSIONS_INDEX = "project_version";
 const LEGACY_PREFIX = "lantern:draft:";
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
@@ -54,11 +56,17 @@ function open(): Promise<IDBDatabase | null> {
       settled = true;
       resolve(db);
     };
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (event) => {
       const db = req.result;
-      db.createObjectStore("drafts", { keyPath: "chapterId" });
-      db.createObjectStore("chapters", { keyPath: "id" });
-      db.createObjectStore("cache");
+      // Each step runs once, from the version this device last opened; existing records are kept.
+      if (event.oldVersion < 1) {
+        db.createObjectStore("drafts", { keyPath: "chapterId" });
+        db.createObjectStore("chapters", { keyPath: "id" });
+        db.createObjectStore("cache");
+      }
+      if (event.oldVersion < 2) {
+        req.transaction!.objectStore("chapters").createIndex(CHAPTER_VERSIONS_INDEX, ["project_id", "version"]);
+      }
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -314,10 +322,23 @@ export const chapters = {
     chapterFloors.set(chapter.id, chapter.version);
     return chapters.write(chapter);
   },
-  /** Which chapters (id → version) are already stored, to skip re-downloading them. */
-  versions: async () => {
-    const all = (await run<ChapterWithContent[]>("chapters", "readonly", (s) => s.getAll())) ?? [];
-    return new Map(all.map((c) => [c.id, c.version]));
+  /**
+   * Which of one novel's chapters (id → version) are already stored, to skip re-downloading them.
+   * A key cursor over the index reads each record's key, never its text.
+   */
+  versions: async (projectId: string) => {
+    const found = new Map<string, number>();
+    await run("chapters", "readonly", (s) => {
+      const range = IDBKeyRange.bound([projectId, -Infinity], [projectId, Infinity]);
+      const request = s.index(CHAPTER_VERSIONS_INDEX).openKeyCursor(range);
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        found.set(cursor.primaryKey as string, (cursor.key as [string, number])[1]);
+        cursor.continue();
+      };
+    });
+    return found;
   },
 };
 
@@ -343,4 +364,26 @@ export const cache = {
   bible: (projectId: string) =>
     run<BibleEntry[]>("cache", "readonly", (s) => s.get(`bible:${projectId}`)).then((v) => v ?? null),
   setBible: (projectId: string, list: BibleEntry[]) => run("cache", "readwrite", (s) => s.put(list, `bible:${projectId}`)),
+  attachments: (projectId: string) =>
+    run<Attachment[]>("cache", "readonly", (s) => s.get(`attachments:${projectId}`)).then((v) => v ?? null),
+  setAttachments: (projectId: string, list: Attachment[]) =>
+    run("cache", "readwrite", (s) => s.put(list, `attachments:${projectId}`)),
+  submissions: (projectId: string) =>
+    run<Submission[]>("cache", "readonly", (s) => s.get(`submissions:${projectId}`)).then((v) => v ?? null),
+  setSubmissions: (projectId: string, list: Submission[]) => run("cache", "readwrite", (s) => s.put(list, `submissions:${projectId}`)),
+  letters: (projectId: string) =>
+    run<Letter[]>("cache", "readonly", (s) => s.get(`letters:${projectId}`)).then((v) => v ?? null),
+  setLetters: (projectId: string, list: Letter[]) => run("cache", "readwrite", (s) => s.put(list, `letters:${projectId}`)),
+  letter: (id: string) =>
+    run<LetterWithContent>("cache", "readonly", (s) => s.get(`letter:${id}`)).then((v) => v ?? null),
+  setLetter: (letter: LetterWithContent) => run("cache", "readwrite", (s) => s.put(letter, `letter:${letter.id}`)),
+  recipients: (projectId: string) =>
+    run<Recipient[]>("cache", "readonly", (s) => s.get(`recipients:${projectId}`)).then((v) => v ?? null),
+  setRecipients: (projectId: string, list: Recipient[]) =>
+    run("cache", "readwrite", (s) => s.put(list, `recipients:${projectId}`)),
+  scenes: (projectId: string) =>
+    run<SceneListing>("cache", "readonly", (s) => s.get(`scenes:${projectId}`)).then((v) => v ?? null),
+  setScenes: (projectId: string, list: SceneListing) => run("cache", "readwrite", (s) => s.put(list, `scenes:${projectId}`)),
+  /** Drop a novel's saved Story Guide or scene list, so an offline read can't show an older one as current. */
+  forgetList: (kind: "bible" | "scenes", projectId: string) => run("cache", "readwrite", (s) => s.delete(`${kind}:${projectId}`)),
 };

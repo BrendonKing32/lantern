@@ -64,6 +64,11 @@ MCP_REDIRECT_URIS = ""
 [triggers]
 crons = ["17 3 * * *"]
 
+# Keep the Worker's logs in the Cloudflare dashboard, so a failed
+# nightly backup ("scheduled backup failed") can be found and alerted on.
+[observability]
+enabled = true
+
 # Workers Builds runs `wrangler preview` for pull request branches, which needs this block.
 # Empty on purpose: Previews don't inherit the bindings above, so a Preview can't touch
 # the real manuscripts, database or backups (its API calls won't work, but the UI builds).

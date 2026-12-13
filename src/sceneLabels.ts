@@ -1,19 +1,46 @@
 import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type Command, type DecorationSet } from "@codemirror/view";
-import { matchScenes, splitScenes, usualBreak, type MatchCard } from "../shared/scenes";
+import { matchScenes, splitScenes, usualBreak, type MatchCard, type Passage } from "../shared/scenes";
 import type { SceneMeta } from "../shared/types";
 
+/** The text, version and title a chapter's scene labels were matched against, with that chapter's cards (Step 2 of docs/design/performance.md). */
+export interface LabelSnapshot {
+  chapterId: string;
+  title: string;
+  version: number;
+  baseline: string;
+  scenes: SceneMeta[];
+}
+
 export interface SceneLabelSnapshot {
+  chapterId: string;
+  /** The chapter version baselineText was read at; with chapterId, it identifies the baseline. */
+  baselineVersion: number;
   /** Saved chapter text corresponding to the cards' passage_index values. */
   baselineText: string;
+  /** The title baselineText was read with, not the live title. */
   chapterTitle: string;
   /** Cards for this chapter, from the same listing as baselineText. */
   cards: readonly SceneMeta[];
 }
 
+/**
+ * What one editor keeps between label refreshes: the baseline's passages and the anchors of the
+ * cards matched to them. One entry; never a copy of the text. See createSceneLabelCache.
+ */
+export interface SceneLabelCache {
+  entry: { key: string; baseline: Passage[]; matchCards: MatchCard[] } | null;
+}
+
+export function createSceneLabelCache(): SceneLabelCache {
+  return { entry: null };
+}
+
 export interface SceneLabelHost {
   snapshot: () => SceneLabelSnapshot;
   open: (card: SceneMeta) => void;
+  /** Kept by the editor, so refreshes of the same snapshot don't split the baseline again. */
+  cache?: SceneLabelCache;
 }
 
 export interface SceneLabel {
@@ -45,9 +72,35 @@ export function setSceneLabelsEnabled(on: boolean): void {
  * The API omits stored anchors. Reconstruct them from the saved text, never
  * the edited document; a stale or mismatched baseline cannot identify cards.
  */
-export function computeSceneLabels(text: string, snapshot: SceneLabelSnapshot): SceneLabel[] {
-  const baseline = splitScenes(snapshot.baselineText, snapshot.chapterTitle);
+export function computeSceneLabels(text: string, snapshot: SceneLabelSnapshot, cache?: SceneLabelCache): SceneLabel[] {
+  const { matchCards } = baselineMatch(snapshot, cache);
+  // The edited text is the real document: split it every time.
   const passages = splitScenes(text, snapshot.chapterTitle);
+  const matches = matchScenes(passages, matchCards);
+  const cardsById = new Map(snapshot.cards.map((card) => [card.id, card] as const));
+  // Look cards up in this snapshot, so a renamed card shows its new title.
+  const byIndex = new Map([...matches.pairs].map(([id, index]) => [index, cardsById.get(id)!] as const));
+  return passages.map((passage) => {
+    const card = byIndex.get(passage.index) ?? null;
+    return {
+      from: passage.index === 0 ? 0 : passage.start,
+      text: card?.title ?? `Scene ${passage.index + 1} · no card`,
+      card,
+    };
+  });
+}
+
+/**
+ * The baseline's passages and the anchors of the cards matched to them. With a cache, reused while
+ * the chapter, baseline version, title and the cards' ids, positions and passage indexes are the same.
+ */
+function baselineMatch(snapshot: SceneLabelSnapshot, cache?: SceneLabelCache) {
+  const key = JSON.stringify([
+    snapshot.chapterId, snapshot.baselineVersion, snapshot.chapterTitle,
+    snapshot.cards.filter((card) => card.in_text).map((card) => [card.id, card.position, card.passage_index]),
+  ]);
+  if (cache?.entry?.key === key) return cache.entry;
+  const baseline = splitScenes(snapshot.baselineText, snapshot.chapterTitle);
   const indexCounts = new Map<number, number>();
   for (const card of snapshot.cards) {
     if (card.in_text && card.passage_index !== null) {
@@ -69,18 +122,9 @@ export function computeSceneLabels(text: string, snapshot: SceneLabelSnapshot): 
       anchor_tail: passage.tail,
     };
   });
-  const matches = matchScenes(passages, matchCards);
-  const byIndex = new Map([...matches.pairs].map(([id, index]) =>
-    [index, eligible.find((card) => card.id === id)!] as const,
-  ));
-  return passages.map((passage) => {
-    const card = byIndex.get(passage.index) ?? null;
-    return {
-      from: passage.index === 0 ? 0 : passage.start,
-      text: card?.title ?? `Scene ${passage.index + 1} · no card`,
-      card,
-    };
-  });
+  const entry = { key, baseline, matchCards };
+  if (cache) cache.entry = entry;
+  return entry;
 }
 
 class SceneLabelWidget extends WidgetType {
@@ -111,7 +155,7 @@ export const sceneLabelsChanged = StateEffect.define<null>();
 const replaceLabels = StateEffect.define<DecorationSet>();
 
 function decorations(text: string, host: SceneLabelHost): DecorationSet {
-  return Decoration.set(computeSceneLabels(text, host.snapshot()).map((label) =>
+  return Decoration.set(computeSceneLabels(text, host.snapshot(), host.cache).map((label) =>
     Decoration.widget({ widget: new SceneLabelWidget(label, host.open), block: true, side: -1 }).range(label.from),
   ));
 }

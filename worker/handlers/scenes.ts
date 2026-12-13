@@ -1,13 +1,15 @@
+import { parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, splitScenes, takePassage } from "../../shared/scenes";
-import type { SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { ChapterMeta, ChapterSceneLabels, SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { countWords } from "../../shared/wordcount";
-import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, json, newId, now, type Handler } from "../http";
 import { afterChapterWrite, matchCards, type SceneSyncRow } from "../sceneSync";
 import { writeChapter } from "./chapters";
 import { snapshotBeforeSave } from "./history";
+import { deleteAttachmentObjects } from "./attachments";
 
 // Scene cards belong to a novel. A chapter is optional: a scene with no
 // chapter is "unassigned" and can be placed in (or taken out of) a chapter
@@ -15,7 +17,23 @@ import { snapshotBeforeSave } from "./history";
 // unassigned scenes).
 
 const SCENE_COLS =
-  "id, project_id, chapter_id, title, summary, pov, location, status, position, created_at, updated_at, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed";
+  "id, project_id, chapter_id, title, summary, pov, location, status, position, created_at, updated_at, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed, " +
+  "story_time, story_duration, story_kind, story_at, story_precision, story_minutes, characters";
+
+/** A story time and duration as typed, with how Lantern reads them (shared/storyTime.ts). */
+function storyFields(time: string, duration: string) {
+  const parsed = parseStoryTime(time);
+  return {
+    story_time: time, story_duration: duration,
+    story_kind: parsed?.kind ?? null, story_at: parsed?.at ?? null, story_precision: parsed?.precision ?? null,
+    story_minutes: parseDuration(duration),
+  };
+}
+
+function storyText(value: unknown, name: string): string {
+  if (typeof value !== "string") throw new HttpError(400, `${name} must be text`);
+  return value.trim().slice(0, 80);
+}
 
 type SceneRow = Omit<SceneMeta, "in_text" | "unconfirmed" | "excerpt" | "passage_index" | "merged_into"> &
   Omit<SceneSyncRow, "chapter_id"> & { chapter_id: string | null };
@@ -59,20 +77,52 @@ async function chapterIn(env: Env, projectId: string, chapterId: unknown): Promi
   return chapter.id;
 }
 
+type SceneChapterRow = ChapterMeta & { scenes_version: number; moving_until: string | null };
+
+/** One chapter read for scene matching: a paired read, synced first when its scene list is behind. */
+async function readSceneChapter(env: Env, { scenes_version, moving_until, ...row }: SceneChapterRow) {
+  const { row: chapter, text, textVersion } = await readChapter(env, row);
+  const locked = !!moving_until && moving_until > now();
+  const stale = scenes_version < chapter.version;
+  if (!locked && stale && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
+  return { chapter, text: normalizeText(text), textVersion, passages: splitScenes(text, chapter.title), stale, locked };
+}
+
+type SceneChapter = Awaited<ReturnType<typeof readSceneChapter>>;
+
+/** Match one chapter's cards to its passages: which passage each card labels, what merged, and passages with no card. */
+function matchChapterScenes({ chapter, text, passages }: SceneChapter, cards: SceneRow[]) {
+  const passagesByScene = new Map<string, { index: number; excerpt: string }>();
+  const mergedInto = new Map<string, string>();
+  const placeholders: ScenePlaceholder[] = [];
+  const matched = matchScenes(passages, matchCards(cards as SceneSyncRow[]));
+  for (const [id, index] of matched.pairs) passagesByScene.set(id, passages[index]);
+  for (const row of cards) {
+    if (row.in_text || !row.unlinked_at || Date.now() - Date.parse(row.unlinked_at) >= 86400000) continue;
+    const previous = cards.filter((card) => card.position < row.position && matched.pairs.has(card.id))
+      .sort((a, b) => b.position - a.position)[0];
+    if (!previous) continue;
+    const passage = passages[matched.pairs.get(previous.id)!];
+    const prose = normalizeAnchor(text.slice(passage.start, passage.end));
+    if ((row.anchor_head && prose.includes(row.anchor_head)) || (row.anchor_tail && prose.includes(row.anchor_tail))) {
+      mergedInto.set(row.id, previous.title);
+    }
+  }
+  for (const index of matched.placeholders) {
+    placeholders.push({ chapter_id: chapter.id, passage_index: index, words: passages[index].words, excerpt: passages[index].excerpt });
+  }
+  return { passagesByScene, mergedInto, placeholders };
+}
+
 export async function sceneListing(env: Env, projectId: string) {
   await requireProject(env, projectId);
-  const chapterIds = await env.DB.prepare(
-    "SELECT id, scenes_version, version, moving_until FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position",
-  ).bind(projectId).all<{ id: string; scenes_version: number; version: number; moving_until: string | null }>();
-  const chapters = await Promise.all(chapterIds.results.map(async (state) => {
-    const chapter = await reconcileChapter(env, await getChapterRow(env, state.id));
-    const object = await env.BUCKET.get(chapterKey(projectId, state.id));
-    const text = object ? await object.text() : "";
-    const textVersion = chapterTextVersion(object, chapter.version);
-    const locked = !!state.moving_until && state.moving_until > now();
-    if (!locked && state.scenes_version < chapter.version && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
-    return { chapter, text: normalizeText(text), textVersion, passages: splitScenes(text, chapter.title), stale: state.scenes_version < chapter.version, locked };
-  }));
+  // One query for every chapter row; requireProject has already checked the novel exists.
+  const rows = await env.DB.prepare(
+    `SELECT ${CHAPTER_COLS}, scenes_version, moving_until FROM chapters
+      WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
+  ).bind(projectId).all<SceneChapterRow>();
+  const chapters = await Promise.all(rows.results.map((row) => readSceneChapter(env, row)));
+  // A card pasted from one chapter into another is unlinked from its source first.
   if (chapters.some((chapter) => chapter.stale)) {
     for (const { chapter, text, textVersion, locked } of chapters) {
       if (!locked && textVersion !== null) await afterChapterWrite(env, chapter, text, textVersion);
@@ -89,28 +139,41 @@ export async function sceneListing(env: Env, projectId: string) {
   const passagesByScene = new Map<string, { index: number; excerpt: string }>();
   const mergedInto = new Map<string, string>();
   const placeholders: ScenePlaceholder[] = [];
-  for (const { chapter, text, passages } of chapters) {
-    const cards = results.filter((row) => row.chapter_id === chapter.id);
-    const matched = matchScenes(passages, matchCards(cards as SceneSyncRow[]));
-    for (const [id, index] of matched.pairs) passagesByScene.set(id, passages[index]);
-    for (const row of cards) {
-      if (row.in_text || !row.unlinked_at || Date.now() - Date.parse(row.unlinked_at) >= 86400000) continue;
-      const previous = cards.filter((card) => card.position < row.position && matched.pairs.has(card.id))
-        .sort((a, b) => b.position - a.position)[0];
-      if (!previous) continue;
-      const passage = passages[matched.pairs.get(previous.id)!];
-      const prose = normalizeAnchor(text.slice(passage.start, passage.end));
-      if ((row.anchor_head && prose.includes(row.anchor_head)) || (row.anchor_tail && prose.includes(row.anchor_tail))) {
-        mergedInto.set(row.id, previous.title);
-      }
-    }
-    for (const index of matched.placeholders) {
-      placeholders.push({ chapter_id: chapter.id, passage_index: index, words: passages[index].words, excerpt: passages[index].excerpt });
-    }
+  for (const chapter of chapters) {
+    const matched = matchChapterScenes(chapter, results.filter((row) => row.chapter_id === chapter.chapter.id));
+    for (const [id, passage] of matched.passagesByScene) passagesByScene.set(id, passage);
+    for (const [id, title] of matched.mergedInto) mergedInto.set(id, title);
+    placeholders.push(...matched.placeholders);
   }
   const listing: SceneListing = { scenes: results.map((row) => sceneMeta(row, passagesByScene.get(row.id), mergedInto.get(row.id))), placeholders };
   return { listing, chapters };
 }
+
+/**
+ * GET /api/chapters/:id/scene-labels — what the editor needs to label one chapter's scenes, without
+ * reading the rest of the novel. A card pasted in from a chapter not yet synced is adopted on a later
+ * sync of either chapter (docs/design/performance.md, Step 2).
+ */
+export const chapterSceneLabels: Handler = async (_req, env, p) => {
+  const row = await env.DB.prepare(
+    `SELECT ${CHAPTER_COLS}, scenes_version, moving_until FROM chapters
+      WHERE id = ? AND deleted_at IS NULL
+        AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`,
+  ).bind(p.id).first<SceneChapterRow>();
+  if (!row) throw new HttpError(404, "Chapter not found");
+  const chapter = await readSceneChapter(env, row);
+  const { results: cards } = await env.DB.prepare(
+    `SELECT ${SCENE_COLS} FROM scenes WHERE chapter_id = ? AND ${VISIBLE} ORDER BY position`,
+  ).bind(row.id).all<SceneRow>();
+  const { passagesByScene, mergedInto, placeholders } = matchChapterScenes(chapter, cards);
+  const labels: ChapterSceneLabels = {
+    chapter: { id: chapter.chapter.id, title: chapter.chapter.title, version: chapter.chapter.version },
+    text: chapter.text,
+    scenes: cards.map((card) => sceneMeta(card, passagesByScene.get(card.id), mergedInto.get(card.id))),
+    placeholders,
+  };
+  return json(labels);
+};
 
 export const listScenes: Handler = async (_req, env, p) => {
   const { listing } = await sceneListing(env, p.id);
@@ -128,6 +191,7 @@ async function insertScene(env: Env, projectId: string, chapterId: string | null
     summary: "",
     pov: "",
     location: "",
+    characters: "",
     status: "planned",
     position: await nextPosition(env, projectId, chapterId),
     in_text: false,
@@ -137,6 +201,7 @@ async function insertScene(env: Env, projectId: string, chapterId: string | null
     unconfirmed: false,
     unlinked_at: null,
     merged_into: null,
+    ...storyFields("", ""),
     created_at: ts,
     updated_at: ts,
   };
@@ -163,7 +228,7 @@ async function insertScene(env: Env, projectId: string, chapterId: string | null
 export const createProjectScene: Handler = async (req, env, p) => {
   await requireProject(env, p.id);
   // The body is optional: no body makes an unassigned scene.
-  const b = ((await body<{ chapterId?: unknown } | null>(req).catch(() => null)) ?? {}) as { chapterId?: unknown };
+  const b = req.body === null ? {} : await body<{ chapterId?: unknown }>(req);
   const chapterId = b.chapterId === undefined ? null : await chapterIn(env, p.id, b.chapterId);
   return json(await insertScene(env, p.id, chapterId), 201);
 };
@@ -177,12 +242,17 @@ export const createScene: Handler = async (_req, env, p) => {
 export const updateScene: Handler = async (req, env, p) => {
   const scene = await getSceneRow(env, p.id);
   const b = await body<{
-    title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; status?: unknown; chapter_id?: unknown;
-    link?: unknown; unlink?: unknown; confirm?: unknown;
+    title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; characters?: unknown; status?: unknown; chapter_id?: unknown;
+    link?: unknown; unlink?: unknown; confirm?: unknown; story_time?: unknown; story_duration?: unknown;
   }>(req);
+  const storyTime = b.story_time === undefined ? scene.story_time : storyText(b.story_time, "story_time");
+  const storyDuration = b.story_duration === undefined ? scene.story_duration : storyText(b.story_duration, "story_duration");
   for (const field of ["title", "summary", "pov", "location"] as const) {
     if (b[field] !== undefined && typeof b[field] !== "string") {
       throw new HttpError(400, `${field} must be a string`);
+    }
+    if (b.characters !== undefined && (typeof b.characters !== "string" || b.characters.length > 1000)) {
+      throw new HttpError(400, "Enter character names separated by commas, up to 1,000 characters.");
     }
   }
   if (b.status !== undefined && b.status !== "planned" && b.status !== "drafted" && b.status !== "revising" && b.status !== "done") {
@@ -212,6 +282,11 @@ export const updateScene: Handler = async (req, env, p) => {
     const text = object ? await object.text() : "";
     const textVersion = chapterTextVersion(object, chapter.version);
     if (textVersion !== chapter.version) throw new HttpError(409, "Chapter is changing; reload and try again");
+    // A caller that names the chapter version it saw (the connector) links only against that text.
+    const seen = (b.link as { base_version?: unknown }).base_version;
+    if (seen !== undefined && seen !== chapter.version) {
+      throw new HttpError(409, "The chapter has changed since you read it", { code: "chapter_changed", version: chapter.version });
+    }
     const state = await env.DB.prepare("SELECT scenes_version FROM chapters WHERE id = ?")
       .bind(chapter.id).first<{ scenes_version: number }>();
     if (state && state.scenes_version < chapter.version) await afterChapterWrite(env, chapter, text, textVersion);
@@ -245,6 +320,7 @@ export const updateScene: Handler = async (req, env, p) => {
     summary: typeof b.summary === "string" ? b.summary.slice(0, 2000) : scene.summary,
     pov: typeof b.pov === "string" ? b.pov.slice(0, 120) : scene.pov,
     location: typeof b.location === "string" ? b.location.slice(0, 120) : scene.location,
+    characters: typeof b.characters === "string" ? b.characters.trim() : scene.characters,
     chapter_id: chapterId,
     // A scene placed in another chapter (or unassigned) goes to the end of its new group.
     position: moved ? await nextPosition(env, scene.project_id, chapterId) : scene.position,
@@ -254,6 +330,8 @@ export const updateScene: Handler = async (req, env, p) => {
     unlinked_at: linkedPassage || b.unlink ? null : scene.unlinked_at,
     unconfirmed: linkedPassage || b.confirm || b.unlink ? false : !!scene.unconfirmed,
     status: linkedPassage && scene.status === "planned" ? "drafted" : b.status === undefined ? scene.status : b.status,
+    // The parsed values are always written with the text they come from.
+    ...storyFields(storyTime, storyDuration),
   };
   const fields: string[] = [];
   const values: (string | number | null)[] = [];
@@ -262,6 +340,10 @@ export const updateScene: Handler = async (req, env, p) => {
   if (b.summary !== undefined) field("summary", updated.summary);
   if (b.pov !== undefined) field("pov", updated.pov);
   if (b.location !== undefined) field("location", updated.location);
+  if (b.characters !== undefined) field("characters", updated.characters);
+  if (b.story_time !== undefined || b.story_duration !== undefined) {
+    for (const name of ["story_time", "story_duration", "story_kind", "story_at", "story_precision", "story_minutes"] as const) field(name, updated[name]);
+  }
   if (b.status !== undefined || linkedPassage) field("status", updated.status);
   if (moved) field("chapter_id", updated.chapter_id);
   if (moved || linkedPassage) field("position", updated.position);
@@ -318,16 +400,25 @@ export const updateScene: Handler = async (req, env, p) => {
 export const deleteScene: Handler = async (_req, env, p) => {
   const scene = await getSceneRow(env, p.id);
   if (scene.chapter_id) await assertChapterUnlocked(env, scene.chapter_id);
+  const { results: attachments } = await env.DB.prepare(
+    "SELECT id, project_id FROM attachments WHERE scene_id = ?",
+  ).bind(scene.id).all<{ id: string; project_id: string }>();
   const result = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM attachments WHERE scene_id = ? AND EXISTS (
+      SELECT 1 FROM scenes WHERE id = ? AND chapter_id IS ? AND
+        (chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters WHERE id = scenes.chapter_id
+          AND (moving_until IS NULL OR moving_until <= ?))))`)
+      .bind(scene.id, scene.id, scene.chapter_id, now()),
     env.DB.prepare(`DELETE FROM scenes WHERE id = ? AND chapter_id IS ? AND
       (chapter_id IS NULL OR EXISTS (SELECT 1 FROM chapters WHERE id = scenes.chapter_id
         AND (moving_until IS NULL OR moving_until <= ?)))`).bind(scene.id, scene.chapter_id, now()),
     env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(now(), scene.project_id),
   ]);
-  if (!result[0].meta.changes) {
+  if (!result[1].meta.changes) {
     if (scene.chapter_id) await assertChapterUnlocked(env, scene.chapter_id);
     throw new HttpError(409, sceneListError);
   }
+  await deleteAttachmentObjects(env, attachments);
   return json({ ok: true });
 };
 
@@ -666,14 +757,12 @@ export const arrangeScenes: Handler = async (req, env, p) => {
   }
   const baseVersion = b.baseVersion as number;
   const ids = b.sceneIds as string[];
-  const chapter = await reconcileChapter(env, await getChapterRow(env, p.id));
+  const { row: chapter, text, textVersion } = await readChapter(env, await getChapterRow(env, p.id));
   await assertChapterUnlocked(env, chapter.id);
   if (chapter.version !== baseVersion) throw new HttpError(409, "conflict", { version: chapter.version });
-  const object = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
-  if (chapterTextVersion(object, chapter.version) !== baseVersion) {
+  if (textVersion !== baseVersion) {
     throw new HttpError(409, "Chapter is changing; reload and try again");
   }
-  const text = object ? await object.text() : "";
   const { results: rows } = await env.DB.prepare(
     "SELECT id, chapter_id, position, status, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed FROM scenes WHERE chapter_id = ? ORDER BY position",
   ).bind(chapter.id).all<SceneSyncRow>();

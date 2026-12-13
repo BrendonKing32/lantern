@@ -1,12 +1,25 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { ReactNode } from "react";
-import type { Act, ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { Act, Attachment, ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { attachmentThumbUrl, attachmentUrl } from "../api";
+import { firstImage, ownerAttachments } from "../attachments";
+import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
+import { AttachmentViewer } from "./AttachmentViewer";
 import { actRows } from "../acts";
+import { formatStoryTime, parseDuration, parseStoryTime } from "../../shared/storyTime";
+import { arrangeTimeline, findClashes } from "../timeline";
 
-type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id">> & {
+/** How Lantern reads a story time as it's typed, so the writer knows whether it will be placed. */
+function storyHint(text: string): string {
+  if (!text.trim()) return "";
+  const time = parseStoryTime(text);
+  return time ? `Lantern reads this as ${formatStoryTime(time)}.` : "Not placed on the timeline: Lantern reads dates, day numbers and times of day.";
+}
+
+type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
   link?: { passage_index: number }; unlink?: true; confirm?: true;
 };
 
@@ -25,6 +38,10 @@ interface Props {
   onMoveAcross: (scene: SceneMeta, chapterId: string, beforePassageIndex: number | null) => void;
   onOpen: (scene: SceneMeta) => void;
   moving?: boolean;
+  selectedId?: string | null;
+  /** Every attachment in the novel; each card shows its own. */
+  attachments?: Attachment[];
+  onAttachments?: (sceneId: string, next: Attachment[]) => void;
 }
 
 type BoardItem = { scene: SceneMeta; index: number } | { placeholder: ScenePlaceholder };
@@ -104,29 +121,38 @@ export function sceneDragOrder(group: SceneMeta[], activeId: string, overId: str
   return arrayMove(group, from, to).map((scene) => scene.id);
 }
 
-function SortableScene({ scene, disabled, children }: { scene: SceneMeta; disabled: boolean; children: (handle: ReactNode) => ReactNode }) {
+function SortableScene({ scene, disabled, selected, children }: { scene: SceneMeta; disabled: boolean; selected: boolean; children: (handle: ReactNode) => ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: scene.id, disabled: { draggable: disabled || !scene.in_text, droppable: false },
   });
-  return <li ref={setNodeRef} className="scene-card" style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : undefined }}>
+  const cardRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => { if (selected) cardRef.current?.focus(); }, [selected]);
+  return <li ref={(node) => { setNodeRef(node); cardRef.current = node; }} tabIndex={selected ? -1 : undefined}
+    className={`scene-card${selected ? " scene-selected" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : undefined }}>
     {children(scene.in_text && <button className="btn btn-quiet scene-drag" type="button" disabled={disabled}
       aria-label={`Drag ${scene.title}`} {...attributes} {...listeners}>Drag</button>)}
   </li>;
 }
 
-export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false }: Props) {
+export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ sceneId: string; id: string } | null>(null);
+  const cardAttachments = (scene: SceneMeta) => ownerAttachments(attachments, { scene_id: scene.id });
   const [draft, setDraft] = useState<ScenePatch>({});
   const [busy, setBusy] = useState(false);
   const [moveHint, setMoveHint] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(`lantern.scene-check.${projectId}`) === "1");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+  const clashes = findClashes(arrangeTimeline(scenes, chapters.map((chapter) => chapter.id)));
   const begin = (scene: SceneMeta) => {
     setDraft({
       title: scene.title,
       summary: scene.summary,
       pov: scene.pov,
       location: scene.location,
+      characters: scene.characters ?? "",
+      story_time: scene.story_time,
+      story_duration: scene.story_duration,
       status: scene.status,
       chapter_id: scene.chapter_id,
     });
@@ -254,7 +280,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                     </div>
                   </PlaceholderTarget>
                 ) : (({ scene, index: i }) => (
-                  <SortableScene scene={scene} disabled={offline || moving || editing !== null} key={scene.id}>{(handle) => <>
+                  <SortableScene scene={scene} selected={scene.id === selectedId} disabled={offline || moving || editing !== null} key={scene.id}>{(handle) => <>
                     {editing === scene.id ? (
                       <div className="scene-edit">
                         <label>Scene title
@@ -271,6 +297,25 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                             <input maxLength={120} value={draft.location ?? ""} onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
                           </label>
                         </div>
+                        <label>Characters (separate names with commas)
+                          <input maxLength={1000} value={draft.characters ?? ""} onChange={(e) => setDraft({ ...draft, characters: e.target.value })} />
+                        </label>
+                        <div className="scene-fields">
+                          <label>When
+                            <input maxLength={80} placeholder="14 June 1888, Day 3, evening…" value={draft.story_time ?? ""}
+                              onChange={(e) => setDraft({ ...draft, story_time: e.target.value })} />
+                          </label>
+                          <label>How long
+                            <input maxLength={80} placeholder="2 hours" value={draft.story_duration ?? ""}
+                              onChange={(e) => setDraft({ ...draft, story_duration: e.target.value })} />
+                          </label>
+                        </div>
+                        {(draft.story_time?.trim() || draft.story_duration?.trim()) && (
+                          <p className="scene-meta scene-story-hint" aria-live="polite">
+                            {storyHint(draft.story_time ?? "")}
+                            {draft.story_duration?.trim() && parseDuration(draft.story_duration) === null ? " Lantern can't read that length; try “2 hours” or “3 days”." : ""}
+                          </p>
+                        )}
                         <label>Status
                           <select value={draft.status ?? "planned"} onChange={(e) => setDraft({ ...draft, status: e.target.value as SceneMeta["status"] })}>
                             <option value="planned">Planned</option>
@@ -282,6 +327,18 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         <label>Chapter
                           {chapterPicker(draft.chapter_id ?? null, (chapterId) => setDraft({ ...draft, chapter_id: chapterId }), scene.in_text)}
                         </label>
+                        {onAttachments && (
+                          <section className="entry-attachments" aria-label="Attachments">
+                            <h3>Attachments</h3>
+                            <AttachmentStrip
+                              projectId={projectId}
+                              owner={{ scene_id: scene.id }}
+                              attachments={cardAttachments(scene)}
+                              offline={offline}
+                              onChange={(next) => onAttachments(scene.id, next)}
+                            />
+                          </section>
+                        )}
                         <div className="scene-actions">
                           <button className="btn btn-lamp" disabled={busy || offline || !draft.title?.trim()} onClick={() => void save(scene)}>Save</button>
                           <button className="btn btn-quiet" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
@@ -294,15 +351,20 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                           <span className={`scene-status ${scene.in_text ? "scene-drafted" : "scene-planned"}`}>{scene.in_text ? "In the text" : "Planned"}</span>
                           <span className={`scene-status scene-${scene.status}`}>{scene.status}</span>
                           <h3>{scene.title}</h3>
+                          <CardAttachment attachments={cardAttachments(scene)} onView={(id) => setViewing({ sceneId: scene.id, id })} />
                         </div>
                         {scene.in_text && <><p className="scene-meta">{scene.word_count.toLocaleString()} words</p><p className="scene-excerpt">{scene.excerpt}</p></>}
                         {scene.merged_into && <p className="scene-meta">Merged into {scene.merged_into}</p>}
                         <p className={scene.summary ? "scene-summary" : "scene-summary scene-empty"}>
                           {scene.summary || "Add a summary"}
                         </p>
-                        {(scene.pov || scene.location) && (
-                          <p className="scene-meta">{[scene.pov && `POV: ${scene.pov}`, scene.location && `Location: ${scene.location}`].filter(Boolean).join(" · ")}</p>
+                        {(scene.pov || scene.location || scene.story_time || scene.characters) && (
+                          <p className="scene-meta">{[scene.pov && `POV: ${scene.pov}`, scene.location && `Location: ${scene.location}`, scene.story_time, scene.characters && `Characters: ${scene.characters}`].filter(Boolean).join(" · ")}</p>
                         )}
+                        {clashes.filter(({ a, b }) => a.scene.id === scene.id || b.scene.id === scene.id).map(({ a, b }) => {
+                          const other = a.scene.id === scene.id ? b.scene : a.scene;
+                          return <p className="scene-meta" key={other.id}>Clashes with {other.title}</p>;
+                        })}
                         <label className="scene-place">
                           <span>Chapter</span>
                           {chapterPicker(scene.chapter_id, (chapterId) => void place(scene, chapterId), offline || moving || scene.in_text)}
@@ -326,6 +388,25 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
         );
       })}
       </DndContext>
+      {viewing && (
+        <AttachmentViewer
+          attachments={attachments.filter((a) => a.scene_id === viewing.sceneId && a.kind === "image").sort((a, b) => a.position - b.position)}
+          startId={viewing.id}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </section>
+  );
+}
+
+/** A card's first image as a small thumbnail, or a paperclip and count when it has only PDFs. */
+function CardAttachment({ attachments, onView }: { attachments: Attachment[]; onView: (id: string) => void }) {
+  if (!attachments.length) return null;
+  const image = firstImage(attachments);
+  if (!image) return <AttachmentCount count={attachments.length} />;
+  return (
+    <button type="button" className="scene-thumb" title="View attachments" aria-label="View attachments" onClick={() => onView(image.id)}>
+      <img src={image.has_thumb ? attachmentThumbUrl(image.id) : attachmentUrl(image.id)} alt="" loading="lazy" />
+    </button>
   );
 }

@@ -124,8 +124,14 @@ export const getShareProgress: Handler = async (_req, env, p, email = "") => {
     reader_no: number; chapter_id: string; furthest: number; length: number;
     stopped_at: number | null; stop_excerpt: string; stop_note: string; updated_at: string;
   }>();
+  const rowsByChapter = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const chapterRows = rowsByChapter.get(row.chapter_id);
+    if (chapterRows) chapterRows.push(row);
+    else rowsByChapter.set(row.chapter_id, [row]);
+  }
   const reading: ChapterReading[] = chapters.results.map((chapter) => {
-    const mine = rows.filter((row) => row.chapter_id === chapter.id);
+    const mine = rowsByChapter.get(chapter.id) ?? [];
     return {
       id: chapter.id,
       title: chapter.title,

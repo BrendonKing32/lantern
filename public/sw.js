@@ -1,13 +1,14 @@
-// Lantern's service worker: keeps the app shell, its built files and fonts on
-// this device so Lantern opens without a connection. It never touches /api
+// Lantern's service worker: keeps the app shell and its built files (fonts
+// included, since they ship with the app) on this device so Lantern opens without a connection. It never touches /api
 // (the app keeps its own data in IndexedDB), Cloudflare Access's /cdn-cgi, or
 // the pages the Worker renders itself for the Claude connector's sign-in.
 
 // v2: v1 could save the connector's consent page as the app shell.
 const SHELL = "lantern-shell-v2";
 const ASSETS = "lantern-assets-v1";
-const FONTS = "lantern-fonts-v1";
-const KEEP = [SHELL, ASSETS, FONTS];
+// Fonts used to come from Google Fonts into lantern-fonts-v1; it's no longer
+// kept, so activating this version deletes it.
+const KEEP = [SHELL, ASSETS];
 
 // Served by the Worker, not the app. The browser must load these itself: the
 // sign-in's consent cookie is only kept on a real navigation, and none of
@@ -47,10 +48,7 @@ self.addEventListener("fetch", (event) => {
     if (passThrough(url.pathname)) return;
     if (req.mode === "navigate") return event.respondWith(page(req));
     if (url.pathname.startsWith("/assets/")) return event.respondWith(cacheFirst(ASSETS, req));
-    return;
   }
-  if (url.hostname === "fonts.gstatic.com") return event.respondWith(cacheFirst(FONTS, req));
-  if (url.hostname === "fonts.googleapis.com") return event.respondWith(staleWhileRevalidate(FONTS, req));
 });
 
 // Pages: the network first, so a new deploy (or an Access sign-in redirect)
@@ -77,16 +75,4 @@ async function cacheFirst(name, req) {
   const res = await fetch(req);
   if (res.ok || res.type === "opaque") cache.put(req, res.clone());
   return res;
-}
-
-async function staleWhileRevalidate(name, req) {
-  const cache = await caches.open(name);
-  const hit = await cache.match(req);
-  const fresh = fetch(req)
-    .then((res) => {
-      if (res.ok || res.type === "opaque") cache.put(req, res.clone());
-      return res;
-    })
-    .catch(() => hit || Response.error());
-  return hit || fresh;
 }

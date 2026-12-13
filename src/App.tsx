@@ -1,23 +1,66 @@
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { useRoute } from "./router";
 import { ProjectList } from "./components/ProjectList";
-import { ProjectView } from "./components/ProjectView";
 import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
+import { ThemeDesigner } from "./components/ThemeDesigner";
 import { SyncNotice } from "./components/SyncNotice";
+import { LockGate, useLocked } from "./components/LockScreen";
+
+// The novel view brings the editor (CodeMirror, grammar checks, drag-and-drop),
+// which is most of the app's code, so it loads on its own when a novel opens.
+// main.tsx also fetches it once the page has loaded, so it opens instantly and
+// the service worker keeps it for offline use.
+export const loadProjectView = () => import("./components/ProjectView");
+const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.ProjectView })));
 
 export function App() {
-  const { projectId, chapterId, shareToken, changelog } = useRoute();
+  const { projectId, chapterId, open, shareToken, changelog, themes } = useRoute();
+  const locked = useLocked();
   if (shareToken) return <PublicShareView token={shareToken} />;
+  // While locked nothing else is mounted, so no writing sits in the page to be uncovered.
+  if (locked) return <LockGate />;
   return (
     <>
       {changelog ? (
         <Changelog />
+      ) : themes ? (
+        <ThemeDesigner />
       ) : projectId ? (
-        <ProjectView key={projectId} projectId={projectId} chapterId={chapterId} />
+        <OpenFailed key={projectId}>
+          <Suspense fallback={<div className="screen-message">Opening…</div>}>
+            <ProjectView projectId={projectId} chapterId={chapterId} open={open} />
+          </Suspense>
+        </OpenFailed>
       ) : (
         <ProjectList />
       )}
       <SyncNotice />
+      <LockGate />
     </>
   );
+}
+
+// Without this, a novel view that can't load (offline before the editor was
+// ever saved on this device, say) would leave a blank page.
+export class OpenFailed extends Component<{ children: ReactNode }, { error?: Error }> {
+  state: { error?: Error } = {};
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return (
+      <div className="screen-message" role="alert">
+        <p>This novel didn't open.</p>
+        <p className="screen-message-detail">{error.message}</p>
+        <button className="btn" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
 }

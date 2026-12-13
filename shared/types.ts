@@ -1,3 +1,33 @@
+export const MATTER_PAGES = [
+  { id: "title_page", label: "Title page" },
+  { id: "copyright", label: "Copyright" },
+  { id: "dedication", label: "Dedication" },
+  { id: "epigraph", label: "Epigraph" },
+  { id: "acknowledgements", label: "Acknowledgements" },
+  { id: "about_author", label: "About the author" },
+] as const;
+export type MatterPage = (typeof MATTER_PAGES)[number]["id"];
+export const PRINT_TRIMS = [
+  { id: "5x8", label: "5 x 8 inches", width: 360, height: 576 },
+  { id: "5.5x8.5", label: "5.5 x 8.5 inches", width: 396, height: 612 },
+  { id: "6x9", label: "6 x 9 inches", width: 432, height: 648 },
+  { id: "a5", label: "A5", width: 419.53, height: 595.28 },
+] as const;
+export type PrintTrim = (typeof PRINT_TRIMS)[number]["id"];
+export type Publication = Record<MatterPage, string> & {
+  author: string;
+  series: string;
+  language: string;
+  trim: PrintTrim;
+  cover_id: string | null;
+  version: number;
+};
+export const DEFAULT_PUBLICATION: Publication = {
+  title_page: "", copyright: "", dedication: "", epigraph: "",
+  acknowledgements: "", about_author: "",
+  author: "", series: "", language: "en", trim: "6x9", cover_id: null, version: 0,
+};
+
 export interface ChangelogEntry {
   number: number;
   title: string;
@@ -27,6 +57,258 @@ export interface BibleEntry {
   body: string;
   created_at: string;
   updated_at: string;
+}
+
+/** What quick capture on the shelf makes: a Story Guide note or an unassigned scene card. */
+export type CaptureKind = "note" | "scene";
+
+/** The object a quick capture made, returned again for a retry of the same capture. */
+export interface CaptureResult {
+  kind: CaptureKind;
+  id: string;
+}
+
+export type AttachmentKind = "image" | "pdf";
+
+export interface Attachment {
+  id: string;
+  project_id: string;
+  entry_id: string | null;
+  scene_id: string | null;
+  name: string;
+  caption: string;
+  kind: AttachmentKind;
+  content_type: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  has_thumb: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AttachmentUsage {
+  used: number;
+  limit: number;
+  per_file: number;
+}
+
+export const RECIPIENT_KINDS = ["agent", "publisher", "magazine", "competition", "other"] as const;
+export type RecipientKind = (typeof RECIPIENT_KINDS)[number];
+export const SAMPLE_UNITS = ["", "chapters", "pages", "words"] as const;
+export type SampleUnit = (typeof SAMPLE_UNITS)[number];
+
+/** An agent, publisher, magazine or competition the novel may go to: the **Where to submit** list. */
+export interface Recipient {
+  id: string;
+  project_id: string;
+  kind: RecipientKind;
+  name: string;
+  organisation: string;
+  submit_at: string;
+  wants_query: boolean;
+  wants_synopsis: boolean;
+  sample_unit: SampleUnit;
+  sample_amount: number | null;
+  response_days: number | null;
+  no_reply_means_no: boolean;
+  exclusive: boolean;
+  closed: boolean;
+  notes: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The fields a writer can set on a recipient. */
+export type RecipientFields = Omit<Recipient, "id" | "project_id" | "position" | "created_at" | "updated_at">;
+
+export const LETTER_KINDS = ["query", "synopsis", "other"] as const;
+export type LetterKind = (typeof LETTER_KINDS)[number];
+
+/** A query letter, synopsis or other short document kept with a novel, apart from its chapters. */
+export interface Letter {
+  id: string;
+  project_id: string;
+  kind: LetterKind;
+  name: string;
+  word_count: number;
+  version: number;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LetterWithContent extends Letter {
+  content: string;
+}
+
+export const REPLY_KINDS = ["request", "rejection", "offer", "no_reply", "withdrawn", "nudge"] as const;
+export type ReplyKind = (typeof REPLY_KINDS)[number];
+export type SubmissionStatus = "waiting" | "requested" | "answered" | "rejected" | "offer" | "no_reply" | "withdrawn";
+
+/** Something recorded against a submission. */
+export interface SubmissionReply {
+  id: string;
+  submission_id: string;
+  kind: ReplyKind;
+  on_day: string;
+  note: string;
+  created_at: string;
+}
+
+/** One sending of the novel to one recipient on one day: a record of what was sent. */
+export interface Submission {
+  id: string;
+  project_id: string;
+  recipient_id: string;
+  recipient_name: string;
+  follows_id: string | null;
+  sent_on: string;
+  reply_due: string | null;
+  exclusive: boolean;
+  milestone_id: string | null;
+  milestone_name: string;
+  /** Whether the milestone still exists. */
+  milestone_deleted: boolean;
+  sample: string;
+  query_snapshot_id: string | null;
+  synopsis_snapshot_id: string | null;
+  other_snapshot_ids: string[];
+  note: string;
+  status: SubmissionStatus;
+  created_at: string;
+  updated_at: string;
+  /** Live replies, in day order. */
+  replies: SubmissionReply[];
+  /** Each letter as sent: its History copy and the letter it came from. */
+  sent_letters: { snapshot_id: string; letter_id: string; name: string; kind: LetterKind }[];
+}
+
+/** For the shelf: each novel's overdue replies and requests not yet answered. */
+export interface SubmissionsDue {
+  project_id: string;
+  overdue: number;
+  to_send: number;
+}
+
+/** One nightly backup, as recorded when it ended. */
+export interface BackupRun {
+  /** Its directory in the backup bucket, which is also its restore id. */
+  id: string;
+  started_at: string;
+  finished_at: string;
+  complete: boolean;
+  /** Why it stopped short: Lantern changed while it copied, or something failed. */
+  reason: "changed" | "failed" | null;
+  object_count: number | null;
+  chapter_count: number | null;
+}
+
+/** For the shelf: how the backups have gone. */
+export interface BackupStatus {
+  last_run: BackupRun | null;
+  last_complete: BackupRun | null;
+  /** When the first novel was made, so a new install isn't warned before its first night. */
+  first_project_at: string | null;
+}
+
+/** The lock as the Worker sees it for this device. */
+export interface LockStatus {
+  /** A passcode is set. */
+  enabled: boolean;
+  /** This device may use the API: no passcode, or it was unlocked and hasn't timed out. */
+  unlocked: boolean;
+  /** Minutes without use before a device locks itself; 0 is never. */
+  idle_minutes: number;
+  /** Seconds until the passcode can be tried again after too many wrong ones. */
+  retry_after: number | null;
+}
+
+/** On the Book page, a chapter or scene unusual for this book: twice or half the median. */
+export type Length = "short" | "long" | null;
+
+/** A passage of chapter text on the Book page, named after its in-text card when it has one. */
+export interface StructureScene {
+  passage_index: number;
+  words: number;
+  length: Length;
+  /** The in-text card on this passage, or null. */
+  card_id: string | null;
+  title: string | null;
+  status: SceneStatus | null;
+  /** The card's point of view and location, trimmed, or "" with no card. */
+  pov: string;
+  location: string;
+  dialogue_words: number;
+}
+
+export interface StructureChapter {
+  id: string;
+  title: string;
+  act_id: string | null;
+  revision_status: ChapterRevisionStatus;
+  /** chapters.word_count, so the page agrees with the chapter list. */
+  words: number;
+  /** Null also for empty chapters. */
+  length: Length;
+  /** One per passage, in order. */
+  scenes: StructureScene[];
+  /** Cards in this chapter not tied to a passage, any status. */
+  not_in_text: number;
+  dialogue_words: number;
+}
+
+/** One point of view's or location's part of the book, from scene cards. */
+export interface ShareRow {
+  /** The spelling used on the most words (ties: the first in reading order). */
+  name: string;
+  /** Words of its passages. */
+  words: number;
+  /** Passages with it. */
+  scenes: number;
+  /** Cards with it not tied to a passage, any status. */
+  not_in_text: number;
+  /** Chapter ids where it has at least one passage, in reading order. */
+  chapters: string[];
+  /** Longest run between two of its passages, or from the start or to the end of the book. Points of view only. */
+  absence: { words: number; after_chapter: string | null; before_chapter: string | null } | null;
+}
+
+/** The manuscript measured as it stands: the **Book** tab of **Analytics**. */
+export interface CharacterAppearances {
+  name: string;
+  scenes: { chapter_id: string; passage_index: number }[];
+  longest_gap: { words: number; next: CharacterAppearances["scenes"][number] } | null;
+}
+
+export interface BookStructure {
+  words: number;
+  median_chapter: number | null;
+  median_scene: number | null;
+  /** Whether the book has enough chapters (5) or scenes (8) with text for marks. */
+  marks_chapters: boolean;
+  marks_scenes: boolean;
+  /** In order; chapters with no act are not an act. */
+  acts: { id: string; title: string; words: number }[];
+  chapters: StructureChapter[];
+  status: Record<ChapterRevisionStatus, { chapters: number; words: number }>;
+  /** Count of all cards, in the text or not. */
+  scene_status: Record<SceneStatus, number>;
+  /** Cards with no chapter, any status. */
+  unassigned: number;
+  /** By words, descending. */
+  pov: ShareRow[];
+  locations: ShareRow[];
+  characters: CharacterAppearances[];
+  /** Words in passages with a card: the base for shares. */
+  carded_words: number;
+  /** Words in carded passages with no point of view / location, and in passages with no card. */
+  no_pov_words: number;
+  no_location_words: number;
+  uncarded_words: number;
+  dialogue_words: number;
 }
 
 /** An AI-suggested Bible entry, shown for author review before it is saved. */
@@ -97,6 +379,8 @@ export interface SceneMeta {
   summary: string;
   pov: string;
   location: string;
+  /** Explicit character tags, separated by commas. */
+  characters: string;
   status: SceneStatus;
   position: number;
   in_text: boolean;
@@ -107,6 +391,16 @@ export interface SceneMeta {
   unlinked_at: string | null;
   /** Title of the card holding this recently merged passage, when known. */
   merged_into: string | null;
+  /** When the scene happens in the story, as the writer typed it (see shared/storyTime.ts). */
+  story_time: string;
+  /** How long it lasts in the story, as typed. */
+  story_duration: string;
+  /** story_time as Lantern reads it: null when it can't be placed on the timeline. */
+  story_kind: "date" | "day" | null;
+  story_at: number | null;
+  story_precision: "day" | "part" | "minute" | null;
+  /** story_duration in minutes, or null. */
+  story_minutes: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -119,6 +413,14 @@ export interface ScenePlaceholder {
 }
 
 export interface SceneListing {
+  scenes: SceneMeta[];
+  placeholders: ScenePlaceholder[];
+}
+
+/** One chapter's scene labels: the text, version and title they were matched against, and its cards. */
+export interface ChapterSceneLabels {
+  chapter: { id: string; title: string; version: number };
+  text: string;
   scenes: SceneMeta[];
   placeholders: ScenePlaceholder[];
 }
@@ -168,6 +470,14 @@ export interface MilestoneChapter {
 
 export interface ChapterWithContent extends ChapterMeta {
   content: string;
+}
+
+/** A chapter's version without its text: what an open editor checks before downloading it again. */
+export interface ChapterVersion {
+  id: string;
+  version: number;
+  word_count: number;
+  updated_at: string;
 }
 
 export interface MarginNote {
@@ -228,6 +538,7 @@ export interface AnalyticsChapter {
   revision_status: ChapterRevisionStatus;
   updated_at: string;
   stalled: boolean;
+  open_notes: number;
 }
 
 export interface AnalyticsPattern {
@@ -246,10 +557,66 @@ export interface ProjectAnalytics {
   active_days: number;
   average_per_active_day: number;
   projected_date: string | null;
+  deadline_pace: {
+    recent_weekly: number | null;
+    needed: number | null;
+    days: number;
+  } | null;
   days: AnalyticsDay[];
   chapters: AnalyticsChapter[];
   weekday: AnalyticsPattern[];
   hours: AnalyticsPattern[];
+}
+
+export type RevisionPassItem =
+  | {
+      kind: "note";
+      id: string;
+      chapter_id: string;
+      chapter_title: string;
+      quote: string;
+      body: string;
+      author: "writer" | "claude";
+      created_at: string;
+    }
+  | {
+      kind: "feedback";
+      feedback_kind: "chapter" | "passage";
+      id: string;
+      chapter_id: string;
+      chapter_title: string;
+      reader_name: string;
+      body: string;
+      quote: string | null;
+      share_label: string;
+      created_at: string;
+    }
+  | {
+      kind: "finding";
+      check_id: string;
+      check_type: "chapter" | "book";
+      finding_index: number;
+      finding_kind: string;
+      chapter_id: string;
+      chapter_title: string;
+      quote: string;
+      detail: string;
+      suggestion: string;
+      created_at: string;
+    }
+  | {
+      kind: "draft";
+      id: string;
+      chapter_id: string;
+      chapter_title: string;
+      version: number;
+      word_count: number;
+      updated_at: string;
+      created_at: string;
+    };
+
+export interface RevisionPass {
+  items: RevisionPassItem[];
 }
 
 /** One change Claude made through the connector, for More → Changes by Claude. */
@@ -290,7 +657,8 @@ export interface ClaudeDraft {
  * Why a copy was kept. "claude": the text as it was before Claude edited it through the connector,
  * or before the author accepted Claude's draft.
  */
-export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude" | "move";
+/** Why a History copy was kept. Letters use auto, restore, conflict and sent. */
+export type SnapshotReason = "auto" | "restore" | "conflict" | "replace" | "claude" | "move" | "sent";
 
 export interface Snapshot {
   id: string;
@@ -393,6 +761,8 @@ export interface Finding {
 }
 
 export interface CheckResult {
+  check_id?: string;
+  done_findings?: number[];
   summary: string;
   findings: Finding[];
   /** Names of the bible entries that were sent with the chapter. */
@@ -418,6 +788,8 @@ export interface BookFinding {
 }
 
 export interface BookCheckResult {
+  check_id?: string;
+  done_findings?: number[];
   summary: string;
   findings: BookFinding[];
   chapters_checked: number;

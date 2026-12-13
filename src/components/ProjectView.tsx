@@ -1,55 +1,89 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
-import { navigate } from "../router";
-import { forgetChapter, loadProject } from "../sync";
-import { ago } from "../when";
+import { navigate, type OpenItem } from "../router";
+import { forgetChapter, loadProject, loadScenes } from "../sync";
+import { ago, localDay } from "../when";
 import { RestoreIcon } from "./ProjectList";
+import { LanternMark } from "./LanternMark";
 import { TargetMeter } from "./TargetMeter";
 import { ExportDialog } from "./ExportDialog";
 import { MilestonesDialog } from "./MilestonesDialog";
 import { MilestoneComparison } from "./MilestoneComparison";
 import { createMilestone } from "../milestones";
 import { ShareDialog } from "./ShareDialog";
+import { ImportDialog } from "./ImportDialog";
 import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
 import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
+import { TimelineView } from "./TimelineView";
+import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
+import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { AnalyticsView } from "./AnalyticsView";
+import { RevisionPass } from "./RevisionPass";
+import { SubmissionsView } from "./SubmissionsView";
 import { LinkPeek } from "./LinkPeek";
+import { followDeskBar } from "../phoneWriting";
 import { loadBible } from "../sync";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
 import { entryIndex, linkKey } from "../../shared/wikilinks";
 import { ChapterList } from "./ChapterList";
-import { ChapterEditor, type EditorControls, type SaveState } from "./ChapterEditor";
+import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
-import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
+import { sceneLabelsEnabled, setSceneLabelsEnabled, type LabelSnapshot } from "../sceneLabels";
+import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
+import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
+import { openLockSettings, requestLock } from "../lock";
 import { DIALECTS } from "../../shared/types";
-import type { Act, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { attachmentCounts, deleteConfirm, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
+import type { Act, Attachment, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
-import { splitScenes } from "../../shared/scenes";
+import { countScenePassages } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
-type View = "write" | "board" | "scenes" | "search" | "bible" | "analytics";
-const VIEWS: View[] = ["write", "board", "scenes", "search", "bible", "analytics"];
+type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "submissions" | "analytics" | "revision";
+const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "submissions", "analytics", "revision"];
 const VIEW_LABELS = [
   ["write", "Write"],
   ["board", "Corkboard"],
   ["scenes", "Scenes"],
+  ["timeline", "Timeline"],
   ["bible", "Story Guide"],
+  ["submissions", "Submissions"],
   ["analytics", "Analytics"],
+  ["revision", "Revision pass"],
 ] as const;
+
+/** Keep in step with the compact desk bar in styles.css. */
+const THEME_IN_MORE = "(max-width: 1439px)";
+/**
+ * Where the views don't fit in the switch beside Search, Focus, Tools and
+ * More, they go in a View menu (docs/design/tablet-view-menu.md). Phones keep
+ * the views under More. Keep in step with .view-menu in styles.css.
+ */
+const VIEW_MENU = "(min-width: 601px) and (max-width: 1299px)";
+
+const overdueWords = (count: number) => `${count} ${count === 1 ? "reply" : "replies"} overdue`;
+
+/** Where the shelf asks a novel to open, once. */
+export const openViewKey = (projectId: string) => `lantern:open-view:${projectId}`;
 
 // With no daily goal, session words at which the lamp reaches full brightness.
 const FULL_GLOW_WORDS = 1000;
 
-type LabelSnapshot = { chapterId: string; baseline: string; scenes: SceneMeta[] };
+
+/** The card a scene label opens. A label can only open a card of the open chapter, so it comes from the label snapshot. */
+export function peekScene(snapshot: LabelSnapshot | null, chapterId: string | undefined, sceneId: string): SceneMeta | undefined {
+  if (!snapshot || snapshot.chapterId !== chapterId) return undefined;
+  return snapshot.scenes.find((scene) => scene.id === sceneId);
+}
 
 export function useLabelSnapshot(
   projectId: string,
@@ -57,7 +91,6 @@ export function useLabelSnapshot(
   chapterId: string | undefined,
   title: string | undefined,
   controls: { current: EditorControls | null },
-  setScenes: (scenes: SceneMeta[]) => void,
 ) {
   const [snapshot, setSnapshot] = useState<LabelSnapshot | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -78,20 +111,13 @@ export function useLabelSnapshot(
     let active = true;
     let finished = false;
     let retryTimer: number | undefined;
+    // One request returns the text and version the cards were matched against, so they always agree.
     const loadLabels = async () => {
-      for (let attempt = 0; attempt < 3 && active; attempt++) {
-        const before = await api.getChapter(chapterId);
-        if (!active) return;
-        const listing = await api.scenes(projectId);
-        if (!active) return;
-        const after = await api.getChapter(chapterId);
-        if (!active) return;
-        if (before.version !== after.version || before.content !== after.content) continue;
-        setScenes(listing.scenes);
-        setSnapshot({ chapterId, baseline: after.content, scenes: listing.scenes });
-        return true;
-      }
-      return false;
+      const labels = await api.sceneLabels(chapterId);
+      if (!active || labels.chapter.id !== chapterId) return false;
+      const { title, version } = labels.chapter;
+      setSnapshot({ chapterId, title, version, baseline: labels.text, scenes: labels.scenes });
+      return true;
     };
     void loadLabels().catch(() => false).then((success) => {
       finished = true;
@@ -102,11 +128,11 @@ export function useLabelSnapshot(
       window.clearTimeout(retryTimer);
       if (!finished && lastRequest.current === request) lastRequest.current = null;
     };
-  }, [projectId, view, chapterId, refresh, setScenes]);
+  }, [projectId, view, chapterId, refresh]);
 
   useEffect(() => {
     if (view !== "write" || !chapterId || snapshot?.chapterId !== chapterId) return;
-    const baselineCount = splitScenes(snapshot.baseline, title).length;
+    const baselineCount = countScenePassages(snapshot.baseline);
     let lastText: string | undefined;
     let passageCount = baselineCount;
     const timer = window.setInterval(() => {
@@ -114,7 +140,7 @@ export function useLabelSnapshot(
       if (text === undefined || Date.now() - lastRefresh.current < 30_000) return;
       if (text !== lastText) {
         lastText = text;
-        passageCount = splitScenes(text, title).length;
+        passageCount = countScenePassages(text);
       }
       if (passageCount !== baselineCount) {
         setRefresh((n) => n + 1);
@@ -122,6 +148,12 @@ export function useLabelSnapshot(
     }, 1000);
     return () => window.clearInterval(timer);
   }, [view, chapterId, title, snapshot, controls]);
+
+  // Labels are matched with the title the baseline was read with; a rename refreshes them once.
+  useEffect(() => {
+    if (view !== "write" || !snapshot || snapshot.chapterId !== chapterId || title === undefined) return;
+    if (title !== snapshot.title) setRefresh((n) => n + 1);
+  }, [view, chapterId, title, snapshot]);
 
   const chapterSaved = useCallback((id: string, replaced?: boolean) => {
     if (replaced && id === chapterId) setRefresh((n) => n + 1);
@@ -143,30 +175,39 @@ const STATUS_TEXT: Record<SaveState, string> = {
 interface Props {
   projectId: string;
   chapterId?: string;
+  open?: OpenItem;
 }
 
-export function ProjectView({ projectId, chapterId }: Props) {
+export function ProjectView({ projectId, chapterId, open }: Props) {
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<Record<string, number>>({});
   const [save, setSave] = useState<{ state: SaveState; detail?: string }>({ state: "loading" });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const voiceList = useSyncExternalStore(deviceVoices.subscribe, deviceVoices.get, deviceVoices.get);
   const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 600px)").matches);
-  // Tablet-portrait widths: the theme picker moves into More so the bar stays one row.
-  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 800px)").matches);
+  // Below desktop widths (tablets in either orientation, small laptops) the theme
+  // picker moves into More so the bar stays one row. It's as wide as its longest
+  // theme name, so it costs more room than any button.
+  const [themeInMore, setThemeInMore] = useState(() => window.matchMedia(THEME_IN_MORE).matches);
+  const [viewMenu, setViewMenu] = useState(() => window.matchMedia(VIEW_MENU).matches);
   const [editingChapter, setEditingChapter] = useState<string | null>(null);
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 800px)");
-    const onChange = () => setNarrow(media.matches);
+    const media = window.matchMedia(VIEW_MENU);
+    const onChange = () => setViewMenu(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  useEffect(() => {
+    const media = window.matchMedia(THEME_IN_MORE);
+    const onChange = () => setThemeInMore(media.matches);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 600px)");
-    const onChange = () => {
-      setPhone(media.matches);
-      setEditingChapter(null);
-    };
+    // Rotating a phone crosses the breakpoint; coming back keeps the mode the writer left.
+    const onChange = () => setPhone(media.matches);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
@@ -175,15 +216,30 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const renameProjectRef = useRef<HTMLButtonElement>(null);
   const moreMenuRef = useRef<HTMLDetailsElement>(null);
+  const toolsMenuRef = useRef<HTMLDetailsElement>(null);
+  const viewMenuRef = useRef<HTMLDetailsElement>(null);
+  // The desk bar's menus: View (tablets), Tools and More. One is open at a time.
+  const deskMenus = () => [viewMenuRef.current, toolsMenuRef.current, moreMenuRef.current];
   const [renamingTitle, setRenamingTitle] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [markdownShortcutsOpen, setMarkdownShortcutsOpen] = useState(false);
+  const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const pendingNotesChapter = useRef<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
   const [milestoneExport, setMilestoneExport] = useState<Milestone | null>(null);
-  const [comparison, setComparison] = useState<{ milestone: Milestone; activeText: { id: string; text: string } | null } | null>(null);
+  const [comparison, setComparison] = useState<{ milestone: Milestone; activeText: { id: string; text: string } | null; readOnly?: boolean } | null>(null);
   const addedMilestoneChapters = useRef(new Map<string, ChapterMeta>());
   const [milestones, setMilestones] = useState<Milestone[]>([]);
+  // Overdue replies for this novel, shown on the Submissions button. Absent offline.
+  const [overdueCount, setOverdueCount] = useState(0);
+  useEffect(() => {
+    api.submissionsDue(localDay()).then(
+      (due) => setOverdueCount(due.find((d) => d.project_id === projectId)?.overdue ?? 0),
+      () => setOverdueCount(0),
+    );
+  }, [projectId]);
   const [milestonesError, setMilestonesError] = useState<string | null>(null);
   const refreshMilestones = useCallback(async () => {
     try {
@@ -194,8 +250,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
       throw e;
     }
   }, [projectId]);
-  useEffect(() => { void refreshMilestones().catch(() => {}); }, [refreshMilestones]);
   const [shareOpen, setShareOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [readingShareId, setReadingShareId] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
   const [unseenChanges, setUnseenChanges] = useState(0);
@@ -239,12 +295,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [drawerOpen]);
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
-      const menu = moreMenuRef.current;
-      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+      for (const menu of deskMenus()) {
+        if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+      }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      const menu = moreMenuRef.current;
-      if (event.key === "Escape" && menu?.open) {
+      if (event.key !== "Escape") return;
+      const menu = deskMenus().find((m) => m?.open);
+      if (menu) {
         menu.open = false;
         menu.querySelector("summary")?.focus();
       }
@@ -259,6 +317,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
   // Write (the editor), the corkboard or the story guide. Remembered per novel for this tab.
   const viewKey = `lantern:view:${projectId}`;
   const [view, setViewState] = useState<View>(() => {
+    // An entry or card to open, such as one just captured from the shelf.
+    if (open) return open.view;
+    // A one-time request from the shelf, such as opening at Submissions.
+    try {
+      const once = sessionStorage.getItem(openViewKey(projectId)) as View | null;
+      sessionStorage.removeItem(openViewKey(projectId));
+      if (once && VIEWS.includes(once)) return once;
+    } catch {
+      /* open as usual */
+    }
     if (!chapterId) return "write";
     try {
       const v = sessionStorage.getItem(viewKey) as View | null;
@@ -267,12 +335,23 @@ export function ProjectView({ projectId, chapterId }: Props) {
       return "write";
     }
   });
-  const closeMoreMenu = () => {
-    if (moreMenuRef.current) moreMenuRef.current.open = false;
+  const closeDeskMenus = () => {
+    for (const menu of deskMenus()) if (menu) menu.open = false;
   };
+  // Opening one menu closes the others.
+  const closeSiblingMenus = (self: HTMLDetailsElement) => {
+    if (!self.open) return;
+    for (const menu of deskMenus()) if (menu && menu !== self) menu.open = false;
+  };
+  // Where the writer was when they left the editor, so the story guide can send them back.
+  const leftAt = useRef<{ chapterId: string; place: EditorPlace } | null>(null);
   const setView = (v: View) => {
-    closeMoreMenu();
-    if (v === "scenes" && v !== view) setScenes(null);
+    closeDeskMenus();
+    if (view === "write" && v !== "write") {
+      const place = editorControls.current?.place();
+      leftAt.current = place && selected ? { chapterId: selected.id, place } : null;
+    }
+    if ((v === "scenes" || v === "timeline") && v !== view) setScenes(null);
     // The footer's save state belongs to the chapter editor, which unmounts
     // outside Write. Start fresh so a return never shows a stale state.
     if (v !== view) setSave({ state: "loading" });
@@ -293,7 +372,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
   const [entries, setEntriesState] = useState<BibleEntry[]>([]);
-  const [entryId, setEntryId] = useState<string | null>(null);
+  const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
   const [peek, setPeek] = useState<string | null>(null);
   const [scenePeek, setScenePeek] = useState<string | null>(null);
   const setEntries = useCallback(
@@ -309,6 +388,32 @@ export function ProjectView({ projectId, chapterId }: Props) {
     loadBible(projectId)
       .then(({ data }) => setEntriesState(data))
       .catch(() => {});
+  }, [projectId]);
+  // Attachments on story guide entries and scene cards: one list per novel, kept for offline.
+  const [attachments, setAttachmentsState] = useState<Attachment[]>([]);
+  const setOwnerAttachments = useCallback(
+    (owner: AttachmentOwner, next: Attachment[]) =>
+      setAttachmentsState((list) => {
+        const all = replaceOwner(list, owner, next);
+        void cache.setAttachments(projectId, all);
+        return all;
+      }),
+    [projectId],
+  );
+  const sceneAttachmentCounts = useMemo(() => attachmentCounts(attachments.filter((a) => a.scene_id)), [attachments]);
+  useEffect(() => {
+    let live = true;
+    setAttachmentsState([]);
+    api
+      .listAttachments(projectId)
+      .then((list) => {
+        if (!live) return;
+        setAttachmentsState(list);
+        void cache.setAttachments(projectId, list);
+      })
+      .catch(() => cache.attachments(projectId).then((list) => { if (live && list) setAttachmentsState(list); }))
+      .catch(() => {});
+    return () => { live = false; };
   }, [projectId]);
   const index = useMemo(() => entryIndex(entries), [entries]);
   const openLink = useCallback((name: string) => {
@@ -328,7 +433,14 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const [checkTab, setCheckTab] = useState<CheckTab>("chapter");
   const editorControls = useRef<EditorControls | null>(null);
   const closeCheck = useCallback(() => setCheckOpen(false), []);
+  const openPomodoro = useCallback(() => setPomodoroOpen(true), []);
+  const closePomodoro = useCallback(() => setPomodoroOpen(false), []);
   const closePeek = useCallback(() => setPeek(null), []);
+  useEffect(() => {
+    const open = () => setMarkdownShortcutsOpen(true);
+    window.addEventListener("lantern:markdown-reference", open);
+    return () => window.removeEventListener("lantern:markdown-reference", open);
+  }, []);
   useEffect(() => {
     if (scenePeek === null) return;
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") setScenePeek(null); };
@@ -353,11 +465,28 @@ export function ProjectView({ projectId, chapterId }: Props) {
     window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
+  useEffect(() => {
+    if (!disconnected) void refreshMilestones().catch(() => {});
+  }, [refreshMilestones, disconnected]);
   const [lastChapterId, setLastChapterId] = useState<string | null>(null);
   const [trash, setTrash] = useState<DeletedChapter[]>([]);
   const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
   const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
   const [scenesError, setScenesError] = useState<string | null>(null);
+  const [scenesOffline, setScenesOffline] = useState(false);
+  const [selectedScene, setSelectedScene] = useState<string | null>(open?.view === "scenes" ? open.id : null);
+  // Opening another entry or card while this novel is open (the first one is opened above).
+  const openedItem = useRef(open ? `${open.view}:${open.id}` : null);
+  useEffect(() => {
+    if (!open) return;
+    const key = `${open.view}:${open.id}`;
+    if (openedItem.current === key) return;
+    openedItem.current = key;
+    setView(open.view);
+    if (open.view === "bible") setEntryId(open.id);
+    else setSelectedScene(open.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open?.view, open?.id]);
   const [sceneMove, setSceneMove] = useState<
     | { kind: "arrange"; chapter: ChapterMeta; sceneIds: string[]; expectedIds: string[]; title: string }
     | { kind: "across"; from: ChapterMeta; to: ChapterMeta; sceneId: string; passageIndex: number; sourceVersion: number; title: string }
@@ -448,7 +577,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [projectId, offline]);
   const selected = selectChapter(chapters, chapterId, lastChapterId);
   const { snapshot: labelSnapshot, chapterSaved } = useLabelSnapshot(
-    projectId, view, selected?.id, selected?.title, editorControls, setScenes,
+    projectId, view, selected?.id, selected?.title, editorControls,
   );
   useEffect(() => {
     if (!selected) return;
@@ -457,13 +586,29 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [projectId, selected?.id]);
   const readOnly = phone && editingChapter !== selected?.id;
   useEffect(() => setEditingChapter(null), [selected?.id]);
+  const phoneWriting = phone && editingChapter !== null && editingChapter === selected?.id;
   useEffect(() => {
-    if (view !== "scenes") return;
+    if (!phoneWriting) return;
+    // Writing starts with nothing over the text, from Edit or turning back to portrait while
+    // writing. Closing a panel leaves the chapter as it is.
+    setHistoryOpen(false);
+    setNotesOpen(false);
+    setCheckOpen(false);
+    setPeek(null);
+    setScenePeek(null);
+  }, [phoneWriting]);
+  const [deskBar, setDeskBar] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!phone || !deskBar) return;
+    return followDeskBar(deskBar);
+  }, [phone, deskBar]);
+  useEffect(() => {
+    if (view !== "scenes" && view !== "timeline") return;
     let active = true;
     setScenes(null);
     setScenesError(null);
-    api.scenes(projectId).then(({ scenes, placeholders }) => {
-      if (active) { setScenes(scenes); setPlaceholders(placeholders); }
+    loadScenes(projectId).then(({ data: { scenes, placeholders }, offline }) => {
+      if (active) { setScenes(scenes); setPlaceholders(placeholders); setScenesOffline(offline); }
     }).catch((e) => { if (active) setScenesError(describeError(e)); });
     return () => { active = false; };
   }, [projectId, view]);
@@ -489,6 +634,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
   // History belongs to one chapter; the check panel follows you between chapters.
   useEffect(() => setHistoryOpen(false), [selected?.id]);
   useEffect(() => setNotesOpen(false), [selected?.id]);
+  useEffect(() => {
+    // One try only: once the route reaches the chapter (or the writer leaves), the request is used up,
+    // so Notes can't open later on its own.
+    const pending = pendingNotesChapter.current;
+    if (!pending) return;
+    if (view !== "write") { pendingNotesChapter.current = null; return; }
+    if (chapterId !== pending) return; // The hash route updates a render after the view.
+    pendingNotesChapter.current = null;
+    if (selected?.id === pending) setNotesOpen(true);
+  }, [view, chapterId, selected?.id]);
   useEffect(() => setScenePeek(null), [selected?.id]);
 
   // Open a chapter and select a passage in it, waiting for the editor to load.
@@ -558,6 +713,11 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [chapterSaved]);
 
   const onStatus = useCallback((state: SaveState, detail?: string) => setSave({ state, detail }), []);
+  const showConflict = () => {
+    const notice = document.querySelector<HTMLElement>(".page .conflict");
+    notice?.querySelector<HTMLElement>(".conflict-actions button")?.focus({ preventScroll: true });
+    notice?.scrollIntoView({ block: "center" });
+  };
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   const select = useCallback((id: string) => {
@@ -585,7 +745,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
   const enterFocus = () => {
     if (!selected) return;
     if (view !== "write") setView("write");
-    closeMoreMenu();
+    closeDeskMenus();
     if (drawerOpen) setDrawerOpen(false);
     setHistoryOpen(false);
     setNotesOpen(false);
@@ -629,8 +789,17 @@ export function ProjectView({ projectId, chapterId }: Props) {
   }, [focus, view, detail, selected, leaveFocus]);
   const enterFocusRef = useRef(enterFocus);
   enterFocusRef.current = enterFocus;
+  // Ctrl+Alt+P reads the open chapter aloud, or pauses and resumes it.
+  const canReadAloud = useRef(false);
+  canReadAloud.current = view === "write" && Boolean(selected) && readAloudUnavailable(voiceList) === null;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isReadAloudShortcut(e)) {
+        if (!canReadAloud.current) return;
+        e.preventDefault();
+        editorControls.current?.toggleReadAloud?.();
+        return;
+      }
       if (isFocusShortcut(e)) {
         e.preventDefault();
         if (focus) leaveFocus();
@@ -672,6 +841,31 @@ export function ProjectView({ projectId, chapterId }: Props) {
       setStirred(false);
     };
   }, [focus]);
+
+  // While the writer types, the top bar fades; moving the pointer, clicking or tabbing brings it back.
+  const [typing, setTyping] = useState(false);
+  const quietBar = typing && view === "write" && !focus && !phone;
+  useEffect(() => {
+    if (view !== "write" || focus || phone) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key === "Escape" || e.key === "Shift") return;
+      if (e.target instanceof Element && e.target.closest(".cm-editor")) setTyping(true);
+    };
+    const wake = (e: PointerEvent) => {
+      if (e.type === "pointermove" && e.pointerType !== "mouse") return;
+      if (e.type === "pointermove" && e.clientY > 90) return;
+      setTyping(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      setTyping(false);
+    };
+  }, [view, focus, phone]);
 
   const addChapter = async () => {
     try {
@@ -835,16 +1029,33 @@ export function ProjectView({ projectId, chapterId }: Props) {
     select(id);
   };
 
+  /** From the story guide, back to the chapter being written, where the cursor was. */
+  const returnToChapter = () => {
+    if (!selected) return;
+    const back = leftAt.current?.chapterId === selected.id ? leftAt.current.place : null;
+    setView("write");
+    if (!back) return;
+    const start = Date.now();
+    const attempt = () => {
+      if (editorControls.current?.returnTo(back)) return;
+      if (Date.now() - start < 4000) window.setTimeout(attempt, 120);
+    };
+    window.setTimeout(attempt, 0);
+  };
+
   const reloadScenes = async () => {
     const listing = await api.scenes(projectId);
+    void cache.setScenes(projectId, listing);
     setScenes(listing.scenes);
     setPlaceholders(listing.placeholders);
   };
 
   const openScene = (scene: SceneMeta) => {
     if (!scene.chapter_id || scene.passage_index === null) return;
-    const chapter = scene.chapter_id;
-    const index = scene.passage_index;
+    openPassage(scene.chapter_id, scene.passage_index);
+  };
+  /** Open a chapter in Write at one of its passages. */
+  const openPassage = (chapter: string, index: number) => {
     setView("write");
     select(chapter);
     const start = Date.now();
@@ -868,7 +1079,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
   const updateScene = async (
     scene: SceneMeta,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "status" | "chapter_id">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => {
@@ -882,9 +1093,12 @@ export function ProjectView({ projectId, chapterId }: Props) {
   };
 
   const deleteScene = async (scene: SceneMeta) => {
-    if (!confirm(`Delete the scene plan “${scene.title}”?`)) return;
+    const files = ownerAttachments(attachments, { scene_id: scene.id }).length;
+    if (!confirm(deleteConfirm(`Delete the scene plan “${scene.title}”?`, files))) return;
     try {
       await api.deleteScene(scene.id);
+      // The Worker deletes a card's attachments with it.
+      if (files) setOwnerAttachments({ scene_id: scene.id }, []);
       await reloadScenes();
     } catch (e) {
       alert(describeError(e));
@@ -1048,8 +1262,13 @@ export function ProjectView({ projectId, chapterId }: Props) {
       onClick={() => setView(v)}
     >
       {label}
+      {v === "submissions" && overdueCount > 0 && (
+        <span className="view-count" aria-label={`, ${overdueWords(overdueCount)}`}>{overdueCount}</span>
+      )}
     </button>
   ));
+  // Search has its own button, so while it's open the View menu names no view.
+  const currentViewLabel = VIEW_LABELS.find(([v]) => v === view)?.[1];
   const searchButton = (
     <button
       className={`btn btn-quiet${view === "search" ? " is-on" : ""}`}
@@ -1060,6 +1279,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
     </button>
   );
 
+  const readAloudBlocked = readAloudUnavailable(voiceList);
   const focusButton = view === "write" && selected && (
     <button className="btn btn-quiet" title="Hide everything but the page (Ctrl+Alt+F)" onClick={enterFocus}>
       Focus
@@ -1067,6 +1287,115 @@ export function ProjectView({ projectId, chapterId }: Props) {
   );
   // A save problem keeps the foot bar in view: focus mode must never hide that writing isn't safe.
   const saveTrouble = save.state === "error" || save.state === "conflict" || save.state === "offline" || save.state === "signedout";
+
+  const toolItems = (
+    <>
+        <button
+          className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
+          aria-pressed={historyOpen}
+          onClick={() => {
+            closeDeskMenus();
+            setPeek(null);
+            setScenePeek(null);
+            setCheckOpen(false);
+            setNotesOpen(false);
+            setHistoryOpen((h) => !h);
+          }}
+        >
+          History
+        </button>
+        <button
+          className={`btn btn-quiet${notesOpen ? " is-on" : ""}`}
+          aria-pressed={notesOpen}
+          disabled={!selected}
+          onClick={() => {
+            closeDeskMenus();
+            setPeek(null);
+            setScenePeek(null);
+            setCheckOpen(false);
+            setHistoryOpen(false);
+            setNotesOpen((open) => !open);
+          }}
+        >
+          Notes
+        </button>
+        <button className="btn btn-quiet" disabled={!selected} onClick={() => {
+          closeDeskMenus();
+          editorControls.current?.addNote?.();
+        }}>
+          Add note
+        </button>
+        <button
+          className="btn btn-quiet"
+          disabled={!selected || readAloudBlocked !== null}
+          title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
+          onClick={() => {
+            closeDeskMenus();
+            editorControls.current?.readAloud?.();
+          }}
+        >
+          Read aloud
+        </button>
+        <button className="btn btn-quiet" onClick={() => {
+          closeDeskMenus();
+          setPomodoroOpen(true);
+        }}>
+          Pomodoro timer
+        </button>
+        <button className="btn btn-quiet" onClick={() => {
+          closeDeskMenus();
+          setMarkdownShortcutsOpen(true);
+        }}>
+          Markdown shortcuts
+        </button>
+        <button
+          className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
+          aria-pressed={checkOpen}
+          title="Check this chapter against the story guide"
+          onClick={() => {
+            closeDeskMenus();
+            setPeek(null);
+            setScenePeek(null);
+            setHistoryOpen(false);
+            setNotesOpen(false);
+            setCheckOpen((c) => !c);
+          }}
+        >
+          Check
+        </button>
+        <span className="desk-more-divider" />
+        <button
+          className={`btn btn-quiet${sceneLabelsOn ? " is-on" : ""}`}
+          aria-pressed={sceneLabelsOn}
+          onClick={() => {
+            closeDeskMenus();
+            setSceneLabelsOn((on) => !on);
+          }}
+        >
+          Scene labels
+        </button>
+        <select
+          className={`theme-picker grammar-picker desk-more-select${grammarOn ? " is-on" : ""}`}
+          aria-label="Grammar checking"
+          title="Underline grammar and spelling problems (checked on this device by Harper)"
+          value={grammarOn ? dialect : "off"}
+          onChange={(e) => {
+            closeDeskMenus();
+            const v = e.target.value;
+            if (v === "off") return setGrammarOn(false);
+            void changeDialect(v as Dialect);
+            setGrammarOn(true);
+          }}
+        >
+          <option value="off">Grammar off</option>
+          {DIALECTS.map((d) => (
+            <option key={d.id} value={d.id}>
+              Grammar: {d.name}
+            </option>
+          ))}
+        </select>
+    </>
+  );
 
   return (
     <div className={`workspace${drawerOpen ? " drawer-open" : ""}${focus ? " focus-mode" : ""}${focus && typewriterOn ? " typewriter" : ""}${focus && !stirred ? " focus-calm" : ""}`}>
@@ -1110,16 +1439,20 @@ export function ProjectView({ projectId, chapterId }: Props) {
           </div>
         )}
         {offline && <p className="offline-note">Offline. Writing is kept on this device and saves when you reconnect.</p>}
-        <p className="book-count">{bookWords.toLocaleString()} words in {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}</p>
-        <TargetMeter
-          project={detail.project}
-          words={bookWords}
-          onChange={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
-        />
-        {milestones[0] && <p className="book-count">
-          Since {milestones[0].name}: {bookWords - milestones[0].word_count >= 0 ? "+" : ""}
-          {(bookWords - milestones[0].word_count).toLocaleString()} words
-        </p>}
+        <details className="book-progress">
+          <summary className="book-count">
+            {bookWords.toLocaleString()} words in {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}
+          </summary>
+          <TargetMeter
+            project={detail.project}
+            words={bookWords}
+            onChange={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
+          />
+          {milestones[0] && <p className="book-count">
+            Since {milestones[0].name}: {bookWords - milestones[0].word_count >= 0 ? "+" : ""}
+            {(bookWords - milestones[0].word_count).toLocaleString()} words
+          </p>}
+        </details>
 
         <ChapterList
           chapters={chapters}
@@ -1184,16 +1517,26 @@ export function ProjectView({ projectId, chapterId }: Props) {
       <button className="scrim" aria-label="Close chapters" onClick={closeDrawer} tabIndex={-1} />
 
       <main className="desk" inert={drawerOpen}>
-        <header className="desk-bar">
+        <Pomodoro open={pomodoroOpen} beside={historyOpen} onOpen={openPomodoro} onClose={closePomodoro} />
+        <header ref={setDeskBar} className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
           <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             Chapters
           </button>
-          {!phone && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
+          {!phone && viewMenu && (
+            <details className="desk-more view-menu" ref={viewMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
+              <summary className={`btn btn-quiet${overdueCount > 0 ? " has-news" : ""}`}>
+                {currentViewLabel ? <><span className="visually-hidden">View: </span>{currentViewLabel}</> : "View"}
+                {overdueCount > 0 && <span className="visually-hidden"> ({overdueWords(overdueCount)})</span>}
+              </summary>
+              <div className="desk-more-menu" role="group" aria-label="View">{viewButtons}</div>
+            </details>
+          )}
+          {!phone && !viewMenu && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
           {phone && view === "write" && selected && (
             <button
               className={`btn${readOnly ? " btn-quiet" : " btn-lamp"}`}
               disabled={save.state === "loading"}
-              aria-pressed={!readOnly}
+              title={readOnly ? "Write in this chapter" : "Back to reading"}
               onClick={() => setEditingChapter(readOnly ? selected.id : null)}
             >
               {readOnly ? "Edit" : "Done"}
@@ -1203,8 +1546,16 @@ export function ProjectView({ projectId, chapterId }: Props) {
           <div className="desk-actions">
             {!phone && searchButton}
             {!phone && focusButton}
-            <details className="desk-more" ref={moreMenuRef}>
-              <summary className={`btn btn-quiet${historyOpen || checkOpen || grammarOn ? " is-on" : ""}${unseenChanges > 0 ? " has-news" : ""}`}>
+            {view === "write" && !phone && (
+              <details className="desk-more" ref={toolsMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
+                <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammarOn ? " is-on" : ""}`}>
+                  Tools
+                </summary>
+                <div className="desk-more-menu">{toolItems}</div>
+              </details>
+            )}
+            <details className="desk-more" ref={moreMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
+              <summary className={`btn btn-quiet${unseenChanges > 0 ? " has-news" : ""}`}>
                 More
                 {unseenChanges > 0 && <span className="visually-hidden"> ({unseenChanges} new AI changes)</span>}
               </summary>
@@ -1218,7 +1569,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                     <span className="desk-more-divider" />
                   </>
                 )}
-                {narrow && !phone && (
+                {themeInMore && !phone && (
                   <>
                     <ThemePicker />
                     <span className="desk-more-divider" />
@@ -1226,8 +1577,19 @@ export function ProjectView({ projectId, chapterId }: Props) {
                 )}
                 <button
                   className="btn btn-quiet"
+                  disabled={offline}
+                  title={offline ? "Importing needs a connection" : undefined}
                   onClick={() => {
-                    closeMoreMenu();
+                    closeDeskMenus();
+                    setImportOpen(true);
+                  }}
+                >
+                  Import chapters
+                </button>
+                <button
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    closeDeskMenus();
                     setMilestonesOpen(true);
                     void refreshMilestones().catch(() => {});
                   }}
@@ -1237,7 +1599,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                 <button
                   className="btn btn-quiet"
                   onClick={() => {
-                    closeMoreMenu();
+                    closeDeskMenus();
                     setExportOpen(true);
                   }}
                 >
@@ -1247,7 +1609,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                   <button
                     className="btn btn-quiet"
                     onClick={() => {
-                      closeMoreMenu();
+                      closeDeskMenus();
                       setShareOpen(true);
                     }}
                   >
@@ -1258,7 +1620,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
                   <button
                     className="btn btn-quiet"
                     onClick={() => {
-                      closeMoreMenu();
+                      closeDeskMenus();
                       setChangesOpen(true);
                     }}
                   >
@@ -1268,105 +1630,72 @@ export function ProjectView({ projectId, chapterId }: Props) {
                     )}
                   </button>
                 )}
-                {view === "write" && (
+                {view === "write" && phone && (
                   <>
                     <span className="desk-more-divider" />
-                    <button
-                      className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
-                      aria-pressed={historyOpen}
-                      onClick={() => {
-                        closeMoreMenu();
-                        setPeek(null);
-                        setScenePeek(null);
-                        setCheckOpen(false);
-                        setNotesOpen(false);
-                        setHistoryOpen((h) => !h);
-                      }}
-                    >
-                      History
-                    </button>
-                    <button
-                      className={`btn btn-quiet${notesOpen ? " is-on" : ""}`}
-                      aria-pressed={notesOpen}
-                      disabled={!selected}
-                      onClick={() => {
-                        closeMoreMenu();
-                        setPeek(null);
-                        setScenePeek(null);
-                        setCheckOpen(false);
-                        setHistoryOpen(false);
-                        setNotesOpen((open) => !open);
-                      }}
-                    >
-                      Notes
-                    </button>
-                    <button className="btn btn-quiet" disabled={!selected} onClick={() => {
-                      closeMoreMenu();
-                      editorControls.current?.addNote?.();
-                    }}>
-                      Add note
-                    </button>
-                    <button
-                      className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
-                      aria-pressed={checkOpen}
-                      title="Check this chapter against the story guide"
-                      onClick={() => {
-                        closeMoreMenu();
-                        setPeek(null);
-                        setScenePeek(null);
-                        setHistoryOpen(false);
-                        setNotesOpen(false);
-                        setCheckOpen((c) => !c);
-                      }}
-                    >
-                      Check
-                    </button>
-                    <span className="desk-more-divider" />
-                    <button
-                      className={`btn btn-quiet${sceneLabelsOn ? " is-on" : ""}`}
-                      aria-pressed={sceneLabelsOn}
-                      onClick={() => {
-                        closeMoreMenu();
-                        setSceneLabelsOn((on) => !on);
-                      }}
-                    >
-                      Scene labels
-                    </button>
-                    <select
-                      className={`theme-picker grammar-picker desk-more-select${grammarOn ? " is-on" : ""}`}
-                      aria-label="Grammar checking"
-                      title="Underline grammar and spelling problems (checked on this device by Harper)"
-                      value={grammarOn ? dialect : "off"}
-                      onChange={(e) => {
-                        closeMoreMenu();
-                        const v = e.target.value;
-                        if (v === "off") return setGrammarOn(false);
-                        void changeDialect(v as Dialect);
-                        setGrammarOn(true);
-                      }}
-                    >
-                      <option value="off">Grammar off</option>
-                      {DIALECTS.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          Grammar: {d.name}
-                        </option>
-                      ))}
-                    </select>
+                    {toolItems}
                   </>
                 )}
+                <span className="desk-more-divider" />
+                <button
+                  className="btn btn-quiet"
+                  title="Cover Lantern until you type your passcode (Ctrl+Alt+L)"
+                  onClick={() => {
+                    closeDeskMenus();
+                    requestLock();
+                  }}
+                >
+                  Lock
+                </button>
+                <button
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    closeDeskMenus();
+                    openLockSettings();
+                  }}
+                >
+                  Lock settings
+                </button>
               </div>
             </details>
-            {!narrow && <ThemePicker />}
+            {!themeInMore && <ThemePicker />}
           </div>
         </header>
 
-        {view === "analytics" ? (
+        {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
+        <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
+        {view === "submissions" ? (
+          <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected}
+            onOverdue={setOverdueCount}
+            onOpenMilestone={(id) => {
+              void api.milestones(projectId).then((list) => {
+                const milestone = list.find((m) => m.id === id);
+                if (milestone) setComparison({ milestone, activeText: null });
+              }, (e) => alert(describeError(e)));
+            }} />
+        ) : view === "revision" ? (
+          <RevisionPass
+            projectId={projectId}
+            offline={offline || disconnected}
+            onOpenChapter={openFromBoard}
+            onOpenQuote={(id, quote) => {
+              setView("write");
+              return openQuote(id, quote);
+            }}
+          />
+        ) : view === "analytics" ? (
           <AnalyticsView
             projectId={projectId}
-            onOpenChapter={(chapterId) => {
-              setView("write");
-              void select(chapterId);
+            offline={offline || disconnected}
+            onOpenPassage={openPassage}
+            onOpenChapter={openFromBoard}
+            onOpenNotes={(id) => {
+              pendingNotesChapter.current = id;
+              openFromBoard(id);
             }}
+            milestones={milestones}
+            milestonesError={milestonesError}
+            onCompareMilestone={(milestone) => setComparison({ milestone, activeText: null, readOnly: true })}
           />
         ) : view === "bible" ? (
           <BibleView
@@ -1377,7 +1706,11 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onSelect={setEntryId}
             chapters={chapters}
             onOpenChapter={openFromBoard}
+            returnChapter={selected ?? null}
+            onReturn={returnToChapter}
             offline={offline}
+            attachments={attachments}
+            onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
           />
         ) : board ? (
           <Corkboard
@@ -1392,15 +1725,17 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onStatus={(id, value) => void setChapterStatus(id, value)}
             offline={offline || disconnected}
             onAdd={addChapter}
+            attachmentCounts={sceneAttachmentCounts}
           />
-        ) : view === "scenes" ? (
+        ) : view === "scenes" || view === "timeline" ? (
           scenesError ? (
             <div className="screen-message" role="alert">
               <p>Scene plans didn't load.</p>
               <p className="screen-message-detail">{scenesError}</p>
             </div>
           ) : scenes ? (
-            <>
+            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
+              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} /> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void undoSceneMove()}>Undo</button>
             </p>}
@@ -1410,7 +1745,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
               scenes={scenes}
               placeholders={placeholders}
               projectId={projectId}
-              offline={offline || disconnected}
+              offline={offline || disconnected || scenesOffline}
+              selectedId={selectedScene}
               moving={movingScene}
               onAdd={addScene}
               onUpdate={updateScene}
@@ -1418,6 +1754,8 @@ export function ProjectView({ projectId, chapterId }: Props) {
               onMove={(chapterId, sceneIds, movedId) => void reorderScenes(chapterId, sceneIds, movedId)}
               onMoveAcross={(scene, chapterId, beforePassageIndex) => void moveAcrossChapters(scene, chapterId, beforePassageIndex)}
               onOpen={openScene}
+              attachments={attachments}
+              onAttachments={(sceneId, next) => setOwnerAttachments({ scene_id: sceneId }, next)}
             />
             </>
           ) : <div className="screen-message">Loading scene plans…</div>
@@ -1459,8 +1797,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onCloseNotes={() => setNotesOpen(false)}
             entries={entries}
             onOpenLink={openLink}
-            scenes={labelSnapshot?.chapterId === selected.id ? labelSnapshot.scenes : null}
-            sceneBaseline={labelSnapshot?.chapterId === selected.id ? labelSnapshot.baseline : null}
+            labelSnapshot={labelSnapshot?.chapterId === selected.id ? labelSnapshot : null}
             sceneLabelsOn={sceneLabelsOn && !focus}
             onOpenScene={(scene) => {
               setHistoryOpen(false);
@@ -1473,11 +1810,13 @@ export function ProjectView({ projectId, chapterId }: Props) {
             dialect={dialect}
             projectId={projectId}
             readOnly={readOnly && !focus}
+            plainText={phone && !(readOnly && !focus)}
             typewriter={focus && typewriterOn}
             dimming={focus && dimmingOn}
             controls={editorControls}
           />
         )}
+        </div>
 
         {view === "write" && checkOpen && selected && (
           <CheckPanel
@@ -1501,6 +1840,10 @@ export function ProjectView({ projectId, chapterId }: Props) {
             name={peek}
             entry={index.get(linkKey(peek)) ?? null}
             offline={offline}
+            attachments={(() => {
+              const entry = index.get(linkKey(peek));
+              return entry ? ownerAttachments(attachments, { entry_id: entry.id }) : [];
+            })()}
             onEdit={(e) => {
               setEntryId(e.id);
               setView("bible");
@@ -1511,7 +1854,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
         )}
 
         {view === "write" && scenePeek !== null && (() => {
-          const scene = scenes?.find((item) => item.id === scenePeek);
+          const scene = peekScene(labelSnapshot, selected?.id, scenePeek);
           if (!scene) return null;
           return (
             <aside className="history peek" aria-label={`Scene: ${scene.title}`}>
@@ -1533,6 +1876,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
         })()}
 
         {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} />}
+        {markdownShortcutsOpen && <MarkdownShortcutsDialog onClose={() => setMarkdownShortcutsOpen(false)} />}
         {milestonesOpen && <MilestonesDialog
           milestones={milestones}
           loadError={milestonesError}
@@ -1564,6 +1908,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
           milestone={comparison.milestone}
           detail={detail}
           activeText={comparison.activeText}
+          readOnly={comparison.readOnly}
           onClose={() => setComparison(null)}
           onRestore={async (chapter, oldId, title, text, expected) => {
             if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Restoring a chapter needs a connection. Reconnect and try again.");
@@ -1625,6 +1970,17 @@ export function ProjectView({ projectId, chapterId }: Props) {
             onClose={() => setChangesOpen(false)}
           />
         )}
+        {importOpen && (
+          <ImportDialog
+            project={{ id: projectId, title: detail.project.title }}
+            onClose={() => setImportOpen(false)}
+            onImported={(result) => {
+              setImportOpen(false);
+              load();
+              navigate(projectId, result.firstChapterId);
+            }}
+          />
+        )}
         {shareOpen && (
           <ShareDialog
             projectId={projectId}
@@ -1646,6 +2002,7 @@ export function ProjectView({ projectId, chapterId }: Props) {
               {today?.goal && <> · {Math.max(0, today.words).toLocaleString()} / {today.goal.toLocaleString()} today</>}
             </span>
             <span className="desk-spacer" />
+            <button className="btn btn-quiet" onClick={() => setPomodoroOpen(true)}>Pomodoro timer</button>
             <button
               className={`btn btn-quiet${dimmingOn ? " is-on" : ""}`}
               aria-pressed={dimmingOn}
@@ -1670,36 +2027,32 @@ export function ProjectView({ projectId, chapterId }: Props) {
 
         <footer className="desk-status" aria-live="polite">
           {/* Only the chapter editor reports here; other views show their own save state. */}
-          {view === "write" && selected && (
+          {view === "write" && selected && (phone && save.state === "conflict" ? (
+            // The notice may be far up the page with the keyboard open: take the writer to it.
+            <button type="button" className={`btn btn-quiet save-state save-${save.state}`} onClick={showConflict}>
+              {STATUS_TEXT.conflict}
+            </button>
+          ) : (
             <span className={`save-state save-${save.state}`} title={save.detail}>
               {save.state === "error" && save.detail ? `Not saved: ${save.detail}` : STATUS_TEXT[save.state]}
             </span>
-          )}
-          <span className="desk-spacer" />
+          ))}
           {view !== "write" ? (
             <span>{bookWords.toLocaleString()} words in the book</span>
           ) : (
             selected && <span>{wordsFor(selected).toLocaleString()} words</span>
           )}
-          {!phone && sessionWords > 0 && <span className="session">+{sessionWords.toLocaleString()} this session</span>}
-          {!phone && today?.goal && (
-            <span className={Math.max(0, today.words) >= today.goal ? "session" : undefined}>
+          {/* Today's goal when there is one, otherwise this session; the other is in the tooltip. */}
+          {!phone && today?.goal ? (
+            <span
+              className={Math.max(0, today.words) >= today.goal ? "session" : undefined}
+              title={sessionWords > 0 ? `+${sessionWords.toLocaleString()} this session` : undefined}
+            >
               {Math.max(0, today.words).toLocaleString()} / {today.goal.toLocaleString()} today
             </span>
-          )}
+          ) : !phone && sessionWords > 0 && <span className="session">+{sessionWords.toLocaleString()} this session</span>}
         </footer>
       </main>
     </div>
-  );
-}
-
-export function LanternMark() {
-  return (
-    <svg className="lantern-mark" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M9 3h6M12 3v2" />
-      <path d="M7.5 7h9l-1 11h-7z" />
-      <path d="M7 18.5h10" />
-      <circle cx="12" cy="12.5" r="2.2" className="lantern-flame" />
-    </svg>
   );
 }

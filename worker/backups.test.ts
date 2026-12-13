@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBackup } from "./backups";
+import { createBackup, runScheduledBackup } from "./backups";
+import { backupStatus } from "./handlers/backups";
+import type { Env } from "./env";
+import type { BackupStatus } from "../shared/types";
 import { sqliteD1 } from "./testing/d1";
+
+// R2 only accepts a stream whose length it knows, such as an object's body from any bucket.
+const knownLength = new WeakSet<ReadableStream>();
 
 function fakeBucket(initialKeys: string[] = []) {
   const contents = new Map<string, { value: unknown; version: string }>();
@@ -25,13 +31,21 @@ function fakeBucket(initialKeys: string[] = []) {
       return {
         key,
         version: object.version,
-        body: new Response(String(object.value)).body,
+        body: (() => {
+          const body = new Response(String(object.value)).body!;
+          knownLength.add(body);
+          return body;
+        })(),
         httpMetadata: { contentType: "text/markdown" },
         customMetadata: undefined,
       };
     }),
     put: vi.fn(async (key: string, value: unknown) => {
-      store(key, value);
+      if (value instanceof ReadableStream && !knownLength.has(value)) {
+        throw new TypeError("Provided readable stream must have a known length");
+      }
+      const saved = value instanceof ReadableStream ? await new Response(value).text() : value;
+      store(key, saved);
       return {};
     }),
     delete: vi.fn(async (keys: string | string[]) => {
@@ -64,6 +78,22 @@ function fakeDatabase() {
       pov: "Mara",
       location: "The station",
       status: "planned",
+      position: 0,
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+    }],
+    attachments: [{
+      id: "attachment1",
+      project_id: "p1",
+      entry_id: "entry1",
+      scene_id: null,
+      name: "Map",
+      caption: "Private map",
+      content_type: "image/jpeg",
+      bytes: 42,
+      width: 640,
+      height: 480,
+      has_thumb: 1,
       position: 0,
       created_at: "2026-01-01",
       updated_at: "2026-01-01",
@@ -104,6 +134,13 @@ describe("scheduled backups", () => {
     db.raw.exec(`
       INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
       INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c', 'p', 'Chapter', 0, '2026', '2026');
+      INSERT INTO chapter_checks (id, project_id, chapter_id, result, created_at) VALUES ('check', 'p', 'c', '{"findings":[]}', '2026');
+      INSERT INTO revision_check_done (project_id, check_id, finding_index, done_at) VALUES ('p', 'check', 0, '2026');
+      INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES ('e', 'p', 'place', 'Place', '2026', '2026');
+      INSERT INTO attachments (id, project_id, entry_id, name, caption, content_type, bytes, width, height, has_thumb, position, created_at, updated_at)
+        VALUES ('a', 'p', 'e', 'Map', 'Private map', 'image/jpeg', 42, 640, 480, 1, 0, '2026', '2026');
+      INSERT INTO publications (project_id, dedication, author, cover_id, version)
+        VALUES ('p', 'For you', 'A. Writer', 'a', 2);
       INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Draft', '2026', 1);
       INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, milestone_id) VALUES ('s', 'p', 'writer', 'hash', '2026', 'm');
       INSERT INTO share_comments (id, share_id, chapter_id, body, created_at) VALUES ('f', 's', 'c', 'Note', '2026');
@@ -118,6 +155,11 @@ describe("scheduled backups", () => {
     expect(db.raw.prepare("SELECT milestone_id FROM project_shares WHERE id = 's'").get()).toEqual({ milestone_id: "m" });
     expect(db.raw.prepare("SELECT body FROM share_comments WHERE id = 'f'").get()).toEqual({ body: "Note" });
     expect(db.raw.prepare("SELECT share_id, reader_name FROM margin_notes WHERE id = 'r'").get()).toEqual({ share_id: "s", reader_name: "Sam" });
+    expect(db.raw.prepare("SELECT caption FROM attachments WHERE id = 'a'").get()).toEqual({ caption: "Private map" });
+    expect(db.raw.prepare("SELECT dedication, author, cover_id, version FROM publications WHERE project_id = 'p'").get())
+      .toEqual({ dedication: "For you", author: "A. Writer", cover_id: "a", version: 2 });
+    expect(db.raw.prepare("SELECT result FROM chapter_checks WHERE id = 'check'").get()).toEqual({ result: '{"findings":[]}' });
+    expect(db.raw.prepare("SELECT finding_index FROM revision_check_done WHERE check_id = 'check'").get()).toEqual({ finding_index: 0 });
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     db.raw.close();
   });
@@ -126,7 +168,8 @@ describe("scheduled backups", () => {
     const manuscriptKey = "projects/p1/chapters/c1.md";
     const draftKey = "projects/p1/chapters/c1/claude-draft.md";
     const milestoneKey = "projects/p1/milestones/m1/c1.md";
-    const manuscripts = fakeBucket([manuscriptKey, draftKey, milestoneKey]);
+    const attachmentKey = "projects/p1/attachments/attachment1";
+    const manuscripts = fakeBucket([manuscriptKey, draftKey, milestoneKey, attachmentKey]);
     const expiredKey = "backups/2026-09-01T03-17-00-000Z/manifest.json";
     const backups = fakeBucket([expiredKey]);
     const env = {
@@ -143,6 +186,7 @@ describe("scheduled backups", () => {
     expect(backups.contents.has(`${backupRoot}r2/${manuscriptKey}`)).toBe(true);
     expect(backups.contents.has(`${backupRoot}r2/${draftKey}`)).toBe(true);
     expect(backups.contents.has(`${backupRoot}r2/${milestoneKey}`)).toBe(true);
+    expect(backups.contents.has(`${backupRoot}r2/${attachmentKey}`)).toBe(true);
     const sql = backups.contents.get(`${backupRoot}database.sql`)?.value as string;
     expect(sql).toContain("'Writer''s book'");
     expect(sql).toContain(`INSERT INTO "claude_drafts" ("chapter_id", "project_id", "version", "ops") VALUES ('c1', 'p1', 1, '[]');`);
@@ -151,6 +195,11 @@ describe("scheduled backups", () => {
     expect(sql).toContain(`INSERT INTO "scenes" ("id", "project_id", "chapter_id", "title", "summary", "pov", "location", "status", "position", "created_at", "updated_at") VALUES ('s1', 'p1', 'c1', 'The meeting', 'Mara learns the truth.', 'Mara', 'The station', 'planned', 0, '2026-01-01', '2026-01-01');`);
     expect(sql).toContain(`INSERT INTO "project_shares" ("id", "project_id", "owner_email", "token_hash", "created_at", "revoked_at") VALUES ('share1', 'p1', 'author@example.test', 'hashed-token', '2026-01-01', NULL);`);
     expect(sql).toContain(`INSERT INTO "share_comments" ("id", "share_id", "chapter_id", "display_name", "body", "created_at") VALUES ('comment1', 'share1', 'c1', 'Reader', 'A private note', '2026-01-01');`);
+    expect(sql).toContain(`INSERT INTO "attachments" ("id", "project_id", "entry_id", "scene_id", "name", "caption", "content_type", "bytes", "width", "height", "has_thumb", "position", "created_at", "updated_at") VALUES ('attachment1', 'p1', 'entry1', NULL, 'Map', 'Private map', 'image/jpeg', 42, 640, 480, 1, 0, '2026-01-01', '2026-01-01');`);
+    expect(sql.indexOf('DELETE FROM "attachments"')).toBeLessThan(sql.indexOf('DELETE FROM "scenes"'));
+    expect(sql.indexOf('INSERT INTO "scenes"')).toBeLessThan(sql.indexOf('INSERT INTO "attachments"'));
+    const manifest = JSON.parse(backups.contents.get(`${backupRoot}manifest.json`)?.value as string);
+    expect(manifest.attachment_count).toBe(1);
     expect(sql.indexOf('INSERT INTO "project_shares"')).toBeLessThan(sql.indexOf('INSERT INTO "share_comments"'));
     expect(manifestsLast(backups.put.mock.calls.map(([key]) => String(key)))).toBe(true);
     expect(backups.contents.has(expiredKey)).toBe(false);
@@ -251,6 +300,95 @@ describe("scheduled backups", () => {
     await expectIncomplete(({ BUCKET }) => {
       BUCKET.contents.delete("projects/p1/chapters/c1/history/h1.md");
     }, "changed during backup");
+  });
+});
+
+describe("backup run record", () => {
+  const night = (day: string) => new Date(`${day}T03:17:00.000Z`);
+
+  async function status(db: ReturnType<typeof sqliteD1>): Promise<BackupStatus> {
+    const res = await backupStatus(new Request("http://x/api/backups/status"), { DB: db } as unknown as Env);
+    return res.json();
+  }
+
+  function seed(db: ReturnType<typeof sqliteD1>) {
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026-11-01T00:00:00.000Z', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c', 'p', 'Chapter', 0, '2026', '2026');
+    `);
+  }
+
+  it("records a complete run with what it copied", async () => {
+    const db = sqliteD1();
+    seed(db);
+    const env = { DB: db as unknown as D1Database, BUCKET: fakeBucket(["projects/p/chapters/c.md"]), BACKUPS: fakeBucket() };
+
+    await runScheduledBackup(env, night("2026-12-04"));
+
+    expect(await status(db)).toEqual({
+      last_run: {
+        id: "2026-12-04T03-17-00-000Z",
+        started_at: "2026-12-04T03:17:00.000Z",
+        finished_at: expect.any(String),
+        complete: true,
+        reason: null,
+        object_count: 1,
+        chapter_count: 1,
+      },
+      last_complete: expect.objectContaining({ id: "2026-12-04T03-17-00-000Z" }),
+      first_project_at: "2026-11-01T00:00:00.000Z",
+    });
+  });
+
+  it("records a run stopped by a change, and still reports the failure", async () => {
+    const db = sqliteD1();
+    seed(db);
+    const bucket = fakeBucket(["projects/p/chapters/c.md"]);
+    const env = { DB: db as unknown as D1Database, BUCKET: bucket, BACKUPS: fakeBucket() };
+    await runScheduledBackup(env, night("2026-12-04"));
+    bucket.beforeGet = (key) => bucket.store(key, "written during the backup");
+
+    await expect(runScheduledBackup(env, night("2026-12-05"))).rejects.toThrow("changed during backup");
+
+    const result = await status(db);
+    expect(result.last_run).toMatchObject({ id: "2026-12-05T03-17-00-000Z", complete: false, reason: "changed", object_count: null });
+    expect(result.last_complete).toMatchObject({ id: "2026-12-04T03-17-00-000Z" });
+  });
+
+  it("records any other failure as failed", async () => {
+    const db = sqliteD1();
+    const backups = fakeBucket();
+    backups.put.mockRejectedValue(new Error("bucket unavailable"));
+    const env = { DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups };
+
+    await expect(runScheduledBackup(env, night("2026-12-04"))).rejects.toThrow("bucket unavailable");
+
+    expect((await status(db)).last_run).toMatchObject({ complete: false, reason: "failed" });
+    expect((await status(db)).last_complete).toBeNull();
+  });
+
+  it("keeps the record out of the backup itself", async () => {
+    const db = sqliteD1();
+    const backups = fakeBucket();
+    const env = { DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups };
+    await runScheduledBackup(env, night("2026-12-04"));
+    await runScheduledBackup(env, night("2026-12-05"));
+
+    const sql = [...backups.contents].find(([key]) => key.startsWith("backups/2026-12-05") && key.endsWith("/database.sql"))?.[1].value;
+    expect(sql).not.toContain("backup_runs");
+  });
+
+  it("keeps a month of runs and always the latest complete one", async () => {
+    const db = sqliteD1();
+    const backups = fakeBucket();
+    await runScheduledBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups }, night("2026-10-01"));
+    backups.put.mockRejectedValue(new Error("bucket unavailable"));
+    for (const day of ["2026-10-02", "2026-11-20", "2026-12-04"]) {
+      await runScheduledBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups }, night(day)).catch(() => {});
+    }
+
+    const ids = db.raw.prepare("SELECT id FROM backup_runs ORDER BY started_at").all().map((row) => row.id);
+    expect(ids).toEqual(["2026-10-01T03-17-00-000Z", "2026-11-20T03-17-00-000Z", "2026-12-04T03-17-00-000Z"]);
   });
 });
 

@@ -5,12 +5,16 @@
 import { Lexer, type Token, type Tokens } from "marked";
 import { isChapterTitle } from "../../shared/scenes";
 import { stripLinks } from "../../shared/wikilinks";
+import type { Publication } from "../../shared/types";
+
+export { partTitles, slug } from "../../shared/bookFiles";
 
 export interface Run {
   text: string;
   italic?: boolean;
   bold?: boolean;
   strike?: boolean;
+  underline?: boolean;
   code?: boolean;
   /** A hard line break (two spaces or a backslash at the end of a line). */
   br?: boolean;
@@ -34,13 +38,37 @@ export interface Book {
   author: string;
   words: number;
   chapters: Chapter[];
+  /** False for a single document such as a synopsis: no title page and no END. Default true. */
+  titlePage?: boolean;
+  publication?: Publication;
+  cover?: { bytes: Uint8Array; type: "image/jpeg" | "image/png" };
 }
 
 type Style = Omit<Run, "text" | "br">;
 
-function inline(tokens: Token[] | undefined, style: Style, out: Run[]) {
-  for (const t of tokens ?? []) {
+function inline(tokens: Token[] = [], style: Style, out: Run[]) {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
     switch (t.type) {
+      case "html": {
+        if (t.raw === "<u>") {
+          let depth = 1;
+          let end = i + 1;
+          for (; end < tokens.length; end++) {
+            if (tokens[end].type !== "html") continue;
+            if (tokens[end].raw === "<u>") depth++;
+            if (tokens[end].raw === "</u>" && --depth === 0) break;
+          }
+          if (depth === 0) {
+            inline(tokens.slice(i + 1, end), { ...style, underline: true }, out);
+            i = end;
+            break;
+          }
+        }
+        // Only paired, bare underline tags are formatting; all other HTML stays literal.
+        out.push({ ...style, text: "text" in t ? String(t.text) : t.raw });
+        break;
+      }
       case "em":
         inline((t as Tokens.Em).tokens, { ...style, italic: !style.italic }, out);
         break;
@@ -150,29 +178,6 @@ export function parseChapter(title: string, markdown: string): Chapter {
   while (out[0]?.kind === "break") out.shift();
   while (out[out.length - 1]?.kind === "break") out.pop();
   return { title, blocks: out };
-}
-
-export function slug(title: string): string {
-  const s = title
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^\w\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, " ");
-  return s || "Untitled";
-}
-
-/**
- * The act title to show before each chapter: set on the first chapter of
- * each act, undefined elsewhere. Chapters must be in book order.
- */
-export function partTitles(chapters: { act_id?: string | null }[], acts: { id: string; title: string }[]): (string | undefined)[] {
-  const title = new Map(acts.map((a) => [a.id, a.title]));
-  return chapters.map((c, i) => {
-    const act = c.act_id && title.has(c.act_id) ? c.act_id : null;
-    const prev = i > 0 ? chapters[i - 1].act_id : null;
-    return act && act !== prev ? title.get(act) : undefined;
-  });
 }
 
 /** "about 82,000 words", rounded the way manuscripts state length. */

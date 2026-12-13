@@ -4,8 +4,9 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult, SceneListing } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
+import { mapConcurrent } from "../shared/concurrency";
 
 export interface Loaded<T> {
   data: T;
@@ -64,6 +65,13 @@ export const loadBible = (projectId: string): Promise<Loaded<BibleEntry[]>> =>
     () => cache.bible(projectId),
   );
 
+export const loadScenes = (projectId: string): Promise<Loaded<SceneListing>> =>
+  withFallback(
+    () => api.scenes(projectId),
+    (list) => cache.setScenes(projectId, list),
+    () => cache.scenes(projectId),
+  );
+
 /**
  * A chapter's current text on this device: an unsaved draft first, then the
  * saved copy, then the server. Null if none of those can be had.
@@ -80,9 +88,9 @@ export async function chapterText(id: string): Promise<string | null> {
   }
 }
 
-export const loadChapter = (id: string): Promise<Loaded<ChapterWithContent>> => {
+export const loadChapter = (id: string, knownVersion = 0): Promise<Loaded<ChapterWithContent>> => {
   const epoch = chapterCacheEpoch.get(id) ?? 0;
-  return withFallback(() => api.getChapter(id), (chapter) => {
+  return withFallback(() => readChapter(id, epoch, knownVersion), (chapter) => {
     if ((chapterCacheEpoch.get(id) ?? 0) === epoch) return chapters.restore(chapter);
   }, () => chapters.read(id));
 };
@@ -95,9 +103,30 @@ export async function rememberSaved(chapterId: string, content: string, res: Sav
 }
 
 // Download every chapter whose text this device doesn't have at the current
-// version, so the whole novel opens offline. One at a time, in the background.
+// version, so the whole novel opens offline. In the background, with a small
+// request limit so opening a large novel doesn't flood the API.
 const prefetching = new Set<string>();
 const chapterCacheEpoch = new Map<string, number>();
+const chapterReads = new Map<string, { epoch: number; promise: Promise<ChapterWithContent> }>();
+const PREFETCH_CONCURRENCY = 4;
+
+async function readChapter(id: string, epoch: number, knownVersion = 0): Promise<ChapterWithContent> {
+  const pending = chapterReads.get(id);
+  if (pending?.epoch === epoch) {
+    const chapter = await pending.promise;
+    // A prefetch may have read before the editor learned of a newer save.
+    if (chapter.version >= knownVersion) return chapter;
+    return readChapter(id, epoch);
+  }
+  const request = { epoch, promise: api.getChapter(id) };
+  chapterReads.set(id, request);
+  try {
+    return await request.promise;
+  } finally {
+    // An invalidation can start a new read before this one finishes.
+    if (chapterReads.get(id) === request) chapterReads.delete(id);
+  }
+}
 
 /** Discard cached text and prevent an older in-flight prefetch from restoring it. */
 export async function forgetChapter(id: string) {
@@ -110,17 +139,19 @@ async function prefetchChapters(detail: ProjectDetail) {
   if (prefetching.has(projectId)) return;
   prefetching.add(projectId);
   try {
-    const have = await chapters.versions();
-    for (const c of detail.chapters) {
-      if (have.get(c.id) === c.version) continue;
+    const have = await chapters.versions(projectId);
+    const missing = detail.chapters.filter((c) => have.get(c.id) !== c.version);
+    await mapConcurrent(missing, PREFETCH_CONCURRENCY, async (c) => {
       try {
         const epoch = chapterCacheEpoch.get(c.id) ?? 0;
-        const chapter = await api.getChapter(c.id);
+        const chapter = await readChapter(c.id, epoch);
         if ((chapterCacheEpoch.get(c.id) ?? 0) === epoch) await chapters.restore(chapter);
       } catch (e) {
-        if (isNetworkError(e)) return;
+        if (isNetworkError(e)) throw e;
       }
-    }
+    });
+  } catch (e) {
+    if (!isNetworkError(e)) throw e;
   } finally {
     prefetching.delete(projectId);
   }
@@ -141,6 +172,7 @@ export const openEditors = new Set<string>();
 export type SyncOutcome = "done" | "offline" | "storage-error" | "busy";
 
 let syncing = false;
+const DRAFT_UPLOAD_CONCURRENCY = 4;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryAt = Infinity;
 
@@ -190,6 +222,7 @@ export const draftReadProblem = {
 export async function syncDrafts(): Promise<SyncOutcome> {
   if (syncing) return "busy";
   syncing = true;
+  let offline = false;
   try {
     let queue: Draft[];
     try {
@@ -206,14 +239,16 @@ export async function syncDrafts(): Promise<SyncOutcome> {
       throw e;
     }
     setDraftsUnreadable(false);
-    for (const d of queue) {
-      if (openEditors.has(d.chapterId)) continue;
+    // Storage holds one draft per chapter; keep both saves of a replacement
+    // in one worker, and drain started saves before releasing the sync lock.
+    await mapConcurrent(queue, DRAFT_UPLOAD_CONCURRENCY, async (d) => {
+      if (offline || openEditors.has(d.chapterId)) return;
       try {
         await trackChapterActivity(d.chapterId, (async () => {
           let pending: Draft | null = d;
           // A replacement is saved first; writing made after it is a separate author save.
           for (let pass = 0; pending && pass < 2; pass++) {
-            if (openEditors.has(pending.chapterId)) break;
+            if (offline || openEditors.has(pending.chapterId)) break;
             const sent: Draft = draftToSave(pending);
             const res = await api.saveChapter(sent.chapterId, sent.content, sent.baseVersion, { writtenAt: sent.savedAt, revised: sent.revised ?? 0, ...(sent.snapshot ? { snapshot: sent.snapshot } : {}) });
             await drafts.acknowledge(sent, res.version);
@@ -224,12 +259,18 @@ export async function syncDrafts(): Promise<SyncOutcome> {
           }
         })());
       } catch (e) {
-        if (isNetworkError(e)) return "offline"; // still offline; try again later
+        if (isNetworkError(e)) {
+          offline = true;
+          throw e;
+        }
         if (e instanceof ApiError && e.status === 423) retryDraftsAfter(moveRetryDelay(e));
         // 409 (saved elsewhere), 404 (chapter deleted) and the like wait for the writer.
       }
-    }
+    });
     return "done";
+  } catch (e) {
+    if (offline) return "offline"; // started saves have finished; try again later
+    throw e;
   } finally {
     syncing = false;
   }

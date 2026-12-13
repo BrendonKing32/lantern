@@ -5,13 +5,17 @@ const mocks = vi.hoisted(() => ({
   draftsAll: vi.fn(),
   draftsClearIf: vi.fn(),
   acknowledge: vi.fn(),
+  draftRead: vi.fn(),
   reopenStorage: vi.fn(),
   chapterRead: vi.fn(),
   chapterWrite: vi.fn(),
+  scenes: vi.fn(),
+  cachedScenes: vi.fn(),
+  setScenes: vi.fn(),
 }));
 
 vi.mock("./api", () => ({
-  api: { saveChapter: mocks.saveChapter },
+  api: { saveChapter: mocks.saveChapter, scenes: mocks.scenes },
   ApiError: class ApiError extends Error {
     constructor(public status: number, message: string, public data: Record<string, unknown> | null) {
       super(message);
@@ -23,19 +27,46 @@ vi.mock("./local", () => ({
   DraftStorageError: class DraftStorageError extends Error {},
   draftToSave: (draft: { snapshot?: string; replacementBase?: string; content: string; revised?: number }) =>
     draft.snapshot ? { ...draft, content: draft.replacementBase ?? draft.content, revised: 0 } : draft,
-  drafts: { all: mocks.draftsAll, clearIf: mocks.draftsClearIf, acknowledge: mocks.acknowledge },
+  drafts: { all: mocks.draftsAll, read: mocks.draftRead, clearIf: mocks.draftsClearIf, acknowledge: mocks.acknowledge },
   chapters: { read: mocks.chapterRead, write: mocks.chapterWrite },
   reopenStorage: mocks.reopenStorage,
+  cache: { scenes: mocks.cachedScenes, setScenes: mocks.setScenes },
 }));
 
 import { ApiError } from "./api";
 import { DraftStorageError } from "./local";
-import { draftReadProblem, moveRetryDelay, syncDrafts } from "./sync";
+import { draftReadProblem, loadScenes, moveRetryDelay, openEditors, syncDrafts } from "./sync";
+import type { SaveResult } from "../shared/types";
+import type { Draft } from "./local";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
 
 const draft = { chapterId: "chapter-1", content: "A draft.", baseVersion: 4, savedAt: 123 };
+const saved = { version: 5, word_count: 2, updated_at: "now" };
+
+describe("offline scene list", () => {
+  it("remembers a successful list and falls back only when the network is unavailable", async () => {
+    const list = { scenes: [], placeholders: [] };
+    mocks.scenes.mockResolvedValueOnce(list);
+    await expect(loadScenes("p")).resolves.toEqual({ data: list, offline: false });
+    expect(mocks.setScenes).toHaveBeenCalledWith("p", list);
+    mocks.scenes.mockRejectedValueOnce(new TypeError("offline"));
+    mocks.cachedScenes.mockResolvedValueOnce(list);
+    await expect(loadScenes("p")).resolves.toEqual({ data: list, offline: true });
+    mocks.scenes.mockRejectedValueOnce(new ApiError(403, "denied", null));
+    await expect(loadScenes("p")).rejects.toMatchObject({ status: 403 });
+    expect(mocks.cachedScenes).toHaveBeenCalledTimes(1);
+  });
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
+  openEditors.clear();
   mocks.draftsAll.mockResolvedValue([draft]);
   mocks.draftsClearIf.mockResolvedValue(undefined);
   mocks.chapterRead.mockResolvedValue({
@@ -53,6 +84,126 @@ beforeEach(() => {
 });
 
 describe("offline draft sync", () => {
+  it("uploads eight independent drafts in two waves instead of eight, with at most four active", async () => {
+    vi.useFakeTimers();
+    try {
+      const queue = Array.from({ length: 8 }, (_, i) => ({ ...draft, chapterId: `c${i}` }));
+      mocks.draftsAll.mockResolvedValue(queue);
+      let active = 0;
+      let maximum = 0;
+      mocks.saveChapter.mockImplementation(async () => {
+        maximum = Math.max(maximum, ++active);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        active--;
+        return saved;
+      });
+      const start = Date.now();
+      const pass = syncDrafts();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.saveChapter).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mocks.saveChapter).toHaveBeenCalledTimes(8);
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(pass).resolves.toBe("done");
+      expect(Date.now() - start).toBe(200); // Serial uploads would take 800 ms.
+      expect(maximum).toBe(4);
+      for (const queued of queue) expect(mocks.acknowledge).toHaveBeenCalledWith(queued, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops new uploads offline but drains acknowledgements and retains the sync lock", async () => {
+    const queue: Draft[] = Array.from({ length: 6 }, (_, i) => ({ ...draft, chapterId: `c${i}` }));
+    queue[1] = { ...queue[1], snapshot: "restore", generation: "owner" };
+    mocks.draftsAll.mockResolvedValue(queue);
+    const requests = Array.from({ length: 4 }, () => deferred<SaveResult>());
+    const started = deferred<void>();
+    mocks.saveChapter.mockImplementation((id: string) => {
+      if (id === "c3") started.resolve();
+      return requests[Number(id.slice(1))].promise;
+    });
+    mocks.draftRead.mockResolvedValue({ ...queue[1], snapshot: undefined, baseVersion: 5 });
+    const acknowledgement = deferred<void>();
+    mocks.acknowledge.mockImplementation((sent: { chapterId: string }) =>
+      sent.chapterId === "c2" ? acknowledgement.promise : Promise.resolve());
+    const pass = syncDrafts();
+    await started.promise;
+    requests[0].reject(new TypeError("offline"));
+    await Promise.resolve();
+    await Promise.resolve();
+    requests[1].resolve(saved);
+    requests[2].resolve(saved);
+    requests[3].resolve(saved);
+    const drained = deferred<void>();
+    void pass.then(() => drained.resolve());
+    const finished = vi.fn();
+    void drained.promise.then(finished);
+    await expect(syncDrafts()).resolves.toBe("busy");
+    await vi.waitFor(() => expect(mocks.acknowledge).toHaveBeenCalledTimes(3));
+    expect(finished).not.toHaveBeenCalled();
+    acknowledgement.resolve();
+    await expect(pass).resolves.toBe("offline");
+    expect(mocks.saveChapter).toHaveBeenCalledTimes(4);
+    expect(mocks.acknowledge).not.toHaveBeenCalledWith(queue[0], 5);
+    mocks.draftsAll.mockResolvedValue([queue[0], queue[4], queue[5]]);
+    mocks.saveChapter.mockResolvedValue(saved);
+    await expect(syncDrafts()).resolves.toBe("done");
+    expect(mocks.saveChapter).toHaveBeenCalledTimes(7);
+  });
+
+  it("rechecks open editors before queued uploads and replacement follow-up saves", async () => {
+    const queue: Draft[] = Array.from({ length: 6 }, (_, i) => ({ ...draft, chapterId: `c${i}` }));
+    queue[1] = { ...queue[1], snapshot: "restore", generation: "owner" };
+    mocks.draftsAll.mockResolvedValue(queue);
+    mocks.draftRead.mockResolvedValue({ ...queue[1], snapshot: undefined, baseVersion: 5 });
+    openEditors.add("c0");
+    const release = deferred<SaveResult>();
+    const started = deferred<void>();
+    mocks.saveChapter.mockImplementation(() => {
+      if (mocks.saveChapter.mock.calls.length === 4) started.resolve();
+      return release.promise;
+    });
+    const pass = syncDrafts();
+    await started.promise;
+    openEditors.add("c1");
+    openEditors.add("c5");
+    release.resolve(saved);
+    await expect(pass).resolves.toBe("done");
+    expect(mocks.saveChapter.mock.calls.map(([id]) => id)).toEqual(["c1", "c2", "c3", "c4"]);
+  });
+
+  it("leaves concurrent API failures queued and retries a lock without blocking other chapters", async () => {
+    vi.useFakeTimers();
+    try {
+      const queue = Array.from({ length: 6 }, (_, i) => ({ ...draft, chapterId: `c${i}` }));
+      mocks.draftsAll.mockResolvedValue(queue);
+      const held = deferred<SaveResult>();
+      mocks.saveChapter.mockImplementation((id: string) => {
+        if (id === "c0") return Promise.reject(new ApiError(423, "moving", { retryAfter: 1 }));
+        if (id === "c1") return Promise.reject(new ApiError(409, "conflict", null));
+        if (id === "c2") return Promise.reject(new ApiError(404, "deleted", null));
+        if (id === "c3") return Promise.reject(new ApiError(500, "failed", null));
+        return held.promise;
+      });
+      const pass = syncDrafts();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.saveChapter).toHaveBeenCalledTimes(6);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(mocks.saveChapter).toHaveBeenCalledTimes(6); // Retry found the pass busy.
+      held.resolve(saved);
+      await expect(pass).resolves.toBe("done");
+      expect(mocks.acknowledge).toHaveBeenCalledTimes(2);
+      mocks.draftsAll.mockResolvedValue([queue[0]]);
+      mocks.saveChapter.mockResolvedValue(saved);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(mocks.saveChapter).toHaveBeenCalledTimes(7);
+      expect(mocks.acknowledge).toHaveBeenCalledWith(queue[0], 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("clears and updates the cached chapter after a successful save", async () => {
     const result = { version: 5, word_count: 2, updated_at: "now" };
     mocks.saveChapter.mockResolvedValue(result);

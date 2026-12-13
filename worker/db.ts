@@ -17,8 +17,19 @@ export const snapshotKey = (projectId: string, chapterId: string, snapshotId: st
   `projects/${projectId}/chapters/${chapterId}/history/${snapshotId}.md`;
 export const claudeDraftKey = (projectId: string, chapterId: string) =>
   `projects/${projectId}/chapters/${chapterId}/claude-draft.md`;
+/** One AI draft version's own text object; `token` is unique to that write. */
+export const claudeDraftVersionKey = (projectId: string, chapterId: string, token: string) =>
+  `projects/${projectId}/chapters/${chapterId}/claude-drafts/${token}.md`;
 export const milestoneKey = (projectId: string, milestoneId: string, chapterId: string) =>
   `projects/${projectId}/milestones/${milestoneId}/${chapterId}.md`;
+export const attachmentKey = (projectId: string, id: string) =>
+  `projects/${projectId}/attachments/${id}`;
+export const attachmentThumbKey = (projectId: string, id: string) =>
+  `projects/${projectId}/attachments/${id}.thumb`;
+export const letterKey = (projectId: string, letterId: string) =>
+  `projects/${projectId}/letters/${letterId}.md`;
+export const letterSnapshotKey = (projectId: string, letterId: string, snapshotId: string) =>
+  `projects/${projectId}/letters/${letterId}/history/${snapshotId}.md`;
 export const MARKDOWN = { httpMetadata: { contentType: "text/markdown; charset=utf-8" } };
 
 export function chapterPut(env: Env, row: Pick<ChapterMeta, "project_id" | "id">, text: string, version: number) {
@@ -28,7 +39,7 @@ export function chapterPut(env: Env, row: Pick<ChapterMeta, "project_id" | "id">
   });
 }
 
-export function chapterTextVersion(object: R2ObjectBody | null, fallback: number): number | null {
+export function chapterTextVersion(object: R2Object | null, fallback: number): number | null {
   const value = object?.customMetadata?.version;
   if (value === undefined) return fallback;
   if (!/^(0|[1-9]\d*)$/.test(value)) return null;
@@ -65,38 +76,69 @@ export async function chapterMoveToken(env: Env, id: string): Promise<string | n
   return row.moving_until;
 }
 
-/** Repair metadata left behind by a completed R2 write without disturbing a move. */
-export async function reconcileChapter(env: Env, row: ChapterMeta): Promise<ChapterMeta> {
+export interface ChapterRead {
+  /** The reconciled row. */
+  row: ChapterMeta;
+  /** The body of the R2 object the row was reconciled against; "" when there is none. */
+  text: string;
+  /** chapterTextVersion() of that same object. */
+  textVersion: number | null;
+}
+
+/**
+ * Repair metadata left behind by a completed R2 write without disturbing a move.
+ * With `withText`, also return the body of the object it reconciled against, so
+ * callers never GET the chapter a second time and see a newer save.
+ */
+async function reconcileRead(
+  env: Env, row: ChapterMeta, withText: boolean,
+): Promise<{ row: ChapterMeta; text: string | null; textVersion: number | null }> {
   for (;;) {
     const token = await chapterMoveToken(env, row.id);
     const obj = await env.BUCKET.get(chapterKey(row.project_id, row.id));
     const version = chapterTextVersion(obj, row.version);
-    if (!obj || version === null || version <= row.version) return row;
-    const words = countWords(await obj.text());
+    if (!obj || version === null || version <= row.version) {
+      return { row, text: withText ? (obj ? await obj.text() : "") : null, textVersion: version };
+    }
+    const text = await obj.text();
+    const words = countWords(text);
     const ts = now();
     const result = await env.DB.prepare(
       `UPDATE chapters SET version = ?, word_count = ?, updated_at = ?
         WHERE id = ? AND version = ? AND moving_until IS ? AND deleted_at IS NULL
           AND (moving_until IS NULL OR moving_until <= ?)`,
     ).bind(version, words, ts, row.id, row.version, token, ts).run();
-    if (result.meta.changes) return { ...row, version, word_count: words, updated_at: ts };
+    if (result.meta.changes) return { row: { ...row, version, word_count: words, updated_at: ts }, text, textVersion: version };
     row = await getChapterRow(env, row.id);
     try {
       await assertChapterUnlocked(env, row.id);
     } catch (e) {
-      if (e instanceof HttpError && e.status === 423) return row;
+      if (e instanceof HttpError && e.status === 423) return { row, text, textVersion: version };
       throw e;
     }
   }
 }
 
-export async function requireProject(env: Env, id: string): Promise<ProjectInfo> {
-  const row = await env.DB.prepare(
+export async function reconcileChapter(env: Env, row: ChapterMeta): Promise<ChapterMeta> {
+  return (await reconcileRead(env, row, false)).row;
+}
+
+/** A paired read: the reconciled row with the text and text version of the one R2 object it was checked against. */
+export async function readChapter(env: Env, row: ChapterMeta): Promise<ChapterRead> {
+  const read = await reconcileRead(env, row, true);
+  return { row: read.row, text: read.text ?? "", textVersion: read.textVersion };
+}
+
+export function projectQuery(env: Env, id: string): D1PreparedStatement {
+  return env.DB.prepare(
     `SELECT id, title, created_at, updated_at, target_words, target_date, dialect
        FROM projects WHERE id = ? AND deleted_at IS NULL`,
   )
-    .bind(id)
-    .first<ProjectInfo>();
+    .bind(id);
+}
+
+export async function requireProject(env: Env, id: string): Promise<ProjectInfo> {
+  const row = await projectQuery(env, id).first<ProjectInfo>();
   if (!row) throw new HttpError(404, "Project not found");
   return row;
 }

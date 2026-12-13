@@ -1,11 +1,19 @@
 // The shapes the app expects back from the API, checked at runtime by api.ts.
 
 import {
+  PRINT_TRIMS,
+  type Publication,
   BIBLE_KINDS,
+  type CaptureResult,
   DIALECTS,
   type Act,
   type AiStatus,
+  type Attachment,
+  type AttachmentUsage,
+  type BackupRun,
+  type BackupStatus,
   type BibleEntry,
+  type LockStatus,
   type BibleEntryDraft,
   type BookCheckEvent,
   type BookCheckResult,
@@ -13,6 +21,8 @@ import {
   type ChapterReading,
   type ChapterStops,
   type ChapterMeta,
+  type ChapterSceneLabels,
+  type ChapterVersion,
   type ChapterWithContent,
   type ClaudeChange,
   type ClaudeDraft,
@@ -25,8 +35,20 @@ import {
   type Milestone,
   type MilestoneChapter,
   type ProjectAnalytics,
+  type RevisionPass,
   type ProjectDetail,
   type ProjectSummary,
+  type Submission,
+  type SubmissionReply,
+  type SubmissionsDue,
+  REPLY_KINDS,
+  type Letter,
+  type LetterWithContent,
+  LETTER_KINDS,
+  type Recipient,
+  RECIPIENT_KINDS,
+  SAMPLE_UNITS,
+  type BookStructure,
   type SaveResult,
   type SceneMeta,
   type SceneListing,
@@ -40,6 +62,13 @@ import {
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged } from "./validate";
 
 export const ok = object({ ok: literal(true) });
+export const publication: Check<Publication> = object({
+  title_page: string, copyright: string, dedication: string, epigraph: string,
+  acknowledgements: string, about_author: string,
+  author: string, series: string, language: string,
+  trim: literal(...PRINT_TRIMS.map((trim) => trim.id)),
+  cover_id: nullable(string), version: number,
+});
 
 export const changelogEntry: Check<ChangelogEntry> = object({
   number,
@@ -76,6 +105,10 @@ export const projectSummary: Check<ProjectSummary> = object({
 });
 
 export const projectRef = object({ id: string, title: string });
+
+export const importResult = object({ projectId: string, firstChapterId: string, chapters: number, words: number });
+
+export const captureResult: Check<CaptureResult> = object({ kind: literal("note", "scene"), id: string });
 
 export const milestone: Check<Milestone> = object({
   id: string, project_id: string, name: string, note: string,
@@ -128,6 +161,8 @@ export const outline: Check<Outline> = object({ acts: array(act), chapters: arra
 
 export const chapterWithContent: Check<ChapterWithContent> = object({ ...chapterFields, content: string });
 
+export const chapterVersion: Check<ChapterVersion> = object({ id: string, version: number, word_count: number, updated_at: string });
+
 export const bibleEntry: Check<BibleEntry> = object({
   id: string,
   project_id: string,
@@ -137,6 +172,178 @@ export const bibleEntry: Check<BibleEntry> = object({
   body: string,
   created_at: string,
   updated_at: string,
+});
+
+export const attachment: Check<Attachment> = object({
+  id: string,
+  project_id: string,
+  entry_id: nullable(string),
+  scene_id: nullable(string),
+  name: string,
+  caption: string,
+  kind: literal("image", "pdf"),
+  content_type: string,
+  bytes: number,
+  width: nullable(number),
+  height: nullable(number),
+  has_thumb: boolean,
+  position: number,
+  created_at: string,
+  updated_at: string,
+});
+
+export const attachmentUsage: Check<AttachmentUsage> = object({
+  used: number,
+  limit: number,
+  per_file: number,
+});
+
+export const recipient: Check<Recipient> = object({
+  id: string,
+  project_id: string,
+  kind: literal(...RECIPIENT_KINDS),
+  name: string,
+  organisation: string,
+  submit_at: string,
+  wants_query: boolean,
+  wants_synopsis: boolean,
+  sample_unit: literal(...SAMPLE_UNITS),
+  sample_amount: nullable(number),
+  response_days: nullable(number),
+  no_reply_means_no: boolean,
+  exclusive: boolean,
+  closed: boolean,
+  notes: string,
+  position: number,
+  created_at: string,
+  updated_at: string,
+});
+
+const letterFields = {
+  id: string,
+  project_id: string,
+  kind: literal(...LETTER_KINDS),
+  name: string,
+  word_count: number,
+  version: number,
+  position: number,
+  created_at: string,
+  updated_at: string,
+};
+export const letter: Check<Letter> = object(letterFields);
+export const letterWithContent: Check<LetterWithContent> = object({ ...letterFields, content: string });
+
+export const submissionReply: Check<SubmissionReply> = object({
+  id: string,
+  submission_id: string,
+  kind: literal(...REPLY_KINDS),
+  on_day: string,
+  note: string,
+  created_at: string,
+});
+
+export const submission: Check<Submission> = object({
+  id: string,
+  project_id: string,
+  recipient_id: string,
+  recipient_name: string,
+  follows_id: nullable(string),
+  sent_on: string,
+  reply_due: nullable(string),
+  exclusive: boolean,
+  milestone_id: nullable(string),
+  milestone_name: string,
+  milestone_deleted: boolean,
+  sample: string,
+  query_snapshot_id: nullable(string),
+  synopsis_snapshot_id: nullable(string),
+  other_snapshot_ids: array(string),
+  note: string,
+  status: literal("waiting", "requested", "answered", "rejected", "offer", "no_reply", "withdrawn"),
+  created_at: string,
+  updated_at: string,
+  replies: array(submissionReply),
+  sent_letters: array(object({ snapshot_id: string, letter_id: string, name: string, kind: literal(...LETTER_KINDS) })),
+});
+
+export const submissionWarnings = object({ warnings: array(string) });
+export const recordedSubmission = object({ submission, warnings: array(string) });
+export const backupRun: Check<BackupRun> = object({
+  id: string,
+  started_at: string,
+  finished_at: string,
+  complete: boolean,
+  reason: nullable(literal("changed", "failed")),
+  object_count: nullable(number),
+  chapter_count: nullable(number),
+});
+export const backupStatus: Check<BackupStatus> = object({
+  last_run: nullable(backupRun),
+  last_complete: nullable(backupRun),
+  first_project_at: nullable(string),
+});
+export const lockStatus: Check<LockStatus> = object({
+  enabled: boolean,
+  unlocked: boolean,
+  idle_minutes: number,
+  retry_after: nullable(number),
+});
+export const submissionsDue: Check<SubmissionsDue> = object({ project_id: string, overdue: number, to_send: number });
+
+const length = nullable(literal("short", "long"));
+const sceneStatus = literal("planned", "drafted", "revising", "done");
+const statusTotal = object({ chapters: number, words: number });
+const shareRow = object({
+  name: string,
+  words: number,
+  scenes: number,
+  not_in_text: number,
+  chapters: array(string),
+  absence: nullable(object({ words: number, after_chapter: nullable(string), before_chapter: nullable(string) })),
+});
+export const bookStructure: Check<BookStructure> = object({
+  words: number,
+  median_chapter: nullable(number),
+  median_scene: nullable(number),
+  marks_chapters: boolean,
+  marks_scenes: boolean,
+  acts: array(object({ id: string, title: string, words: number })),
+  chapters: array(object({
+    id: string,
+    title: string,
+    act_id: nullable(string),
+    revision_status: literal("drafting", "revising", "done"),
+    words: number,
+    length,
+    scenes: array(object({
+      passage_index: number,
+      words: number,
+      length,
+      card_id: nullable(string),
+      title: nullable(string),
+      status: nullable(sceneStatus),
+      pov: string,
+      location: string,
+      dialogue_words: number,
+    })),
+    not_in_text: number,
+    dialogue_words: number,
+  })),
+  status: object({ drafting: statusTotal, revising: statusTotal, done: statusTotal }),
+  scene_status: object({ planned: number, drafted: number, revising: number, done: number }),
+  unassigned: number,
+  pov: array(shareRow),
+  locations: array(shareRow),
+  characters: array(object({
+    name: string,
+    scenes: array(object({ chapter_id: string, passage_index: number })),
+    longest_gap: nullable(object({ words: number, next: object({ chapter_id: string, passage_index: number }) })),
+  })),
+  carded_words: number,
+  no_pov_words: number,
+  no_location_words: number,
+  uncarded_words: number,
+  dialogue_words: number,
 });
 
 export const bibleEntryDraft: Check<BibleEntryDraft> = object({
@@ -151,6 +358,8 @@ export const bibleEntryDraft: Check<BibleEntryDraft> = object({
 });
 
 export const checkResult: Check<CheckResult> = object({
+  check_id: optional(string),
+  done_findings: optional(array(number)),
   summary: string,
   findings: array(
     object({
@@ -168,6 +377,8 @@ export const checkResult: Check<CheckResult> = object({
 });
 
 export const bookCheckResult: Check<BookCheckResult> = object({
+  check_id: optional(string),
+  done_findings: optional(array(number)),
   summary: string,
   findings: array(
     object({
@@ -238,6 +449,7 @@ export const projectAnalytics: Check<ProjectAnalytics> = object({
   active_days: number,
   average_per_active_day: number,
   projected_date: nullable(string),
+  deadline_pace: nullable(object({ recent_weekly: nullable(number), needed: nullable(number), days: number })),
   days: array(object({ day: string, words: number, revised: number })),
   chapters: array(object({
     id: string,
@@ -246,9 +458,33 @@ export const projectAnalytics: Check<ProjectAnalytics> = object({
     revision_status: literal("drafting", "revising", "done"),
     updated_at: string,
     stalled: boolean,
+    open_notes: number,
   })),
   weekday: array(object({ period: number, words: number, revised: number, saves: number })),
   hours: array(object({ period: number, words: number, revised: number, saves: number })),
+});
+
+export const revisionPass: Check<RevisionPass> = object({
+  items: array(tagged("kind", {
+    note: object({
+      kind: literal("note"), id: string, chapter_id: string, chapter_title: string, quote: string,
+      body: string, author: literal("writer", "claude"), created_at: string,
+    }),
+    feedback: object({
+      kind: literal("feedback"), feedback_kind: literal("chapter", "passage"), id: string,
+      chapter_id: string, chapter_title: string, reader_name: string, body: string, quote: nullable(string),
+      share_label: string, created_at: string,
+    }),
+    finding: object({
+      kind: literal("finding"), check_id: string, check_type: literal("chapter", "book"),
+      finding_index: number, finding_kind: string, chapter_id: string, chapter_title: string,
+      quote: string, detail: string, suggestion: string, created_at: string,
+    }),
+    draft: object({
+      kind: literal("draft"), id: string, chapter_id: string, chapter_title: string,
+      version: number, word_count: number, updated_at: string, created_at: string,
+    }),
+  })),
 });
 
 export const goal = object({ daily_goal: nullable(number) });
@@ -290,6 +526,7 @@ export const sceneMeta: Check<SceneMeta> = object({
   summary: string,
   pov: string,
   location: string,
+  characters: string,
   status: literal("planned", "drafted", "revising", "done"),
   position: number,
   in_text: boolean,
@@ -299,13 +536,28 @@ export const sceneMeta: Check<SceneMeta> = object({
   unconfirmed: boolean,
   unlinked_at: nullable(string),
   merged_into: nullable(string),
+  story_time: string,
+  story_duration: string,
+  story_kind: nullable(literal("date", "day")),
+  story_at: nullable(number),
+  story_precision: nullable(literal("day", "part", "minute")),
+  story_minutes: nullable(number),
   created_at: string,
   updated_at: string,
 });
 
+const scenePlaceholder = object({ chapter_id: string, passage_index: number, words: number, excerpt: string });
+
 export const sceneListing: Check<SceneListing> = object({
   scenes: array(sceneMeta),
-  placeholders: array(object({ chapter_id: string, passage_index: number, words: number, excerpt: string })),
+  placeholders: array(scenePlaceholder),
+});
+
+export const chapterSceneLabels: Check<ChapterSceneLabels> = object({
+  chapter: object({ id: string, title: string, version: number }),
+  text: string,
+  scenes: array(sceneMeta),
+  placeholders: array(scenePlaceholder),
 });
 
 const passageIndex: Check<number> = (value, path) => {
@@ -325,7 +577,7 @@ const snapshotFields = {
   id: string,
   version: number,
   word_count: number,
-  reason: literal("auto", "restore", "conflict", "replace", "claude", "move"),
+  reason: literal("auto", "restore", "conflict", "replace", "claude", "move", "sent"),
   created_at: string,
 };
 

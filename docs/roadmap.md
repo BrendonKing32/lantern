@@ -11,8 +11,8 @@ order changes.
 offline writing and conflict protection across devices, History, acts, the corkboard, the story
 guide with `[[links]]`, search and replace across the book, grammar and spelling (US and UK),
 continuity and whole-book checks with Claude, exports (Word manuscript, PDF, EPUB, Markdown),
-daily goals, streaks, the lamp, themes, focus mode, writing analytics, backups and the MCP
-connector.
+daily goals, streaks, the lamp, themes, focus mode, writing analytics, backups, quick capture,
+phone writing and the MCP connector.
 
 **Phase 2: revising with others.**
 
@@ -22,83 +22,115 @@ connector.
 | 2. Revision workflow: Claude's drafts, revision status, milestones, margin notes | [`revision-workflow.md`](design/revision-workflow.md) | #98 |
 | 3. Reader feedback: links per reader or round, passage comments, where readers stopped | [`reader-feedback.md`](design/reader-feedback.md) | #116 |
 
-## Phase 3: from draft to finished book (proposed)
+**Phase 3: from draft to finished book.**
 
-Phase 3 fills the gaps around the draft: getting a book into Lantern, keeping its story time
-straight, writing away from the desk, and the work that comes after revision.
+| Item | Spec | Shipped |
+|---|---|---|
+| 1. Import a manuscript | [`import.md`](design/import.md) | #143 |
+| 2. Story timeline | [`timeline.md`](design/timeline.md) | #166 |
+| 3. Writing on phones | [`phone-writing.md`](design/phone-writing.md) | #264 |
+| 4. Read aloud | [`read-aloud.md`](design/read-aloud.md) | #181, #182, #183 |
+| 5. Research attachments | [`attachments.md`](design/attachments.md) | #196, #208 |
+| 6. Submission tracker | [`submissions.md`](design/submissions.md) | #208, #215, #216, #217 |
+| 7. Structure and pacing | [`structure-pacing.md`](design/structure-pacing.md) | #212, #213, #214 |
 
-### 1. Import a manuscript
+**Finished-book tools.** Front and back matter, publish-ready EPUB and print-interior PDF exports,
+and a revision pass that gathers open notes, reader feedback, check findings and AI drafts are
+shipped. Ready-made MCP prompts for continuity, synopsis, query-letter and scene-card work are also
+shipped.
 
-Spec: [`import.md`](design/import.md).
+| Item | Spec | Shipped |
+|---|---|---|
+| Front and back matter, publish-ready exports | [`publish-exports.md`](design/publish-exports.md) | #266 |
+| Revision pass | | #260 |
+| MCP connector prompts | [`mcp-tools.md`](design/mcp-tools.md) | `6fdd456` |
 
-**Why first:** every other feature needs the book to be in Lantern. Today a writer with a
-manuscript in progress has to paste it in chapter by chapter.
+## Next: keep the manuscript safe and make the novel view easier to maintain
 
-- Import a Word file (.docx), a Markdown file or .zip (the shape Lantern exports), or plain text.
-- Split it into chapters at headings, and into scenes at scene breaks (`***`, `---`, `#`) or page
-  breaks. Preview the split and let the writer adjust it before anything is saved.
-- Import into a new novel, or add the chapters to the end of an existing one.
-- Keep the author's text exactly as written: convert italics, bold and scene breaks to markdown
-  and nothing else. Imported words don't count toward daily words or the streak.
+Before proposed Phase 4 work, Lantern has a short pass on what protects the writer's text and on
+the parts of the code that grew the most.
 
-### 2. Story timeline
+### 1. Backups the writer can see
 
-**Why:** novels with several points of view or flashbacks go wrong on *when* things happen. The
-continuity check already looks for timeline problems, but it has to guess from the prose.
+**Shipped** (#219).
 
-- Give a scene card an optional story time: a date, a day number ("Day 3") or a label ("Before
-  the war"), plus an optional duration.
-- A **Timeline** view lays scenes out in story order beside reading order, coloured by point of
-  view, so jumps and overlaps are visible.
-- The continuity and whole-book checks read story times and flag contradictions with the text.
-- The connector can read and set story times.
+**Why:** a failed nightly backup only shows up as `scheduled backup failed` in the Worker logs.
+Nobody reads those until they need a backup.
 
-### 3. Writing on phones
+- Record each backup run's outcome in D1 and show **Last complete backup** in the app, with a
+  warning when the last complete one is more than two days old.
+- Turn on Workers observability in `wrangler.toml` so failures can be found and alerted on.
+- Replace `scripts/restore-r2-backup.ps1` with a restore that runs on any machine and keeps each
+  file's metadata (the Worker copies the files; `scripts/restore-backup.mjs` drives it). Do one
+  restore drill, and write the steps into the README's **Restore** section.
 
-**Why:** chapters open read-only on phones today, so the ten minutes on a train go unused.
+### 2. A copy outside Cloudflare
 
-- An editor sized for a phone: plain text with the keyboard up, the save state visible, and no
-  side panels. Offline drafts and conflict protection work exactly as on the desk.
-- Quick capture: a note or a new scene card from the shelf, filed later.
-- A writer can still choose reading mode on a phone.
+**Download and restore are shipped.** Download everything and whole-novel restore are active;
+a second backup provider remains optional.
 
-### 4. Read aloud
+**Why:** the README says backups don't survive losing the Cloudflare account.
 
-**Why:** hearing prose is the fastest way to catch clumsy rhythm and missing words.
+- **Download everything** on the shelf: one zip of every novel's chapters, story guide, scenes,
+  notes, letters and attachments, in a shape import can read back. **Shipped**: each novel is a
+  folder of readable Markdown plus `lantern.json` with all of it as data; **Import a manuscript**
+  restores one novel at a time as a new copy from the zip.
+- **Restore a whole novel from the zip:** import the Story Guide, scenes (with their anchors),
+  margin notes, letters, attachments, recipients and submissions from `lantern.json`, not just
+  the chapters. **Shipped**; see [`restore.md`](design/restore.md) for format compatibility,
+  limits and the atomic restore path.
+- Optionally, push the nightly backup to a second provider the writer configures.
 
-- **Read aloud** in the editor uses the browser's speech voices, highlights the sentence being
-  read and follows it down the page. Pause, resume, and start from the caret.
-- Choose a voice and speed per device. Nothing leaves the device.
-- **Add note** works while listening, on the sentence being read.
+### 3. Browser tests for the paths that can lose writing
 
-### 5. Research attachments
+**Shipped** (#220).
 
-**Why:** maps, photos and source documents live in folders outside the book today.
+**Why:** Playwright covers the shelf and themes only. The unit tests are thorough, but nothing
+checks these flows end to end in a browser.
 
-- Attach images and PDFs to story guide entries and scene cards, stored in R2 beside the
-  manuscript and included in backups.
-- Show an entry's images in its link peek, and a card's in the Scenes view.
-- Attachments are private, like notes: never in exports, review links or search.
+- Write, autosave, reload: the text is there.
+- Write offline, reconnect: the draft syncs and the chapter version moves on.
+- Two tabs edit one chapter: the second save gets the conflict choices, not a silent overwrite.
+- Accept and discard an AI draft.
+- A reader opens a review link, comments on a passage, and the writer sees it.
 
-### 6. Submission tracker
+### 4. Self-host the fonts
 
-**Why:** querying agents or submitting to magazines is a project of its own, usually kept in a
-spreadsheet.
+**Shipped** (#236).
 
-- Keep a list of agents, publishers or magazines per novel, with where to submit and what they
-  want (query, synopsis, first chapters).
-- Record each submission: when it went, which milestone it sent, and the response (no reply,
-  request, rejection, offer), with reminders when a reply is overdue.
-- Store the query letter and synopsis with the novel, with word counts and History.
+**Why:** `index.html` loads Literata, Instrument Sans and IBM Plex Mono from Google Fonts. That
+is the only third-party request in an app that is otherwise private, and it tells Google when
+the writer opens Lantern.
 
-### 7. Structure and pacing
+- Bundle the font files with the build and drop the Google Fonts links and the service worker's
+  font caching for them.
 
-**Why:** analytics today are about writing habits. Revision needs analytics about the book.
+### 5. Split the novel view
 
-- Chapter and scene lengths across the book, with outliers marked.
-- Share of the book per point of view and location, from scene cards.
-- Dialogue against narration per chapter.
-- Revision status across the book at a glance.
+**Why:** `src/components/ProjectView.tsx` is about 1,850 lines with over 100 hooks, and its
+chunk is about 890 kB (280 kB gzipped) because every view loads with it. Phone writing needs a
+lighter first load, and every new view makes this file harder to change safely.
+
+- Lazy-load **Submissions**, **Timeline**, **Analytics**, **Structure** and the theme designer.
+- Move each view's state into its own hook, leaving `ProjectView` as layout and routing.
+- Split `src/styles.css` (about 5,100 lines) by view, keeping the theme tokens in one place.
+- No behaviour changes; the existing tests must pass unchanged.
+
+## Phase 4: after the finished book (proposed)
+
+Phase 4 is about what comes after the draft is good: turning it into a book, writing the next
+one, and working through feedback without hunting for it. Each item needs a design spec in
+`docs/design/` before any code.
+
+### 1. Series
+
+**Why:** a story guide and timeline are per novel. A writer with a second book in the same world
+copies characters by hand, and they drift apart.
+
+- Group novels into a series on the shelf.
+- A series story guide that each novel in it can link to with `[[Name]]`, beside its own entries.
+- Series-wide search and a series timeline.
+- Still one writer; this is about one writer's several books.
 
 ## Not planned
 

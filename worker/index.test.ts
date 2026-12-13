@@ -160,6 +160,10 @@ function fakeDatabase(state: State) {
   }
 
   function all(sql: string, params: unknown[]): unknown[] {
+    if (sql.includes("FROM projects WHERE id = ?")) {
+      const project = first(sql, params);
+      return project ? [project] : [];
+    }
     if (sql.includes("FROM chapter_snapshots") && sql.includes("ORDER BY created_at DESC")) {
       return state.snapshots
         .filter((s) => s.chapter_id === params[0])
@@ -361,8 +365,10 @@ function fakeDatabase(state: State) {
       };
       return statement;
     },
-    async batch(statements: { sql: string; run: () => Promise<unknown> }[]) {
-      return Promise.all(statements.map((statement) => statement.run()));
+    async batch(statements: { sql: string; all: () => Promise<unknown>; run: () => Promise<unknown> }[]) {
+      return Promise.all(statements.map((statement) =>
+        /^\s*(select|with)\b/i.test(statement.sql) ? statement.all() : statement.run(),
+      ));
     },
   };
   return db as unknown as D1Database;

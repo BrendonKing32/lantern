@@ -11,7 +11,17 @@ describe("milestone comparison", () => {
     const now = [
       { id: "b", title: "B" }, { id: "a", title: "New" }, { id: "new", title: "New chapter" },
     ] as ChapterMeta[];
-    expect(classifyMilestoneChapters(before, now)).toMatchObject({ added: 1, removed: 1, renamed: 1, reordered: true });
+    expect(classifyMilestoneChapters(before, now)).toMatchObject({
+      added: 1, removed: 1, renamed: 1, reordered: true, reorderedIds: new Set(["b"]),
+    });
+  });
+
+  it("marks only the chapter that moved as reordered, not the ones it passed", () => {
+    const before = ["a", "b", "c", "d", "e"].map((id) => ({ chapter_id: id, title: id })) as MilestoneChapter[];
+    const now = ["e", "a", "b", "c", "d"].map((id) => ({ id, title: id })) as ChapterMeta[];
+    expect(classifyMilestoneChapters(before, now)).toMatchObject({ reordered: true, reorderedIds: new Set(["e"]) });
+    expect(classifyMilestoneChapters(before, before.map(({ chapter_id }) => ({ id: chapter_id, title: chapter_id })) as ChapterMeta[]))
+      .toMatchObject({ reordered: false, reorderedIds: new Set() });
   });
 
   it("counts inserted and deleted words rather than net length", () => {

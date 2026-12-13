@@ -253,6 +253,19 @@ describe("cross-chapter scene moves", () => {
     expect(db.raw.prepare("SELECT SUM(words) AS words, SUM(revised) AS revised FROM daily_words").get()).toEqual(daily);
   });
 
+  it("keeps a moved card's attachments with the card", async () => {
+    const { moving } = await setup();
+    db.raw.prepare(`INSERT INTO attachments
+      (id, project_id, scene_id, name, content_type, bytes, position, created_at, updated_at)
+      VALUES ('att', 'p', ?, 'map.png', 'image/png', 8, 0, ?, ?)`).run(moving.id, ts, ts);
+    bucket.objects.set("projects/p/attachments/att", "png");
+    expect((await move(moving.id)).status).toBe(200);
+    expect(card(moving.id)).toMatchObject({ chapter_id: "b" });
+    const listed = await (await request("GET", "/api/projects/p/attachments")).json() as { id: string; scene_id: string }[];
+    expect(listed).toEqual([expect.objectContaining({ id: "att", scene_id: moving.id })]);
+    expect(bucket.objects.has("projects/p/attachments/att")).toBe(true);
+  });
+
   it.each([[0, 1], [1, 0]])("rejects stale versions %i/%i without changing either chapter", async (a, b) => {
     const { moving } = await setup();
     const response = await move(moving.id, null, a, b);

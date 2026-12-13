@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, describeError } from "../api";
+import { useModalDialog } from "../modalDialog";
 import { migrateShareToken, shareTokenKey } from "../shareTokens";
 import type { ChapterReading, Milestone, ShareComment, ShareLink } from "../../shared/types";
 
@@ -81,11 +82,7 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
     if (links && initialReading) readingRef.current?.scrollIntoView({ block: "nearest" });
   }, [links, initialReading]);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  const handleClose = useModalDialog(ref, onClose);
 
   useEffect(() => {
     let live = true;
@@ -158,7 +155,7 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
   const feedbackLinks = Array.from(new Map(comments.map((comment) => [comment.share_id, comment.share_label])).entries());
 
   return (
-    <dialog ref={ref} className="share-dialog" onClose={onClose} aria-labelledby="share-title">
+    <dialog ref={ref} className="share-dialog" onClose={handleClose} aria-labelledby="share-title">
       <div className="share-dialog-body">
         <header className="share-head">
           <div><h2 id="share-title">Share “{projectTitle}”</h2>
@@ -176,7 +173,7 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
             <input aria-label={`Review link for ${link.label || "Review link"}`} readOnly value={shareUrl(tokens[link.id])} onFocus={(e) => e.currentTarget.select()} />
             <button className="btn" onClick={() => void copy(link.id)}>{copied === link.id ? "Copied" : "Copy link"}</button>
           </div> : <p className="share-note">This device doesn't have a copy of this link. Create a new link to share from this device.</p>}
-          <label><input type="checkbox" checked={!!link.track_progress} disabled={busy} onChange={(e) => update(link.id, { trackProgress: e.target.checked })} /> Show me how far readers get</label>
+          <label className="share-check"><input type="checkbox" checked={!!link.track_progress} disabled={busy} onChange={(e) => update(link.id, { trackProgress: e.target.checked })} /> Show me how far readers get</label>
           <div className="share-actions">
             <button className="btn btn-quiet" disabled={busy} onClick={() => {
               const next = prompt("Rename this review link:", link.label);
@@ -191,21 +188,27 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
             {reading[link.id] ? <ReadingTable chapters={reading[link.id]} /> : <p className="share-note">Loading reading…</p>}
           </div>}
         </div>)}
-        <form className="share-link-controls" onSubmit={create}>
+        <form className="share-link-controls share-new" onSubmit={create}>
           <h3>New review link</h3>
-          <label>Label <input required maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} /></label>
-          <label>What to share <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)}>
-            <option value="">Current chapters</option>
-            {milestones.map((milestone) => <option key={milestone.id} value={milestone.id}>Milestone “{milestone.name}”</option>)}
-          </select></label>
-          <label><input type="checkbox" checked={trackProgress} onChange={(e) => setTrackProgress(e.target.checked)} /> Show me how far readers get</label>
-          <button className="btn btn-lamp" disabled={busy || links === null || !label.trim()}>Create review link</button>
+          <div className="share-fields">
+            <label className="share-field">Label
+              <input required maxLength={80} value={label} placeholder="e.g. Beta readers" onChange={(e) => setLabel(e.target.value)} /></label>
+            <label className="share-field">What to share
+              <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)}>
+                <option value="">Current chapters</option>
+                {milestones.map((milestone) => <option key={milestone.id} value={milestone.id}>Milestone “{milestone.name}”</option>)}
+              </select></label>
+          </div>
+          <div className="share-form-foot">
+            <label className="share-check"><input type="checkbox" checked={trackProgress} onChange={(e) => setTrackProgress(e.target.checked)} /> Show me how far readers get</label>
+            <button className="btn btn-lamp" disabled={busy || links === null || !label.trim()}>Create review link</button>
+          </div>
         </form>
         {error && <p className="share-error" role="alert">{error}</p>}
         <section className="share-feedback" aria-label="Private reviewer feedback">
           <h3>Private feedback</h3>
           <p>Only you can see these comments. Reviewers can’t read or reply to them.</p>
-          <label>Filter by link <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <label className="share-field share-filter">Filter by link <select value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">All links</option>
             {feedbackLinks.map(([id, name]) => <option key={id} value={id}>{name || "Review link"}</option>)}
           </select></label>

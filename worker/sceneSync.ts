@@ -1,7 +1,7 @@
 import { matchScenes, splitScenes, type MatchCard } from "../shared/scenes";
 import type { ChapterMeta, SceneStatus } from "../shared/types";
 import type { Env } from "./env";
-import { chapterMoveToken } from "./db";
+import { HttpError } from "./http";
 
 export interface SceneSyncRow {
   id: string;
@@ -26,10 +26,12 @@ export async function afterChapterWrite(
   arrangement?: { snapshot: string; pairs: Map<string, number> },
 ): Promise<void> {
   try {
-    const movingUntil = await chapterMoveToken(env, chapter.id);
-    const state = await env.DB.prepare("SELECT scenes_version FROM chapters WHERE id = ? AND version = ?")
-      .bind(chapter.id, version).first<{ scenes_version: number }>();
-    if (!state) return;
+    const state = await env.DB.prepare(
+      "SELECT scenes_version, moving_until, version FROM chapters WHERE id = ? AND deleted_at IS NULL",
+    ).bind(chapter.id).first<{ scenes_version: number; moving_until: string | null; version: number }>();
+    if (!state) throw new HttpError(404, "Chapter not found");
+    if (state.version !== version) return;
+    const movingUntil = state.moving_until;
     if (movingUntil && movingUntil > new Date().toISOString()) return;
     const { results: rows } = await env.DB.prepare(
       "SELECT id, chapter_id, position, status, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed FROM scenes WHERE chapter_id = ? ORDER BY position",

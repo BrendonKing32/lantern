@@ -1,6 +1,6 @@
 import { countWords } from "../../shared/wordcount";
-import type { ChapterMeta, DeletedChapter, SnapshotReason } from "../../shared/types";
-import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, reconcileChapter, requireProject } from "../db";
+import type { ChapterMeta, ChapterVersion, DeletedChapter, SnapshotReason } from "../../shared/types";
+import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
 import { snapshotBeforeSave } from "./history";
@@ -49,11 +49,39 @@ export const createChapter: Handler = async (req, env, p) => {
   return json(chapter, 201);
 };
 
+// A save raises the version in D1, keeps the old text in History, then writes R2. A read in between
+// finds text older than its version. Read again briefly for the save to land; if it doesn't (a slow
+// save, or one whose rollback failed), answer as before rather than refuse the chapter.
+export const MID_SAVE_RETRIES = 3;
+export const MID_SAVE_RETRY_MS = 100;
+
 export const getChapter: Handler = async (_req, env, p) => {
-  const row = await reconcileChapter(env, await getChapterRow(env, p.id));
-  const obj = await env.BUCKET.get(chapterKey(row.project_id, row.id));
-  const content = obj ? await obj.text() : "";
-  return json({ ...row, content });
+  let read = await readChapter(env, await getChapterRow(env, p.id));
+  const behind = () => read.textVersion !== null && read.textVersion < read.row.version;
+  for (let attempt = 0; attempt < MID_SAVE_RETRIES && behind(); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, MID_SAVE_RETRY_MS));
+    read = await readChapter(env, await getChapterRow(env, p.id));
+  }
+  if (behind()) {
+    // Ids and versions only: never chapter text.
+    console.warn("chapter text still behind its version after retries", {
+      chapterId: read.row.id, version: read.row.version, textVersion: read.textVersion,
+    });
+  }
+  return json({ ...read.row, content: read.text });
+};
+
+/**
+ * GET /api/chapters/:id/version — whether an open editor needs the text again. Checks the R2
+ * object's metadata only, and reads the body (to count words) only when R2 is newer than D1.
+ */
+export const getChapterVersion: Handler = async (_req, env, p) => {
+  let row = await getChapterRow(env, p.id);
+  const head = await env.BUCKET.head(chapterKey(row.project_id, row.id));
+  const textVersion = chapterTextVersion(head, row.version);
+  if (head && textVersion !== null && textVersion > row.version) row = await reconcileChapter(env, row);
+  const version: ChapterVersion = { id: row.id, version: row.version, word_count: row.word_count, updated_at: row.updated_at };
+  return json(version);
 };
 
 /** Claim, preserve and write a chapter. Failed mandatory snapshots and puts roll back the claim. */
@@ -133,7 +161,7 @@ export const saveChapter: Handler = async (req, env, p) => {
     writtenAt?: unknown;
     localHour?: unknown;
     localWeekday?: unknown;
-  }>(req);
+  }>(req, MAX_CHAPTER_BYTES * 12 + 64 * 1024);
   if (typeof b.content !== "string") throw new HttpError(400, "content must be a string");
   const reason: SnapshotReason =
     b.snapshot === "restore" || b.snapshot === "conflict" || b.snapshot === "replace" ? b.snapshot : "auto";

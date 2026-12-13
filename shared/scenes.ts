@@ -150,17 +150,36 @@ function makePassage(
 }
 
 function fallbackPassage(text: string): Passage[] {
-  if (!warnedAboutTokenMismatch) {
-    warnedAboutTokenMismatch = true;
-    console.warn("Could not split chapter text because marked tokens did not match the source");
-  }
   return [makePassage(text, 0, 0, text.length, null, null)];
+}
+
+function sceneTokens(text: string): Token[] | null {
+  const tokens = new Lexer().lex(text);
+  if (tokens.map((token) => token.raw).join("") !== text) {
+    if (!warnedAboutTokenMismatch) {
+      warnedAboutTokenMismatch = true;
+      console.warn("Could not split chapter text because marked tokens did not match the source");
+    }
+    return null;
+  }
+  return tokens;
+}
+
+function isPassageBreak(token: Token): boolean {
+  return token.type === "hr" || (token.type === "heading" && token.text.trim() === "");
+}
+
+/** Count passages using the same top-level Markdown breaks and fallback as splitScenes. */
+export function countScenePassages(markdown: string): number {
+  const text = normalizeText(markdown);
+  const tokens = sceneTokens(text);
+  return tokens ? 1 + tokens.filter(isPassageBreak).length : 1;
 }
 
 export function splitScenes(markdown: string, chapterTitle?: string): Passage[] {
   const text = normalizeText(markdown);
-  const tokens = new Lexer().lex(text);
-  if (tokens.map((token) => token.raw).join("") !== text) return fallbackPassage(text);
+  const tokens = sceneTokens(text);
+  if (!tokens) return fallbackPassage(text);
 
   const breaks: PassageBreak[] = [];
   let offset = 0;
@@ -184,7 +203,7 @@ export function splitScenes(markdown: string, chapterTitle?: string): Passage[] 
         }
       }
     }
-    if (token.type === "hr" || (token.type === "heading" && token.text.trim() === "")) {
+    if (isPassageBreak(token)) {
       const rawEnd = offset + token.raw.length;
       breaks.push({
         offset,
@@ -224,15 +243,18 @@ export function splitScenes(markdown: string, chapterTitle?: string): Passage[] 
 export function usualBreak(passages: Passage[]): string {
   const counts = new Map<string, number>();
   for (const passage of passages) {
-    if (!passage.breakLine) continue;
-    counts.set(passage.breakLine, (counts.get(passage.breakLine) ?? 0) + 1);
+    if (passage.breakLine) {
+      counts.set(passage.breakLine, (counts.get(passage.breakLine) ?? 0) + 1);
+    }
   }
   let mostUsed = "***";
   let maximum = 0;
-  for (const [line, count] of counts) {
+  for (const passage of passages) {
+    if (!passage.breakLine) continue;
+    const count = counts.get(passage.breakLine)!;
     if (count > maximum) {
       maximum = count;
-      mostUsed = line;
+      mostUsed = passage.breakLine;
     }
   }
   return mostUsed;
@@ -244,12 +266,12 @@ function passageBodies(text: string, passages: Passage[]): string[] {
   );
 }
 
-function trimBlankLinesStart(body: string): string {
-  return body.trim() ? body.replace(/^(?:[ \t]*\n)+/, "") : "";
+function trimTrailingBlankLines(text: string): string {
+  return text.trim() ? text.replace(/(?:\n[ \t]*)+$/, "") : "";
 }
 
-function trimBlankLinesEnd(body: string): string {
-  return body.trim() ? body.replace(/(?:\n[ \t]*)+$/, "") : "";
+function cleanPassageBody(body: string): string {
+  return trimTrailingBlankLines(body.replace(/^(?:[ \t]*\n)+/, ""));
 }
 
 function renderPassages(
@@ -259,15 +281,15 @@ function renderPassages(
   prefix = "",
 ): string {
   if (bodies.length === 0) {
-    return prefix ? trimBlankLinesEnd(prefix) + (originalEndedWithNewline ? "\n" : "") : "";
+    return prefix ? trimTrailingBlankLines(prefix) + (originalEndedWithNewline ? "\n" : "") : "";
   }
-  const firstBody = trimBlankLinesStart(bodies[0]);
+  const firstBody = cleanPassageBody(bodies[0]);
   let text = prefix
-    ? `${trimBlankLinesEnd(prefix)}${firstBody ? `\n\n${firstBody}` : ""}`
+    ? `${trimTrailingBlankLines(prefix)}${firstBody ? `\n\n${firstBody}` : ""}`
     : firstBody;
   for (let index = 1; index < bodies.length; index++) {
     const line = breakLines[index] ?? "***";
-    text = `${trimBlankLinesEnd(text)}\n\n${line}\n\n${trimBlankLinesStart(bodies[index])}`;
+    text = `${trimTrailingBlankLines(text)}\n\n${line}\n\n${cleanPassageBody(bodies[index])}`;
   }
   return text.replace(/\n+$/, "") + (originalEndedWithNewline ? "\n" : "");
 }
@@ -321,7 +343,7 @@ export function takePassage(
     ? normalized.slice(0, passages[0].lead)
     : "";
   const bodies = passageBodies(normalized, passages);
-  const removed = trimBlankLinesEnd(trimBlankLinesStart(bodies[index]));
+  const removed = cleanPassageBody(bodies[index]);
   const remaining = passages
     .map((passage, passageIndex) => ({ passage, body: bodies[passageIndex], passageIndex }))
     .filter((entry) => entry.passageIndex !== index);
