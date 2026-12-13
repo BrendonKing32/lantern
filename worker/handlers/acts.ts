@@ -11,10 +11,13 @@ import { body, cleanTitle, HttpError, json, newId, now, type Handler } from "../
 
 const ACT_COLS = "id, project_id, title, position";
 
+export function actsQuery(env: Env, projectId: string): D1PreparedStatement {
+  return env.DB.prepare(`SELECT ${ACT_COLS} FROM acts WHERE project_id = ? ORDER BY position`)
+    .bind(projectId);
+}
+
 export async function listActs(env: Env, projectId: string): Promise<Act[]> {
-  const { results } = await env.DB.prepare(`SELECT ${ACT_COLS} FROM acts WHERE project_id = ? ORDER BY position`)
-    .bind(projectId)
-    .all<Act>();
+  const { results } = await actsQuery(env, projectId).all<Act>();
   return results;
 }
 
