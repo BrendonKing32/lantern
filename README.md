@@ -889,8 +889,9 @@ app and private API protected.
   at the bottom of the panel; it asks before changing anything. Restoring
   is itself undoable from History. Copies live in R2 under each chapter's `history/` folder.
 - **Offline:** once a novel has been opened online, the app, the shelf and every chapter of that
-  novel are kept on the device, so Lantern opens and lets you write with no connection. Unsaved
-  writing from any chapter is sent when you reconnect. Creating, renaming, reordering, deleting
+  novel are kept on the device, so Lantern opens and lets you write with no connection.
+  Chapters download in the background; opening one can use its download already in progress.
+  Unsaved writing from any chapter is sent when you reconnect. Creating, renaming, reordering, deleting
   and restoring still need a connection.
 - **Two devices:** if a chapter was saved somewhere else while you were writing (on another
   device), Lantern stops and asks which version to keep instead of overwriting
