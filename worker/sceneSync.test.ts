@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "./index";
 import { memoryR2, sqliteD1 } from "./testing/d1";
+import { getChapterRow } from "./db";
+import { afterChapterWrite } from "./sceneSync";
 
 let db: ReturnType<typeof sqliteD1>;
 let bucket: ReturnType<typeof memoryR2>;
@@ -124,7 +126,7 @@ describe("matching scenes to text", () => {
     const card = await create("c");
     const prepare = db.prepare;
     db.prepare = (sql) => {
-      if (sql.includes("SELECT scenes_version FROM chapters")) throw new Error("sync unavailable");
+      if (sql.includes("SELECT scenes_version")) throw new Error("sync unavailable");
       return prepare(sql);
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -165,7 +167,7 @@ describe("matching scenes to text", () => {
 
     const prepare = db.prepare;
     db.prepare = (sql) => {
-      if (sql.includes("SELECT scenes_version FROM chapters")) throw new Error("sync unavailable");
+      if (sql.includes("SELECT scenes_version")) throw new Error("sync unavailable");
       return prepare(sql);
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -227,7 +229,7 @@ describe("matching scenes to text", () => {
     await save("c", text, 0);
     const prepare = db.prepare;
     db.prepare = (sql) => {
-      if (sql.includes("SELECT scenes_version FROM chapters")) throw new Error("sync unavailable");
+      if (sql.includes("SELECT scenes_version")) throw new Error("sync unavailable");
       return prepare(sql);
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -263,6 +265,82 @@ describe("matching scenes to text", () => {
     expect((await save(chapter.id, "Not saved", 0)).status).toBe(500);
     expect(version(chapter.id)).toEqual({ version: 0, scenes_version: 0 });
     expect((await bucket.get(key))?.customMetadata).toEqual({ version: "0" });
+    log.mockRestore();
+  });
+});
+
+describe("save-side scene synchronization", () => {
+  it("reads chapter state once without R2 work and follows a cut into a chapter with no cards", async () => {
+    const cut = await create("c");
+    await save("c", "A passage moves.", 0);
+    await save("c", "", 1);
+    const chapter = await getChapterRow(env, "d");
+    const prepare = vi.spyOn(db, "prepare");
+    const get = vi.spyOn(bucket, "get");
+    const put = vi.spyOn(bucket, "put");
+    const head = vi.spyOn(bucket, "head");
+    await afterChapterWrite(env, chapter, "A passage moves.", chapter.version);
+    expect(row(cut.id)).toMatchObject({ chapter_id: "d", in_text: 1, unlinked_at: null });
+    expect(version("d").scenes_version).toBe(chapter.version);
+    const reads = prepare.mock.calls.map(([sql]) => sql).filter((sql) => /^\s*SELECT\b/.test(sql));
+    expect(reads).toHaveLength(3);
+    expect(reads.filter((sql) => /\bFROM chapters\b/.test(sql))).toHaveLength(1);
+    expect(get).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+    expect(head).not.toHaveBeenCalled();
+  });
+
+  it("does not synchronize stale text or an actively locked destination", async () => {
+    const card = await create("c");
+    await save("c", "Current prose.", 0);
+    const chapter = await getChapterRow(env, "c");
+    const before = row(card.id);
+    const prepare = vi.spyOn(db, "prepare");
+    await afterChapterWrite(env, chapter, "Stale prose.", 0);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(row(card.id)).toEqual(before);
+    prepare.mockClear();
+    db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE id = 'c'")
+      .run(new Date(Date.now() + 60_000).toISOString());
+    await afterChapterWrite(env, chapter, "Locked prose.", chapter.version);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(row(card.id)).toEqual(before);
+  });
+
+  it.each(["version", "destination token", "source token"])(
+    "fences following when the %s changes before the batch",
+    async (change) => {
+      const cut = await create("c");
+      await save("c", "A passage moves.", 0);
+      await save("c", "", 1);
+      const before = row(cut.id);
+      const chapter = await getChapterRow(env, "d");
+      const batch = db.batch.bind(db);
+      db.batch = async (statements) => {
+        if (change === "version") {
+          db.raw.prepare("UPDATE chapters SET version = version + 1 WHERE id = 'd'").run();
+        } else {
+          db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE id = ?")
+            .run(new Date(Date.now() - 1).toISOString(), change === "source token" ? "c" : "d");
+        }
+        return batch(statements);
+      };
+      await afterChapterWrite(env, chapter, "A passage moves.", chapter.version);
+      expect(row(cut.id)).toEqual(before);
+      expect(version("d").scenes_version).toBe(-1);
+    },
+  );
+
+  it("logs a deleted chapter without changing its scenes", async () => {
+    const card = await create("c");
+    const chapter = await getChapterRow(env, "c");
+    const before = row(card.id);
+    db.raw.prepare("UPDATE chapters SET deleted_at = ? WHERE id = 'c'").run(ts);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await afterChapterWrite(env, chapter, "Deleted prose.", chapter.version);
+    expect(log).toHaveBeenCalledWith("scene sync failed", expect.objectContaining({ status: 404 }));
+    expect(row(card.id)).toEqual(before);
+    expect(version("c").scenes_version).toBe(-1);
     log.mockRestore();
   });
 });

@@ -95,7 +95,7 @@ describe("one chapter's scene labels", () => {
     const card = await create("c");
     const prepare = db.prepare;
     db.prepare = (sql) => {
-      if (sql.includes("SELECT scenes_version FROM chapters")) throw new Error("sync unavailable");
+      if (sql.includes("SELECT scenes_version")) throw new Error("sync unavailable");
       return prepare(sql);
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});

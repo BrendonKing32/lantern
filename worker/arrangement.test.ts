@@ -151,7 +151,7 @@ describe("chapter scene arrangement", () => {
     await link(a, 0); await link(b, 1);
     const prepare = db.prepare;
     db.prepare = (sql) => {
-      if (sql.includes("SELECT scenes_version FROM chapters")) throw new Error("sync unavailable");
+      if (sql.includes("SELECT scenes_version")) throw new Error("sync unavailable");
       return prepare(sql);
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
