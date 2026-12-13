@@ -3,6 +3,12 @@ import { api } from "../api";
 import { peekScene, useLabelSnapshot } from "./ProjectView";
 import type { EditorControls } from "./ChapterEditor";
 import type { SceneMeta } from "../../shared/types";
+import { countScenePassages } from "../../shared/scenes";
+
+vi.mock("../../shared/scenes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../shared/scenes")>();
+  return { ...actual, countScenePassages: vi.fn(actual.countScenePassages) };
+});
 
 const hooks = vi.hoisted(() => ({
   slots: [] as any[],
@@ -67,6 +73,7 @@ describe("label snapshot refresh", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.mocked(countScenePassages).mockClear();
     vi.stubGlobal("window", globalThis);
     hooks.slots = [];
     hooks.effects = [];
@@ -168,6 +175,38 @@ describe("label snapshot refresh", () => {
     await settle();
     expect(api.sceneLabels).toHaveBeenCalledTimes(3);
     expect(result.snapshot).not.toBe(snapshot);
+  });
+
+  it("counts only changed text after the throttle and refreshes on the next tick for a new break", async () => {
+    render();
+    await settle();
+    expect(vi.mocked(countScenePassages).mock.calls).toEqual([["First passage."]]);
+
+    text = "Edited passage.";
+    await vi.advanceTimersByTimeAsync(29_000);
+    await settle();
+    expect(countScenePassages).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    expect(vi.mocked(countScenePassages).mock.calls[1]).toEqual([text]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await settle();
+    expect(countScenePassages).toHaveBeenCalledTimes(2);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(1);
+
+    text = "Edited passage.\n\n```\n***\n```";
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    expect(countScenePassages).toHaveBeenCalledTimes(3);
+    expect(api.sceneLabels).toHaveBeenCalledTimes(1);
+
+    text += "\n\n***\n\nSecond passage.";
+    await vi.advanceTimersByTimeAsync(999);
+    await settle();
+    expect(api.sceneLabels).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(api.sceneLabels).toHaveBeenCalledTimes(2);
   });
 
   it("retries a failed initial load without waiting for a passage change", async () => {
