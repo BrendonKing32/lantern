@@ -70,3 +70,38 @@ test("highlights the added, removed and changed lines of an AI draft", async ({ 
   await expect(comparison.locator(".history-diff-removed:not(.is-changed)")).toContainText("The boats were gone.");
   await expect(comparison.locator(".history-diff-added:not(.is-changed)")).toContainText("Gulls circled overhead.");
 });
+
+test("shows an AI draft side by side with the chapter, which stays editable", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const chapter = await newChapter(request, TEXT);
+  const call = await connectClient();
+  await call("edit_chapter", {
+    chapter_id: chapter.chapterId,
+    base_version: 1,
+    edits: [{ old_text: "harbour", new_text: "old harbour" }],
+  });
+
+  const editor = await openChapter(page, chapter);
+  await page.getByRole("button", { name: "Review draft" }).click();
+  await page.getByRole("button", { name: "Side by side" }).click();
+
+  const draft = page.getByRole("complementary", { name: /^AI draft of / });
+  await expect(draft.locator(".history-text")).toHaveText("Mara walked to the old harbour. The boats were gone.");
+  const [mine, theirs] = [await editor.boundingBox(), await draft.boundingBox()];
+  expect(mine && theirs && mine.x + mine.width <= theirs.x).toBe(true);
+
+  // The chapter is the same editor, still yours to write in.
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" Rain.");
+  await expect(editor).toContainText("The boats were gone. Rain.");
+  await expect(saveState(page)).toHaveText("Saved");
+  await page.screenshot({ path: "test-results/draft-side-by-side.png" });
+
+  // The choice is kept: the draft opens side by side next time.
+  await page.reload();
+  await page.getByRole("button", { name: "Review draft" }).click();
+  await expect(page.getByRole("button", { name: "Back to tray" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to tray" }).click();
+  await expect(page.getByRole("button", { name: "Side by side" })).toBeVisible();
+});
