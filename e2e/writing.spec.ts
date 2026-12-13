@@ -148,6 +148,38 @@ test("keeps writing through autosave and a reload", async ({ page, request }) =>
   await expect(editor).toContainText("It was a dark night. The rain came down.");
 });
 
+test("keeps the live word count through edits and a remote replacement", async ({ page, request }) => {
+  const chapter = await newChapter(request, "Quiet night.");
+  const editor = await openChapter(page, chapter);
+  const count = page.locator(".desk-status").getByText(/^\d+ words$/);
+  await expect(count).toHaveText("2 words");
+
+  await typeAtEnd(page, " Three");
+  await expect(count).toHaveText("3 words");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(count).toHaveText("2 words");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(count).toHaveText("3 words");
+  await expect(saveState(page)).toHaveText("Saved");
+  const saved = await serverChapter(request, chapter.chapterId);
+  const remote = "Remote [two words](url)\n```\nhidden code\n```\nlast";
+  expect((await request.put(`${API}/api/chapters/${chapter.chapterId}`, {
+    data: { content: remote, baseVersion: saved.version },
+  })).ok()).toBe(true);
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(editor).toContainText("hidden code", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(count).toHaveText("4 words");
+
+  await typeAtEnd(page, " final");
+  await expect(count).toHaveText("5 words");
+  await expect(saveState(page)).toHaveText("Saved");
+  await page.reload();
+  await expect(saveState(page)).toHaveText("Saved");
+  await expect(count).toHaveText("5 words");
+});
+
 test("keeps writing done offline and saves it on reconnecting", async ({ page, context, request }) => {
   const chapter = await newChapter(request, "It was a dark night.");
   await openChapter(page, chapter);
