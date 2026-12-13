@@ -21,8 +21,7 @@ export const entriesChanged = StateEffect.define<null>();
 const known = Decoration.mark({ class: "cm-wikilink" });
 const missing = Decoration.mark({ class: "cm-wikilink cm-wikilink-missing" });
 
-function decorate(view: EditorView, host: WikilinkHost): DecorationSet {
-  const index = entryIndex(host.entries());
+function decorate(view: EditorView, index: ReturnType<typeof entryIndex>): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   for (const { from, to } of view.visibleRanges) {
     // Links never span lines, so scanning whole visible lines is enough.
@@ -46,12 +45,16 @@ export function wikilinkMarks(host: WikilinkHost) {
   const marks = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private index: ReturnType<typeof entryIndex>;
       constructor(view: EditorView) {
-        this.decorations = decorate(view, host);
+        this.index = entryIndex(host.entries());
+        this.decorations = decorate(view, this.index);
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.viewportChanged || u.transactions.some((t) => t.effects.some((e) => e.is(entriesChanged)))) {
-          this.decorations = decorate(u.view, host);
+        const changed = u.transactions.some((t) => t.effects.some((e) => e.is(entriesChanged)));
+        if (changed) this.index = entryIndex(host.entries());
+        if (u.docChanged || u.viewportChanged || changed) {
+          this.decorations = decorate(u.view, this.index);
         }
       }
     },
