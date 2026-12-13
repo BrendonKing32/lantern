@@ -281,11 +281,11 @@ function renderPassages(
   prefix = "",
 ): string {
   if (bodies.length === 0) {
-    return prefix ? prefix.trimEnd() + (originalEndedWithNewline ? "\n" : "") : "";
+    return prefix ? trimTrailingBlankLines(prefix) + (originalEndedWithNewline ? "\n" : "") : "";
   }
   const firstBody = cleanPassageBody(bodies[0]);
   let text = prefix
-    ? `${prefix.trimEnd()}${firstBody ? `\n\n${firstBody}` : ""}`
+    ? `${trimTrailingBlankLines(prefix)}${firstBody ? `\n\n${firstBody}` : ""}`
     : firstBody;
   for (let index = 1; index < bodies.length; index++) {
     const line = breakLines[index] ?? "***";

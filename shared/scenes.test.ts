@@ -276,6 +276,13 @@ describe("passage text edits", () => {
     );
   });
 
+  it("uses the first break style when a later style reaches the tied count first", () => {
+    const text = "First.\n\n---\n\nSecond.\n\n***\n\nThird.\n\n***\n\nFourth.\n\n---\n\nFifth.";
+    expect(arrangeText(text, splitScenes(text), [1, 0, 2, 3, 4])).toBe(
+      "Second.\n\n---\n\nFirst.\n\n***\n\nThird.\n\n***\n\nFourth.\n\n---\n\nFifth.",
+    );
+  });
+
   it("round-trips an identity order with normalized spacing and final newline", () => {
     const text = "First passage.\n\n\n***\n\n\nSecond passage.\n\n";
     const passages = splitScenes(text);
@@ -300,6 +307,24 @@ describe("passage text edits", () => {
     expect(insertPassage(text, splitScenes(text), "Inserted passage.", 1)).toBe(
       "First passage.\n\n---\n\nInserted passage.\n\n---\n\nLast passage.",
     );
+  });
+
+  it("preserves indentation and trailing spaces in passage bodies when moving them", () => {
+    const body = "    indented code\n    second line  ";
+    const text = `Opening.\n\n***\n\n${body}\n`;
+    const passages = splitScenes(text);
+    expect(arrangeText(text, passages, [1, 0])).toBe(`${body}\n\n***\n\nOpening.\n`);
+    const taken = takePassage(text, passages, 1);
+    expect(taken.body).toBe(body);
+    expect(insertPassage(taken.rest, splitScenes(taken.rest), taken.body, null)).toBe(text);
+    expect(arrangeText(body, splitScenes(body), [0])).toBe(body);
+  });
+
+  it("preserves trailing spaces on a pinned chapter title", () => {
+    const text = "# Title  \n\nFirst.\n\n***\n\nSecond.\n";
+    const passages = splitScenes(text, "Title");
+    expect(arrangeText(text, passages, [1, 0])).toBe("# Title  \n\nSecond.\n\n***\n\nFirst.\n");
+    expect(takePassage(text, passages, 0).rest).toBe("# Title  \n\nSecond.\n");
   });
 
   it("uses the default break style when inserting into a chapter without breaks", () => {
