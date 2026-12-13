@@ -23,6 +23,7 @@ import { followVisibleViewport, keyboardScrollMargin, plainTextPresentation } fr
 import { NoteLoadGate } from "../noteLoad";
 import { NotesPanel } from "./NotesPanel";
 import { revisedWords } from "../revisedWords";
+import { EditorWordCount } from "../editorWordCount";
 import { waitForChapterActivity } from "../chapterActivity";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
 import { ReadAloud, type ReaderHost, type ReaderState, type Synth } from "../readAloud";
@@ -216,6 +217,7 @@ export function ChapterEditor({
   const blocked = useRef(false); // true while a conflict waits for a decision
   const timer = useRef<number | undefined>(undefined);
   const wordCountTimer = useRef<number | undefined>(undefined);
+  const wordCount = useRef<EditorWordCount | null>(null);
   const alive = useRef(true);
   const applyingRemote = useRef(false); // set while text saved elsewhere is put on screen
   const refreshing = useRef(false);
@@ -577,13 +579,13 @@ export function ChapterEditor({
   const flushWordCount = () => {
     window.clearTimeout(wordCountTimer.current);
     wordCountTimer.current = undefined;
-    cb.current.onWords(chapterId, countWords(text.current), false);
+    cb.current.onWords(chapterId, wordCount.current?.count() ?? countWords(text.current), false);
   };
   const scheduleWordCount = () => {
     window.clearTimeout(wordCountTimer.current);
     wordCountTimer.current = window.setTimeout(() => {
       wordCountTimer.current = undefined;
-      cb.current.onWords(chapterId, countWords(text.current), false);
+      cb.current.onWords(chapterId, wordCount.current?.count() ?? countWords(text.current), false);
     }, WORD_COUNT_DELAY);
   };
   const status = (s: SaveState, detail?: string) => {
@@ -745,13 +747,14 @@ export function ChapterEditor({
       let ch: ChapterWithContent;
       let offline: boolean;
       try {
-        ({ data: ch, offline } = await loadChapter(chapterId));
+        ({ data: ch, offline } = await loadChapter(chapterId, knownVersion));
       } catch (e) {
         if (cancelled) return;
         if (draft && isNetworkError(e)) {
           // Offline with nothing cached but a draft: write on from the draft.
           version.current = draft.baseVersion;
           text.current = draft.content;
+          wordCount.current = null;
           pendingRevised.current = draft.revised ?? 0;
           keepCopy.current = draft.snapshot;
           replacementBase.current = draft.replacementBase;
@@ -796,6 +799,7 @@ export function ChapterEditor({
         void drafts.clearOwned(chapterId, draftGeneration.current);
       }
       text.current = content;
+      wordCount.current = null;
       setInitialDoc(content);
       cb.current.onWords(chapterId, countWords(ch.content), true);
       if (content !== ch.content) cb.current.onWords(chapterId, countWords(content), false);
@@ -866,6 +870,7 @@ export function ChapterEditor({
           setEditorKey((k) => k + 1);
         }
         text.current = server.content;
+        wordCount.current = null;
         flushWordCount();
       }
       const info = { version: server.version, word_count: server.word_count, updated_at: server.updated_at };
@@ -906,6 +911,11 @@ export function ChapterEditor({
       pendingRevised.current += revisedWords(update.changes, update.startState.doc);
       editSerial.current++;
       text.current = value;
+      if (wordCount.current?.doc === update.startState.doc) {
+        wordCount.current.update(update.changes, update.state.doc);
+      } else {
+        wordCount.current = new EditorWordCount(update.state.doc);
+      }
       dirty.current = true;
       persistDraft(value, version.current);
       scheduleWordCount();
@@ -937,6 +947,7 @@ export function ChapterEditor({
     const previousGeneration = draftGeneration.current;
     version.current = conflict.version;
     text.current = conflict.content;
+    wordCount.current = null;
     dirty.current = false;
     pendingRevised.current = 0;
     revisionEpoch.current++;
@@ -962,6 +973,7 @@ export function ChapterEditor({
   const restore = async (content: string) => {
     if (blocked.current) return;
     text.current = content;
+    wordCount.current = null;
     dirty.current = true;
     pendingRevised.current = 0;
     revisionEpoch.current++;
@@ -1041,6 +1053,7 @@ export function ChapterEditor({
       }
       blocked.current = false;
       text.current = res.content;
+      wordCount.current = null;
       dirty.current = false;
       void drafts.clearOwned(chapterId, draftGeneration.current);
       setInitialDoc(res.content);

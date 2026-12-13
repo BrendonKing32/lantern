@@ -129,13 +129,16 @@ export async function readChapter(env: Env, row: ChapterMeta): Promise<ChapterRe
   return { row: read.row, text: read.text ?? "", textVersion: read.textVersion };
 }
 
-export async function requireProject(env: Env, id: string): Promise<ProjectInfo> {
-  const row = await env.DB.prepare(
+export function projectQuery(env: Env, id: string): D1PreparedStatement {
+  return env.DB.prepare(
     `SELECT id, title, created_at, updated_at, target_words, target_date, dialect
        FROM projects WHERE id = ? AND deleted_at IS NULL`,
   )
-    .bind(id)
-    .first<ProjectInfo>();
+    .bind(id);
+}
+
+export async function requireProject(env: Env, id: string): Promise<ProjectInfo> {
+  const row = await projectQuery(env, id).first<ProjectInfo>();
   if (!row) throw new HttpError(404, "Project not found");
   return row;
 }

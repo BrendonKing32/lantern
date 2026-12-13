@@ -1,8 +1,8 @@
 # Lantern
 
-A markdown novel-writing app on Cloudflare. Milestone 1 covers projects, a
-drag-to-reorder chapter list, a live-markdown editor with autosave, word
-counts, and conflict protection across devices.
+A single-writer markdown novel app on Cloudflare, with a live CodeMirror editor,
+autosave and conflict protection, offline drafts, scenes and revision tools,
+story and submission research, exports and an MCP connector.
 
 - **Front end:** React, TypeScript, and CodeMirror 6, served as static assets
 - **API:** a Cloudflare Worker (`worker/index.ts` is the entry point and route table; handlers live in `worker/handlers/`, one module per feature)
@@ -889,9 +889,10 @@ app and private API protected.
   at the bottom of the panel; it asks before changing anything. Restoring
   is itself undoable from History. Copies live in R2 under each chapter's `history/` folder.
 - **Offline:** once a novel has been opened online, the app, the shelf and every chapter of that
-  novel are kept on the device, so Lantern opens and lets you write with no connection. Unsaved
-  writing from any chapter is sent when you reconnect, with up to four closed chapters saving
-  at once. The open chapter saves through its editor. Creating, renaming, reordering, deleting
+  novel are kept on the device, so Lantern opens and lets you write with no connection.
+  Chapters download in the background; opening one can use its download already in progress.
+  Unsaved writing from any chapter is sent when you reconnect, with up to four closed chapters
+  saving at once. The open chapter saves through its editor. Creating, renaming, reordering, deleting
   and restoring still need a connection.
 - **Two devices:** if a chapter was saved somewhere else while you were writing (on another
   device), Lantern stops and asks which version to keep instead of overwriting

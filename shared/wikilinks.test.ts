@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BibleEntry } from "./types";
-import { entriesMentioned, entryIndex, findLinks, linkKey, stripLinks } from "./wikilinks";
+import { entriesMentioned, entryIndex, findLinks, linkKey, overlapsLink, stripLinks } from "./wikilinks";
 
 const entries: BibleEntry[] = [
   { id: "mara", project_id: "p", kind: "character", name: "Mara", aliases: ["The Wolf"], body: "", created_at: "", updated_at: "" },
@@ -13,6 +13,19 @@ describe("wikilinks", () => {
       { name: "Mara", shown: "her", from: 7, to: 19 },
       { name: "Grey City", shown: "Grey City", from: 24, to: 37 },
     ]);
+  });
+
+  it("finds overlaps with links at every span, including adjacent and empty spans", () => {
+    const text = "a [[Mara|her]][[Grey City]] b";
+    const links = findLinks(text);
+    for (let from = 0; from <= text.length; from++) {
+      for (let to = from; to <= text.length; to++) {
+        expect(overlapsLink(links, from, to)).toBe(
+          links.some((link) => from < link.to && to > link.from),
+        );
+      }
+    }
+    expect(overlapsLink([], 0, text.length)).toBe(false);
   });
 
   it("strips link markup to shown text", () => {
