@@ -1,8 +1,8 @@
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { ChapterMeta, SceneMeta } from "../../shared/types";
 import { AttachmentCount } from "./AttachmentStrip";
 import { DAY } from "../../shared/storyTime";
-import { arrangeTimeline, findClashes } from "../timeline";
+import { arrangeTimeline, findClashes, sceneOrderNumbers } from "../timeline";
 
 interface Props {
   scenes: SceneMeta[];
@@ -25,9 +25,8 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
   const timeline = arrangeTimeline(scenes, chapters.map((chapter) => chapter.id));
   const clashes = findClashes(timeline);
   const clashing = new Set(clashes.flatMap(({ a, b }) => [a.scene.id, b.scene.id]));
-  const chapterNumber = (scene: SceneMeta) => chapters.findIndex((chapter) => chapter.id === scene.chapter_id) + 1;
-  const sceneNumber = (scene: SceneMeta) => scenes.filter((card) => card.chapter_id === scene.chapter_id)
-    .sort((a, b) => a.position - b.position).findIndex((card) => card.id === scene.id) + 1;
+  const chapterNumbers = useMemo(() => new Map(chapters.map((chapter, index) => [chapter.id, index + 1])), [chapters]);
+  const sceneNumbers = useMemo(() => sceneOrderNumbers(scenes), [scenes]);
   return <section className={`timeline-view${byPov ? " timeline-by-pov" : ""}`} aria-label="Story timeline">
     <header className="scene-group-head">
       <h2>Timeline</h2>
@@ -47,6 +46,8 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
       {byPov && timeline.lanes.map((lane) => <h3 className="timeline-lane" key={lane}>{lane || "No point of view"}</h3>)}
       {timeline.rows.map((row, i) => {
         const scene = row.scene;
+        const chapterNo = chapterNumbers.get(scene.chapter_id ?? "") ?? 0;
+        const sceneNo = sceneNumbers.get(scene.id) ?? 0;
         const previous = timeline.rows[i - 1];
         const gap = previous ? row.start - previous.end : 0;
         return <Fragment key={scene.id}>
@@ -56,9 +57,9 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
             {clashing.has(scene.id) && <p className="scene-meta">Timeline clash</p>}
             <h3><button className="btn btn-quiet" onClick={() => onCard(scene)}>{scene.title}</button>{attachmentCounts?.get(scene.id) ? <AttachmentCount count={attachmentCounts.get(scene.id)!} /> : null}</h3>
             {scene.summary && <p className="scene-summary">{scene.summary}</p>}
-            <p className="scene-meta">{chapterNumber(scene) ? `Ch ${chapterNumber(scene)} \u00b7 scene ${sceneNumber(scene)}` : "Not in a chapter"}</p>
+            <p className="scene-meta">{chapterNo ? `Ch ${chapterNo} \u00b7 scene ${sceneNo}` : "Not in a chapter"}</p>
             <p className="scene-meta">{[scene.pov ? `POV: ${scene.pov}` : "No point of view", scene.location].filter(Boolean).join(" \u00b7 ")}</p>
-            {timeline.jumps.has(scene.id) && <p className="scene-meta">Told earlier, in chapter {chapterNumber(scene)}</p>}
+            {timeline.jumps.has(scene.id) && <p className="scene-meta">Told earlier, in chapter {chapterNo}</p>}
             {scene.in_text && scene.chapter_id && scene.passage_index !== null &&
               <button className="btn btn-quiet" onClick={() => onOpen(scene)}>Show in chapter</button>}
           </article></div>
