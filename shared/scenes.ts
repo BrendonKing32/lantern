@@ -150,17 +150,36 @@ function makePassage(
 }
 
 function fallbackPassage(text: string): Passage[] {
-  if (!warnedAboutTokenMismatch) {
-    warnedAboutTokenMismatch = true;
-    console.warn("Could not split chapter text because marked tokens did not match the source");
-  }
   return [makePassage(text, 0, 0, text.length, null, null)];
+}
+
+function sceneTokens(text: string): Token[] | null {
+  const tokens = new Lexer().lex(text);
+  if (tokens.map((token) => token.raw).join("") !== text) {
+    if (!warnedAboutTokenMismatch) {
+      warnedAboutTokenMismatch = true;
+      console.warn("Could not split chapter text because marked tokens did not match the source");
+    }
+    return null;
+  }
+  return tokens;
+}
+
+function isPassageBreak(token: Token): boolean {
+  return token.type === "hr" || (token.type === "heading" && token.text.trim() === "");
+}
+
+/** Count passages using the same top-level Markdown breaks and fallback as splitScenes. */
+export function countScenePassages(markdown: string): number {
+  const text = normalizeText(markdown);
+  const tokens = sceneTokens(text);
+  return tokens ? 1 + tokens.filter(isPassageBreak).length : 1;
 }
 
 export function splitScenes(markdown: string, chapterTitle?: string): Passage[] {
   const text = normalizeText(markdown);
-  const tokens = new Lexer().lex(text);
-  if (tokens.map((token) => token.raw).join("") !== text) return fallbackPassage(text);
+  const tokens = sceneTokens(text);
+  if (!tokens) return fallbackPassage(text);
 
   const breaks: PassageBreak[] = [];
   let offset = 0;
@@ -184,7 +203,7 @@ export function splitScenes(markdown: string, chapterTitle?: string): Passage[] 
         }
       }
     }
-    if (token.type === "hr" || (token.type === "heading" && token.text.trim() === "")) {
+    if (isPassageBreak(token)) {
       const rawEnd = offset + token.raw.length;
       breaks.push({
         offset,

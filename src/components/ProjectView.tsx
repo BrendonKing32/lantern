@@ -45,7 +45,7 @@ import { DIALECTS } from "../../shared/types";
 import { attachmentCounts, deleteConfirm, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Act, Attachment, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
-import { splitScenes } from "../../shared/scenes";
+import { countScenePassages } from "../../shared/scenes";
 import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 
 type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "submissions" | "analytics" | "revision";
@@ -132,7 +132,7 @@ export function useLabelSnapshot(
 
   useEffect(() => {
     if (view !== "write" || !chapterId || snapshot?.chapterId !== chapterId) return;
-    const baselineCount = splitScenes(snapshot.baseline, snapshot.title).length;
+    const baselineCount = countScenePassages(snapshot.baseline);
     let lastText: string | undefined;
     let passageCount = baselineCount;
     const timer = window.setInterval(() => {
@@ -140,7 +140,7 @@ export function useLabelSnapshot(
       if (text === undefined || Date.now() - lastRefresh.current < 30_000) return;
       if (text !== lastText) {
         lastText = text;
-        passageCount = splitScenes(text, title).length;
+        passageCount = countScenePassages(text);
       }
       if (passageCount !== baselineCount) {
         setRefresh((n) => n + 1);
