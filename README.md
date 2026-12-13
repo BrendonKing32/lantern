@@ -1,8 +1,8 @@
 # Lantern
 
-A markdown novel-writing app on Cloudflare. Milestone 1 covers projects, a
-drag-to-reorder chapter list, a live-markdown editor with autosave, word
-counts, and conflict protection across devices.
+A single-writer markdown novel app on Cloudflare, with a live CodeMirror editor,
+autosave and conflict protection, offline drafts, scenes and revision tools,
+story and submission research, exports and an MCP connector.
 
 - **Front end:** React, TypeScript, and CodeMirror 6, served as static assets
 - **API:** a Cloudflare Worker (`worker/index.ts` is the entry point and route table; handlers live in `worker/handlers/`, one module per feature)
