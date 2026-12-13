@@ -129,18 +129,21 @@ describe("draft storage", () => {
     expect(await drafts.read("c")).toBeNull();
   });
 
-  it("waits for queued sync acknowledgement before recovering a draft in an editor", async () => {
+  it("waits for its queued acknowledgement, not another chapter's upload, before editor recovery", async () => {
     const { drafts } = await import("./local");
     const { syncDrafts, openEditors } = await import("./sync");
     const { waitForChapterActivity } = await import("./chapterActivity");
     let finish!: (response: Response) => void;
+    let finishOther!: (response: Response) => void;
     let started!: () => void;
     const requested = new Promise<void>((resolve) => { started = resolve; });
-    vi.stubGlobal("fetch", vi.fn(() => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.endsWith("/other")) return new Promise<Response>((resolve) => { finishOther = resolve; });
       started();
       return new Promise<Response>((resolve) => { finish = resolve; });
     }));
     await drafts.write("c", "draft", 2, 4, undefined, "original");
+    await drafts.write("other", "another draft", 2, 1, undefined, "another");
     const syncing = syncDrafts();
     await requested;
     openEditors.add("c");
@@ -149,9 +152,77 @@ describe("draft storage", () => {
       return drafts.read("c");
     })();
     finish(new Response(JSON.stringify({ version: 3, word_count: 1, updated_at: "now" })));
-    expect(await syncing).toBe("done");
     expect(await recovery).toBeNull();
+    expect(await syncDrafts()).toBe("busy");
+    finishOther(new Response(JSON.stringify({ version: 3, word_count: 2, updated_at: "now" })));
+    expect(await syncing).toBe("done");
     openEditors.delete("c");
+  });
+
+  it("keeps replacement and author saves ordered while another chapter uploads", async () => {
+    const { drafts } = await import("./local");
+    const { syncDrafts } = await import("./sync");
+    await drafts.write("a", "restored plus author", 2, 2, "restore", "owner", "restored");
+    await drafts.write("b", "independent", 7, 3, undefined, "other");
+    let finishRestore!: (response: Response) => void;
+    let bothStarted!: () => void;
+    const started = new Promise<void>((resolve) => { bothStarted = resolve; });
+    const fetcher = vi.fn((url: string, options: RequestInit) => {
+      const body = JSON.parse(options.body as string);
+      if (url.endsWith("/b")) {
+        bothStarted();
+        return Promise.resolve(new Response(JSON.stringify({ version: 8, word_count: 1, updated_at: "now" })));
+      }
+      if (body.snapshot) return new Promise<Response>((resolve) => { finishRestore = resolve; });
+      return Promise.resolve(new Response(JSON.stringify({ version: 4, word_count: 4, updated_at: "now" })));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const pass = syncDrafts();
+    await started;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await drafts.write("a", "restored plus more author", 2, 5, "restore", "owner", "restored");
+    finishRestore(new Response(JSON.stringify({ version: 3, word_count: 1, updated_at: "now" })));
+    expect(await pass).toBe("done");
+    const aSaves = fetcher.mock.calls.filter(([url]) => url.endsWith("/a"))
+      .map(([, options]) => JSON.parse(options.body as string));
+    expect(aSaves).toEqual([
+      expect.objectContaining({ content: "restored", baseVersion: 2, revised: 0, snapshot: "restore" }),
+      expect.objectContaining({ content: "restored plus more author", baseVersion: 3, revised: 5 }),
+    ]);
+    expect(await drafts.all()).toEqual([]);
+  });
+
+  it("acknowledges concurrent saves without deleting new ownership, resets or unsent edits", async () => {
+    const { drafts, chapters } = await import("./local");
+    const { syncDrafts } = await import("./sync");
+    for (const id of ["a", "b", "c"]) {
+      await drafts.write(id, `sent ${id}`, 2, 4, undefined, "owner", undefined, "before");
+      await chapters.write({
+        id, project_id: "p", title: id, synopsis: "", position: 0, word_count: 0,
+        version: 2, updated_at: "", act_id: null, revision_status: "drafting", content: "cached",
+      });
+    }
+    const finishes: ((response: Response) => void)[] = [];
+    let allStarted!: () => void;
+    const started = new Promise<void>((resolve) => { allStarted = resolve; });
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => {
+      finishes.push(resolve);
+      if (finishes.length === 3) allStarted();
+    })));
+    const pass = syncDrafts();
+    await started;
+    expect(await drafts.adopt((await drafts.read("a"))!, "new-owner")).toBe(true);
+    await drafts.write("a", "new owner text", 2, 7, undefined, "new-owner", undefined, "before");
+    await drafts.write("b", "replacement", 2, 0, "restore", "owner", "replacement", "after");
+    await drafts.write("c", "sent c plus more", 2, 9, undefined, "owner", undefined, "before");
+    for (const finish of finishes) finish(new Response(JSON.stringify({ version: 3, word_count: 2, updated_at: "now" })));
+    expect(await pass).toBe("done");
+    expect(await drafts.read("a")).toMatchObject({ content: "new owner text", baseVersion: 2, revised: 7, generation: "new-owner" });
+    expect(await drafts.read("b")).toMatchObject({ content: "replacement", baseVersion: 2, revised: 0, snapshot: "restore", revisionToken: "after" });
+    expect(await drafts.read("c")).toMatchObject({ content: "sent c plus more", baseVersion: 3, revised: 5 });
+    for (const id of ["a", "b", "c"]) {
+      expect(await chapters.read(id)).toMatchObject({ content: `sent ${id}`, version: 3 });
+    }
   });
 
   it("updates cached chapter statuses atomically for different chapters", async () => {

@@ -172,6 +172,7 @@ export const openEditors = new Set<string>();
 export type SyncOutcome = "done" | "offline" | "storage-error" | "busy";
 
 let syncing = false;
+const DRAFT_UPLOAD_CONCURRENCY = 4;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryAt = Infinity;
 
@@ -221,6 +222,7 @@ export const draftReadProblem = {
 export async function syncDrafts(): Promise<SyncOutcome> {
   if (syncing) return "busy";
   syncing = true;
+  let offline = false;
   try {
     let queue: Draft[];
     try {
@@ -237,14 +239,16 @@ export async function syncDrafts(): Promise<SyncOutcome> {
       throw e;
     }
     setDraftsUnreadable(false);
-    for (const d of queue) {
-      if (openEditors.has(d.chapterId)) continue;
+    // Storage holds one draft per chapter; keep both saves of a replacement
+    // in one worker, and drain started saves before releasing the sync lock.
+    await mapConcurrent(queue, DRAFT_UPLOAD_CONCURRENCY, async (d) => {
+      if (offline || openEditors.has(d.chapterId)) return;
       try {
         await trackChapterActivity(d.chapterId, (async () => {
           let pending: Draft | null = d;
           // A replacement is saved first; writing made after it is a separate author save.
           for (let pass = 0; pending && pass < 2; pass++) {
-            if (openEditors.has(pending.chapterId)) break;
+            if (offline || openEditors.has(pending.chapterId)) break;
             const sent: Draft = draftToSave(pending);
             const res = await api.saveChapter(sent.chapterId, sent.content, sent.baseVersion, { writtenAt: sent.savedAt, revised: sent.revised ?? 0, ...(sent.snapshot ? { snapshot: sent.snapshot } : {}) });
             await drafts.acknowledge(sent, res.version);
@@ -255,12 +259,18 @@ export async function syncDrafts(): Promise<SyncOutcome> {
           }
         })());
       } catch (e) {
-        if (isNetworkError(e)) return "offline"; // still offline; try again later
+        if (isNetworkError(e)) {
+          offline = true;
+          throw e;
+        }
         if (e instanceof ApiError && e.status === 423) retryDraftsAfter(moveRetryDelay(e));
         // 409 (saved elsewhere), 404 (chapter deleted) and the like wait for the writer.
       }
-    }
+    });
     return "done";
+  } catch (e) {
+    if (offline) return "offline"; // started saves have finished; try again later
+    throw e;
   } finally {
     syncing = false;
   }
