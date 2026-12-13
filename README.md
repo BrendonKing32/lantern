@@ -547,6 +547,10 @@ app and private API protected.
   If you wrote more since the draft began, the comparison shows the edits that still fit
   your current text and lists the ones that don't. Save your writing, then accept the
   fitting edits or discard the draft. **More → AI changes** lists changes from all clients.
+  On a wide screen, **Side by side** in the draft's header puts the AI draft in the right half
+  of the page and your chapter in the left, where you can keep writing; **Back to tray** returns
+  it to the side tray. Lantern remembers the choice on that device. Narrower screens always use
+  the tray.
 - **On phones** (600px wide or less), chapters open for reading so the keyboard stays away.
   Tap **Edit** to write: the keyboard comes up only when you tap the text. While writing you see
   the plain characters, markdown marks and `[[links]]` included, with no scene labels or note

@@ -8,6 +8,7 @@ import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved
 import { refreshChapter } from "../chapterRefresh";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
+import { draftSplitRemembered, rememberDraftSplit, SPLIT_MEDIA } from "../draftSplit";
 import { basicSetup, proseBehaviour, prosePresentation } from "../editorSetup";
 import { entriesChanged, wikilinkCompletion, wikilinkMarks } from "../wikilinkEditor";
 import { grammar, recheckGrammar } from "../grammar";
@@ -176,6 +177,8 @@ export function ChapterEditor({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [claudeDraft, setClaudeDraft] = useState<ClaudeDraft | null>(null);
   const [draftOpen, setDraftOpen] = useState(false);
+  const [draftSplit, setDraftSplit] = useState(draftSplitRemembered);
+  const [splitFits, setSplitFits] = useState(() => window.matchMedia(SPLIT_MEDIA).matches);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [, refreshDraftReview] = useState(0);
@@ -993,6 +996,13 @@ export function ChapterEditor({
     if (historyOpen) setDraftOpen(false);
   }, [historyOpen]);
 
+  useEffect(() => {
+    const media = window.matchMedia(SPLIT_MEDIA);
+    const onChange = () => setSplitFits(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
   const openDraft = () => {
     onCloseHistory();
     onCloseNotes();
@@ -1085,6 +1095,29 @@ export function ChapterEditor({
     }
   };
 
+  const draftShown = draftOpen && claudeDraft !== null && initialDoc !== null;
+  const splitView = draftShown && draftSplit && splitFits;
+  const draftPanel = draftShown && (
+    <ClaudeDraftPanel
+      title={title}
+      draft={claudeDraft}
+      chapterText={text.current}
+      chapterChanged={claudeDraft.base_version !== version.current || dirty.current}
+      blockedBy={conflict ? "Choose a version in the notice first." : dirty.current || inFlight.current
+        ? "Your latest writing must be saved before accepting." : null}
+      busy={draftBusy}
+      error={draftError}
+      onAccept={(mode, expectedText) => void acceptDraft(mode, expectedText)}
+      onDiscard={() => void discardDraft()}
+      onClose={() => setDraftOpen(false)}
+      split={splitView}
+      onSplit={splitFits ? (on) => {
+        setDraftSplit(on);
+        rememberDraftSplit(on);
+      } : undefined}
+    />
+  );
+
   if (loadError) {
     return (
       <div className="editor-message" role="alert">
@@ -1127,21 +1160,9 @@ export function ChapterEditor({
           if (!readOnlyRef.current) editor.focus();
         }} onClose={onCloseNotes} />
     )}
-    {draftOpen && claudeDraft && initialDoc !== null && (
-      <ClaudeDraftPanel
-        title={title}
-        draft={claudeDraft}
-        chapterText={text.current}
-        chapterChanged={claudeDraft.base_version !== version.current || dirty.current}
-        blockedBy={conflict ? "Choose a version in the notice first." : dirty.current || inFlight.current
-          ? "Your latest writing must be saved before accepting." : null}
-        busy={draftBusy}
-        error={draftError}
-        onAccept={(mode, expectedText) => void acceptDraft(mode, expectedText)}
-        onDiscard={() => void discardDraft()}
-        onClose={() => setDraftOpen(false)}
-      />
-    )}
+    {!splitView && draftPanel}
+    {/* Always here, so switching to side by side doesn't remount the editor; it lays out as nothing until then. */}
+    <div className={`chapter-pane${splitView ? " is-split" : ""}`}>
     <article className={`page${readOnly ? " page-reading" : ""}${plainText ? " page-writing" : ""}`}>
       {conflict && (
         <div className="conflict" role="alert">
@@ -1201,6 +1222,8 @@ export function ChapterEditor({
         />
       )}
     </article>
+    {splitView && draftPanel}
+    </div>
     {(readerState !== "idle" || readerError) && (
       <ReadAloudPlayer
         state={readerState}
