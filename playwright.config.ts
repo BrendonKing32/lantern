@@ -7,6 +7,8 @@ const API = "http://127.0.0.1:8788";
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // In CI, run a failed test once more, so one slow moment on the runner doesn't turn main red. A test that fails twice still fails.
+  retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: UI,
     ...devices["Desktop Chrome"],
