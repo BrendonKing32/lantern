@@ -745,7 +745,7 @@ export function ChapterEditor({
       let ch: ChapterWithContent;
       let offline: boolean;
       try {
-        ({ data: ch, offline } = await loadChapter(chapterId));
+        ({ data: ch, offline } = await loadChapter(chapterId, knownVersion));
       } catch (e) {
         if (cancelled) return;
         if (draft && isNetworkError(e)) {

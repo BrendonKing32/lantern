@@ -88,9 +88,9 @@ export async function chapterText(id: string): Promise<string | null> {
   }
 }
 
-export const loadChapter = (id: string): Promise<Loaded<ChapterWithContent>> => {
+export const loadChapter = (id: string, knownVersion = 0): Promise<Loaded<ChapterWithContent>> => {
   const epoch = chapterCacheEpoch.get(id) ?? 0;
-  return withFallback(() => api.getChapter(id), (chapter) => {
+  return withFallback(() => readChapter(id, epoch, knownVersion), (chapter) => {
     if ((chapterCacheEpoch.get(id) ?? 0) === epoch) return chapters.restore(chapter);
   }, () => chapters.read(id));
 };
@@ -107,7 +107,26 @@ export async function rememberSaved(chapterId: string, content: string, res: Sav
 // request limit so opening a large novel doesn't flood the API.
 const prefetching = new Set<string>();
 const chapterCacheEpoch = new Map<string, number>();
+const chapterReads = new Map<string, { epoch: number; promise: Promise<ChapterWithContent> }>();
 const PREFETCH_CONCURRENCY = 4;
+
+async function readChapter(id: string, epoch: number, knownVersion = 0): Promise<ChapterWithContent> {
+  const pending = chapterReads.get(id);
+  if (pending?.epoch === epoch) {
+    const chapter = await pending.promise;
+    // A prefetch may have read before the editor learned of a newer save.
+    if (chapter.version >= knownVersion) return chapter;
+    return readChapter(id, epoch);
+  }
+  const request = { epoch, promise: api.getChapter(id) };
+  chapterReads.set(id, request);
+  try {
+    return await request.promise;
+  } finally {
+    // An invalidation can start a new read before this one finishes.
+    if (chapterReads.get(id) === request) chapterReads.delete(id);
+  }
+}
 
 /** Discard cached text and prevent an older in-flight prefetch from restoring it. */
 export async function forgetChapter(id: string) {
@@ -125,7 +144,7 @@ async function prefetchChapters(detail: ProjectDetail) {
     await mapConcurrent(missing, PREFETCH_CONCURRENCY, async (c) => {
       try {
         const epoch = chapterCacheEpoch.get(c.id) ?? 0;
-        const chapter = await api.getChapter(c.id);
+        const chapter = await readChapter(c.id, epoch);
         if ((chapterCacheEpoch.get(c.id) ?? 0) === epoch) await chapters.restore(chapter);
       } catch (e) {
         if (isNetworkError(e)) throw e;
