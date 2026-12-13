@@ -457,6 +457,10 @@ its own window and starts on the shelf. Sign-in and offline writing work just as
 they do in a browser tab; installation does not make server-only features
 available offline.
 
+In Safari, choose **File > Add to Dock** on a Mac, or **Share > Add to Home
+Screen** on an iPhone or iPad. Safari uses the Lantern icon from
+`/icons/apple-touch-icon.png`.
+
 The manifest and app icons contain no private data. If Cloudflare Access blocks
 Chromium from fetching them during installation, add Access **Bypass**
 applications for `lantern.bkbuilds.dev/manifest.webmanifest` and
