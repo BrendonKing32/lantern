@@ -238,7 +238,7 @@ spend limit is a second, independent cap.
 ## Connect an AI client (optional)
 
 Lantern offers a remote MCP connector at `https://lantern.bkbuilds.dev/mcp`.
-Use Claude, ChatGPT, Grok CLI, Copilot in VS Code, or another client that supports
+Use Claude, ChatGPT, Gemini, Gemini CLI, Grok CLI, Copilot in VS Code, or another client that supports
 **Streamable HTTP** and **OAuth**. The client reads your real manuscript; Lantern
 doesn't choose its model. Availability depends on your client's plan and settings.
 When you connect, you choose what it may do:
@@ -349,8 +349,9 @@ The Worker is its own OAuth server (`worker/mcp/oauth.ts`, built on
 `/authorize`, which stays **behind Cloudflare Access** like the rest of the app, so you
 sign in exactly as you do now. Lantern then asks whether to allow the connection and
 names where access will be sent. It only ever sends tokens to the hosts in
-`MCP_REDIRECT_HOSTS` (`claude.ai`, `claude.com`, `chatgpt.com` and `grok.com` in `wrangler.toml`), or to
-exact callback URLs in `MCP_REDIRECT_URIS`. Other destinations are refused.
+`MCP_REDIRECT_HOSTS` (`claude.ai`, `claude.com`, `chatgpt.com`, `grok.com` and the Gemini app's
+`oauth-redirect.googleusercontent.com` in `wrangler.toml`), or to exact callback URLs in
+`MCP_REDIRECT_URIS`. Other destinations are refused.
 Host entries allow HTTPS only. Exact URLs allow HTTPS, or HTTP on loopback for
 desktop clients; they don't allow wildcards, credentials or fragments.
 Tokens last an hour and clients refresh them; a connection
@@ -375,8 +376,9 @@ or token values.
    Do **not** bypass `/authorize`: Access is what makes it yours. `/mcp` refuses any
    request without a valid token, and the other paths only issue tokens to a sign-in
    that went through `/authorize`.
-3. **Allow the client's callback.** Claude, ChatGPT and grok.com's HTTPS hosts are
-   already allowed. For another hosted client, add its verified callback host to
+3. **Allow the client's callback.** The HTTPS hosts for Claude, ChatGPT, the Gemini app and
+   grok.com are already allowed, and so is Gemini CLI's callback once you pin it to
+   `http://localhost:7777/oauth/callback` (see step 4). For another hosted client, add its verified callback host to
    `MCP_REDIRECT_HOSTS` in `wrangler.toml`, keeping the existing hosts you use.
    For a desktop client such as Grok CLI or VS Code, copy its exact `redirect_uri`
    from the browser's `/authorize` URL into `MCP_REDIRECT_URIS`, then redeploy.
@@ -393,6 +395,32 @@ or token values.
    - **Grok CLI:** run
      `grok mcp add --transport http lantern https://lantern.bkbuilds.dev/mcp`.
      This is a Grok CLI connection.
+   - **Gemini:** in the Gemini web app, open **Settings → Connected Apps** (or
+     **Personal Intelligence → Connected Apps**), choose **Add a custom app** under
+     **Custom apps**, and enter that URL. Gemini registers itself, so leave the
+     advanced client ID and secret fields empty. Custom apps need a personal Google
+     Account in the US, and once connected they also work in the Gemini mobile app.
+     Lantern's consent page names `oauth-redirect.googleusercontent.com` as where access
+     goes; that is Google's callback for Gemini.
+   - **Gemini CLI:** add Lantern to `~/.gemini/settings.json` with a fixed callback port,
+     because Gemini CLI otherwise picks a random port that Lantern won't accept:
+
+     ```json
+     {
+       "mcpServers": {
+         "lantern": {
+           "httpUrl": "https://lantern.bkbuilds.dev/mcp",
+           "oauth": {
+             "enabled": true,
+             "redirectUri": "http://localhost:7777/oauth/callback"
+           }
+         }
+       }
+     }
+     ```
+
+     Then run `/mcp auth lantern` in Gemini CLI. If port 7777 is taken on your computer,
+     pick another and put the same URL in `MCP_REDIRECT_URIS`.
    - **grok.com:** add a custom connector with that URL. Its callback,
      `https://grok.com/connectors-oauth-exchange-code/`, is already allowed.
    - **Copilot in VS Code:** add an HTTP server in your user MCP configuration:

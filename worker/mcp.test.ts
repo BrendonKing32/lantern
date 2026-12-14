@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it, vi } from "vitest";
@@ -127,6 +129,17 @@ function env(overrides: Partial<Env> = {}): Env {
   } as unknown as Env;
 }
 
+/** The callback settings in wrangler.toml, as production runs with them. */
+function shippedCallbacks(): Pick<Env, "MCP_REDIRECT_HOSTS" | "MCP_REDIRECT_URIS"> {
+  const toml = readFileSync(join(process.cwd(), "wrangler.toml"), "utf8");
+  const value = (name: string) => {
+    const match = toml.match(new RegExp(`^${name}\\s*=\\s*"([^"]*)"`, "m"));
+    if (!match) throw new Error(`${name} is missing from wrangler.toml`);
+    return match[1];
+  };
+  return { MCP_REDIRECT_HOSTS: value("MCP_REDIRECT_HOSTS"), MCP_REDIRECT_URIS: value("MCP_REDIRECT_URIS") };
+}
+
 const ctx = () => ({ waitUntil() {}, passThroughOnException() {}, props: {} }) as unknown as ExecutionContext;
 
 async function connect(e: Env) {
@@ -186,6 +199,27 @@ describe("connector routing", () => {
       "https://client.example/other", "https://client.example/oauth/callback?other=1",
       "http://127.0.0.1:33419/", "http://127.0.0.1:33418/other",
       "http://127.0.0.1.evil.example:33418/", "http://localhost:33418/",
+    ]) expect(redirectAllowed(e, uri)).toBe(false);
+  });
+
+  it("lets the Gemini app and Gemini CLI call back under the shipped configuration", () => {
+    const e = env({ DEV_BYPASS: undefined, ...shippedCallbacks() });
+    // The Gemini app's callback host, and Gemini CLI with its redirectUri pinned.
+    expect(redirectAllowed(e, "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-lantern")).toBe(true);
+    expect(redirectAllowed(e, "http://localhost:7777/oauth/callback")).toBe(true);
+    // The clients that were already allowed still are.
+    expect(redirectAllowed(e, "https://claude.ai/api/mcp/auth_callback")).toBe(true);
+    expect(redirectAllowed(e, "https://chatgpt.com/connector_platform_oauth_redirect")).toBe(true);
+    for (const uri of [
+      "http://oauth-redirect.googleusercontent.com/r/app",
+      "https://oauth-redirect.googleusercontent.com.evil.example/r/app",
+      "https://oauth-redirect-sandbox.googleusercontent.com/r/app",
+      "https://oauth-redirect-test.googleusercontent.com/r/app",
+      "https://someone.googleusercontent.com/r/app",
+      "https://googleusercontent.com/r/app",
+      "http://localhost:7778/oauth/callback",
+      "http://127.0.0.1:7777/oauth/callback",
+      "http://localhost:7777/other",
     ]) expect(redirectAllowed(e, uri)).toBe(false);
   });
 
@@ -437,13 +471,13 @@ async function pkce() {
 
 const send = (e: Env, path: string, init: RequestInit = {}) => worker.fetch(new Request(`${ORIGIN}${path}`, init), e, ctx());
 
-async function register(e: Env, redirect = REDIRECT, name = "Claude") {
+async function register(e: Env, redirect = REDIRECT, name = "Claude", registered: string[] = [redirect]) {
   const res = await send(e, "/oauth/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       client_name: name,
-      redirect_uris: [redirect],
+      redirect_uris: registered,
       token_endpoint_auth_method: "none",
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -470,8 +504,8 @@ function authorizeUrl(clientId: string, challenge: string, redirect = REDIRECT) 
 const cookiesFrom = (res: Response) =>
   res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
-async function signIn(e: Env, access?: "read" | "edit", redirect = REDIRECT, name = "Claude") {
-  const { client_id } = await register(e, redirect, name);
+async function signIn(e: Env, access?: "read" | "edit", redirect = REDIRECT, name = "Claude", registered = [redirect]) {
+  const { client_id } = await register(e, redirect, name, registered);
   const { verifier, challenge } = await pkce();
   const consent = await send(e, authorizeUrl(client_id, challenge, redirect));
   expect(consent.status).toBe(200);
@@ -524,6 +558,7 @@ describe("connector sign-in", () => {
     ["Claude", REDIRECT],
     ["ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect"],
     ["Grok CLI", "http://127.0.0.1:4567/oauth/callback"],
+    ["Gemini CLI", "http://localhost:7777/oauth/callback"],
     ["Copilot in VS Code", "http://127.0.0.1:33418/"],
     ["Another MCP client", "https://client.example/callback"],
   ])("connects %s with the same permissions, refresh and MCP transport", async (name, redirect) => {
@@ -553,6 +588,36 @@ describe("connector sign-in", () => {
     const list = await tools.json() as { result: { tools: { name: string; description?: string }[] } };
     expect(list.result.tools.map((tool) => tool.name)).toContain("edit_chapter");
     expect(list.result.tools.some((tool) => tool.description?.includes("Claude"))).toBe(false);
+  });
+
+  it("connects the Gemini app, which registers all of Google's callbacks, through the shipped hosts", async () => {
+    // The Gemini app registers itself with every oauth-redirect host Google uses,
+    // then signs in through the production one. Only that one is trusted.
+    const gemini = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-lantern";
+    const registered = [
+      gemini,
+      "https://oauth-redirect-sandbox.googleusercontent.com/r/user_bound_custom-mcp-lantern",
+      "https://oauth-redirect-test.googleusercontent.com/r/user_bound_custom-mcp-lantern",
+      "https://oauth-redirect.googleusercontent.com/a/user_bound_custom-mcp-lantern",
+      "https://oauth-redirect-sandbox.googleusercontent.com/a/user_bound_custom-mcp-lantern",
+      "https://oauth-redirect-test.googleusercontent.com/a/user_bound_custom-mcp-lantern",
+    ];
+    const e = env(shippedCallbacks());
+    const { html, csp, token } = await signIn(e, "read", gemini, "Gemini", registered);
+    expect(html).toContain("Connect Gemini to Lantern?");
+    expect(html).toContain("oauth-redirect.googleusercontent.com");
+    expect(csp).toContain("form-action 'self' https://oauth-redirect.googleusercontent.com;");
+    expect(token.scope.split(" ")).toContain("lantern:read");
+    expect(token.scope.split(" ")).not.toContain("lantern:write");
+    const tools = await rpc(e, token.access_token, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+    expect(tools.status).toBe(200);
+
+    const { client_id } = await register(e, gemini, "Gemini", registered);
+    const { challenge } = await pkce();
+    const sandbox = registered[1];
+    const refused = await send(e, authorizeUrl(client_id, challenge, sandbox));
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain("MCP_REDIRECT_HOSTS");
   });
 
   it("publishes discovery documents", async () => {
