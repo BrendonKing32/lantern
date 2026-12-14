@@ -95,7 +95,14 @@ async function reconcileRead(
 ): Promise<{ row: ChapterMeta; text: string | null; textVersion: number | null }> {
   for (;;) {
     const token = await chapterMoveToken(env, row.id);
-    const obj = await env.BUCKET.get(chapterKey(row.project_id, row.id));
+    const key = chapterKey(row.project_id, row.id);
+    if (!withText) {
+      // Most checks find R2 in step with D1: answer from metadata and skip downloading the text.
+      const head = await env.BUCKET.head(key);
+      const version = chapterTextVersion(head, row.version);
+      if (!head || version === null || version <= row.version) return { row, text: null, textVersion: version };
+    }
+    const obj = await env.BUCKET.get(key);
     const version = chapterTextVersion(obj, row.version);
     if (!obj || version === null || version <= row.version) {
       return { row, text: withText ? (obj ? await obj.text() : "") : null, textVersion: version };

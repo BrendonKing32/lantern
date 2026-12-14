@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import worker, { type Env } from "./index";
-import { getChapterRow, readChapter } from "./db";
+import { getChapterRow, readChapter, reconcileChapter } from "./db";
 import { memoryR2, sqliteD1 } from "./testing/d1";
 
 let db: ReturnType<typeof sqliteD1>;
@@ -100,5 +100,33 @@ describe("paired chapter reads", () => {
     const read = await readChapter(env, await getChapterRow(env, "a"));
     expect(read).toMatchObject({ text: "", textVersion: 2, row: { version: 2, word_count: 2 } });
     expect(await (await request("/api/chapters/a")).json()).toMatchObject({ version: 2, content: "" });
+  });
+
+  it("checks an up-to-date chapter from R2 metadata without downloading its text", async () => {
+    const row = await reconcileChapter(env, await getChapterRow(env, "a"));
+    expect(row).toMatchObject({ version: 2, word_count: 2 });
+    expect(chapterGets()).toEqual([]);
+  });
+
+  it("downloads the text only when R2 is ahead and the row needs repairing", async () => {
+    await bucket.put(keyA, "Three words now", { customMetadata: { version: "3" } });
+    const row = await reconcileChapter(env, await getChapterRow(env, "a"));
+    expect(row).toMatchObject({ version: 3, word_count: 3 });
+    expect(d1Row()).toEqual({ version: 3, word_count: 3 });
+    expect(chapterGets()).toEqual([keyA]);
+  });
+
+  it("saves without downloading the chapter when History needs no new copy", async () => {
+    db.raw.prepare(
+      "INSERT INTO chapter_snapshots (id, chapter_id, version, word_count, reason, created_at) VALUES ('s', 'a', 1, 2, 'auto', ?)",
+    ).run(new Date().toISOString());
+    const response = await worker.fetch(new Request("https://lantern.test/api/chapters/a", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: "First text, longer", baseVersion: 2 }),
+    }), env);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ version: 3, word_count: 3 });
+    expect(chapterGets()).toEqual([]);
   });
 });

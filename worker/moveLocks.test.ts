@@ -126,15 +126,24 @@ describe("chapter move locks and recovery", () => {
   });
 
   it.each(["author", "claude"])("refuses a stale %s claim after a completed move", async (author) => {
-    const get = bucket.get.bind(bucket);
+    // The move completes right after the first R2 read, whether that reads the text or only its metadata.
     let first = true;
+    const completeMove = async () => {
+      if (!first) return;
+      first = false;
+      lock(new Date(Date.now() - 1000).toISOString());
+      await chapterPut(env, { id: "c", project_id: "p" }, "Moved words", 1);
+    };
+    const get = bucket.get.bind(bucket);
     vi.spyOn(bucket, "get").mockImplementation(async (objectKey) => {
       const object = await get(objectKey);
-      if (first) {
-        first = false;
-        lock(new Date(Date.now() - 1000).toISOString());
-        await chapterPut(env, { id: "c", project_id: "p" }, "Moved words", 1);
-      }
+      await completeMove();
+      return object;
+    });
+    const head = bucket.head.bind(bucket);
+    vi.spyOn(bucket, "head").mockImplementation(async (objectKey) => {
+      const object = await head(objectKey);
+      await completeMove();
       return object;
     });
     if (author === "author") {

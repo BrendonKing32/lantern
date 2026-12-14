@@ -1,6 +1,6 @@
 import { countWords } from "../../shared/wordcount";
 import type { ChapterMeta, ChapterVersion, DeletedChapter, SnapshotReason } from "../../shared/types";
-import { assertChapterUnlocked, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, chapterMoveToken, chapterPut, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
 import { snapshotBeforeSave } from "./history";
@@ -76,10 +76,7 @@ export const getChapter: Handler = async (_req, env, p) => {
  * object's metadata only, and reads the body (to count words) only when R2 is newer than D1.
  */
 export const getChapterVersion: Handler = async (_req, env, p) => {
-  let row = await getChapterRow(env, p.id);
-  const head = await env.BUCKET.head(chapterKey(row.project_id, row.id));
-  const textVersion = chapterTextVersion(head, row.version);
-  if (head && textVersion !== null && textVersion > row.version) row = await reconcileChapter(env, row);
+  const row = await reconcileChapter(env, await getChapterRow(env, p.id));
   const version: ChapterVersion = { id: row.id, version: row.version, word_count: row.word_count, updated_at: row.updated_at };
   return json(version);
 };
