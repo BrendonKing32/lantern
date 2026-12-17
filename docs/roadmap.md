@@ -45,75 +45,47 @@ shipped.
 | Revision pass | | #260 |
 | MCP connector prompts | [`mcp-tools.md`](design/mcp-tools.md) | `6fdd456` |
 
-## Next: keep the manuscript safe and make the novel view easier to maintain
+## Shipped since Phase 3
 
-Before proposed Phase 4 work, Lantern has a short pass on what protects the writer's text and on
-the parts of the code that grew the most.
+### Manuscript safety and independence
 
-### 1. Backups the writer can see
+**Backups the writer can see** shipped in #219. Backup outcomes are recorded and shown in the app,
+Workers observability is enabled, and a cross-platform restore has been drilled and documented
+in the README's **Restore** section.
 
-**Shipped** (#219).
+**A copy outside Cloudflare:** downloading every novel and restoring a whole novel from its ZIP
+are shipped. The ZIP contains readable Markdown and `lantern.json`; **Import a manuscript**
+restores it as a new copy. See [`restore.md`](design/restore.md). A second backup provider remains
+optional and is not scheduled.
 
-**Why:** a failed nightly backup only shows up as `scheduled backup failed` in the Worker logs.
-Nobody reads those until they need a backup.
+**Browser tests for paths that can lose writing** shipped in #220. The browser suite covers
+autosave and reload, offline writing and reconnect, conflicting tabs, AI draft decisions and
+reader feedback.
 
-- Record each backup run's outcome in D1 and show **Last complete backup** in the app, with a
-  warning when the last complete one is more than two days old.
-- Turn on Workers observability in `wrangler.toml` so failures can be found and alerted on.
-- Replace `scripts/restore-r2-backup.ps1` with a restore that runs on any machine and keeps each
-  file's metadata (the Worker copies the files; `scripts/restore-backup.mjs` drives it). Do one
-  restore drill, and write the steps into the README's **Restore** section.
+**Self-hosted fonts** shipped in #236. Lantern bundles Literata, Instrument Sans and IBM Plex Mono,
+without loading them from Google Fonts.
 
-### 2. A copy outside Cloudflare
+### Performance work
 
-**Download and restore are shipped.** Download everything and whole-novel restore are active;
-a second backup provider remains optional.
+Steps 1–5 of the [performance implementation spec](design/performance.md) shipped in #249, #251,
+#252, #254 and #255. They reduce duplicate chapter reads, scope scene-label loads, cache baseline
+scene parsing, index local chapter versions and avoid downloading unchanged editor text. The spec
+is an implementation record, not a pending roadmap item.
 
-**Why:** the README says backups don't survive losing the Cloudflare account.
+## Next: split the novel view
 
-- **Download everything** on the shelf: one zip of every novel's chapters, story guide, scenes,
-  notes, letters and attachments, in a shape import can read back. **Shipped**: each novel is a
-  folder of readable Markdown plus `lantern.json` with all of it as data; **Import a manuscript**
-  restores one novel at a time as a new copy from the zip.
-- **Restore a whole novel from the zip:** import the Story Guide, scenes (with their anchors),
-  margin notes, letters, attachments, recipients and submissions from `lantern.json`, not just
-  the chapters. **Shipped**; see [`restore.md`](design/restore.md) for format compatibility,
-  limits and the atomic restore path.
-- Optionally, push the nightly backup to a second provider the writer configures.
+This is a separate follow-on to the completed performance work. That work reduced chapter and
+editor loading costs; it did not split the novel view into smaller modules. Complete this
+maintainability task before proposed Phase 4 work.
 
-### 3. Browser tests for the paths that can lose writing
+**Why:** `src/components/ProjectView.tsx` is 2,058 lines and still imports **Submissions**,
+**Timeline** and **Analytics** synchronously; `src/styles.css` is 5,689 lines. Phone writing needs
+a lighter first load, and every new view makes this file harder to change safely.
 
-**Shipped** (#220).
-
-**Why:** Playwright covers the shelf and themes only. The unit tests are thorough, but nothing
-checks these flows end to end in a browser.
-
-- Write, autosave, reload: the text is there.
-- Write offline, reconnect: the draft syncs and the chapter version moves on.
-- Two tabs edit one chapter: the second save gets the conflict choices, not a silent overwrite.
-- Accept and discard an AI draft.
-- A reader opens a review link, comments on a passage, and the writer sees it.
-
-### 4. Self-host the fonts
-
-**Shipped** (#236).
-
-**Why:** `index.html` loads Literata, Instrument Sans and IBM Plex Mono from Google Fonts. That
-is the only third-party request in an app that is otherwise private, and it tells Google when
-the writer opens Lantern.
-
-- Bundle the font files with the build and drop the Google Fonts links and the service worker's
-  font caching for them.
-
-### 5. Split the novel view
-
-**Why:** `src/components/ProjectView.tsx` is about 1,850 lines with over 100 hooks, and its
-chunk is about 890 kB (280 kB gzipped) because every view loads with it. Phone writing needs a
-lighter first load, and every new view makes this file harder to change safely.
-
-- Lazy-load **Submissions**, **Timeline**, **Analytics**, **Structure** and the theme designer.
+- Lazy-load **Submissions**, **Timeline**, **Analytics** (including book structure) and the theme
+  designer.
 - Move each view's state into its own hook, leaving `ProjectView` as layout and routing.
-- Split `src/styles.css` (about 5,100 lines) by view, keeping the theme tokens in one place.
+- Split `src/styles.css` (5,689 lines) by view, keeping the theme tokens in one place.
 - No behaviour changes; the existing tests must pass unchanged.
 
 ## Phase 4: after the finished book (proposed)
