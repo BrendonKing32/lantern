@@ -218,6 +218,9 @@ only connector action that moves an in-text passage. Record the change in
 
 ## 8. Step 6: prompts for repeat writing jobs
 
+> **Status:** The prompts in this step shipped in commit `6fdd456`; these implementation
+> instructions are historical.
+
 Register MCP prompts for these jobs:
 
 - A continuity pass on one chapter, using the chapter, Story Guide and

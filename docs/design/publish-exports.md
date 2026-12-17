@@ -1,6 +1,8 @@
 # Front and back matter, and publish-ready exports
 
 > **Status: Shipped** — [Roadmap: front and back matter, publish-ready exports](../roadmap.md#shipped); [PR #266](https://github.com/BrendonKing32/lantern/pull/266).
+> This is the original build spec; its numbered steps are historical.
+> Use the current code and README for shipped behavior.
 
 Phase 4, item 1 in [`docs/roadmap.md`](../roadmap.md). Keep the pages around the
 story with the novel, then make an EPUB or a print interior without changing the
@@ -55,7 +57,8 @@ and `npx vite build` before finishing.
 
 ## 2. Step 1: publication storage and API
 
-- Add the next numbered migration with its reason: `publications`, keyed by
+- The shipped table is in the historical migration `migrations/0037_publications.sql`:
+  `publications`, keyed by
   project, six text columns, metadata, trim, nullable cover foreign key and
   version. Project deletion/restoration retains it like other novel data.
 - Add shared types/defaults and matching client response schemas. Register

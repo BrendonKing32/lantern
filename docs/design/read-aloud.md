@@ -1,6 +1,8 @@
 # Read aloud: implementation spec
 
 > **Status: Shipped** — Phase 3, item 4; [PR #181](https://github.com/BrendonKing32/lantern/pull/181), [PR #182](https://github.com/BrendonKing32/lantern/pull/182), and [PR #183](https://github.com/BrendonKing32/lantern/pull/183).
+> This is the original build spec; its numbered steps
+> are historical. Use the current code and README for shipped behavior.
 
 Phase 3, item 4 (see [`docs/roadmap.md`](../roadmap.md)). Hearing prose is the fastest way to catch
 clumsy rhythm and missing words. This item lets the chapter editor read the chapter to the writer:

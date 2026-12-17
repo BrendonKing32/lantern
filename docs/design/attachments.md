@@ -1,6 +1,9 @@
 # Research attachments: implementation spec
 
 > **Status: Shipped** — Phase 3, item 5; [PR #196](https://github.com/BrendonKing32/lantern/pull/196) and [PR #208](https://github.com/BrendonKing32/lantern/pull/208).
+> This is the original build spec; its numbered steps and
+> descriptions of the former behavior are historical. Use the current code and README for shipped
+> behavior.
 
 Phase 3, item 5 (see [`docs/roadmap.md`](../roadmap.md)). A writer's maps, photos and source
 documents live in folders outside the book today, so the story guide says "Mara's house" while the
@@ -70,11 +73,10 @@ are `worker/backups.ts`.
 
 ## 3. Migrations
 
-Step 1 adds **the next numbered migration** after the last one on `main` when the step is built,
-named `NNNN_attachments.sql`. Other Phase 3 specs add migrations too, so don't fix the number here.
-Steps 2 and 3 need no migration. Each migration starts with a one-line comment saying why it
-exists. The new table goes in `TABLES` in `worker/backups.ts`, with its `DELETE` placed before the
-tables it references (`scenes`, `bible_entries`, `projects`).
+The shipped migration is `migrations/0027_attachments.sql`; that number is historical. Steps 2
+and 3 need no migration. Each migration starts with a one-line comment saying why it exists. The
+new table goes in `TABLES` in `worker/backups.ts`, with its `DELETE` placed before the tables it
+references (`scenes`, `bible_entries`, `projects`).
 
 ---
 
@@ -82,7 +84,7 @@ tables it references (`scenes`, `bible_entries`, `projects`).
 
 This step is the Worker, the types and the client API only. No UI.
 
-### 4.1 Data (`NNNN_attachments.sql`, section 3)
+### 4.1 Data (`0027_attachments.sql`, section 3)
 
 ```sql
 -- Keep the images and PDFs a writer attaches to story guide entries and scene cards.

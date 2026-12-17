@@ -1,6 +1,8 @@
 # Restore a novel from Download everything
 
-> **Status: Shipped** — Roadmap item [“A copy outside Cloudflare”](../roadmap.md#2-a-copy-outside-cloudflare); [PR #265](https://github.com/BrendonKing32/lantern/pull/265).
+> **Status: Shipped** — Roadmap item [“A copy outside Cloudflare”](../roadmap.md#manuscript-safety-and-independence); [PR #265](https://github.com/BrendonKing32/lantern/pull/265).
+> This is the original restore spec; its steps describe the implementation
+> plan, not outstanding work. Use the current code and README for shipped behavior.
 
 The manuscript import spec covers chapters and Word comments, not a whole-novel restore.
 This extension restores one novel at a time from the shelf ZIP, as a **new novel** only.
@@ -40,7 +42,7 @@ This extension restores one novel at a time from the shelf ZIP, as a **new novel
 
 ## Steps
 
-1. Commit this spec before implementation.
+1. The original plan was to commit this spec before implementation.
 2. Add shared manifest/request validation, exact-text export metadata and sent-letter copies.
 3. Add the device reader, fixed-layout restore preview and atomic Worker restore route.
 4. Add round-trip, remapping, malformed-input, retry and failure tests; update README and roadmap.

@@ -1,13 +1,14 @@
 # Performance implementation spec
 
 > **Status: Shipped** — [PR #249](https://github.com/BrendonKing32/lantern/pull/249), [PR #251](https://github.com/BrendonKing32/lantern/pull/251), [PR #252](https://github.com/BrendonKing32/lantern/pull/252), [PR #254](https://github.com/BrendonKing32/lantern/pull/254), and [PR #255](https://github.com/BrendonKing32/lantern/pull/255) implement the five steps.
+> This document is the implementation record, not pending roadmap work. The roadmap's **Split the
+> novel view** item is a separate follow-on maintainability refactor; it was not part of this spec.
 
-This is the build spec for the first round of Lantern performance improvements.
-Execute it one step at a time, each step as its own pull request.
+This document records the first round of Lantern performance improvements, implemented one step
+at a time with each step in its own pull request.
 
-Read the whole document once, then do only the step named by the issue or
-pull request. Each step must leave `main` working and shippable:
-`npm test`, `npm run typecheck`, and `npx vite build` must pass.
+During implementation, each pull request was limited to its named step and left `main` working and
+shippable; the verification requirements are recorded in Section 9.
 
 Repository conventions are in [`CLAUDE.md`](../../CLAUDE.md);
 [`.github/copilot-instructions.md`](../../.github/copilot-instructions.md)

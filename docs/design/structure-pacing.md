@@ -1,6 +1,9 @@
 # Structure and pacing: implementation spec
 
 > **Status: Shipped** — Phase 3, item 7; [PR #212](https://github.com/BrendonKing32/lantern/pull/212), [PR #213](https://github.com/BrendonKing32/lantern/pull/213), and [PR #214](https://github.com/BrendonKing32/lantern/pull/214).
+> This is the original build spec; its numbered steps
+> and descriptions of the former behavior are historical. Use the current code and README for
+> shipped behavior.
 
 Phase 3, item 7 (see [`docs/roadmap.md`](../roadmap.md)). **Analytics** today is about writing
 habits: words per day, streaks, hours of the day. Revision needs analytics about the book itself.

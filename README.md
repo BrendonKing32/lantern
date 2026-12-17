@@ -4,6 +4,9 @@ A single-writer markdown novel app on Cloudflare, with a live CodeMirror editor,
 autosave and conflict protection, offline drafts, scenes and revision tools,
 story and submission research, exports and an MCP connector.
 
+For a map of setup, development, and design documentation, see the
+[documentation index](docs/README.md).
+
 - **Front end:** React, TypeScript, and CodeMirror 6, served as static assets
 - **API:** a Cloudflare Worker (`worker/index.ts` is the entry point and route table; handlers live in `worker/handlers/`, one module per feature)
 - **Text:** plain `.md` files in R2 (`lantern-manuscripts`), one per chapter
@@ -12,203 +15,24 @@ story and submission research, exports and an MCP connector.
 
 The R2 bucket and D1 database already exist in your Cloudflare account and are wired up in `wrangler.toml`.
 
-## One-time setup
+## Setup and operations
 
-```sh
-npm install
-npx wrangler login
-npm run db:migrate          # creates the tables in lantern-db
-```
+The [operations guide](docs/operations.md) collects standalone operator
+procedures:
 
-### Protect it with Cloudflare Access (do this before the first deploy)
-
-1. In the Cloudflare dashboard, go to **Zero Trust → Access → Applications → Add an application → Self-hosted**.
-2. Set the application domain to `lantern.bkbuilds.dev`. Add a policy: **Allow**, then under Include choose **Emails** and enter your email.
-3. Save, then open the application's **Overview** and copy the **Application Audience (AUD) tag**.
-4. Find your team domain under **Zero Trust → Settings**. It looks like `yourteam.cloudflareaccess.com`.
-5. Put both values in `wrangler.toml` under `[vars]`:
-   ```toml
-   ACCESS_TEAM_DOMAIN = "yourteam.cloudflareaccess.com"
-   ACCESS_AUD = "the-aud-tag"
-   ```
-
-The Worker checks the Access token on every private API call. It refuses
-private API requests while those two values are empty, so a deploy before this
-step stays locked. Review links use separate, limited public endpoints.
-
-### Allow unlisted manuscript reviews
-
-Review links are public bearer links, so Cloudflare Access must let those paths
-through without weakening the private app. Add Access **Bypass** applications
-for `lantern.bkbuilds.dev/share/*`, `lantern.bkbuilds.dev/api/share/*`, and
-`lantern.bkbuilds.dev/assets/*`, each with an **Everyone** policy. Do not bypass
-`/api/*` broadly: only `/api/share/*` serves a valid review link without sign-in.
-The `/assets/*` path exposes only the app's built JavaScript and styles; the
-manuscript is returned only after the share token is checked by the Worker.
-
-## Deploy
-
-```sh
-npm run deploy
-```
-
-This builds the app, applies any new database migrations to `lantern-db`, and publishes it at `lantern.bkbuilds.dev`. The custom
-domain is created automatically because bkbuilds.dev is on Cloudflare.
-The `workers.dev` URL is turned off. Cloudflare Access protects the writing
-app and private API; the explicitly bypassed paths above serve unlisted reviews.
-
-Pull request Previews do get a `workers.dev` link (`preview_urls = true`), so you can
-try a change before merging it. A Preview has none of the production bindings or Access
-values, so it shows the app but its private API refuses every request. To keep Preview
-links private too, open the Worker in the Cloudflare dashboard, go to
-**Settings → Domains & Routes**, and select **Enable Cloudflare Access** for Preview URLs.
-
-To share a Preview with someone who can't sign in to Access, leave Access on for
-Previews and add a **Bypass** application for just that Preview's hostname:
-**Zero Trust → Access → Applications → Add an application → Self-hosted**, set the domain
-to the exact Preview host (for example `pr-42-lantern.<your-subdomain>.workers.dev`, as
-shown on the pull request), and add a policy with action **Bypass** and Include
-**Everyone**. Access prefers an exact hostname over the `*-lantern…` wildcard, so only that
-Preview opens without sign-in. Use the branch or pull request alias, not a version URL,
-so the link keeps working as you push. Delete the Bypass application when you're done
-sharing. This exposes nothing private: a Preview has no bindings, so it holds no
-manuscripts, and its private API refuses every request. To let people in without
-opening the Preview to everyone, add an **Allow** policy with their emails to the
-Preview Access application instead, and turn on the **One-time PIN** login method so
-they can sign in with a code sent to their email.
-
-Workers Builds creates those Previews. Set its deploy command for non-production branches
-(**Settings → Builds**) to `npm run preview`. That runs `wrangler preview` and retries it up to
-three times when Cloudflare's API fails on its side, such as
-`internal server error [code: 10500]`. Other errors fail the build straight away.
-
-### Automatic deploys from GitHub (optional)
-
-Every push and pull request runs the **CI** workflow (tests, typecheck and build).
-The **Deploy** workflow publishes `main` to Cloudflare, but it stays off until you turn it on:
-
-1. Create a Cloudflare API token (**My Profile → API Tokens → Create Token**) using the
-   **Edit Cloudflare Workers** template, and add **Account → D1 → Edit**,
-   **Account → Workers R2 Storage → Edit** and **Account → Workers KV Storage → Edit** permissions.
-2. In the GitHub repo, go to **Settings → Secrets and variables → Actions** and add:
-   - Secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (the account ID is on your Cloudflare dashboard's overview page)
-   - Variable: `CLOUDFLARE_DEPLOY` set to `true`
-
-After that, merging to `main` applies any new migrations and deploys.
-
-The values in `wrangler.toml` (database ID, Access team domain, and AUD tag) are
-identifiers, not secrets, so they're fine to commit. Real secrets go in
-GitHub secrets or `wrangler secret put`, never in the repo.
-
-## Changelog
-
-The shelf's **Changelog** lists pull requests merged into `main`, newest first,
-directly from GitHub. It needs a connection, and opening a pull request requires
-GitHub access to this private repository.
-
-1. Create a fine-grained GitHub personal access token limited to this repository
-   with **Pull requests: Read-only** permission.
-2. Run `npx wrangler secret put GITHUB_CHANGELOG_TOKEN` and paste the token.
-   For local development, put it in the ignored `.dev.vars` file instead.
-
-The Worker keeps the token server-side and serves the PR history only through
-the Access-protected private API. Without the secret, the page explains that
-the changelog needs configuring. Rotate the token when it expires.
+- [Cloudflare setup and deployment](docs/deployment.md), including Access,
+  previews, GitHub deploys and Changelog configuration.
+- [Backups and restores](docs/backups.md), including nightly backup monitoring
+  and full-app recovery.
+- [MCP setup](docs/mcp-setup.md), including OAuth, client configuration and
+  local testing.
 
 ## Backups
 
-Lantern writes a daily backup to a separate, private R2 bucket. Before the first
-deploy with backups enabled, create it:
-
-```sh
-npx wrangler r2 bucket create lantern-backups
-```
-
-The Worker runs the backup at 03:17 UTC. Each complete backup contains a
-restorable SQL export of every D1 table, every object in `lantern-manuscripts`
-(including chapter history and attachments), and a manifest. Attachments are
-included with each nightly copy, so the 1 GB attachment limit can use about 30 GB
-across the 30 days of retained backups. Backups older than 30 days are deleted.
-A backup is marked complete only when it is a consistent snapshot of
-both stores: after copying the objects, the Worker exports the database again
-and lists the bucket again, and it writes the manifest only if the second export
-is identical to the first and every object (chapters and history alike) still
-has the version that was copied, with none added or removed. Any change to a
-database row or a manuscript object during the run leaves it incomplete; the
-next scheduled run tries again. An incomplete run has no manifest and should
-not be used for recovery.
-
-The foot of the shelf says when the last complete backup ran. If none has completed
-for two days, it turns into a warning that says why: no run at all (check the
-Worker's **Triggers** and that `lantern-backups` exists), something changed while it
-copied, or a failure. For a failure, open the Worker's **Logs** in the Cloudflare
-dashboard (`[observability]` in `wrangler.toml` keeps them) and look for
-`scheduled backup failed`.
-
-The backup bucket is separate but in the same Cloudflare account, so it helps
-recover from accidental changes or loss of the primary bucket/database; it
-doesn't protect against loss of the entire Cloudflare account. For a copy outside
-Cloudflare, use **Download everything** at the foot of the shelf now and then (see
-**Using it**) and keep the zip somewhere else.
-
-### Restore
-
-To restore a novel from **Download everything**, choose **Import a manuscript** on the shelf,
-pick the ZIP, then choose the novel and press **Restore**. This creates a new copy, including
-its **Story Guide**, **Scenes**, margin notes, letters, attachments, recipients, submissions and
-publication pages and settings.
-It never overwrites an existing novel. See **Using it** for limits and older-ZIP compatibility.
-
-The steps below restore the whole app from the nightly backup, including History and milestones.
-Stop writing in Lantern while restoring, on every device. Choose a backup folder
-in `lantern-backups` that contains `manifest.json`, and use its name as
-`<backup-id>`. A restore has two steps: the database, then the manuscript files.
-
-**1. The database.** The SQL file replaces the app's current rows, so review it
-first, and make sure the database migrations are already applied:
-
-```sh
-npx wrangler r2 object get lantern-backups/backups/<backup-id>/database.sql --remote --file database.sql
-npx wrangler d1 execute lantern-db --remote --file database.sql
-```
-
-**2. The files.** `scripts/restore-backup.mjs` asks the Worker to copy the
-backup's files back into `lantern-manuscripts`: chapters, History, AI drafts,
-milestones, attachments and letters. The Worker does the copying, so each file
-keeps its stored chapter version, content type and name (`wrangler r2 object put`
-can't keep those). Files that match overwrite the current ones; files made since
-the backup are left alone. The script runs on any machine with Node.
-
-The script has to get past Cloudflare Access, which needs a service token:
-
-1. In **Zero Trust → Access → Service auth → Service Tokens**, create a token and
-   copy its Client ID and Client Secret.
-2. In Lantern's Access application, add a policy with the action **Service Auth**
-   that includes that service token.
-3. Run the script with the token's values:
-
-```sh
-LANTERN_ACCESS_CLIENT_ID=<client-id> LANTERN_ACCESS_CLIENT_SECRET=<client-secret> \
-  node scripts/restore-backup.mjs --url https://lantern.bkbuilds.dev --backup <backup-id>
-```
-
-In PowerShell, set the two values with `$env:LANTERN_ACCESS_CLIENT_ID = "<client-id>"`
-(and the same for the secret), then run the `node` line.
-
-Leave out `--backup` to use the last complete backup shown on the shelf. It shows
-what the backup holds and asks you to type the backup id before it
-changes anything. It restores in batches and can be run again if it stops partway.
-The token can reach Lantern's whole private API, so delete it (or the policy) once
-you're done.
-
-A restore replaces what's there without a History copy. The nightly backup before
-it still holds that state as of that night, if you need to go back.
-
-**Practise first.** The same steps work locally, with no token: start the Worker
-with `mkdir -p dist && npx wrangler dev --test-scheduled`, write a little, open
-`http://127.0.0.1:8787/cdn-cgi/handler/scheduled` to make a backup, change the
-chapter, then run the script with `--url http://127.0.0.1:8787` and use `--local`
-in place of `--remote` for the database step.
+Lantern makes a nightly backup to a separate private R2 bucket and keeps
+complete backups for 30 days. The shelf reports the last complete backup and
+warns if none has completed for two days. See [Backups and restores](docs/backups.md)
+for setup, monitoring, restoring a downloaded manuscript, and full-app recovery.
 
 ## Claude (optional)
 
@@ -344,123 +168,12 @@ connections still work; older log entries may still name Claude.
 To change what an existing connection may do, disconnect it in your client and connect
 again, choosing the other option.
 
-### How sign-in works
+### Connect and sign in
 
-The Worker is its own OAuth server (`worker/mcp/oauth.ts`, built on
-`@cloudflare/workers-oauth-provider`). When you connect, your client opens
-`/authorize`, which stays **behind Cloudflare Access** like the rest of the app, so you
-sign in exactly as you do now. Lantern then asks whether to allow the connection and
-names where access will be sent. It only ever sends tokens to the hosts in
-`MCP_REDIRECT_HOSTS` (`claude.ai`, `claude.com`, `chatgpt.com`, `grok.com` and the Gemini app's
-`oauth-redirect.googleusercontent.com` in `wrangler.toml`), or to exact callback URLs in
-`MCP_REDIRECT_URIS`. Other destinations are refused.
-Host entries allow HTTPS only. Exact URLs allow HTTPS, or HTTP on loopback for
-desktop clients; they don't allow wildcards, credentials or fragments.
-Tokens last an hour and clients refresh them; a connection
-unused for 30 days has to be approved again. Grants and tokens are kept in the
-`OAUTH_KV` namespace, hashed or encrypted.
-
-Worker logs include connector tool names, outcomes, durations and response sizes, plus
-OAuth operation types and outcomes. They do not include tool arguments, manuscript text
-or token values.
-
-### Setup
-
-1. **Deploy.** The first `npm run deploy` after this change creates the KV namespace
-   `lantern-oauth-kv` by itself. If you deploy from GitHub, add **Workers KV Storage →
-   Edit** to the API token first (see above).
-2. **Let MCP clients reach the connector.** In **Zero Trust → Access → Applications**,
-   add **Bypass** applications, each with an **Everyone** policy, for:
-   - `lantern.bkbuilds.dev/mcp`
-   - `lantern.bkbuilds.dev/oauth/*`
-   - `lantern.bkbuilds.dev/.well-known/*`
-
-   Do **not** bypass `/authorize`: Access is what makes it yours. `/mcp` refuses any
-   request without a valid token, and the other paths only issue tokens to a sign-in
-   that went through `/authorize`.
-3. **Allow the client's callback.** The HTTPS hosts for Claude, ChatGPT, the Gemini app and
-   grok.com are already allowed, and so is Gemini CLI's callback once you pin it to
-   `http://localhost:7777/oauth/callback` (see step 4). For another hosted client, add its verified callback host to
-   `MCP_REDIRECT_HOSTS` in `wrangler.toml`, keeping the existing hosts you use.
-   For a desktop client such as Grok CLI or VS Code, copy its exact `redirect_uri`
-   from the browser's `/authorize` URL into `MCP_REDIRECT_URIS`, then redeploy.
-   Decode the query parameter first; for example, `http://127.0.0.1:33418/`.
-   Multiple URLs are comma-separated. The port, path and query must match; if the
-   client changes its callback port, update the URL and redeploy. Only allow
-   callbacks from clients you trust with your manuscript. If Lantern refuses the
-   callback, keep that browser tab open while you update the configuration, then
-   reload it after deploying.
-4. **Add Lantern in your client**, sign in through Access, and choose **Allow**:
-   - **Claude:** add a custom connector with `https://lantern.bkbuilds.dev/mcp`.
-   - **ChatGPT:** add a custom MCP app with that URL and OAuth authentication.
-     Custom MCP access may need developer mode or workspace permission.
-   - **Grok CLI:** run
-     `grok mcp add --transport http lantern https://lantern.bkbuilds.dev/mcp`.
-     This is a Grok CLI connection.
-   - **Gemini:** in the Gemini web app, open **Settings → Connected Apps** (or
-     **Personal Intelligence → Connected Apps**), choose **Add a custom app** under
-     **Custom apps**, and enter that URL. Gemini registers itself, so leave the
-     advanced client ID and secret fields empty. Custom apps need a personal Google
-     Account in the US, and once connected they also work in the Gemini mobile app.
-     Lantern's consent page names `oauth-redirect.googleusercontent.com` as where access
-     goes; that is Google's callback for Gemini.
-   - **Gemini CLI:** add Lantern to `~/.gemini/settings.json` with a fixed callback port,
-     because Gemini CLI otherwise picks a random port that Lantern won't accept:
-
-     ```json
-     {
-       "mcpServers": {
-         "lantern": {
-           "httpUrl": "https://lantern.bkbuilds.dev/mcp",
-           "oauth": {
-             "enabled": true,
-             "redirectUri": "http://localhost:7777/oauth/callback"
-           }
-         }
-       }
-     }
-     ```
-
-     Then run `/mcp auth lantern` in Gemini CLI. If port 7777 is taken on your computer,
-     pick another and put the same URL in `MCP_REDIRECT_URIS`.
-   - **grok.com:** add a custom connector with that URL. Its callback,
-     `https://grok.com/connectors-oauth-exchange-code/`, is already allowed.
-   - **Copilot in VS Code:** add an HTTP server in your user MCP configuration:
-
-     ```json
-     {
-       "servers": {
-         "lantern": {
-           "type": "http",
-           "url": "https://lantern.bkbuilds.dev/mcp"
-         }
-       }
-     }
-     ```
-
-     Start the server and complete its OAuth prompt. This is separate from
-     configuring MCP for GitHub's cloud coding agent.
-5. In a chat, enable Lantern's tools and ask something like
-   "Read chapter 3 of my novel and tell me where the pacing drags."
-
-To disconnect, remove Lantern in your client. To cut off every connection from
-the server side immediately, delete the keys in the `lantern-oauth-kv` namespace in
-the Cloudflare dashboard; clients will ask you to connect again.
-
-### Trying it locally
-
-```sh
-cp .dev.vars.example .dev.vars
-npm run db:migrate:local
-npx wrangler dev --local-upstream 127.0.0.1:8787
-```
-
-Point any MCP client that supports OAuth at `http://127.0.0.1:8787/mcp`. With
-`DEV_BYPASS` the consent page appears without an Access sign-in, and clients may call
-back to unconfigured loopback ports. Production requires exact desktop callbacks
-in `MCP_REDIRECT_URIS`. (Use `127.0.0.1`
-with `--local-upstream`: without it, the Worker sees the production hostname and
-sends you to https.)
+The connector uses Lantern's OAuth flow behind Cloudflare Access and only sends
+tokens to configured callback URLs. See [MCP setup](docs/mcp-setup.md) for
+production and local setup, supported clients, callback configuration, and how
+to disconnect.
 
 ## Local development
 
