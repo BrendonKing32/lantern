@@ -1,11 +1,11 @@
 # Performance implementation spec
 
+> **Status: Shipped** — [PR #249](https://github.com/BrendonKing32/lantern/pull/249), [PR #251](https://github.com/BrendonKing32/lantern/pull/251), [PR #252](https://github.com/BrendonKing32/lantern/pull/252), [PR #254](https://github.com/BrendonKing32/lantern/pull/254), and [PR #255](https://github.com/BrendonKing32/lantern/pull/255) implement the five steps.
+> This document is the implementation record, not pending roadmap work. The roadmap's **Split the
+> novel view** item is a separate follow-on maintainability refactor; it was not part of this spec.
+
 This document records the first round of Lantern performance improvements, implemented one step
 at a time with each step in its own pull request.
-
-**Status:** All five steps shipped in #249, #251, #252, #254 and #255. This document is the
-implementation record, not pending roadmap work. The roadmap's **Split the novel view** item is a
-separate follow-on maintainability refactor; it was not part of this performance spec.
 
 During implementation, each pull request was limited to its named step and left `main` working and
 shippable; the verification requirements are recorded in Section 9.

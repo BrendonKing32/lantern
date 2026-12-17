@@ -1,6 +1,7 @@
 # Revision workflow: implementation spec
 
-> **Status:** Shipped in #98. This is the original build spec; its numbered steps and descriptions
+> **Status: Shipped** — Phase 2, item 2; [PR #98](https://github.com/BrendonKing32/lantern/pull/98).
+> This is the original build spec; its numbered steps and descriptions
 > of the former behavior are historical. Use the current code and README for shipped behavior.
 
 Phase 2, item 2. Lantern is good at drafting. This item makes it good at revising, which is where

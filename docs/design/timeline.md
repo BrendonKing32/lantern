@@ -1,6 +1,7 @@
 # Story timeline: implementation spec
 
-> **Status:** Shipped in #166. This is the original build spec; its numbered steps and descriptions
+> **Status: Shipped** — Phase 3, item 2; [PR #166](https://github.com/BrendonKing32/lantern/pull/166).
+> This is the original build spec; its numbered steps and descriptions
 > of the former behavior are historical. Use the current code and README for shipped behavior.
 
 Phase 3, item 2 (see [`docs/roadmap.md`](../roadmap.md)). Novels with several points of view or

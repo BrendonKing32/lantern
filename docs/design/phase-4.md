@@ -1,5 +1,7 @@
 # Phase 4: the finished book
 
+> **Status: Proposed** — Items 1 and 2 shipped in [PR #266](https://github.com/BrendonKing32/lantern/pull/266) and [PR #260](https://github.com/BrendonKing32/lantern/pull/260), with publication details refined in [the export spec](publish-exports.md); Item 3 (Series) remains proposed in the [roadmap](../roadmap.md#phase-4-after-the-finished-book-proposed). Item 4 (connector prompts) shipped in [commit 6fdd456](https://github.com/BrendonKing32/lantern/commit/6fdd456).
+
 Phase 4 takes a finished draft through publication, revision and into the writer's next novel.
 It builds on the current client-side exports, revision checklist, story guide, timeline and MCP
 connector; it does not replace them.

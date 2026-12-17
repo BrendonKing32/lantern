@@ -1,5 +1,7 @@
 # MCP tools: reliability and writer workflows
 
+> **Status: Shipped** — [Roadmap: finished-book tools](../roadmap.md#shipped); [draft consistency](https://github.com/BrendonKing32/lantern/commit/db128f9), [search pagination](https://github.com/BrendonKing32/lantern/commit/c43b02b), [History pagination](https://github.com/BrendonKing32/lantern/commit/2a13649), [pending drafts and reader feedback](https://github.com/BrendonKing32/lantern/commit/f19033a), and [MCP prompts](https://github.com/BrendonKing32/lantern/commit/6fdd456).
+
 This spec improves the existing Lantern MCP connector and adds a small set of
 writer-focused tools. Execute it one step at a time, each step as its own pull
 request. Do only the step named by the issue. Each step must leave `main`

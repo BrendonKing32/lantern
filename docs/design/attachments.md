@@ -1,6 +1,7 @@
 # Research attachments: implementation spec
 
-> **Status:** Shipped in #196 and #208. This is the original build spec; its numbered steps and
+> **Status: Shipped** — Phase 3, item 5; [PR #196](https://github.com/BrendonKing32/lantern/pull/196) and [PR #208](https://github.com/BrendonKing32/lantern/pull/208).
+> This is the original build spec; its numbered steps and
 > descriptions of the former behavior are historical. Use the current code and README for shipped
 > behavior.
 

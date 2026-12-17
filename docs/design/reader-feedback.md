@@ -1,6 +1,7 @@
 # Reader feedback: implementation spec
 
-> **Status:** Shipped in #116. This is the original build spec; its numbered steps and descriptions
+> **Status: Shipped** — Phase 2, item 3; [PR #116](https://github.com/BrendonKing32/lantern/pull/116).
+> This is the original build spec; its numbered steps and descriptions
 > of the former behavior are historical. Use the current code and README for shipped behavior.
 
 Phase 2, item 3. Today a review link is one link per novel, readers can only comment on a whole

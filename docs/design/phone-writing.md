@@ -1,6 +1,7 @@
 # Writing on phones: implementation spec
 
-> **Status:** Shipped in #264. This is the original build spec; its numbered steps and notes about
+> **Status: Shipped** — Phase 3, item 3; [PR #264](https://github.com/BrendonKing32/lantern/pull/264).
+> This is the original build spec; its numbered steps and notes about
 > the former behavior are historical. Use the current code and README for shipped behavior.
 
 Phase 3, item 3 (see [`docs/roadmap.md`](../roadmap.md)). A writer should be able to use a few

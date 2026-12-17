@@ -1,6 +1,7 @@
 # Restore a novel from Download everything
 
-> **Status:** Shipped. This is the original restore spec; its steps describe the implementation
+> **Status: Shipped** — Roadmap item [“A copy outside Cloudflare”](../roadmap.md#manuscript-safety-and-independence); [PR #265](https://github.com/BrendonKing32/lantern/pull/265).
+> This is the original restore spec; its steps describe the implementation
 > plan, not outstanding work. Use the current code and README for shipped behavior.
 
 The manuscript import spec covers chapters and Word comments, not a whole-novel restore.

@@ -1,6 +1,7 @@
 # Scenes in the text: implementation spec
 
-> **Status:** Shipped in #77. This is the original build spec; its numbered steps and descriptions
+> **Status: Shipped** — Phase 2, item 1; [PR #77](https://github.com/BrendonKing32/lantern/pull/77).
+> This is the original build spec; its numbered steps and descriptions
 > of the former behavior are historical. Use the current code and README for shipped behavior.
 
 Phase 2, item 1. This is the build spec for tying scene cards to real passages

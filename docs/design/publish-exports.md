@@ -1,6 +1,7 @@
 # Front and back matter, and publish-ready exports
 
-> **Status:** Shipped in #266. This is the original build spec; its numbered steps are historical.
+> **Status: Shipped** — [Roadmap: front and back matter, publish-ready exports](../roadmap.md#shipped); [PR #266](https://github.com/BrendonKing32/lantern/pull/266).
+> This is the original build spec; its numbered steps are historical.
 > Use the current code and README for shipped behavior.
 
 Phase 4, item 1 in [`docs/roadmap.md`](../roadmap.md). Keep the pages around the
