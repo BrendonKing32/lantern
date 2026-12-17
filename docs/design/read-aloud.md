@@ -1,5 +1,8 @@
 # Read aloud: implementation spec
 
+> **Status:** Shipped in #181, #182 and #183. This is the original build spec; its numbered steps
+> are historical. Use the current code and README for shipped behavior.
+
 Phase 3, item 4 (see [`docs/roadmap.md`](../roadmap.md)). Hearing prose is the fastest way to catch
 clumsy rhythm and missing words. This item lets the chapter editor read the chapter to the writer:
 

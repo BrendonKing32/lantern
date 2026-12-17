@@ -1,5 +1,8 @@
 # Import a manuscript: implementation spec
 
+> **Status:** Shipped in #143. This is the original build spec; its numbered steps and descriptions
+> of the former behavior are historical. Use the current code and README for shipped behavior.
+
 Phase 3, item 1 (see [`docs/roadmap.md`](../roadmap.md)). Today a writer with a book in progress
 has to paste it into Lantern one chapter at a time. This item lets them bring the whole manuscript
 in at once:
