@@ -3,6 +3,8 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Lantern is a single-writer markdown novel app on Cloudflare. The README is both the user manual and the setup guide; `.github/copilot-instructions.md` holds the same conventions summarized below.
+See [`docs/README.md`](docs/README.md) for a navigation index to setup, development, design,
+and maintenance documentation.
 
 ## Commands
 

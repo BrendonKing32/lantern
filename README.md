@@ -4,6 +4,9 @@ A single-writer markdown novel app on Cloudflare, with a live CodeMirror editor,
 autosave and conflict protection, offline drafts, scenes and revision tools,
 story and submission research, exports and an MCP connector.
 
+For a map of setup, development, and design documentation, see the
+[documentation index](docs/README.md).
+
 - **Front end:** React, TypeScript, and CodeMirror 6, served as static assets
 - **API:** a Cloudflare Worker (`worker/index.ts` is the entry point and route table; handlers live in `worker/handlers/`, one module per feature)
 - **Text:** plain `.md` files in R2 (`lantern-manuscripts`), one per chapter
