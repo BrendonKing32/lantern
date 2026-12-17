@@ -16,7 +16,7 @@ import { countWords } from "../../shared/wordcount";
 import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
-import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftVersionKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
+import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftBaseKey, claudeDraftVersionKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { createEntry, updateEntry } from "../handlers/bible";
 import { logClaudeChange } from "../handlers/claudeChanges";
@@ -155,14 +155,17 @@ export async function draftAsClaude(
   // concurrent edits can't overwrite one another and a failed write leaves the
   // previous version, its text and its operations exactly as they were.
   const textKey = claudeDraftVersionKey(row.project_id, row.id, newId());
-  await env.BUCKET.put(textKey, content, MARKDOWN);
+  const baseTextKey = draft ? null : claudeDraftBaseKey(row.project_id, row.id, newId());
   let committed = false;
   try {
-    committed = await commitDraftVersion(env, row, draft, { textKey, words, ops, ts });
+    if (baseTextKey) await env.BUCKET.put(baseTextKey, chapterText, MARKDOWN);
+    await env.BUCKET.put(textKey, content, MARKDOWN);
+    committed = await commitDraftVersion(env, row, draft, { textKey, baseTextKey, words, ops, ts });
   } finally {
     if (!committed) {
       try {
         await env.BUCKET.delete(textKey);
+        if (baseTextKey) await env.BUCKET.delete(baseTextKey);
       } catch (e) {
         console.error("couldn't remove the text of an AI draft write that didn't commit", e);
       }

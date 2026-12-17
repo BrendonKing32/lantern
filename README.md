@@ -304,17 +304,19 @@ Anthropic; this connector doesn't change them.
   an **AI draft** of that chapter, kept beside the chapter until you decide. Until
   you accept it, your chapter, word counts, search and export show only your own text.
 - **You review, then accept or discard.** When a chapter you open has a draft waiting, a
-  notice above the title says so. **Review draft** opens it beside the chapter: **Compare
-  with your chapter** shows the lines the client added, removed and changed, with a couple of
+  notice above the title says so. **Review draft** opens it beside the chapter: **Original
+  AI changes** shows the lines the client added, removed and changed, with a couple of
   unchanged lines around each for context; in a changed line the replaced words are struck
   through and the new words highlighted. **Read draft** shows the whole text. **Accept draft** puts it in the chapter; **Discard draft** throws it away and
   leaves the chapter as it is. Both need a connection.
 - **Accepting can be undone.** The chapter's text goes into its History first, marked
   **Before AI changes**; if that copy can't be kept, nothing is changed. Restore it
   from History to undo. Unsaved writing is saved before the draft goes in. If the chapter
-  changed after the AI draft began, Lantern applies the edits that still fit to your
-  current text and shows the comparison. Edits that no longer fit are listed, not forced.
-  Your newer writing stays in the chapter.
+  changed after the AI draft began, **Original AI changes** stays the same, even after
+  reopening the chapter. **Changes that fit now** shows what accepting will apply to your
+  current text. Edits that no longer fit are listed, not forced. Your newer writing stays
+  in the chapter. For older drafts, the original comparison is available only if Lantern
+  can find the chapter text from when the draft began.
 - **Scene moves:** clients can't move a scene while either chapter has a draft waiting.
   Accept or discard the draft first. You can still move scenes yourself.
 - **Nothing changes unseen.** Every edit names the version the client read: the chapter's, or
@@ -571,11 +573,11 @@ app and private API protected.
   including unsaved writing on this device. Open a chapter to compare its text, restore it, or add a
   deleted chapter back. **Export** saves the milestone in any of the usual formats.
   An MCP connection can read milestones but can't change them.
-- **AI draft:** **Review draft** compares pending connector edits from any AI client with your chapter.
-  If you wrote more since the draft began, the comparison shows the edits that still fit
-  your current text and lists the ones that don't. Save your writing, then accept the
+- **AI draft:** **Review draft** keeps the original comparison of pending connector edits from any AI client.
+  If you wrote more since the draft began, **Changes that fit now** shows the edits that still fit
+  your current text and lists the ones that don't. Save your writing, then review and accept the
   fitting edits or discard the draft. **More → AI changes** lists changes from all clients.
-  On a wide screen, **Side by side** in the draft's header puts the AI draft in the right half
+  On a wide screen, **Side by side** in the draft's header puts the selected draft view in the right half
   of the page and your chapter in the left, where you can keep writing; **Back to tray** returns
   it to the side tray. Lantern remembers the choice on that device. Narrower screens always use
   the tray.

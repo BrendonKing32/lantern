@@ -5,7 +5,7 @@ import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
 
 const draft: ClaudeDraft = {
   chapter_id: "c", version: 1, base_version: 0, word_count: 2,
-  created_at: "2026-01-01", updated_at: "2026-01-01", content: "new text",
+  created_at: "2026-01-01", updated_at: "2026-01-01", content: "new text", base_text: "old text",
   ops: [
     { kind: "replace", old_text: "old", new_text: "new" },
     { kind: "replace", old_text: "gone", new_text: "found" },
@@ -16,6 +16,7 @@ function render(chapterText: string, chapterChanged: boolean, blockedBy: string 
   return renderToStaticMarkup(<ClaudeDraftPanel
     title="Chapter" draft={draft} chapterText={chapterText} chapterChanged={chapterChanged}
     blockedBy={blockedBy} busy={false} error={null} onAccept={() => {}} onDiscard={() => {}} onClose={() => {}}
+    view="original" onViewChange={() => {}}
   />);
 }
 
@@ -25,7 +26,9 @@ describe("Claude's draft review", () => {
     expect(html).toContain("since the AI draft began");
     expect(html).toContain("No longer in the chapter");
     expect(html).toContain("<q>gone</q>");
-    expect(html).toContain("Accept 1 of 2 edits");
+    expect(html).toContain("Review edits that fit");
+    expect(html).toContain("Original AI changes");
+    expect(html).toContain("Changes that fit now");
   });
 
   it("only offers discard when nothing applies", () => {

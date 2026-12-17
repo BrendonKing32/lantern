@@ -616,6 +616,7 @@ export const claudeDraft: Check<ClaudeDraft> = object({
   created_at: string,
   updated_at: string,
   content: string,
+  base_text: nullable(string),
 });
 
 export const shareComment: Check<ShareComment> = object({
