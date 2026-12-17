@@ -1,5 +1,7 @@
 # Performance implementation spec
 
+> **Status: Shipped** — [PR #249](https://github.com/BrendonKing32/lantern/pull/249), [PR #251](https://github.com/BrendonKing32/lantern/pull/251), [PR #252](https://github.com/BrendonKing32/lantern/pull/252), [PR #254](https://github.com/BrendonKing32/lantern/pull/254), and [PR #255](https://github.com/BrendonKing32/lantern/pull/255) implement the five steps.
+
 This is the build spec for the first round of Lantern performance improvements.
 Execute it one step at a time, each step as its own pull request.
 

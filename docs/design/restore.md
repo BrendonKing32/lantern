@@ -1,5 +1,7 @@
 # Restore a novel from Download everything
 
+> **Status: Shipped** — Roadmap item [“A copy outside Cloudflare”](../roadmap.md#2-a-copy-outside-cloudflare); [PR #265](https://github.com/BrendonKing32/lantern/pull/265).
+
 The manuscript import spec covers chapters and Word comments, not a whole-novel restore.
 This extension restores one novel at a time from the shelf ZIP, as a **new novel** only.
 

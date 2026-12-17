@@ -1,5 +1,7 @@
 # Import a manuscript: implementation spec
 
+> **Status: Shipped** — Phase 3, item 1; [PR #143](https://github.com/BrendonKing32/lantern/pull/143).
+
 Phase 3, item 1 (see [`docs/roadmap.md`](../roadmap.md)). Today a writer with a book in progress
 has to paste it into Lantern one chapter at a time. This item lets them bring the whole manuscript
 in at once:

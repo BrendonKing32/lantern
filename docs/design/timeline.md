@@ -1,5 +1,7 @@
 # Story timeline: implementation spec
 
+> **Status: Shipped** — Phase 3, item 2; [PR #166](https://github.com/BrendonKing32/lantern/pull/166).
+
 Phase 3, item 2 (see [`docs/roadmap.md`](../roadmap.md)). Novels with several points of view or
 flashbacks go wrong on *when* things happen. Scene cards already know their point of view and
 location; this item gives them a time in the story, and uses it:

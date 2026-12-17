@@ -1,5 +1,7 @@
 # Revision workflow: implementation spec
 
+> **Status: Shipped** — Phase 2, item 2; [PR #98](https://github.com/BrendonKing32/lantern/pull/98).
+
 Phase 2, item 2. Lantern is good at drafting. This item makes it good at revising, which is where
 most of a novel's life is spent. It has four parts:
 

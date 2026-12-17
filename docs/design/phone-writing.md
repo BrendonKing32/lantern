@@ -1,5 +1,7 @@
 # Writing on phones: implementation spec
 
+> **Status: Shipped** — Phase 3, item 3; [PR #264](https://github.com/BrendonKing32/lantern/pull/264).
+
 Phase 3, item 3 (see [`docs/roadmap.md`](../roadmap.md)). A writer should be able to use a few
 minutes away from the desk to write in a chapter, capture an idea, or read without bringing up
 the keyboard.

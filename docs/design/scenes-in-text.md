@@ -1,5 +1,7 @@
 # Scenes in the text: implementation spec
 
+> **Status: Shipped** — Phase 2, item 1; [PR #77](https://github.com/BrendonKing32/lantern/pull/77).
+
 Phase 2, item 1. This is the build spec for tying scene cards to real passages
 of a chapter. It is written to be executed one step at a time, each step as its
 own pull request. Read the whole document once, then do **only the step your

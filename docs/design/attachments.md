@@ -1,5 +1,7 @@
 # Research attachments: implementation spec
 
+> **Status: Shipped** — Phase 3, item 5; [PR #196](https://github.com/BrendonKing32/lantern/pull/196) and [PR #208](https://github.com/BrendonKing32/lantern/pull/208).
+
 Phase 3, item 5 (see [`docs/roadmap.md`](../roadmap.md)). A writer's maps, photos and source
 documents live in folders outside the book today, so the story guide says "Mara's house" while the
 floor plan sits in a downloads folder. This item lets them live with the book:

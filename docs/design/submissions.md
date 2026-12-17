@@ -1,5 +1,7 @@
 # Submission tracker: implementation spec
 
+> **Status: Shipped** — Phase 3, item 6; [PR #208](https://github.com/BrendonKing32/lantern/pull/208), [PR #215](https://github.com/BrendonKing32/lantern/pull/215), [PR #216](https://github.com/BrendonKing32/lantern/pull/216), and [PR #217](https://github.com/BrendonKing32/lantern/pull/217).
+
 Phase 3, item 6 (see [`docs/roadmap.md`](../roadmap.md)). Querying agents or submitting to
 magazines is a project of its own, usually kept in a spreadsheet beside the book. This item keeps it
 in the novel:

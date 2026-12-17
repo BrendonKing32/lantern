@@ -1,5 +1,7 @@
 # Theme designer
 
+> **Status: Shipped** — [implementation commit](https://github.com/BrendonKing32/lantern/commit/f79219e).
+
 Lantern ships eight colour themes. The Theme designer lets the writer make their own, starting from
 one of those, and see it on the whole app while they work.
 

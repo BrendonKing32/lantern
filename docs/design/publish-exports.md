@@ -1,5 +1,7 @@
 # Front and back matter, and publish-ready exports
 
+> **Status: Shipped** — [Roadmap: front and back matter, publish-ready exports](../roadmap.md#shipped); [PR #266](https://github.com/BrendonKing32/lantern/pull/266).
+
 Phase 4, item 1 in [`docs/roadmap.md`](../roadmap.md). Keep the pages around the
 story with the novel, then make an EPUB or a print interior without changing the
 author's chapters.

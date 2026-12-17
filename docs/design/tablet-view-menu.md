@@ -1,5 +1,7 @@
 # One-row desk bar on tablets in portrait: implementation spec
 
+> **Status: Shipped** — [implementation commit](https://github.com/BrendonKing32/lantern/commit/544bd7e).
+
 On an iPad in landscape the desk bar is one row (the theme menu moved into **More** and the
 buttons sit closer). In portrait it still drops onto two rows: the views sit in a switch
 that is wider than the screen leaves room for. This spec replaces the switch with a **View** menu

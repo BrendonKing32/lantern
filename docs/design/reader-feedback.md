@@ -1,5 +1,7 @@
 # Reader feedback: implementation spec
 
+> **Status: Shipped** — Phase 2, item 3; [PR #116](https://github.com/BrendonKing32/lantern/pull/116).
+
 Phase 2, item 3. Today a review link is one link per novel, readers can only comment on a whole
 chapter, and the writer reads that feedback in a list inside **Share**. This item lets feedback
 work the way readers actually react to a book. It has three parts:
