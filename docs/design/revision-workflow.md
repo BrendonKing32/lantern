@@ -1,5 +1,8 @@
 # Revision workflow: implementation spec
 
+> **Status:** Shipped in #98. This is the original build spec; its numbered steps and descriptions
+> of the former behavior are historical. Use the current code and README for shipped behavior.
+
 Phase 2, item 2. Lantern is good at drafting. This item makes it good at revising, which is where
 most of a novel's life is spent. It has four parts:
 
@@ -64,8 +67,8 @@ spec builds on [`scenes-in-text.md`](scenes-in-text.md): read its sections 6.1 (
 
 ## 3. Migrations
 
-Numbers are fixed so steps can't collide. **#94's `0014_claude_drafts.sql` must be renamed**, because
-0014 and 0015 already exist on `main`.
+The original #94 proposal used migration number `0014`; before shipping, it was assigned `0016`
+because migrations 0014 and 0015 were already in use.
 
 | Step | File |
 |---|---|

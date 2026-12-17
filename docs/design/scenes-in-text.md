@@ -1,5 +1,8 @@
 # Scenes in the text: implementation spec
 
+> **Status:** Shipped in #77. This is the original build spec; its numbered steps and descriptions
+> of the former behavior are historical. Use the current code and README for shipped behavior.
+
 Phase 2, item 1. This is the build spec for tying scene cards to real passages
 of a chapter. It is written to be executed one step at a time, each step as its
 own pull request. Read the whole document once, then do **only the step your

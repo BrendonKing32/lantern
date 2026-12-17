@@ -1,5 +1,8 @@
 # Writing on phones: implementation spec
 
+> **Status:** Shipped in #264. This is the original build spec; its numbered steps and notes about
+> the former behavior are historical. Use the current code and README for shipped behavior.
+
 Phase 3, item 3 (see [`docs/roadmap.md`](../roadmap.md)). A writer should be able to use a few
 minutes away from the desk to write in a chapter, capture an idea, or read without bringing up
 the keyboard.
@@ -166,7 +169,7 @@ those requests or create duplicates after a lost response.
   project or payload with that id is a 409. Concurrent identical requests must create only one
   object. If a batch fails, neither the receipt nor the object is visible. Preserve the existing
   project's update semantics.
-- Add the next numbered migration, with its one-line reason, for the receipt table. Include it in
+- The receipt table is in the historical migration `migrations/0036_captures.sql`. Include it in
   backup and restore ordering (`worker/backups.ts`); make project deletion and restoration
   consistent with the receipt's project reference. Do not add a queue to IndexedDB.
 - Generate the id once per submission. On an uncertain result, **Try again** sends the exact same

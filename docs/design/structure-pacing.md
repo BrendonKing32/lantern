@@ -1,5 +1,9 @@
 # Structure and pacing: implementation spec
 
+> **Status:** Shipped in #212, #213 and #214. This is the original build spec; its numbered steps
+> and descriptions of the former behavior are historical. Use the current code and README for
+> shipped behavior.
+
 Phase 3, item 7 (see [`docs/roadmap.md`](../roadmap.md)). **Analytics** today is about writing
 habits: words per day, streaks, hours of the day. Revision needs analytics about the book itself.
 This item adds a **Book** page to **Analytics** that measures the manuscript as it stands:

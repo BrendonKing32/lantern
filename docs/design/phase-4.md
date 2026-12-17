@@ -47,6 +47,9 @@ The connector prompts described in roadmap item 4 have shipped; their spec is
 
 ## 3. Item 1: front and back matter, and publish-ready exports
 
+> **Status:** Shipped in #266. This section is the original implementation spec; its steps are
+> historical. Use the current code and README for shipped behavior.
+
 Today Export already creates Word, EPUB, PDF and Markdown files in the browser. Add saved,
 optional matter and publication metadata, and extend EPUB/PDF output without changing the existing
 manuscript and reading-copy choices.
@@ -114,6 +117,9 @@ Test that matter and metadata never change chapter text or manuscript word count
 README's Export and novel-details instructions.
 
 ## 4. Item 2: a revision pass
+
+> **Status:** Shipped in #260. This section is the original implementation spec; its steps are
+> historical. Use the current code and README for shipped behavior.
 
 Analytics already has a **Revision checklist** for chapters not marked Done and chapters with open
 margin notes. Expand that starting point into a dedicated revision pass rather than duplicating
@@ -226,6 +232,9 @@ Series content does not change novel word counts, chapter order, daily words or 
 Update the README's shelf, Story Guide, search and timeline descriptions.
 
 ## 6. Item 4: connector prompts (shipped)
+
+> **Status:** Shipped in commit `6fdd456`. This section is the original implementation spec; its
+> build steps are historical.
 
 The repeat-job prompts are complete in step 6 of [`mcp-tools.md`](mcp-tools.md):
 `continuity_pass`, `synopsis_draft`, `query_letter_draft` and `scene_card_check`. They use existing

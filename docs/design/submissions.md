@@ -1,5 +1,9 @@
 # Submission tracker: implementation spec
 
+> **Status:** Shipped in #208, #215, #216 and #217. This is the original build spec; its numbered
+> steps and descriptions of the former behavior are historical. Use the current code and README
+> for shipped behavior.
+
 Phase 3, item 6 (see [`docs/roadmap.md`](../roadmap.md)). Querying agents or submitting to
 magazines is a project of its own, usually kept in a spreadsheet beside the book. This item keeps it
 in the novel:
@@ -73,10 +77,8 @@ the README (**Using it → History**) and `worker/handlers/history.ts`.
 | 2 | `0029_letters.sql` |
 | 3 | `0030_submissions.sql` |
 
-`0027` is taken by the research attachments spec (`attachments.md`), which comes first. Steps 1
-and 2 can be built in either order: if the step you are building finds its number already used
-by another migration, take the next free number, keep the order 1, 2, 3 for this spec's files,
-and say so in the pull request. Never renumber a migration that has shipped.
+These are the historical migration filenames used by the shipped implementation. Do not reuse or
+renumber these migrations.
 
 Step 4 needs no migration. Each migration starts with a one-line comment saying why it exists.
 Each step adds its tables to `TABLES` in `worker/backups.ts`.
