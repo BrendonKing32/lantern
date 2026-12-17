@@ -71,6 +71,45 @@ test("highlights the added, removed and changed lines of an AI draft", async ({ 
   await expect(comparison.locator(".history-diff-added:not(.is-changed)")).toContainText("Gulls circled overhead.");
 });
 
+test("keeps the original AI comparison after hand edits and reload, and reviews what still fits", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const chapter = await newChapter(request, TEXT);
+  const call = await connectClient();
+  await call("edit_chapter", {
+    chapter_id: chapter.chapterId,
+    base_version: 1,
+    edits: [
+      { old_text: "harbour", new_text: "old harbour" },
+      { old_text: "boats were gone", new_text: "boats had returned" },
+    ],
+  });
+
+  const editor = await openChapter(page, chapter);
+  await page.getByRole("button", { name: "Review draft" }).click();
+  await page.getByRole("button", { name: "Side by side" }).click();
+  await expect(page.getByRole("button", { name: "Original AI changes" })).toHaveAttribute("aria-pressed", "true");
+  const comparison = page.getByRole("region", { name: "Changes from your chapter to the AI draft" });
+  await expect(comparison.locator("ins").first()).toContainText("old ");
+
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText("Mara walked to the pier. The boats were gone.");
+  await expect(saveState(page)).toHaveText("Saved");
+  await expect(comparison.locator("ins").first()).toContainText("old ");
+  await expect(page.getByText("No longer in the chapter")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Review draft" }).click();
+  await page.getByRole("button", { name: "Original AI changes" }).click();
+  await expect(comparison.locator("ins").first()).toContainText("old ");
+  await page.getByRole("button", { name: "Review edits that fit" }).click();
+  await expect(comparison).toContainText("boats");
+  await expect(comparison).not.toContainText("old harbour");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Accept 1 of 2 edits" }).click();
+  await expect(editor).toContainText("Mara walked to the pier. The boats had returned.");
+  expect((await serverChapter(request, chapter.chapterId)).content).toBe("Mara walked to the pier. The boats had returned.");
+});
+
 test("shows an AI draft side by side with the chapter, which stays editable", async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const chapter = await newChapter(request, TEXT);
@@ -84,6 +123,7 @@ test("shows an AI draft side by side with the chapter, which stays editable", as
   const editor = await openChapter(page, chapter);
   await page.getByRole("button", { name: "Review draft" }).click();
   await page.getByRole("button", { name: "Side by side" }).click();
+  await page.getByRole("button", { name: "Read draft" }).click();
 
   const draft = page.getByRole("complementary", { name: /^AI draft of / });
   await expect(draft.locator(".history-text")).toHaveText("Mara walked to the old harbour. The boats were gone.");

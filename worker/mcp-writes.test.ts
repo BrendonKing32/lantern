@@ -589,6 +589,7 @@ describe("edit_chapter", () => {
     const r = await call("edit_chapter", { chapter_id: CH, base_version: 4, edits: [{ old_text: "Mara", new_text: "Nell" }] });
     expect(r.isError).toBe(true);
     expect(draft()).toBeUndefined();
+    expect([...bucket.objects.keys()].some((key) => key.includes("/claude-draft-bases/"))).toBe(false);
   });
 });
 
@@ -743,7 +744,49 @@ describe("accepting or discarding Claude's draft", () => {
 
   it("shows the draft to the app", async () => {
     const res = await app("GET", `/api/chapters/${CH}/claude-draft`);
-    expect(await res.json()).toMatchObject({ chapter_id: CH, version: 1, base_version: 4, word_count: 10, content: NELL });
+    expect(await res.json()).toMatchObject({ chapter_id: CH, version: 1, base_version: 4, word_count: 10, content: NELL, base_text: OPENING });
+  });
+
+  it("keeps the original base through hand edits and later AI edits, then removes it on discard", async () => {
+    const baseKey = (db.raw.prepare("SELECT base_text_key FROM claude_drafts WHERE chapter_id = ?").get(CH) as { base_text_key: string }).base_text_key;
+    expect(bucket.objects.get(baseKey)).toBe(OPENING);
+    const later = OPENING.replace("Mara", "The writer");
+    expect((await app("PUT", `/api/chapters/${CH}`, { content: later, baseVersion: 4 })).status).toBe(200);
+    expect((await call("edit_chapter", { chapter_id: CH, base_version: 1, edits: [{ old_text: "dark", new_text: "night" }] })).isError).toBeFalsy();
+    expect(await (await app("GET", `/api/chapters/${CH}/claude-draft`)).json()).toMatchObject({
+      base_text: OPENING, content: NELL.replace("dark", "night"), version: 2,
+    });
+    expect((await app("DELETE", `/api/chapters/${CH}/claude-draft`)).status).toBe(200);
+    expect(bucket.objects.has(baseKey)).toBe(false);
+    expect(bucket.objects.get(KEY)).toBe(later);
+  });
+
+  it("recovers an older draft's base from the matching History version", async () => {
+    const key = (db.raw.prepare("SELECT base_text_key FROM claude_drafts WHERE chapter_id = ?").get(CH) as { base_text_key: string }).base_text_key;
+    db.raw.prepare("UPDATE claude_drafts SET base_text_key = NULL WHERE chapter_id = ?").run(CH);
+    bucket.objects.delete(key);
+    expect((await app("PUT", `/api/chapters/${CH}`, { content: OPENING.replace("Mara", "The writer"), baseVersion: 4 })).status).toBe(200);
+    expect(await (await app("GET", `/api/chapters/${CH}/claude-draft`)).json()).toMatchObject({ base_text: OPENING });
+    const recovered = (db.raw.prepare("SELECT base_text_key FROM claude_drafts WHERE chapter_id = ?").get(CH) as { base_text_key: string }).base_text_key;
+    expect(bucket.objects.get(recovered)).toBe(OPENING);
+  });
+
+  it("preserves an older draft's base when its chapter is still at the starting version", async () => {
+    const key = (db.raw.prepare("SELECT base_text_key FROM claude_drafts WHERE chapter_id = ?").get(CH) as { base_text_key: string }).base_text_key;
+    db.raw.prepare("UPDATE claude_drafts SET base_text_key = NULL WHERE chapter_id = ?").run(CH);
+    bucket.objects.delete(key);
+    expect(await (await app("GET", `/api/chapters/${CH}/claude-draft`)).json()).toMatchObject({ base_text: OPENING });
+    expect((await app("PUT", `/api/chapters/${CH}`, { content: OPENING.replace("Mara", "The writer"), baseVersion: 4 })).status).toBe(200);
+    expect(await (await app("GET", `/api/chapters/${CH}/claude-draft`)).json()).toMatchObject({ base_text: OPENING });
+  });
+
+  it("does not invent a base for an older draft when the original text is unavailable", async () => {
+    const key = (db.raw.prepare("SELECT base_text_key FROM claude_drafts WHERE chapter_id = ?").get(CH) as { base_text_key: string }).base_text_key;
+    db.raw.prepare("UPDATE claude_drafts SET base_text_key = NULL WHERE chapter_id = ?").run(CH);
+    bucket.objects.delete(key);
+    db.raw.prepare("UPDATE chapters SET version = 5 WHERE id = ?").run(CH);
+    bucket.objects.set(KEY, "Later writing.");
+    expect(await (await app("GET", `/api/chapters/${CH}/claude-draft`)).json()).toMatchObject({ base_text: null, content: NELL });
   });
 
   it("puts the draft in the chapter and keeps the chapter's text in History", async () => {

@@ -1,8 +1,8 @@
 import { replayDraft } from "../../shared/draftReplay";
 import type { ClaudeDraft, DraftOp } from "../../shared/types";
-import { assertChapterUnlocked, claudeDraftKey, getChapterRow, MAX_CHAPTER_BYTES, readChapter } from "../db";
+import { assertChapterUnlocked, claudeDraftBaseKey, claudeDraftKey, getChapterRow, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, snapshotKey } from "../db";
 import type { Env } from "../env";
-import { body, HttpError, json, type Handler } from "../http";
+import { body, HttpError, json, newId, type Handler } from "../http";
 import { afterChapterWrite } from "../sceneSync";
 import { writeChapter } from "./chapters";
 import { logClaudeChange } from "./claudeChanges";
@@ -13,21 +13,21 @@ import { logClaudeChange } from "./claudeChanges";
 // adds nothing to the author's daily words.
 // Legacy Claude names in storage and API paths stay unchanged for compatibility.
 
-type DraftRow = Omit<ClaudeDraft, "content">;
+type DraftRow = Omit<ClaudeDraft, "content" | "base_text">;
 /** A draft row with where its text is stored. The key never leaves the Worker. */
-export type StoredDraftRow = DraftRow & { text_key: string };
+export type StoredDraftRow = DraftRow & { text_key: string; base_text_key: string | null };
 
 // Each draft version's text is written to its own R2 object before the row
 // naming it is committed, so a row always points at that version's complete
 // text. A row written before that (text_key NULL) uses the older shared key.
 export async function draftRow(env: Env, chapterId: string): Promise<StoredDraftRow | null> {
   const row = await env.DB.prepare(
-    `SELECT d.chapter_id, d.version, d.base_version, d.word_count, d.ops, d.created_at, d.updated_at, d.text_key,
+    `SELECT d.chapter_id, d.version, d.base_version, d.word_count, d.ops, d.created_at, d.updated_at, d.text_key, d.base_text_key,
             d.project_id
        FROM claude_drafts d WHERE d.chapter_id = ?`,
   )
     .bind(chapterId)
-    .first<Omit<DraftRow, "ops"> & { ops: string; text_key: string | null; project_id: string }>();
+    .first<Omit<DraftRow, "ops"> & { ops: string; text_key: string | null; base_text_key: string | null; project_id: string }>();
   if (!row) return null;
   const { project_id, text_key, ops, ...rest } = row;
   return { ...rest, ops: JSON.parse(ops), text_key: text_key ?? claudeDraftKey(project_id, row.chapter_id) };
@@ -36,7 +36,7 @@ export async function draftRow(env: Env, chapterId: string): Promise<StoredDraft
 /** Remove one draft version's text once no draft row names it. */
 async function forgetDraftText(env: Env, key: string) {
   try {
-    const inUse = await env.DB.prepare("SELECT 1 FROM claude_drafts WHERE text_key = ?").bind(key).first();
+    const inUse = await env.DB.prepare("SELECT 1 FROM claude_drafts WHERE text_key = ? OR base_text_key = ?").bind(key, key).first();
     if (!inUse) await env.BUCKET.delete(key);
   } catch (e) {
     console.error("couldn't remove the text of an earlier AI draft version", e);
@@ -48,7 +48,7 @@ async function forgetDraftText(env: Env, key: string) {
  * is always the text of the version returned: if a newer version is committed
  * while reading, the newer one is read instead.
  */
-export async function readClaudeDraft(env: Env, _projectId: string, chapterId: string): Promise<(ClaudeDraft & { text_key: string }) | null> {
+export async function readClaudeDraft(env: Env, _projectId: string, chapterId: string): Promise<(StoredDraftRow & { content: string }) | null> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await draftRow(env, chapterId);
     if (!row) return null;
@@ -73,7 +73,7 @@ export async function commitDraftVersion(
   env: Env,
   chapter: { id: string; project_id: string; version: number },
   from: StoredDraftRow | null,
-  next: { textKey: string; words: number; ops: DraftOp[]; ts: string },
+  next: { textKey: string; baseTextKey: string | null; words: number; ops: DraftOp[]; ts: string },
 ): Promise<boolean> {
   const result = from
     ? await env.DB.prepare(
@@ -81,9 +81,9 @@ export async function commitDraftVersion(
           WHERE chapter_id = ? AND version = ?`,
       ).bind(next.words, next.ts, JSON.stringify([...from.ops, ...next.ops]), next.textKey, chapter.id, from.version).run()
     : await env.DB.prepare(
-        `INSERT INTO claude_drafts (chapter_id, project_id, version, base_version, word_count, ops, created_at, updated_at, text_key)
-         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?) ON CONFLICT (chapter_id) DO NOTHING`,
-      ).bind(chapter.id, chapter.project_id, chapter.version, next.words, JSON.stringify(next.ops), next.ts, next.ts, next.textKey).run();
+        `INSERT INTO claude_drafts (chapter_id, project_id, version, base_version, word_count, ops, created_at, updated_at, text_key, base_text_key)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chapter_id) DO NOTHING`,
+      ).bind(chapter.id, chapter.project_id, chapter.version, next.words, JSON.stringify(next.ops), next.ts, next.ts, next.textKey, next.baseTextKey).run();
   if (!result.meta.changes) return false;
   if (from) await forgetDraftText(env, from.text_key);
   return true;
@@ -91,18 +91,63 @@ export async function commitDraftVersion(
 
 /** Remove the draft row of exactly this version, then its text. */
 async function removeDraft(env: Env, draft: StoredDraftRow): Promise<boolean> {
-  const result = await env.DB.prepare("DELETE FROM claude_drafts WHERE chapter_id = ? AND version = ?")
-    .bind(draft.chapter_id, draft.version).run();
-  if (result.meta.changes) await forgetDraftText(env, draft.text_key);
-  return Boolean(result.meta.changes);
+  const removed = await env.DB.prepare(
+    "DELETE FROM claude_drafts WHERE chapter_id = ? AND version = ? RETURNING text_key, base_text_key",
+  ).bind(draft.chapter_id, draft.version).first<{ text_key: string | null; base_text_key: string | null }>();
+  if (removed) {
+    await forgetDraftText(env, removed.text_key ?? draft.text_key);
+    if (removed.base_text_key) await forgetDraftText(env, removed.base_text_key);
+  }
+  return Boolean(removed);
 }
 
 export const getClaudeDraft: Handler = async (_req, env, p) => {
-  const chapter = await getChapterRow(env, p.id);
-  const draft = await readClaudeDraft(env, chapter.project_id, chapter.id);
-  if (!draft) return json(null);
-  const { text_key: _key, ...shown } = draft;
-  return json(shown);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const chapter = await getChapterRow(env, p.id);
+    const draft = await readClaudeDraft(env, chapter.project_id, chapter.id);
+    if (!draft) return json(null);
+    let baseText: string | null = null;
+    if (draft.base_text_key) {
+      const obj = await env.BUCKET.get(draft.base_text_key);
+      if (!obj) {
+        const again = await draftRow(env, chapter.id);
+        if (!again || again.base_text_key !== draft.base_text_key) continue;
+        console.error("the original AI comparison is missing from storage");
+      } else {
+        baseText = await obj.text();
+      }
+    } else {
+      // Older drafts did not keep a base. Recover it only from the exact chapter version.
+      const current = await readChapter(env, chapter);
+      if (current.row.version === draft.base_version && current.textVersion === draft.base_version) baseText = current.text;
+      else {
+        const snapshot = await env.DB.prepare(
+          "SELECT id FROM chapter_snapshots WHERE chapter_id = ? AND version = ? AND reason != 'replace' ORDER BY created_at DESC LIMIT 1",
+        ).bind(chapter.id, draft.base_version).first<{ id: string }>();
+        if (snapshot) {
+          const obj = await env.BUCKET.get(snapshotKey(chapter.project_id, chapter.id, snapshot.id));
+          if (obj) baseText = await obj.text();
+        }
+      }
+      if (baseText !== null) {
+        const key = claudeDraftBaseKey(chapter.project_id, chapter.id, newId());
+        await env.BUCKET.put(key, baseText, MARKDOWN);
+        let kept = false;
+        try {
+          const result = await env.DB.prepare(
+            "UPDATE claude_drafts SET base_text_key = ? WHERE chapter_id = ? AND version = ? AND created_at = ? AND base_text_key IS NULL",
+          ).bind(key, chapter.id, draft.version, draft.created_at).run();
+          kept = Boolean(result.meta.changes);
+        } finally {
+          if (!kept) await forgetDraftText(env, key);
+        }
+        if (!kept) continue;
+      }
+    }
+    const { text_key: _key, base_text_key: _baseKey, ...shown } = draft;
+    return json({ ...shown, base_text: baseText });
+  }
+  throw new HttpError(409, "The AI draft kept changing while it was being read. Try again in a moment.");
 };
 
 /**

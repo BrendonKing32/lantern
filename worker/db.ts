@@ -20,6 +20,8 @@ export const claudeDraftKey = (projectId: string, chapterId: string) =>
 /** One AI draft version's own text object; `token` is unique to that write. */
 export const claudeDraftVersionKey = (projectId: string, chapterId: string, token: string) =>
   `projects/${projectId}/chapters/${chapterId}/claude-drafts/${token}.md`;
+export const claudeDraftBaseKey = (projectId: string, chapterId: string, token: string) =>
+  `projects/${projectId}/chapters/${chapterId}/claude-draft-bases/${token}.md`;
 export const milestoneKey = (projectId: string, milestoneId: string, chapterId: string) =>
   `projects/${projectId}/milestones/${milestoneId}/${chapterId}.md`;
 export const attachmentKey = (projectId: string, id: string) =>

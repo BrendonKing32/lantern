@@ -7,7 +7,7 @@ import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
 import { refreshChapter } from "../chapterRefresh";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
-import { ClaudeDraftPanel } from "./ClaudeDraftPanel";
+import { ClaudeDraftPanel, type DraftView } from "./ClaudeDraftPanel";
 import { draftSplitRemembered, rememberDraftSplit, SPLIT_MEDIA } from "../draftSplit";
 import { basicSetup, proseBehaviour, prosePresentation } from "../editorSetup";
 import { entriesChanged, wikilinkCompletion, wikilinkMarks } from "../wikilinkEditor";
@@ -177,6 +177,7 @@ export function ChapterEditor({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [claudeDraft, setClaudeDraft] = useState<ClaudeDraft | null>(null);
   const [draftOpen, setDraftOpen] = useState(false);
+  const [draftView, setDraftView] = useState<DraftView>("original");
   const [draftSplit, setDraftSplit] = useState(draftSplitRemembered);
   const [splitFits, setSplitFits] = useState(() => window.matchMedia(SPLIT_MEDIA).matches);
   const [draftBusy, setDraftBusy] = useState(false);
@@ -840,7 +841,7 @@ export function ChapterEditor({
     try {
       const d = await api.claudeDraft(chapterId);
       if (!alive.current) return;
-      setClaudeDraft((old) => (old?.version === d?.version && old?.updated_at === d?.updated_at ? old : d));
+      setClaudeDraft((old) => (old?.version === d?.version && old?.updated_at === d?.updated_at && old?.base_text === d?.base_text ? old : d));
       if (!d) setDraftOpen(false);
     } catch {
       // Offline or signed out: the next check tries again.
@@ -1007,6 +1008,7 @@ export function ChapterEditor({
     onCloseHistory();
     onCloseNotes();
     setDraftError(null);
+    setDraftView("original");
     setDraftOpen(true);
     if (dirty.current) void saveRef.current();
   };
@@ -1110,6 +1112,8 @@ export function ChapterEditor({
       onAccept={(mode, expectedText) => void acceptDraft(mode, expectedText)}
       onDiscard={() => void discardDraft()}
       onClose={() => setDraftOpen(false)}
+      view={draftView}
+      onViewChange={setDraftView}
       split={splitView}
       onSplit={splitFits ? (on) => {
         setDraftSplit(on);

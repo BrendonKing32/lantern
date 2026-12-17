@@ -651,6 +651,8 @@ export interface ClaudeDraft {
   created_at: string;
   updated_at: string;
   content: string;
+  /** The chapter text the draft began from, if it is still available. */
+  base_text: string | null;
 }
 
 /**
