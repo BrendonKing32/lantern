@@ -250,6 +250,16 @@ export const api = {
     request(schema.grammarLists, "POST", `/api/projects/${projectId}/grammar`, entries),
   deletedProjects: () => request(array(schema.deletedProject), "GET", "/api/trash/projects"),
   restoreProject: (id: string) => request(schema.projectSummary, "POST", `/api/projects/${id}/restore`),
+  // Every series change answers with the whole list, in shelf order.
+  listSeries: () => request(array(schema.series), "GET", "/api/series"),
+  createSeries: (title: string) => request(array(schema.series), "POST", "/api/series", { title }),
+  renameSeries: (id: string, title: string) => request(array(schema.series), "PATCH", `/api/series/${id}`, { title }),
+  deleteSeries: (id: string) => request(array(schema.series), "DELETE", `/api/series/${id}`),
+  reorderSeries: (ids: string[]) => request(array(schema.series), "PUT", "/api/series/order", { ids }),
+  reorderSeriesBooks: (id: string, projectIds: string[]) =>
+    request(array(schema.series), "PUT", `/api/series/${id}/books`, { project_ids: projectIds }),
+  setProjectSeries: (projectId: string, seriesId: string | null) =>
+    request(array(schema.series), "PUT", `/api/projects/${projectId}/series`, { series_id: seriesId }),
   deletedChapters: (projectId: string) =>
     request(array(schema.deletedChapter), "GET", `/api/projects/${projectId}/trash`),
   restoreChapter: (id: string) => request(schema.chapterMeta, "POST", `/api/chapters/${id}/restore`),

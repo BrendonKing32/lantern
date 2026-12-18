@@ -63,6 +63,7 @@ import {
   setTarget,
   updateProject,
 } from "./handlers/projects";
+import { createSeries, deleteSeries, listSeries, renameSeries, reorderSeries, reorderSeriesBooks, setProjectSeries } from "./handlers/series";
 import { importManuscript } from "./handlers/imports";
 import { restoreNovel } from "./handlers/restore";
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
@@ -175,6 +176,13 @@ const routes: Array<[string, string, Handler]> = [
   ["PUT", "/api/projects/:id/dialect", setDialect],
   ["GET", "/api/projects/:id/grammar", getGrammarLists],
   ["POST", "/api/projects/:id/grammar", addGrammarEntries],
+  ["GET", "/api/series", listSeries],
+  ["POST", "/api/series", createSeries],
+  ["PUT", "/api/series/order", reorderSeries],
+  ["PATCH", "/api/series/:id", renameSeries],
+  ["DELETE", "/api/series/:id", deleteSeries],
+  ["PUT", "/api/series/:id/books", reorderSeriesBooks],
+  ["PUT", "/api/projects/:id/series", setProjectSeries],
   ["GET", "/api/trash/projects", listDeletedProjects],
   ["POST", "/api/projects/:id/restore", restoreProject],
   ["GET", "/api/projects/:id/trash", listDeletedChapters],
