@@ -45,6 +45,8 @@ search and a series timeline.
 | Front and back matter, publish-ready exports | [`publish-exports.md`](design/publish-exports.md) | #266 |
 | Revision pass | | #260 |
 | Series: shelf groups, series Story Guide, series search and timeline | [`phase-4.md`](design/phase-4.md#5-item-3-series) | #299, #301, #302 |
+| Connector reads series Story Guide entries and names each novel's series | | #304 |
+| Connector series search and timeline | [`connector-series.md`](design/connector-series.md) | #308 |
 | MCP connector prompts | [`mcp-tools.md`](design/mcp-tools.md) | `6fdd456` |
 
 ## Shipped since Phase 3
@@ -94,6 +96,49 @@ Phase 4 was about what comes after the draft is good: turning it into a book, wr
 one, and working through feedback without hunting for it. Its build spec is
 [`phase-4.md`](design/phase-4.md). Every item has shipped; see **Finished-book tools** above.
 Series shipped in #299, #301 and #302.
+
+## Shipped since Series
+
+**Restore while Lantern is locked** shipped in #305 ([spec](design/restore-while-locked.md)). The
+restore script signs in with a Cloudflare Access service token, which may reach only the three
+backup routes while a passcode is set. It gets no session, so the app stays locked, and the
+passcode and unlocked devices survive the restore.
+
+**Series through the connector** shipped in #308 ([spec](design/connector-series.md)). The
+read-only `search_series` and `get_series_timeline` tools use the same search engine and timeline
+ordering as the app. The ordering now lives in `shared/seriesTimeline.ts`.
+
+## Next
+
+These items come from gaps found while shipping Series. Both have specs. Implement one numbered
+step per pull request, in the order each spec gives.
+
+### 1. Split the chapter editor
+
+**Why:** `src/components/ChapterEditor.tsx` is 1,268 lines and sits closest to the save path. The
+novel-view split made `ProjectView.tsx` easier to change; the editor is now the riskiest file to
+touch.
+
+The spec is [`split-chapter-editor.md`](design/split-chapter-editor.md). It has six steps, with
+the save session last. Saves, drafts, version checks, History and daily words don't change, and
+the existing tests pass unchanged. Read aloud, grammar and focus mode get browser tests before
+their code moves.
+
+### 2. Small consistency fixes
+
+**Why:** Series made a few differences between novel and series views visible. Each is small, but
+together they make Lantern feel less predictable.
+
+The spec is [`consistency-fixes.md`](design/consistency-fixes.md). It has three steps:
+
+- The novel **Search** lands on the exact match, as series search does.
+- Series Story Guide entries get a **Mentioned in** list across the series' novels.
+- An open novel notices when another tab moves it into or out of a series, and refreshes its
+  links.
+
+None of these steps edits `ChapterEditor.tsx`, so they can land before or after the editor split.
+Step 1 relies on the editor's passage lookup (`reveal`/`locate`), which the split's first step
+moves. If both are in progress, land the split's step 1 first.
 
 ## Not planned
 

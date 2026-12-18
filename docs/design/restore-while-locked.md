@@ -1,7 +1,8 @@
 # Restore a backup while Lantern is locked
 
-> **Status: Proposed** — Roadmap **Next**, item 1. Found by
-> [PR #295](https://github.com/BrendonKing32/lantern/pull/295) while checking that every D1 table
+> **Status: Shipped** — [PR #305](https://github.com/BrendonKing32/lantern/pull/305).
+> This is the original spec; use the current code and README for shipped behavior. The gap was
+> found by [PR #295](https://github.com/BrendonKing32/lantern/pull/295) while checking that every D1 table
 > is backed up or deliberately left out.
 
 Restoring the nightly backup is the emergency path. Today it only works with the lock turned off:

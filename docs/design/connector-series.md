@@ -1,6 +1,7 @@
 # Connector: series search and the series timeline
 
-> **Status: Proposed**
+> **Status: Shipped** — [PR #308](https://github.com/BrendonKing32/lantern/pull/308).
+> This is the original spec; use the current code and README for shipped behavior.
 
 Series shipped in [PR #299](https://github.com/BrendonKing32/lantern/pull/299),
 [PR #301](https://github.com/BrendonKing32/lantern/pull/301) and
