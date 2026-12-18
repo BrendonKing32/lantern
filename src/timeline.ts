@@ -1,6 +1,8 @@
 import { DAY, parseStoryTime } from "../shared/storyTime";
 import type { SceneMeta } from "../shared/types";
 
+export { sceneOrderNumbers } from "../shared/sceneOrder";
+
 export interface TimelineRow { scene: SceneMeta; reading: number; start: number; end: number }
 export interface Timeline {
   kind: "date" | "day" | null;
@@ -11,23 +13,6 @@ export interface Timeline {
 }
 
 export interface Clash { pov: string; a: TimelineRow; b: TimelineRow }
-
-/** Scene numbers in chapter order, indexed once for all timeline rows. */
-export function sceneOrderNumbers(scenes: Pick<SceneMeta, "id" | "chapter_id" | "position">[]): Map<string, number> {
-  const byChapter = new Map<string, Pick<SceneMeta, "id" | "chapter_id" | "position">[]>();
-  for (const scene of scenes) {
-    if (!scene.chapter_id) continue;
-    const cards = byChapter.get(scene.chapter_id) ?? [];
-    cards.push(scene);
-    byChapter.set(scene.chapter_id, cards);
-  }
-  const numbers = new Map<string, number>();
-  for (const cards of byChapter.values()) {
-    cards.sort((a, b) => a.position - b.position);
-    cards.forEach((scene, index) => numbers.set(scene.id, index + 1));
-  }
-  return numbers;
-}
 
 export function findClashes(timeline: Timeline): Clash[] {
   const clashes: Clash[] = [];

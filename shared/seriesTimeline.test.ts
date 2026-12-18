@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SeriesTimeline, SeriesTimelineScene } from "../shared/types";
+import type { SeriesTimeline, SeriesTimelineScene } from "./types";
 import { arrangeSeriesTimeline } from "./seriesTimeline";
 
 const books = [

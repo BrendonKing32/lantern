@@ -20,6 +20,7 @@ import { liveSubmissions } from "../handlers/submissions";
 import { describeSample } from "../../shared/submissions";
 import { HttpError } from "../http";
 import { asSearchCursor, decodeCursor, encodeCursor, findMatches, lineExcerpt, searchFingerprint, searchPage, SEARCH_CHAPTER_LIMIT, SEARCH_LIMIT, type SearchCursor } from "../search";
+import { registerSeriesTools } from "./seriesTools";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 /** Longest text slice returned by one chapter or history read. */
@@ -143,6 +144,8 @@ function decodeHistoryCursor(value: string, chapterId: string): HistoryCursor {
 }
 
 export function registerTools(server: McpServer, env: Env, { email = "" }: { email?: string } = {}) {
+  registerSeriesTools(server, env);
+
   registerConnectorTool(server, "list_tasks", {
     title: "List project tasks",
     description: "List open and completed tasks with notes, due dates, priorities and links. Continue from next_offset.",
@@ -704,7 +707,8 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       description:
         `Find a literal word or phrase in the novel's saved text, in reading order (up to ${SEARCH_LIMIT} matches ` +
         `and ${SEARCH_CHAPTER_LIMIT} chapters per call, with the line and surrounding text). Searches saved text only, ` +
-        "in this one novel: to check a whole series, search each of its novels (list_novels names each novel's series). " +
+        "in this one novel: to search every novel in a series at once, use search_series (list_novels names each " +
+        "novel's series). " +
         "When next_cursor is returned, call again with the same query, match_case and that cursor to get the next " +
         "matches; nothing is skipped or repeated. complete is true only when the search reached the end of the novel. " +
         "total counts the matches from where this call started to the end of the last chapter it scanned, including " +

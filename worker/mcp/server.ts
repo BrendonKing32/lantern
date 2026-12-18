@@ -16,7 +16,8 @@ chapter synopses, scene cards, and a story guide of characters, places, things a
 In chapter text, [[Name]] and [[Name|shown words]] link to story guide entries: the novel's own entry first, \
 then, for a novel in a series, the series' shared guide, which is read-only through this connection; \
 ***, --- or a lone # on its own line marks a scene break. Scene cards can be tied to passages between breaks. \
-Start with list_novels, then get_outline for chapter ids.`;
+Start with list_novels, then get_outline for chapter ids. For a novel in a series, search_series searches \
+every novel in it and get_series_timeline lines up their scene cards by story time.`;
 
 const MILESTONE_INSTRUCTIONS = "Milestones are read-only through this connection.";
 
