@@ -81,6 +81,7 @@ When you connect, you choose what it may do:
   says whether the search reached the end of the novel and what its match count covers. If a
   chapter is saved again or the chapters are reordered while a search is paged, the client is
   told to start the search again.
+  `list_tasks` reads the novel's **To-do** list, including completed tasks, in pages using `next_offset`.
   **History** lists come 100 versions at a time, newest first; the client continues from
   `next_cursor`. If a version's saved text is missing from storage, the client is told so rather
   than shown an empty version.
@@ -114,6 +115,8 @@ When you connect, you choose what it may do:
   connector; you edit them in the series' **Story Guide**. Linking needs the chapter
   version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
   through the connector.
+  `create_task` and `update_task` add, edit, complete or reopen **To-do** tasks; deleting a
+  task remains in Lantern.
 
 Clients that support MCP prompts also list four ready-made jobs, each filled in with the novel
 or chapter you choose: **continuity_pass** (check a chapter against the **Story Guide** and the
@@ -223,6 +226,9 @@ app and private API protected.
 
 ## Using it
 
+- **To-do:** open a novel's **To-do** view to add, edit, complete, reopen or delete tasks.
+  Each task can have notes, a due date, a priority and a link to one chapter or scene.
+  Tasks need a connection and are included in backups and downloaded novel data.
 - **Formatting:** select text in a chapter or letter, then press Cmd/Ctrl+B for bold,
   Cmd/Ctrl+I for italic, Cmd/Ctrl+U for underline, or Cmd/Ctrl+Shift+X for strikethrough.
   Press the same shortcut again to remove that style. With nothing selected, the shortcut

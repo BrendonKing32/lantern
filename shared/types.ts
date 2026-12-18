@@ -904,3 +904,19 @@ export type BookCheckEvent =
   | { type: "progress"; seconds: number }
   | { type: "result"; result: BookCheckResult }
   | { type: "error"; status: number; code: string; error: string };
+export type TaskPriority = "low" | "normal" | "high";
+export interface ProjectTask {
+  id: string;
+  project_id: string;
+  title: string;
+  notes: string;
+  due_date: string | null;
+  priority: TaskPriority;
+  chapter_id: string | null;
+  scene_id: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ProjectTaskInput = Pick<ProjectTask, "title" | "notes" | "due_date" | "priority" | "chapter_id" | "scene_id">;

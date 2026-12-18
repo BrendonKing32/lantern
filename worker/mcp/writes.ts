@@ -26,6 +26,7 @@ import { updateChapter } from "../handlers/chapters";
 import { commitDraftVersion, draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { captureNoteChapter, createChapterNote } from "../handlers/notes";
 import { arrangeScenes, createProjectScene, moveScene, sceneListing, updateScene } from "../handlers/scenes";
+import { createTask, updateTask } from "../handlers/tasks";
 import { cleanTitle, HttpError, newId, now, type Handler, type Params } from "../http";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
@@ -351,6 +352,25 @@ async function createChapterWithOperation(
 }
 
 export function registerWriteTools(server: McpServer, env: Env) {
+  const taskFields = {
+    notes: z.string().max(4000).optional(),
+    due_date: z.string().nullable().optional().describe("Calendar date in YYYY-MM-DD, or null to clear"),
+    priority: z.enum(["low", "normal", "high"]).optional(),
+    chapter_id: z.string().nullable().optional().describe("Chapter in this novel, or null"),
+    scene_id: z.string().nullable().optional().describe("Scene in this novel, or null; choose at most one chapter or scene"),
+  };
+  registerConnectorTool(server, "create_task", {
+    title: "Add a project task",
+    description: "Add a task to the novel's to-do list. This does not change manuscript text.",
+    inputSchema: { novel_id: z.string(), title: z.string().min(1).max(200), ...taskFields },
+    outputSchema: DATA_OUTPUT_SCHEMA, annotations: ADDS,
+  }, async ({ novel_id, ...fields }) => guarded(async () => data(await viaApp(createTask, { id: novel_id }, "POST", fields, env))));
+  registerConnectorTool(server, "update_task", {
+    title: "Change a project task",
+    description: "Edit, complete or reopen a task. When switching between chapter and scene, clear the old link with null.",
+    inputSchema: { task_id: z.string(), title: z.string().min(1).max(200).optional(), ...taskFields, completed: z.boolean().optional() },
+    outputSchema: DATA_OUTPUT_SCHEMA, annotations: EDITS,
+  }, async ({ task_id, ...fields }) => guarded(async () => data(await viaApp(updateTask, { id: task_id }, "PATCH", fields, env))));
   registerConnectorTool(
     server,
     "add_margin_note",
