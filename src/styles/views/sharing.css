@@ -1,0 +1,324 @@
+.share-dialog {
+  width: min(42rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--shade);
+  color: var(--wick);
+  box-shadow: 0 24px 60px rgb(var(--shadow-rgb) / 0.55);
+}
+.share-dialog::backdrop {
+  background: rgb(var(--shadow-rgb) / 0.6);
+}
+.share-dialog-body {
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 1.3rem;
+}
+.share-reading { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.share-reading th, .share-reading td { padding: 0.4rem 0.3rem; border-top: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.share-reading thead th { color: var(--text-faint); font-weight: 500; }
+.share-reading tbody th { font-weight: 500; overflow-wrap: anywhere; }
+.share-reading td:nth-child(2), .share-reading td:nth-child(3) { text-align: center; }
+/* Chapters where several readers stopped stand out with the lamp rule, not a new colour. */
+.share-reading tr.is-hotspot th { box-shadow: inset 2px 0 0 var(--lamp); padding-left: 0.6rem; }
+.share-reading-stops { margin: 0.3rem 0 0; padding-left: 1rem; color: var(--text-soft); font-weight: 400; }
+.share-reading-bar {
+  position: relative;
+  min-width: 6rem;
+  height: 0.6rem;
+  margin-top: 0.35rem;
+  border-radius: 999px;
+  background: var(--rule);
+}
+.share-reading-bar span {
+  position: absolute;
+  top: -0.1rem;
+  width: 0.2rem;
+  height: 0.8rem;
+  margin-left: -0.1rem;
+  border-radius: 1px;
+  background: var(--lamp);
+}
+.share-comment-quote {
+  margin: 0.4rem 0;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--lamp);
+  color: var(--text-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.share-head,
+.share-comment-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.share-head h2,
+.share-feedback h3 {
+  margin: 0 0 0.35rem;
+  font: 500 1.2rem/1.35 var(--font-prose);
+}
+.share-head p,
+.share-feedback > p,
+.share-note {
+  margin: 0 0 0.8rem;
+  color: var(--text-faint);
+  font-size: 0.875rem;
+}
+.share-link-controls {
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.share-link-row {
+  align-items: stretch;
+}
+.share-link-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--night);
+}
+.share-actions {
+  margin-top: 0.7rem;
+}
+.share-link-controls h3 {
+  margin: 0 0 0.75rem;
+  font: 500 1.2rem/1.35 var(--font-prose);
+}
+.share-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.share-field {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.share-field input,
+.share-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--night);
+  color: var(--wick);
+}
+.share-field input::placeholder { color: var(--mark); }
+.share-filter {
+  margin-bottom: 0.8rem;
+  max-width: 16rem;
+}
+.share-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.share-check input { accent-color: var(--lamp); margin: 0; }
+.share-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.9rem;
+}
+.share-form-foot .share-check { margin-top: 0; }
+@media (max-width: 600px) {
+  .share-fields {
+    grid-template-columns: 1fr;
+  }
+  .share-form-foot {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+.share-feedback {
+  padding-top: 1rem;
+}
+.share-feedback ol {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-comment {
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.share-comment-meta {
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.share-comment-meta span {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+.share-comment p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.share-error,
+.public-share-error {
+  color: var(--rose);
+}
+.share-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 1rem;
+}
+
+.public-share {
+  height: 100%;
+  overflow: auto;
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+.public-share-head {
+  margin-bottom: 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.public-share-brand {
+  margin: 0 0 0.5rem;
+  color: var(--lamp);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.public-share-head h1,
+.public-manuscript h2,
+.public-feedback h2 {
+  margin: 0;
+  font: 500 1.8rem/1.3 var(--font-prose);
+  overflow-wrap: anywhere;
+}
+.public-chapter-select,
+.public-feedback form label {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.public-chapter-select select,
+.public-feedback input,
+.public-feedback textarea {
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--shade);
+}
+.public-manuscript {
+  position: relative;
+  margin: 1.5rem 0 2.5rem;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--shade);
+}
+.public-manuscript h2 {
+  margin-bottom: 1.5rem;
+  font-size: 1.35rem;
+}
+.public-manuscript pre {
+  margin: 0;
+  color: var(--wick);
+  font: 400 1.05rem/1.85 var(--font-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.public-feedback {
+  max-width: 42rem;
+}
+.public-feedback p {
+  color: var(--text-faint);
+}
+.public-feedback form {
+  margin-top: 1rem;
+}
+.public-feedback textarea {
+  resize: vertical;
+  font: inherit;
+}
+.public-feedback-status {
+  color: var(--sage) !important;
+}
+.public-progress-note {
+  margin: -0.5rem 0 0;
+  color: var(--text-faint);
+  font-size: 0.85rem;
+}
+/* "I stopped here" stays quietly at the foot of the screen while reading. */
+.public-stop {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -1.5rem 0 2rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.public-stop .btn-quiet { background: var(--shade); }
+.public-stop form {
+  width: min(100%, 24rem);
+  padding: 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--shade);
+  box-shadow: 0 4px 14px rgb(var(--shadow-rgb) / 0.25);
+}
+.public-stop label { display: grid; gap: 0.3rem; }
+.public-stop textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--shade);
+  font: inherit;
+  resize: vertical;
+}
+.public-stop-actions { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+/* Passage comments: a small button beside the reader's selection, and the form below. */
+.public-passage-button {
+  position: absolute;
+  z-index: 2;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgb(var(--shadow-rgb) / 0.25);
+}
+.public-passage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.public-passage-form blockquote {
+  margin: 0.5rem 0 1rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--lamp);
+  color: var(--text-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.public-feedback h3 {
+  margin: 1.5rem 0 0;
+  font-size: 1rem;
+}

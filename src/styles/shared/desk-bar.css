@@ -1,0 +1,118 @@
+/* ---------- corkboard ---------- */
+
+.view-switch {
+  display: flex;
+  gap: 0.1rem;
+  padding: 0.15rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: rgb(var(--tint-rgb) / 0.025);
+}
+.view-switch .btn {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.875rem;
+}
+.desk-bar .view-switch .is-on {
+  color: var(--lamp);
+  border-color: var(--rule);
+  background: var(--shade);
+}
+/* Tablets in either orientation and small laptops: one row. The theme picker
+   moves into More (THEME_IN_MORE in ProjectView) and the buttons sit closer.
+   Larger text still wraps rather than push buttons off the edge. */
+@media (min-width: 801px) and (max-width: 1439px) {
+  .desk-bar {
+    column-gap: 0.3rem;
+    padding-inline: 0.75rem;
+  }
+  .view-switch .btn {
+    padding-inline: 0.5rem;
+  }
+  .desk-actions {
+    gap: 0.1rem;
+  }
+  .desk-bar > .btn,
+  .desk-actions > .btn,
+  .desk-actions .desk-more > summary {
+    padding-inline: 0.65rem;
+  }
+}
+.desk-more {
+  position: relative;
+}
+.desk-more summary {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+}
+.desk-more summary::-webkit-details-marker {
+  display: none;
+}
+.desk-more summary::after {
+  width: 0.36rem;
+  height: 0.36rem;
+  margin: -0.2rem 0 0 0.45rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+}
+.desk-more[open] summary::after {
+  margin-top: 0.2rem;
+  transform: rotate(225deg);
+}
+.desk-more-menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 13rem;
+  gap: 0.15rem;
+  padding: 0.4rem;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--shade);
+  box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 0.35);
+}
+.desk-more:not([open]) .desk-more-menu {
+  display: none;
+}
+.desk-more-menu .btn {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  text-align: left;
+}
+/* The View menu stands in for the view switch on tablets (VIEW_MENU in ProjectView).
+   It sits at the left of the bar, so its panel opens from its left edge. */
+.view-menu > .desk-more-menu {
+  right: auto;
+  left: 0;
+}
+.desk-bar .view-menu .desk-more-menu .is-on {
+  color: var(--lamp);
+  border-color: transparent;
+  background: var(--night);
+}
+.desk-more-divider {
+  height: 1px;
+  margin: 0.2rem 0.35rem;
+  background: var(--rule);
+}
+.desk-more-menu .theme-picker {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  text-align: left;
+}
+.desk-more-menu .theme-picker:not(.grammar-picker) {
+  padding-right: 1.95rem;
+}
+.desk-more-select {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  text-align: left;
+}

@@ -1,0 +1,82 @@
+/* Lantern: a deep-indigo room, one pool of lamplight on the page.
+   The lamp brightens (--glow) as words are added during a session. */
+
+@property --glow {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.35;
+}
+
+:root {
+  --night: #1b2230;
+  --shade: #212a3a;
+  --rule: #313d52;
+  --wick: #e9dfc9;
+  --page-text: #ece3ce;
+  --text-soft: #c5c0b3;
+  --text-faint: #9fa6b4;
+  --mark: #6f7a90;
+  --lamp: #f2c46d;
+  --lamp-ink: #2a1f0c;
+  --rose: #e8908c;
+  --lamp-hover: #f6d189;
+  --sage: #8fb996;
+  --chip: #36393f;
+  /* Channel triplets, so translucent tints follow the theme. */
+  --lamp-rgb: 242 196 109;
+  --glow-rgb: 255 184 92;
+  --rose-rgb: 232 144 140;
+  --tint-rgb: 255 255 255;
+  --shadow-rgb: 5 8 14;
+  --selection: rgb(var(--lamp-rgb) / 0.24);
+
+  --font-prose: "Literata Variable", Georgia, serif;
+  --font-ui: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --prose-size: 1.1875rem;
+  --prose-leading: 1.78;
+  --measure: 34em;
+
+  /* Motion: one easing and a few lengths, so every movement feels related. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-quick: 140ms;
+  --dur-view: 200ms;
+  --dur-panel: 240ms;
+
+  --glow: 0.35;
+  transition: --glow 1.8s ease;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--night);
+  color: var(--wick);
+  font: 400 0.9375rem/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
