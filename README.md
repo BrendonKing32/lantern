@@ -644,7 +644,10 @@ app and private API protected.
   Chapters download in the background; opening one can use its download already in progress.
   Unsaved writing from any chapter is sent when you reconnect, with up to four closed chapters
   saving at once. The open chapter saves through its editor. Creating, renaming, reordering, deleting
-  and restoring still need a connection.
+  and restoring still need a connection. **Submissions**, **Timeline**, **Analytics** and the theme
+  designer load on their own and download in the background for offline use. If one doesn't open
+  (offline before it finished downloading, say), it says so: choose **Try again** once you're
+  connected, or **Back to Write** (**Back to shelf** for the theme designer) to carry on writing.
 - **Two devices:** if a chapter was saved somewhere else while you were writing (on another
   device), Lantern stops and asks which version to keep instead of overwriting
   either one. With nothing unsaved, an open chapter picks up the newer version by itself.

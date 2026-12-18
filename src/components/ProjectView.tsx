@@ -17,14 +17,13 @@ import { ImportDialog } from "./ImportDialog";
 import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
 import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
-import { TimelineView } from "./TimelineView";
 import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
 import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
-import { AnalyticsView } from "./AnalyticsView";
 import { RevisionPass } from "./RevisionPass";
-import { SubmissionsView } from "./SubmissionsView";
+import { AnalyticsView, SubmissionsView, TimelineView } from "../deferredViews";
+import { DeferredBoundary } from "../deferred";
 import { LinkPeek } from "./LinkPeek";
 import { followDeskBar } from "../phoneWriting";
 import { loadBible } from "../sync";
@@ -1254,6 +1253,13 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
 
   if (!detail) return <div className="screen-message">Opening…</div>;
 
+  // The way out when a deferred view's code doesn't load (src/deferred.tsx).
+  const backToWrite = (
+    <button className="btn btn-quiet" onClick={() => setView("write")}>
+      Back to Write
+    </button>
+  );
+
   const viewButtons = VIEW_LABELS.map(([v, label]) => (
     <button
       key={v}
@@ -1665,6 +1671,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
         {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
         <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
         {view === "submissions" ? (
+          <DeferredBoundary name="Submissions" loading="Opening Submissions…" leave={backToWrite}>
           <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected}
             onOverdue={setOverdueCount}
             onOpenMilestone={(id) => {
@@ -1673,6 +1680,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
                 if (milestone) setComparison({ milestone, activeText: null });
               }, (e) => alert(describeError(e)));
             }} />
+          </DeferredBoundary>
         ) : view === "revision" ? (
           <RevisionPass
             projectId={projectId}
@@ -1684,6 +1692,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
             }}
           />
         ) : view === "analytics" ? (
+          <DeferredBoundary name="Analytics" loading="Opening Analytics…" leave={backToWrite}>
           <AnalyticsView
             projectId={projectId}
             offline={offline || disconnected}
@@ -1697,6 +1706,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
             milestonesError={milestonesError}
             onCompareMilestone={(milestone) => setComparison({ milestone, activeText: null, readOnly: true })}
           />
+          </DeferredBoundary>
         ) : view === "bible" ? (
           <BibleView
             projectId={projectId}
@@ -1734,8 +1744,10 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
               <p className="screen-message-detail">{scenesError}</p>
             </div>
           ) : scenes ? (
-            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
-              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} /> : <>
+            view === "timeline" ? <DeferredBoundary name="Timeline" loading="Opening Timeline…" leave={backToWrite}>
+              <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
+              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} />
+            </DeferredBoundary> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void undoSceneMove()}>Undo</button>
             </p>}

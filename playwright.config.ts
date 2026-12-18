@@ -16,7 +16,8 @@ export default defineConfig({
     reducedMotion: "reduce",
   },
   projects: [
-    { name: "main", testIgnore: /lock\.spec/ },
+    // Service-worker tests need a production build: see playwright.sw.config.ts.
+    { name: "main", testIgnore: [/lock\.spec/, /\.sw\.spec/] },
     // A passcode locks every browser out of the shared Worker, so the lock test waits for the rest.
     { name: "lock", testMatch: /lock\.spec/, dependencies: ["main"] },
   ],
