@@ -1,16 +1,18 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ImportDialog } from "./ImportDialog";
 import { QuickCapture } from "./QuickCapture";
 import { captureNovels } from "../quickCapture";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate } from "../router";
-import { loadShelf } from "../sync";
+import { loadSeries, loadShelf } from "../sync";
+import { groupShelf } from "../series";
+import { NewSeries, ShelfSeries } from "./ShelfSeries";
 import { TodayPanel } from "./TodayPanel";
 import { ClaudePanel } from "./ClaudePanel";
 import { LanternMark } from "./LanternMark";
 import { ago } from "../when";
-import type { BackupStatus, DeletedProject, ProjectSummary, SubmissionsDue } from "../../shared/types";
+import type { BackupStatus, DeletedProject, ProjectSummary, Series, SubmissionsDue } from "../../shared/types";
 import { backupNotice } from "../backupStatus";
 import { localDay } from "../when";
 import { openLockSettings, requestLock } from "../lock";
@@ -36,6 +38,11 @@ export function ProjectList() {
   const [deleted, setDeleted] = useState<DeletedProject[]>([]);
   const [due, setDue] = useState<SubmissionsDue[]>([]);
   const [backups, setBackups] = useState<BackupStatus | null>(null);
+  const [series, setSeries] = useState<Series[]>([]);
+  // Series come from the device too when offline, so the shelf keeps its groups.
+  const refreshSeries = () => {
+    loadSeries().then(({ data }) => setSeries(data)).catch(() => {});
+  };
 
   useEffect(() => {
     document.documentElement.style.setProperty("--glow", "0.35");
@@ -51,6 +58,7 @@ export function ProjectList() {
     api.submissionsDue(localDay()).then(setDue).catch(() => {});
     // How the nightly backups have gone, online only.
     api.backupStatus().then(setBackups).catch(() => {});
+    refreshSeries();
   }, []);
 
   const setArchived = async (p: ProjectSummary, archived: boolean) => {
@@ -69,6 +77,7 @@ export function ProjectList() {
       setProjects((list) => list && list.filter((x) => x.id !== p.id));
       const { id, title, chapter_count, word_count } = p;
       setDeleted((d) => [{ id, title, chapter_count, word_count, deleted_at: new Date().toISOString() }, ...d]);
+      refreshSeries();
     } catch (err) {
       setError(describeError(err));
     }
@@ -81,6 +90,8 @@ export function ProjectList() {
       setProjects((list) =>
         [summary, ...(list ?? []).filter((x) => x.id !== p.id)].sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
       );
+      // A restored novel returns to its place in its series.
+      refreshSeries();
     } catch (err) {
       setError(describeError(err));
     }
@@ -88,6 +99,7 @@ export function ProjectList() {
 
   const active = projects?.filter((p) => !p.archived_at) ?? [];
   const archived = projects?.filter((p) => p.archived_at) ?? [];
+  const shelf = groupShelf(projects ?? [], series);
 
   const [importOpen, setImportOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -164,12 +176,28 @@ export function ProjectList() {
         <QuickCapture novels={captureNovels(projects ?? [])} offline={offline || disconnected} onClose={() => setCaptureOpen(false)} onSaved={refreshShelf} />
       )}
 
-      {active.length > 0 && (
-        <ul className="books">
-          {active.map((p) => (
-            <Book key={p.id} project={p} due={dueLine(due.find((d) => d.project_id === p.id))} onArchive={() => setArchived(p, true)} onDelete={() => remove(p)} />
-          ))}
-        </ul>
+      {projects && (
+        <ShelfSeries
+          groups={shelf.groups}
+          projects={projects}
+          offline={offline || disconnected}
+          onSeries={setSeries}
+          onError={setError}
+          renderBook={(p, note, tools) => (
+            <Book key={p.id} project={p} note={note} tools={tools} due={dueLine(due.find((d) => d.project_id === p.id))} onArchive={() => setArchived(p, true)} onDelete={() => remove(p)} />
+          )}
+        />
+      )}
+
+      {shelf.standalone.length > 0 && (
+        <>
+          {shelf.groups.length > 0 && <h2 className="series-name series-standalone">Other novels</h2>}
+          <ul className="books">
+            {shelf.standalone.map((p) => (
+              <Book key={p.id} project={p} due={dueLine(due.find((d) => d.project_id === p.id))} onArchive={() => setArchived(p, true)} onDelete={() => remove(p)} />
+            ))}
+          </ul>
+        </>
       )}
 
       {projects && active.length === 0 && (
@@ -204,6 +232,11 @@ export function ProjectList() {
           )}
         </form>
       )}
+      {projects && projects.length > 0 && !offline && (
+        <div className="series-start-row">
+          <NewSeries offline={disconnected} onSeries={setSeries} onError={setError} />
+        </div>
+      )}
       {importOpen && (
         <ImportDialog onClose={() => setImportOpen(false)} onImported={(r) => navigate(r.projectId, r.firstChapterId)} />
       )}
@@ -213,7 +246,16 @@ export function ProjectList() {
           <summary>Archived ({archived.length})</summary>
           <ul className="books">
             {archived.map((p) => (
-              <Book key={p.id} project={p} onRestore={() => setArchived(p, false)} onDelete={() => remove(p)} />
+              <Book
+                key={p.id}
+                project={p}
+                note={(() => {
+                  const place = shelf.placeOf.get(p.id);
+                  return place ? `Book ${place.number} of ${place.series.title}` : undefined;
+                })()}
+                onRestore={() => setArchived(p, false)}
+                onDelete={() => remove(p)}
+              />
             ))}
           </ul>
         </details>
@@ -284,14 +326,19 @@ interface BookProps {
   onArchive?: () => void;
   onRestore?: () => void;
   onDelete: () => void;
+  /** Its place in a series, such as "Book 2". */
+  note?: string;
+  /** Extra tools, such as moving it within its series. */
+  tools?: ReactNode;
 }
 
-function Book({ project: p, due, onArchive, onRestore, onDelete }: BookProps) {
+function Book({ project: p, due, onArchive, onRestore, onDelete, note, tools }: BookProps) {
   return (
-    <li className="book-item">
+    <li className={tools ? "book-item book-item-series" : "book-item"}>
       <a className="book" href={`#/p/${p.id}`}>
         <span className="book-name">{p.title}</span>
         <span className="book-meta">
+          {note && <>{note} · </>}
           {p.word_count.toLocaleString()} words, {p.chapter_count}{" "}
           {p.chapter_count === 1 ? "chapter" : "chapters"}
         </span>
@@ -313,6 +360,7 @@ function Book({ project: p, due, onArchive, onRestore, onDelete }: BookProps) {
         <span className="book-meta">Continue writing →</span>
       </a>
       <span className="book-tools">
+        {tools}
         {onArchive && (
           <button className="icon-btn" aria-label={`Archive ${p.title}`} title="Archive" onClick={onArchive}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3" /></svg>

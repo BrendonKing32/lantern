@@ -5687,3 +5687,74 @@ dialog[open]::backdrop {
   outline: 2px solid var(--lamp);
   outline-offset: 2px;
 }
+
+/* ---------- series (shelf) ---------- */
+
+.series-group {
+  margin-bottom: 2.5rem;
+}
+.series-group .books {
+  margin-bottom: 0.75rem;
+}
+.series-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.series-name {
+  margin: 0;
+  font: 400 1.125rem/1.3 var(--font-prose);
+  color: var(--text-soft);
+  letter-spacing: 0.02em;
+}
+.series-standalone {
+  margin-bottom: 0.5rem;
+}
+.series-count {
+  color: var(--text-faint);
+  font-size: 0.875rem;
+}
+.series-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+.series-rename,
+.series-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.series-rename input,
+.series-new input {
+  min-width: 0;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--shade);
+  color: inherit;
+  font: inherit;
+}
+.series-empty {
+  color: var(--text-faint);
+  margin: 0 0 0.75rem;
+}
+.series-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.series-add select {
+  max-width: 18rem;
+}
+.book-item-series .book-name {
+  padding-right: 9rem;
+}
+.series-start-row {
+  margin: 0.5rem 0 3rem;
+}

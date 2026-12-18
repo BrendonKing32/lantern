@@ -41,6 +41,9 @@ export const TABLES = [
   "submission_replies",
   // Rows point at chapters, so they have to be cleared and restored with them.
   "mcp_chapter_creations",
+  "series",
+  "series_books",
+  "series_entries",
 ] as const;
 
 /** D1 tables the nightly backup leaves out on purpose, each with the reason. */
@@ -114,6 +117,9 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
 
   const sql = [
     "-- Lantern D1 backup. Restore only after downloading and reviewing this file.",
+    "DELETE FROM \"series_entries\";",
+    "DELETE FROM \"series_books\";",
+    "DELETE FROM \"series\";",
     "DELETE FROM \"mcp_chapter_creations\";",
     "DELETE FROM \"submission_replies\";",
     "DELETE FROM \"submissions\";",

@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, ProjectDetail, ProjectSummary, SceneListing, Series } from "../shared/types";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
 export interface Draft {
@@ -345,6 +345,8 @@ export const chapters = {
 export const cache = {
   shelf: () => run<ProjectSummary[]>("cache", "readonly", (s) => s.get("shelf")).then((v) => v ?? null),
   setShelf: (list: ProjectSummary[]) => run("cache", "readwrite", (s) => s.put(list, "shelf")),
+  series: () => run<Series[]>("cache", "readonly", (s) => s.get("series")).then((v) => v ?? null),
+  setSeries: (list: Series[]) => run("cache", "readwrite", (s) => s.put(list, "series")),
   project: (id: string) =>
     run<ProjectDetail>("cache", "readonly", (s) => s.get(`project:${id}`)).then((v) => v ?? null),
   setProject: (d: ProjectDetail) => run("cache", "readwrite", (s) => s.put(d, `project:${d.project.id}`)),

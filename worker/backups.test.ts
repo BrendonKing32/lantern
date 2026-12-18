@@ -289,6 +289,34 @@ describe("scheduled backups", () => {
     }, "The database changed during backup");
   });
 
+  it("restores series, book order and series Story Guide entries with foreign keys enabled", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p1', 'One', '2026', '2026'), ('p2', 'Two', '2026', '2026');
+      UPDATE projects SET deleted_at = '2026' WHERE id = 'p2';
+      INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '2026', '2026');
+      INSERT INTO series_books (project_id, series_id, position, added_at) VALUES ('p1', 's', 1, '2026'), ('p2', 's', 0, '2026');
+      INSERT INTO series_entries (id, series_id, kind, name, aliases, body, created_at, updated_at)
+        VALUES ('e', 's', 'character', 'Mara', '["M"]', 'Shared notes', '2026', '2026');
+    `);
+    const original = {
+      series: db.raw.prepare("SELECT * FROM series").all(),
+      books: db.raw.prepare("SELECT * FROM series_books ORDER BY position").all(),
+      entries: db.raw.prepare("SELECT * FROM series_entries").all(),
+    };
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    db.raw.exec("DELETE FROM series_entries; DELETE FROM series_books; UPDATE series SET title = 'Changed'");
+    db.raw.exec(sql);
+    expect(db.raw.prepare("SELECT * FROM series").all()).toEqual(original.series);
+    expect(db.raw.prepare("SELECT * FROM series_books ORDER BY position").all()).toEqual(original.books);
+    expect(db.raw.prepare("SELECT * FROM series_entries").all()).toEqual(original.entries);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores open and resolved margin notes with foreign keys enabled", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

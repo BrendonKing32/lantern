@@ -657,5 +657,15 @@ app and private API protected.
   move to the **Archived** section at the bottom, where the arrow button puts them back.
 - **Delete a novel:** the trash button, on the shelf or in Archived. It moves to **Deleted**
   at the bottom of the shelf, where the arrow button restores it with all its chapters.
+- **Series:** group novels that belong together. Under the new novel form, **Start a series**
+  and name it; the series appears at the top of the shelf with your other novels under
+  **Other novels**. Use **Add a novel** to put a novel in it (a novel is in one series at most, so
+  choosing one from another series moves it). Each novel shows its place, **Book 1**, **Book 2**,
+  and the arrow buttons change that order without touching its chapters or text; the other
+  button takes it out of the series. **Rename** and the arrows beside a series' name rename it
+  or move it up and down the shelf. **Remove series** asks first, then deletes only the series:
+  its novels stay on the shelf. An archived novel keeps its place in its series and says so in
+  **Archived**; a deleted novel comes back to its old place when restored. Changing a series
+  needs a connection; offline the shelf still shows your series and says so if you try.
 - **Backups:** the last line on the shelf says when Lantern last made a complete backup. If
   two days pass without one, the line is outlined and says what went wrong and where to look.

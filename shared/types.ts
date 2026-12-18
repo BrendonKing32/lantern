@@ -45,6 +45,18 @@ export interface ProjectSummary {
   word_count: number;
 }
 
+/** An ordered group of the writer's novels. */
+export interface Series {
+  id: string;
+  title: string;
+  /** Shelf order among series. */
+  position: number;
+  created_at: string;
+  updated_at: string;
+  /** Novels in book order, archived ones included and soft-deleted ones left out. */
+  project_ids: string[];
+}
+
 export type BibleKind = "character" | "place" | "thing" | "note";
 export const BIBLE_KINDS: BibleKind[] = ["character", "place", "thing", "note"];
 
