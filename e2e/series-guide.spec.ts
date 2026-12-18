@@ -188,3 +188,55 @@ test("offline, series entries can be read but not changed", async ({ page, conte
   const saved = (await (await request.get(`${API}/api/series/${series.id}/entries`)).json()) as { name: string; body: string }[];
   expect(saved).toMatchObject([{ name: "Wren", body: "Carries the map." }]);
 });
+
+async function namedNovel(request: APIRequestContext, title: string, text: string, seriesId: string): Promise<Chapter> {
+  const project = (await (await request.post(`${API}/api/projects`, { data: { title } })).json()) as { id: string };
+  const detail = (await (await request.get(`${API}/api/projects/${project.id}`)).json()) as { chapters: { id: string }[] };
+  const chapterId = detail.chapters[0].id;
+  expect((await request.put(`${API}/api/chapters/${chapterId}`, { data: { content: text, baseVersion: 0 } })).ok()).toBe(true);
+  await join(request, project.id, seriesId);
+  return { projectId: project.id, chapterId };
+}
+
+test("a series entry lists the chapters across the series that mention it, by book", async ({ page, context, request }) => {
+  const stamp = Date.now();
+  const series = await newSeries(request, `Ash saga ${stamp}`);
+  const entry = await seriesEntry(request, series.id, { name: "Ash", body: "Ash's notes don't count." });
+  await namedNovel(request, `First ${stamp}`, "[[Ash]] lit the lamp.", series.id);
+  const second = await namedNovel(request, `Second ${stamp}`, "Ash walked the quay, past the ashtray.", series.id);
+  const third = await namedNovel(request, `Third ${stamp}`, "[[Ash]] is someone else here. Ash again.", series.id);
+  expect((await request.post(`${API}/api/projects/${third.projectId}/bible`, { data: { name: "Ash", kind: "character" } })).ok()).toBe(true);
+  const archived = await namedNovel(request, `Archived ${stamp}`, "Ash, years later.", series.id);
+  expect((await request.patch(`${API}/api/projects/${archived.projectId}`, { data: { archived: true } })).ok()).toBe(true);
+
+  await page.goto(`/#/series/${series.id}/guide?entry=${entry.id}`);
+  const panel = page.getByRole("region", { name: "Mentioned in" });
+  await expect(panel).toContainText("Counts saved chapters only.");
+  const book1 = panel.getByRole("group", { name: `Book 1: First ${stamp}` });
+  const book2 = panel.getByRole("group", { name: `Book 2: Second ${stamp}` });
+  await expect(book1.locator(".mention-title")).toHaveText(["Chapter 1: Chapter 1"]);
+  await expect(book1.locator(".mention-count")).toHaveText(["1 link"]);
+  await expect(book2.locator(".mention-title")).toHaveText(["Chapter 1: Chapter 1"]);
+  await expect(book2.locator(".mention-count")).toHaveText(["1 unlinked"]);
+  // Book 3's own Ash hides the series entry there, so its chapters aren't listed.
+  await expect(panel).toContainText(`In Book 3: Third ${stamp}, [[Ash]] links to that novel's own entry “Ash”, so those mentions aren't counted.`);
+  await expect(panel.getByRole("group", { name: `Book 3: Third ${stamp}` })).toHaveCount(0);
+  await expect(panel).toContainText("1 archived novel left out.");
+  await expect(panel.getByRole("group", { name: `Book 4: Archived ${stamp}` })).toHaveCount(0);
+
+  await panel.getByLabel("Include archived novels").check();
+  await expect(panel.getByRole("group", { name: `Book 4: Archived ${stamp}` }).locator(".mention-count")).toHaveText(["1 unlinked"]);
+  await expect(panel).not.toContainText("archived novel left out");
+
+  // Opening a chapter goes to it in its novel.
+  await book2.locator(".mention").click();
+  await expect(page).toHaveURL(new RegExp(`#/p/${second.projectId}/${second.chapterId}$`));
+  await expect(page.locator(".cm-content")).toContainText("Ash walked the quay");
+
+  // Offline, the list says it needs a connection.
+  await page.goBack();
+  await expect(page.getByRole("region", { name: "Mentioned in" }).locator(".mention")).toHaveCount(2);
+  await context.setOffline(true);
+  await expect(page.getByRole("region", { name: "Mentioned in" }).getByRole("alert")).toHaveText("Finding mentions across the series needs a connection.");
+  await context.setOffline(false);
+});
