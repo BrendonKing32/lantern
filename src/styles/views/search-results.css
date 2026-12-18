@@ -1,0 +1,9 @@
+.search-result:hover {
+  border-color: var(--lamp);
+}
+.search-result strong {
+  color: var(--lamp);
+}
+.search-result small {
+  color: var(--text-faint);
+}

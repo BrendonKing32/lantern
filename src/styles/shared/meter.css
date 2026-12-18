@@ -1,0 +1,18 @@
+/* ---------- goals and streaks ---------- */
+
+.meter {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-soft);
+  transition: width 0.6s ease;
+}
+.meter.is-done span {
+  background: var(--lamp);
+}

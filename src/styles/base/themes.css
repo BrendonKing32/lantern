@@ -1,0 +1,215 @@
+/* ---------- themes: pick one from the shelf or the desk bar ----------
+   Each theme only swaps tokens. Lantern (above) is the default. */
+
+:root[data-theme="hearth"] {
+  --night: #1f1814;
+  --shade: #271f1a;
+  --rule: #3e3129;
+  --wick: #efe1cf;
+  --page-text: #f2e6d4;
+  --text-soft: #cabcab;
+  --text-faint: #a79a8c;
+  --mark: #8a7262;
+  --lamp: #ef9a5a;
+  --lamp-ink: #2a1408;
+  --lamp-hover: #f4b07d;
+  --rose: #e88a8a;
+  --chip: #3a2e27;
+  --lamp-rgb: 239 154 90;
+  --glow-rgb: 255 140 70;
+  --rose-rgb: 232 138 138;
+}
+
+:root[data-theme="pine"] {
+  --night: #141d1a;
+  --shade: #1a2521;
+  --rule: #2b3a34;
+  --wick: #e2e6d6;
+  --page-text: #e6e9da;
+  --text-soft: #bac2b4;
+  --text-faint: #94a199;
+  --mark: #64786d;
+  --lamp: #cfd47a;
+  --lamp-ink: #1d200a;
+  --lamp-hover: #dde29a;
+  --rose: #e3998a;
+  --sage: #9cc7a0;
+  --chip: #26332e;
+  --lamp-rgb: 207 212 122;
+  --glow-rgb: 210 220 130;
+  --rose-rgb: 227 153 138;
+  --shadow-rgb: 4 10 8;
+}
+
+:root[data-theme="tide"] {
+  --night: #0f1d24;
+  --shade: #14252d;
+  --rule: #253b46;
+  --wick: #dde8ea;
+  --page-text: #e2ecee;
+  --text-soft: #b3c3c7;
+  --text-faint: #8ca1a8;
+  --mark: #5f7c86;
+  --lamp: #7fd1c3;
+  --lamp-ink: #08211d;
+  --lamp-hover: #a0ddd2;
+  --rose: #ef9a90;
+  --chip: #1f3440;
+  --lamp-rgb: 127 209 195;
+  --glow-rgb: 120 210 220;
+  --rose-rgb: 239 154 144;
+  --shadow-rgb: 2 8 12;
+}
+
+:root[data-theme="shadow"] {
+  --night: #1b1725;
+  --shade: #25202f;
+  --rule: #393247;
+  --wick: #ebe2f1;
+  --page-text: #efe6f3;
+  --text-soft: #c7bccb;
+  --text-faint: #a39aac;
+  --mark: #71647e;
+  --lamp: #c4a0f4;
+  --lamp-ink: #21142c;
+  --lamp-hover: #d5b9fa;
+  --rose: #e89bb7;
+  --chip: #312a3b;
+  --lamp-rgb: 196 160 244;
+  --glow-rgb: 190 130 255;
+  --rose-rgb: 232 155 183;
+  --shadow-rgb: 8 4 14;
+}
+
+:root[data-theme="github-dark"] {
+  --night: #0d1117;
+  --shade: #161b22;
+  --rule: #30363d;
+  --wick: #e6edf3;
+  --page-text: #e6edf3;
+  --text-soft: #b1bac4;
+  --text-faint: #8b949e;
+  --mark: #6e7681;
+  --lamp: #58a6ff;
+  --lamp-ink: #0d1117;
+  --lamp-hover: #79c0ff;
+  --rose: #ff7b72;
+  --sage: #3fb950;
+  --chip: #21262d;
+  --lamp-rgb: 88 166 255;
+  --glow-rgb: 12 45 107;
+  --rose-rgb: 255 123 114;
+  --shadow-rgb: 0 0 0;
+}
+
+/* GitHub Light: Primer's light palette, white with a blue accent. */
+:root[data-theme="github-light"] {
+  --night: #ffffff;
+  --shade: #f6f8fa;
+  --rule: #d0d7de;
+  --wick: #1f2328;
+  --page-text: #1f2328;
+  --text-soft: #424a53;
+  --text-faint: #59636e;
+  --mark: #8c959f;
+  --lamp: #0969da;
+  --lamp-ink: #ffffff;
+  --lamp-hover: #0550ae;
+  --rose: #cf222e;
+  --sage: #1a7f37;
+  --chip: #eaeef2;
+  --lamp-rgb: 9 105 218;
+  --glow-rgb: 84 174 255;
+  --rose-rgb: 207 34 46;
+  --tint-rgb: 31 35 40;
+  --shadow-rgb: 31 35 40;
+  --selection: rgb(var(--lamp-rgb) / 0.18);
+  color-scheme: light;
+}
+
+/* Clay: warm charcoal greys with a terracotta accent, after the Claude desktop app. */
+:root[data-theme="clay"] {
+  --night: #262624;
+  --shade: #1f1e1d;
+  --rule: #3d3d3a;
+  --wick: #faf9f5;
+  --page-text: #f0eee6;
+  --text-soft: #c2c0b6;
+  --text-faint: #9c9a92;
+  --mark: #73726c;
+  --lamp: #d97757;
+  --lamp-ink: #1f1e1d;
+  --lamp-hover: #e08a6d;
+  --rose: #f07c74;
+  --sage: #93b58c;
+  --chip: #30302e;
+  --lamp-rgb: 217 119 87;
+  --glow-rgb: 225 130 95;
+  --rose-rgb: 240 124 116;
+  --shadow-rgb: 0 0 0;
+  --selection: rgb(var(--lamp-rgb) / 0.28);
+}
+
+:root[data-theme="parchment"] {
+  --night: #f4ecdc;
+  --shade: #ebe1cd;
+  --rule: #d6c8ad;
+  --wick: #3a2f22;
+  --page-text: #2f261b;
+  --text-soft: #4b4134;
+  --text-faint: #635848;
+  --mark: #a59478;
+  --lamp: #824d16;
+  --lamp-ink: #fff8ec;
+  --lamp-hover: #714210;
+  --rose: #973d35;
+  --sage: #396341;
+  --chip: #e0d4bc;
+  --lamp-rgb: 130 77 22;
+  --glow-rgb: 255 210 140;
+  --rose-rgb: 151 61 53;
+  --tint-rgb: 60 40 10;
+  --shadow-rgb: 70 50 20;
+  --selection: rgb(var(--lamp-rgb) / 0.2);
+  color-scheme: light;
+}
+/* Cream cards need an edge against a light room. */
+:root[data-theme="parchment"] .card {
+  --card-paper: #fffaf0;
+}
+:root[data-theme="parchment"] .card,
+:root[data-theme="github-light"] .card {
+  box-shadow: 0 0 0 1px var(--rule), 0 6px 14px rgb(var(--shadow-rgb) / 0.12);
+}
+
+.theme-picker {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-soft);
+  padding: 0.45rem 0.9rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.theme-picker:not(.grammar-picker) {
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 1.15rem center, right 0.85rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  padding-right: 1.95rem;
+}
+.theme-picker:hover {
+  color: var(--wick);
+  border-color: var(--rule);
+}
+.grammar-picker.is-on {
+  color: var(--lamp);
+  border-color: var(--lamp);
+}
+.theme-picker option {
+  background: var(--night);
+  color: var(--wick);
+}

@@ -1,0 +1,5 @@
+/* The open More menu belongs above the side panels (History, Check, story
+   guide peeks); otherwise they cover it and its items can't be clicked. */
+.desk-bar:has(.desk-more[open]) {
+  z-index: 30;
+}

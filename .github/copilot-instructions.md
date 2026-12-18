@@ -75,8 +75,9 @@ an OAuth-capable MCP client at `http://127.0.0.1:8787/mcp`.
   follow `saveChapter` in `worker/handlers/chapters.ts`.
 - Daily words count only the author's own writing. Restores, moves, and AI edits (even accepted
   edits) add 0.
-- Styling uses tokens in `src/styles.css`. Add no new colours; every theme, including light
-  Parchment, must stay readable.
+- Styling uses tokens in `src/styles/base/tokens.css` and `src/styles/base/themes.css`. Add no new
+  colours; every theme, including light Parchment, must stay readable. `src/styles.css` imports the
+  files under `src/styles/` in cascade order; keep that order when moving or adding rules.
 - When an issue points to a design spec in `docs/design/`, follow it and do only the named step. If
   the spec conflicts with the code, say so in the PR description rather than redesigning.
 
