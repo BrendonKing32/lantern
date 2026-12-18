@@ -417,6 +417,15 @@ app and private API protected.
   a name with no entry are dotted. Click a link to see the entry beside the page, or add it.
   Each entry lists the chapters that mention it, linked or not. Exports show links as plain
   text (`[[Mara|her]]` becomes "her"); the Markdown export keeps them as written.
+  In a novel that belongs to a series, links also reach the series' own Story Guide: Lantern
+  looks for the name among the novel's entries first, then the series'. A novel entry with the
+  same name as a series entry hides it in that novel, on purpose, and neither entry changes.
+  Links to a series entry have a dashed underline, `[[` suggestions mark them **series**, and the
+  link peek says which series the entry comes from. The **Story Guide** view lists the series'
+  entries under **From the series**, read-only, and says which of their names this novel's own
+  entries hide; **Edit in the series guide** opens one where it can be changed. When a novel moves
+  to another series or out of one, its links reach the new guide the next time it opens; its text
+  never changes.
   **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
   (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
   1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file
@@ -667,5 +676,12 @@ app and private API protected.
   its novels stay on the shelf. An archived novel keeps its place in its series and says so in
   **Archived**; a deleted novel comes back to its old place when restored. Changing a series
   needs a connection; offline the shelf still shows your series and says so if you try.
+  **Story Guide** beside a series' name opens the series' own guide: characters, places, things
+  and notes shared by every novel in it, with the same names, other names and notes as a novel's
+  entries. Each name and other name can be used once per series guide; if one is taken, Lantern
+  names the entry using it so you can choose another or add to that entry. Series entries are
+  private: they're never in exports, review links, checks or word counts, and removing the series
+  deletes them. Like a novel's guide, a series guide can be read offline once opened, but
+  changing it needs a connection.
 - **Backups:** the last line on the shelf says when Lantern last made a complete backup. If
   two days pass without one, the line is outlined and says what went wrong and where to look.

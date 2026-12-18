@@ -34,7 +34,7 @@ import {
   type VoiceSettings,
 } from "../readAloudSettings";
 import { ReadAloudPlayer } from "./ReadAloudPlayer";
-import type { BibleEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
+import type { GuideEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
 
 export type SaveState =
@@ -65,8 +65,8 @@ interface Props {
   onOpenNotes: () => void;
   onCloseNotes: () => void;
   offline: boolean;
-  /** Story guide entries, for [[links]]. */
-  entries: BibleEntry[];
+  /** Story guide entries links can reach: the novel's own, then its series' (marked by series_id). */
+  entries: GuideEntry[];
   onOpenLink: (name: string) => void;
   /** This chapter's scene-label snapshot, or null until it loads. */
   labelSnapshot: LabelSnapshot | null;

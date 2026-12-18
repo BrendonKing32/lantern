@@ -1,4 +1,4 @@
-import type { Attachment, BibleEntry, BibleKind, BookCheckEvent, CaptureKind, Dialect, LetterKind, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, SeriesEntry, BookCheckEvent, CaptureKind, Dialect, LetterKind, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
 
 /** What the writer chooses when recording a submission. */
 export interface SubmissionInput {
@@ -260,6 +260,14 @@ export const api = {
     request(array(schema.series), "PUT", `/api/series/${id}/books`, { project_ids: projectIds }),
   setProjectSeries: (projectId: string, seriesId: string | null) =>
     request(array(schema.series), "PUT", `/api/projects/${projectId}/series`, { series_id: seriesId }),
+  /** The series guide a novel's [[links]] fall back to, for whichever series it's in now. */
+  novelSeriesGuide: (projectId: string) => request(schema.novelSeriesGuide, "GET", `/api/projects/${projectId}/series-guide`),
+  seriesEntries: (seriesId: string) => request(array(schema.seriesEntry), "GET", `/api/series/${seriesId}/entries`),
+  createSeriesEntry: (seriesId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
+    request(schema.seriesEntry, "POST", `/api/series/${seriesId}/entries`, entry),
+  updateSeriesEntry: (id: string, patch: Partial<Pick<SeriesEntry, "name" | "kind" | "aliases" | "body">>) =>
+    request(schema.seriesEntry, "PATCH", `/api/series-entries/${id}`, patch),
+  deleteSeriesEntry: (id: string) => request(schema.ok, "DELETE", `/api/series-entries/${id}`),
   deletedChapters: (projectId: string) =>
     request(array(schema.deletedChapter), "GET", `/api/projects/${projectId}/trash`),
   restoreChapter: (id: string) => request(schema.chapterMeta, "POST", `/api/chapters/${id}/restore`),

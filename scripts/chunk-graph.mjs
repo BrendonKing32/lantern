@@ -25,6 +25,7 @@ const WATCHED = {
   AnalyticsView: "src/components/AnalyticsView.tsx",
   BookStructure: "src/components/BookStructure.tsx",
   ThemeDesigner: "src/components/ThemeDesigner.tsx",
+  SeriesGuideView: "src/components/SeriesGuideView.tsx",
 };
 
 let files;

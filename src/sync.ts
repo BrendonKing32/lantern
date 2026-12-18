@@ -4,7 +4,7 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
 
@@ -67,6 +67,26 @@ export const loadBible = (projectId: string): Promise<Loaded<BibleEntry[]>> =>
     () => api.bible(projectId),
     (list) => cache.setBible(projectId, list),
     () => cache.bible(projectId),
+  );
+
+/** The series guide behind a novel's [[links]], kept on this device for offline reading. */
+export const loadNovelSeriesGuide = (projectId: string): Promise<Loaded<NovelSeriesGuide>> =>
+  withFallback(
+    () => api.novelSeriesGuide(projectId),
+    async (guide) => {
+      await cache.setNovelSeriesGuide(projectId, guide);
+      // The series guide page can then open offline at an entry a link points to.
+      if (guide.series) await cache.setSeriesEntries(guide.series.id, guide.entries);
+    },
+    () => cache.novelSeriesGuide(projectId),
+  );
+
+/** One series' Story Guide entries, for the series guide page, kept for offline reading. */
+export const loadSeriesEntries = (seriesId: string): Promise<Loaded<SeriesEntry[]>> =>
+  withFallback(
+    () => api.seriesEntries(seriesId),
+    (list) => cache.setSeriesEntries(seriesId, list),
+    () => cache.seriesEntries(seriesId),
   );
 
 export const loadScenes = (projectId: string): Promise<Loaded<SceneListing>> =>

@@ -1,6 +1,6 @@
 // [[Name]] and [[Name|shown text]] links from chapters to story bible entries.
 
-import type { BibleEntry } from "./types";
+import type { BibleEntry, GuideEntry, SeriesEntry } from "./types";
 
 /** Matches one link. Group 1 is the entry name, group 2 the optional shown text. */
 export const WIKILINK = /\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+?))?\]\]/g;
@@ -40,13 +40,36 @@ export const stripLinks = (text: string) => text.replace(WIKILINK, (_m, name: st
 export const linkKey = (name: string) => name.trim().toLowerCase();
 
 /** Every name and alias, lowercased, mapped to its entry. */
-export function entryIndex(entries: BibleEntry[]): Map<string, BibleEntry> {
-  const map = new Map<string, BibleEntry>();
+export function entryIndex<E extends { name: string; aliases: string[] }>(entries: E[]): Map<string, E> {
+  const map = new Map<string, E>();
   for (const e of entries) {
     map.set(linkKey(e.name), e);
     for (const a of e.aliases) if (!map.has(linkKey(a))) map.set(linkKey(a), e);
   }
   return map;
+}
+
+export const isSeriesEntry = (e: GuideEntry): e is SeriesEntry => "series_id" in e;
+
+/**
+ * What a [[link]] in a novel reaches: the novel's own entries first, then its series' guide for
+ * any name or alias the novel doesn't use. A novel entry therefore hides a series entry of the
+ * same name, on purpose; neither is changed.
+ */
+export function guideIndex(local: BibleEntry[], series: SeriesEntry[]): Map<string, GuideEntry> {
+  const map: Map<string, GuideEntry> = entryIndex<GuideEntry>(local);
+  for (const [key, e] of entryIndex(series)) if (!map.has(key)) map.set(key, e);
+  return map;
+}
+
+/** guideIndex for one mixed list, telling series entries apart by their series_id. */
+export const linkIndex = (entries: GuideEntry[]) =>
+  guideIndex(entries.filter((e): e is BibleEntry => !isSeriesEntry(e)), entries.filter(isSeriesEntry));
+
+/** Series entries no link can reach, because every name and alias they have is used by a novel entry. */
+export function hiddenSeriesEntries(local: BibleEntry[], series: SeriesEntry[]): Set<string> {
+  const index = guideIndex(local, series);
+  return new Set(series.filter((e) => ![e.name, ...e.aliases].some((n) => index.get(linkKey(n)) === e)).map((e) => e.id));
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
