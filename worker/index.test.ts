@@ -93,6 +93,7 @@ function fakeBucket(initial: Record<string, string> = {}) {
       const value = contents.get(key);
       return value === undefined ? null : { text: async () => value };
     },
+    head: async (key: string) => (contents.has(key) ? { key } : null),
     put: async (key: string, value: string) => {
       contents.set(key, value);
     },
