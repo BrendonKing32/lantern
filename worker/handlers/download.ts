@@ -39,6 +39,11 @@ const QUERIES = {
       created_at, updated_at
     FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS}))
     ORDER BY position`,
+  tasks: `SELECT id, project_id, title, notes, due_date, priority,
+      CASE WHEN chapter_id IN (${LIVE_CHAPTERS}) THEN chapter_id ELSE NULL END AS chapter_id,
+      CASE WHEN scene_id IN (SELECT id FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS}))) THEN scene_id ELSE NULL END AS scene_id,
+      completed_at, created_at, updated_at
+    FROM project_tasks WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
   notes: `SELECT id, project_id, chapter_id, quote, prefix, suffix, body, author, reader_name, resolved_at, created_at, updated_at
     FROM margin_notes WHERE chapter_id IN (${LIVE_CHAPTERS}) ORDER BY created_at, id`,
   attachments: `SELECT id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, position, created_at, updated_at
@@ -360,6 +365,7 @@ async function writeNovel(
     }),
     story_guide: entries.map((e) => ({ ...e, aliases: aliases(e.aliases), file: inDir(entryFiles.get(e.id)) })),
     scenes,
+    tasks: byProject(shelf.tasks, id),
     margin_notes: notes,
     letters: letters.map((l) => ({
       ...l, file: inDir(letterFiles.get(l.id)), content_length: letterLengths.get(l.id), text_missing: missingLetters.has(l.id),

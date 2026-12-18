@@ -161,7 +161,12 @@ describe("Download everything", () => {
           VALUES ('sent', 'l1', 2, 3, 'sent', '${ts}');
         UPDATE submissions SET query_snapshot_id = 'sent', milestone_id = 'lost', milestone_name = 'First draft', status = 'answered' WHERE id = 'sub1';
         INSERT INTO submissions (id, project_id, recipient_id, follows_id, sent_on, created_at, updated_at)
-          VALUES ('sub2', 'p', 'r1', 'sub1', '2026-11-25', '${ts}', '${ts}');`);
+          VALUES ('sub2', 'p', 'r1', 'sub1', '2026-11-25', '${ts}', '${ts}');
+        INSERT INTO project_tasks (id, project_id, title, notes, due_date, priority, chapter_id, created_at, updated_at)
+          VALUES ('t1', 'p', 'Revise', 'Keep the voice', '2027-01-02', 'high', 'c1', '${ts}', '${ts}');
+        INSERT INTO project_tasks (id, project_id, title, scene_id, completed_at, created_at, updated_at)
+          VALUES ('t2', 'p', 'Check scene', 's1', '${ts}', '${ts}', '${ts}'),
+                 ('t3', 'p', 'Check cut scene', 'sx', NULL, '${ts}', '${ts}');`);
       const manuscript = "\uFEFF  First.\r\n\r\n***\r\n\r\nLast.  \n\n";
       bucket.objects.set("projects/p/chapters/c1.md", manuscript);
       bucket.objects.set("projects/p/letters/l1.md", " \r\nDear Agent,\n\n");
@@ -182,6 +187,12 @@ describe("Download everything", () => {
       const scene = readRow("scenes", p);
       expect(scene).toMatchObject({ chapter_id: result.firstChapterId, in_text: 1, anchor_head: "It was a dark night.", characters: "Mara Vell, Captain", story_at: 1440 });
       expect(scene.id).not.toBe("s1");
+      const restoredTasks = db.raw.prepare("SELECT title, notes, due_date, priority, chapter_id, scene_id, completed_at FROM project_tasks WHERE project_id = ? ORDER BY title").all(p);
+      expect(restoredTasks).toEqual([
+        { title: "Check cut scene", notes: "", due_date: null, priority: "normal", chapter_id: null, scene_id: null, completed_at: null },
+        { title: "Check scene", notes: "", due_date: null, priority: "normal", chapter_id: null, scene_id: scene.id, completed_at: ts },
+        { title: "Revise", notes: "Keep the voice", due_date: "2027-01-02", priority: "high", chapter_id: result.firstChapterId, scene_id: null, completed_at: null },
+      ]);
       expect(db.raw.prepare("SELECT chapter_id FROM scenes WHERE project_id = ? AND title = 'Someday'").get(p)).toEqual({ chapter_id: null });
       const note = db.raw.prepare("SELECT * FROM margin_notes WHERE project_id = ?").get(p);
       expect(note).toMatchObject({ chapter_id: result.firstChapterId, quote: "dark night", body: "Too plain?", author: "reader", reader_name: "An editor", share_id: null, resolved_at: ts });

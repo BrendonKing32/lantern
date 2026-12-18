@@ -103,6 +103,7 @@ export const restoreNovel: Handler = async (req, env) => {
   }
   for (const e of b.story_guide) insert("bible_entries", { ...e, ...owned("bible_entries", e), aliases: JSON.stringify(e.aliases) });
   for (const s of b.scenes) insert("scenes", { ...s, ...owned("scenes", s), chapter_id: ref("chapters", s.chapter_id) });
+  for (const t of b.tasks) insert("project_tasks", { ...t, ...owned("project_tasks", t), chapter_id: ref("chapters", t.chapter_id), scene_id: ref("scenes", t.scene_id) });
   for (const n of b.margin_notes) insert("margin_notes", { ...n, ...owned("margin_notes", n), chapter_id: mapped("chapters", n.chapter_id) });
   const liveLetters = new Set(b.letters.map((l) => l.id));
   for (const l of b.letters) {

@@ -22,6 +22,7 @@ import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
 import { RevisionPass } from "./RevisionPass";
+import { TasksView } from "./TasksView";
 import { AnalyticsView, SubmissionsView, TimelineView } from "../deferredViews";
 import { DeferredBoundary } from "../deferred";
 import { LinkPeek } from "./LinkPeek";
@@ -1414,7 +1415,10 @@ export function ProjectView({ projectId, chapterId, open, find }: Props) {
 
         {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
         <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
-        {view === "submissions" ? (
+        {view === "tasks" ? (
+          <TasksView projectId={projectId} chapters={chapters} scenes={scenes} scenesError={scenesError} offline={offline || disconnected}
+            onOpenChapter={openFromBoard} onOpenScene={(id) => { setSelectedScene(id); setView("scenes"); }} />
+        ) : view === "submissions" ? (
           <DeferredBoundary name="Submissions" loading="Opening Submissions…" leave={backToWrite}>
           <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected}
             onOverdue={setOverdueCount}

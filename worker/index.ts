@@ -31,6 +31,7 @@ import {
 import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/acts";
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
 import { createCapture } from "./handlers/captures";
+import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
 import { addReply, createSubmission, deleteReply, deleteSubmission, listSubmissions, submissionsDue, updateSubmission } from "./handlers/submissions";
 import { copyRecipients, createRecipient, deleteRecipient, listRecipients, reorderRecipients, updateRecipient } from "./handlers/recipients";
@@ -147,6 +148,10 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/bible/:id", updateEntry],
   ["DELETE", "/api/bible/:id", deleteEntry],
   ["POST", "/api/projects/:id/captures", createCapture],
+  ["GET", "/api/projects/:id/tasks", listTasks],
+  ["POST", "/api/projects/:id/tasks", createTask],
+  ["PATCH", "/api/tasks/:id", updateTask],
+  ["DELETE", "/api/tasks/:id", deleteTask],
   ["GET", "/api/projects/:id/recipients", listRecipients],
   ["POST", "/api/projects/:id/recipients", createRecipient],
   ["PUT", "/api/projects/:id/recipients/order", reorderRecipients],

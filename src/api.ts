@@ -1,4 +1,4 @@
-import type { Attachment, BibleEntry, BibleKind, SeriesEntry, BookCheckEvent, CaptureKind, Dialect, LetterKind, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
+import type { Attachment, BibleEntry, BibleKind, SeriesEntry, BookCheckEvent, CaptureKind, Dialect, LetterKind, ProjectTaskInput, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
 
 /** What the writer chooses when recording a submission. */
 export interface SubmissionInput {
@@ -103,6 +103,10 @@ async function requestVoid(method: string, path: string, body: unknown, opts: { 
 }
 
 export const api = {
+  tasks: (projectId: string) => request(array(schema.projectTask), "GET", `/api/projects/${projectId}/tasks`),
+  createTask: (projectId: string, input: ProjectTaskInput) => request(schema.projectTask, "POST", `/api/projects/${projectId}/tasks`, input),
+  updateTask: (id: string, input: Partial<ProjectTaskInput> & { completed?: boolean }) => request(schema.projectTask, "PATCH", `/api/tasks/${id}`, input),
+  deleteTask: (id: string) => request(schema.ok, "DELETE", `/api/tasks/${id}`),
   lockStatus: () => request(schema.lockStatus, "GET", "/api/lock"),
   unlock: (passcode: string) => request(schema.lockStatus, "POST", "/api/lock/unlock", { passcode }),
   lockNow: (keepalive = false) => request(schema.lockStatus, "POST", "/api/lock/lock", {}, { keepalive }),

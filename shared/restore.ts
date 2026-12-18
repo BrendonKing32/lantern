@@ -74,6 +74,11 @@ export const novelBackupSchema = z.object({
     story_time: text, story_duration: text, story_kind: z.enum(["date", "day"]).nullable(),
     story_at: int.nullable(), story_precision: z.enum(["day", "part", "minute"]).nullable(), story_minutes: int.nullable(),
   })),
+  tasks: list(z.object({
+    ...row, title: z.string().min(1).max(200), notes: z.string().max(4000),
+    due_date: z.string().nullable(), priority: z.enum(["low", "normal", "high"]),
+    chapter_id: id.nullable(), scene_id: id.nullable(), completed_at: date.nullable(),
+  }).refine((t) => !(t.chapter_id && t.scene_id), "A task can link to a chapter or scene, not both.")).default([]),
   margin_notes: list(z.object({
     ...row, chapter_id: id, quote: text, prefix: text, suffix: text, body: text,
     author: z.enum(["writer", "claude", "reader"]), reader_name: text, resolved_at: date.nullable(),
@@ -128,6 +133,8 @@ export function checkBackupReferences(b: NovelBackup): void {
   };
   b.chapters.forEach((c) => ref(c.act_id, acts));
   b.scenes.forEach((s) => ref(s.chapter_id, chapters));
+  ids(b.tasks);
+  b.tasks.forEach((t) => { ref(t.chapter_id, chapters); ref(t.scene_id, scenes); });
   b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
   b.attachments.forEach((a) => { ref(a.entry_id, entries); ref(a.scene_id, scenes); });
   const cover = b.publication?.cover_id;
