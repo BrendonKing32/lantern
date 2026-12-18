@@ -24,6 +24,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser smoke tests
         run: npm run test:e2e
+      - name: Service worker browser tests (production build)
+        run: npm run test:e2e:sw
       - name: Typecheck app and Worker
         run: npm run typecheck
       - name: Build

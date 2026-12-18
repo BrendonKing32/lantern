@@ -1,7 +1,8 @@
 // Helpers for the browser tests that run against the real Worker (scripts/e2e-api.mjs).
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
-export const API = "http://127.0.0.1:8788";
+// playwright.sw.config.ts points the tests at its own Worker.
+export const API = process.env.LANTERN_E2E_API ?? "http://127.0.0.1:8788";
 
 export interface Chapter {
   projectId: string;
