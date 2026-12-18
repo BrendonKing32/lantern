@@ -1,0 +1,46 @@
+/* Side panels (History, links, Check) sit below the top bar on wide screens,
+   so its buttons stay usable while a panel is open. */
+@media (min-width: 801px) {
+  .history {
+    top: 3.9rem;
+    border-top: 1px solid var(--rule);
+    border-top-left-radius: 12px;
+  }
+}
+
+/* The AI draft side by side with the chapter. The pane lays out as nothing until then,
+   so the page sits in the desk as it always does. */
+.chapter-pane {
+  display: contents;
+}
+.draft-split-toggle {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8125rem;
+}
+@media (min-width: 1025px) {
+  .chapter-pane.is-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    flex: 1;
+  }
+  /* The chapter scrolls with the desk as usual; the draft stays in view beside it
+     and scrolls on its own, between the desk bar and the word count. */
+  .history.draft-split {
+    position: sticky;
+    top: var(--split-top, 3.9rem);
+    width: auto;
+    height: var(--split-height, calc(100dvh - 3.9rem - 2.75rem));
+    border-top: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: rgb(var(--tint-rgb) / 0.02);
+    animation-name: fade-in;
+  }
+  .draft-split .history-preview {
+    padding: 1.25rem clamp(1.5rem, 6%, 3rem);
+  }
+  .draft-split .history-text {
+    font-size: var(--prose-size);
+  }
+}

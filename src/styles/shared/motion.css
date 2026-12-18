@@ -1,0 +1,61 @@
+/* ---------- movement: views, panels and dialogs arriving ---------- */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+/* The slot under the desk bar that holds Write, Scenes, Story Guide and the rest.
+   It is keyed by view, so it remounts (and settles in) only when the view changes,
+   never when you move between chapters. It lays out like the desk did before it. */
+.view-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+/* The stage itself doesn't move: a transform there would pin the side panels
+   (position: fixed) to it instead of the window while it settles. */
+.view-stage > :not(.history) {
+  animation: view-in var(--dur-view) var(--ease-out) backwards;
+}
+
+/* History, notes, the check, peeks and the AI draft slide in over the page. */
+.history {
+  animation: panel-in var(--dur-panel) var(--ease-out) backwards;
+}
+
+dialog[open] {
+  animation: dialog-in var(--dur-view) var(--ease-out) backwards;
+}
+/* A full-screen dialog just fades: scaling it would show its edges. */
+.milestone-comparison[open] {
+  animation-name: fade-in;
+}
+/* Literal values: older browsers don't pass custom properties to ::backdrop. */
+dialog[open]::backdrop {
+  animation: fade-in 200ms ease-out backwards;
+}
+
+.scrim {
+  display: none;
+}

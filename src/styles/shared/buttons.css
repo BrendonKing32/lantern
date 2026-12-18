@@ -1,0 +1,75 @@
+/* ---------- buttons ---------- */
+
+.btn {
+  border: 1px solid var(--rule);
+  background: transparent;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.btn:hover {
+  border-color: var(--text-faint);
+}
+.btn-lamp {
+  background: var(--lamp);
+  border-color: var(--lamp);
+  color: var(--lamp-ink);
+}
+.btn-lamp:hover {
+  background: var(--lamp-hover);
+  border-color: var(--lamp-hover);
+}
+.btn-lamp:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.btn-quiet {
+  border-color: transparent;
+  color: var(--text-soft);
+}
+.btn-quiet:hover {
+  color: var(--wick);
+  border-color: var(--rule);
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.icon-btn:hover {
+  color: var(--wick);
+  background: rgb(var(--tint-rgb) / 0.06);
+}
+.icon-btn svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lantern-mark {
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.2em;
+}
+.lantern-flame {
+  fill: var(--lamp);
+  stroke: none;
+  opacity: calc(0.5 + var(--glow) * 0.5);
+}
