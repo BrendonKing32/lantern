@@ -2,7 +2,7 @@
 // Handlers live in ./handlers, one module per feature area.
 import { AiError } from "./ai";
 import { getPublication, savePublication } from "./handlers/publication";
-import { authorize } from "./auth";
+import { accessIdentity } from "./auth";
 import { runScheduledBackup } from "./backups";
 import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
 import { downloadEverything } from "./handlers/download";
@@ -94,6 +94,11 @@ export type { Env } from "./env";
 
 // Everything else behind Access is refused while this device is locked.
 const openWhileLocked = new Set(["GET /api/lock", "POST /api/lock/unlock", "POST /api/lock/lock"]);
+
+// The backup restore script signs in with an Access service token, which can never hold an
+// unlocked session. It may reach these three routes, and only these, while Lantern is locked;
+// a browser can't, and the token gets no session. See docs/design/restore-while-locked.md.
+const restoreWhileLocked = new Set<Handler>([backupStatus, getBackup, restoreBackupFiles]);
 
 const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/lock", getLock],
@@ -281,11 +286,12 @@ export default {
     try {
       const publicMatch = matchRoute(compiledPublic, req, url.pathname);
       if (publicMatch) return await publicMatch.route.handler(req, env, publicMatch.params);
-      const email = await authorize(req, env);
+      const identity = await accessIdentity(req, env);
       const match = matchRoute(compiled, req, url.pathname);
       if (match) {
-        if (!openWhileLocked.has(`${req.method} ${url.pathname}`)) await requireUnlocked(req, env);
-        return await match.route.handler(req, env, match.params, email);
+        const restoring = identity.serviceToken && restoreWhileLocked.has(match.route.handler);
+        if (!restoring && !openWhileLocked.has(`${req.method} ${url.pathname}`)) await requireUnlocked(req, env);
+        return await match.route.handler(req, env, match.params, identity.email);
       }
       return json({ error: "Not found" }, 404);
     } catch (e) {

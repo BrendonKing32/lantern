@@ -97,9 +97,11 @@ The script has to get past Cloudflare Access, which needs a service token:
    `$env:LANTERN_ACCESS_CLIENT_ID = "<client-id>"` (and the same for the
    secret), then run the `node` line.
 
-While a lock passcode is set, the Worker refuses the script, because it has no
-unlocked session. Remove the passcode first (see **Lock** in
-[Using it](../README.md#using-it)) and set it again afterwards.
+The script works while Lantern is locked, so keep your passcode. The Worker
+lets the service token reach only the backup routes the script uses; it can't
+read your writing or unlock Lantern, and your passcode and unlocked devices stay
+as they are. (Locally there's no service token, so practise without a
+passcode set.)
 
 Leave out `--backup` to use the last complete backup shown on the shelf. It
 shows what the backup holds and asks you to type the backup id before it

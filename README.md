@@ -284,7 +284,9 @@ app and private API protected.
   `npx wrangler d1 execute lantern-db --remote --command "DELETE FROM lock_settings"`, or run
   `DELETE FROM lock_settings` in the **lantern-db** console under **D1** in the Cloudflare dashboard.
   The lock doesn't cover the Claude connector, which has its own sign-in, or the copies kept on this
-  device for offline use, which someone with developer tools could still read.
+  device for offline use, which someone with developer tools could still read. Restoring the
+  nightly backup works while Lantern is locked, without removing the passcode; see
+  [Backups and restores](docs/backups.md).
 - **Milestones:** use **More → Milestones** to save a named copy of every chapter, with an
   optional note. Lantern saves your unsaved writing first; this needs a connection. Rename or
   delete milestones there without changing your chapters. The novel sidebar shows how many words
