@@ -131,6 +131,43 @@ export interface SeriesSearchPage {
   next_cursor: string | null;
 }
 
+/** A series entry's name that a novel's own entry also uses, so links there reach that entry. */
+export interface HiddenName {
+  name: string;
+  /** The novel entry it links to there. */
+  by: string;
+}
+
+/** One chapter that mentions a series entry. The novel is in the page's `books`. */
+export interface SeriesEntryMention {
+  project_id: string;
+  chapter_id: string;
+  chapter_title: string;
+  /** The chapter's number in its own novel, from 1. */
+  chapter: number;
+  /** [[Links]] to the entry by a name it still has in that novel. */
+  links: number;
+  /** Those names in running text, outside any link. */
+  plain: number;
+}
+
+/** One page of a series entry's **Mentioned in**, from saved chapter text, in book and reading order. */
+export interface SeriesEntryMentions {
+  /** The novels looked through, in book order. */
+  books: SeriesBook[];
+  /** Archived novels in the series that were left out. */
+  archived_left_out: number;
+  /** Chapters to read: those of the novels where at least one of the entry's names is its own. */
+  chapters: number;
+  /** Chapters read so far, counting earlier pages. */
+  searched: number;
+  /** Novels whose own entries use some of the entry's names; those names aren't counted there. */
+  hidden: { project_id: string; names: HiddenName[] }[];
+  mentions: SeriesEntryMention[];
+  /** Pass back as `cursor` for the next page; null when the list reached the end. */
+  next_cursor: string | null;
+}
+
 /** A scene card as the series timeline sees it. */
 export interface SeriesTimelineScene {
   id: string;

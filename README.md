@@ -704,6 +704,13 @@ app and private API protected.
   private: they're never in exports, review links, checks or word counts, and removing the series
   deletes them. Like a novel's guide, a series guide can be read offline once opened, but
   changing it needs a connection.
+  Under a series entry's notes, **Mentioned in** lists the chapters across the series' novels
+  that mention it, linked or not, grouped by book, as "2 links, 1 unlinked"; open one to go to that
+  chapter in its novel. It counts saved chapters only, not changes still on this device, and leaves
+  archived novels out unless you tick **Include archived novels**. In a novel whose own entry uses
+  one of the series entry's names, `[[that name]]` reaches the novel's entry, so that name isn't
+  counted there and the list says so. Chapters come 50 at a time, with **Show more chapters** for
+  the rest. Finding mentions needs a connection.
   **Search series** beside a series' name finds a literal word or phrase in the saved chapters of
   every novel in it, in book order. Results are grouped by novel and name each chapter; open one
   to go to that chapter in its novel with the passage selected, and use Back to return to the

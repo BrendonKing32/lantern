@@ -135,6 +135,72 @@ export interface StaleCursorText {
   resaved: (title: string, index: number) => string;
 }
 
+/** One chapter as the paged reading loop hands it over, with its saved text. */
+export interface ChapterRead {
+  chapter: ChapterMeta;
+  number: number;
+  /** Its place in the list being read. */
+  index: number;
+  content: string;
+  textVersion: number;
+}
+
+export interface ChapterPage {
+  /** The list index the page stopped at: the chapter `visit` stopped inside, or the next one to read. */
+  index: number;
+  /** Whether `visit` asked to stop inside the chapter at `index`. */
+  stoppedInside: boolean;
+  stoppedBecause: "match_limit" | "chapter_limit" | "byte_limit" | null;
+  chaptersScanned: number;
+  bytesScanned: number;
+}
+
+/**
+ * The paged reading loop under search and series mentions: read the saved text of `list`'s
+ * chapters in order from `start`, handing each to `visit`. A page stops before a chapter once
+ * `full()` says so, or after `SEARCH_CHAPTER_LIMIT` chapters or `SEARCH_BYTE_LIMIT` bytes, always
+ * reading at least one; `visit` returns true to stop inside the chapter it was given. When
+ * continuing a cursor, `startId` is the id the cursor expects at `start`; any other gives 409.
+ */
+export async function readChapterPage(
+  env: Env,
+  list: { chapter: ChapterMeta; number: number }[],
+  { start, startId, reordered, full, visit }: {
+    start: number;
+    startId?: string;
+    reordered: string;
+    full: () => boolean;
+    visit: (read: ChapterRead) => boolean;
+  },
+): Promise<ChapterPage> {
+  if (startId !== undefined && list[start]?.chapter.id !== startId) throw new HttpError(409, reordered);
+  let bytesScanned = 0;
+  let chaptersScanned = 0;
+  let stoppedBecause: ChapterPage["stoppedBecause"] = null;
+  let index = start;
+  for (; index < list.length; index++) {
+    const { chapter, number } = list[index];
+    if (full()) { stoppedBecause = "match_limit"; break; }
+    if (chaptersScanned >= SEARCH_CHAPTER_LIMIT) { stoppedBecause = "chapter_limit"; break; }
+    const object = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
+    const textVersion = chapterTextVersion(object, chapter.version) ?? chapter.version;
+    const estimatedBytes = object?.size ?? 0;
+    if (chaptersScanned > 0 &&
+        (bytesScanned >= SEARCH_BYTE_LIMIT ||
+          (estimatedBytes > 0 && bytesScanned + estimatedBytes > SEARCH_BYTE_LIMIT))) {
+      stoppedBecause = "byte_limit";
+      break;
+    }
+    const content = object ? await object.text() : "";
+    const contentBytes = estimatedBytes || new TextEncoder().encode(content).length;
+    const stop = visit({ chapter, number, index, content, textVersion });
+    bytesScanned += contentBytes;
+    chaptersScanned++;
+    if (stop) return { index, stoppedInside: true, stoppedBecause: "match_limit", chaptersScanned, bytesScanned };
+  }
+  return { index, stoppedInside: false, stoppedBecause, chaptersScanned, bytesScanned };
+}
+
 /**
  * Read one page of a search through `list`, from chapter `start` (or from `from`, a cursor this
  * search returned). A page stops after the match, chapter or byte limit, always reading at least
@@ -152,46 +218,32 @@ export async function searchPage(
     stale: StaleCursorText;
   },
 ): Promise<SearchPage> {
-  if (from && list[start]?.chapter.id !== from.id) throw new HttpError(409, stale.reordered);
   const matches: LineMatch[] = [];
   let total = 0;
-  let bytesScanned = 0;
-  let chaptersScanned = 0;
   let skip = from?.s ?? 0;
   let next: SearchCursor | null = null;
-  let stoppedBecause: SearchPage["stoppedBecause"] = null;
-  let index = start;
-  for (; index < list.length; index++) {
-    const { chapter, number } = list[index];
-    if (matches.length >= SEARCH_LIMIT) { stoppedBecause = "match_limit"; break; }
-    if (chaptersScanned >= SEARCH_CHAPTER_LIMIT) { stoppedBecause = "chapter_limit"; break; }
-    const object = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
-    const textVersion = chapterTextVersion(object, chapter.version) ?? chapter.version;
-    if (from && index === start && from.v !== undefined && from.v !== textVersion) {
-      throw new HttpError(409, stale.resaved(chapter.title, start));
-    }
-    const estimatedBytes = object?.size ?? 0;
-    if (chaptersScanned > 0 &&
-        (bytesScanned >= SEARCH_BYTE_LIMIT ||
-          (estimatedBytes > 0 && bytesScanned + estimatedBytes > SEARCH_BYTE_LIMIT))) {
-      stoppedBecause = "byte_limit";
-      break;
-    }
-    const content = object ? await object.text() : "";
-    const contentBytes = estimatedBytes || new TextEncoder().encode(content).length;
-    const result = lineMatches([{ chapter, number, content }], query, matchCase, SEARCH_LIMIT - matches.length, skip);
-    total += result.total;
-    matches.push(...result.matches);
-    bytesScanned += contentBytes;
-    chaptersScanned++;
-    if (result.matches.length < result.total) {
-      // The match limit fell inside this chapter: continue from the next match in this same text.
-      next = { q: searchId, c: index, id: chapter.id, v: textVersion, s: skip + result.matches.length };
-      stoppedBecause = "match_limit";
-      break;
-    }
-    skip = 0;
-  }
-  if (!next && index < list.length) next = { q: searchId, c: index, id: list[index].chapter.id, s: 0 };
+  const page = await readChapterPage(env, list, {
+    start,
+    startId: from?.id,
+    reordered: stale.reordered,
+    full: () => matches.length >= SEARCH_LIMIT,
+    visit: ({ chapter, number, index, content, textVersion }) => {
+      if (from && index === start && from.v !== undefined && from.v !== textVersion) {
+        throw new HttpError(409, stale.resaved(chapter.title, start));
+      }
+      const result = lineMatches([{ chapter, number, content }], query, matchCase, SEARCH_LIMIT - matches.length, skip);
+      total += result.total;
+      matches.push(...result.matches);
+      if (result.matches.length < result.total) {
+        // The match limit fell inside this chapter: continue from the next match in this same text.
+        next = { q: searchId, c: index, id: chapter.id, v: textVersion, s: skip + result.matches.length };
+        return true;
+      }
+      skip = 0;
+      return false;
+    },
+  });
+  if (!next && page.index < list.length) next = { q: searchId, c: page.index, id: list[page.index].chapter.id, s: 0 };
+  const { stoppedBecause, chaptersScanned, bytesScanned } = page;
   return { matches, total, next, stoppedBecause: next ? stoppedBecause : null, chaptersScanned, bytesScanned };
 }

@@ -5,6 +5,7 @@ import { linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS, type BibleKind, type Series, type SeriesEntry } from "../../shared/types";
 import type { SeriesGuideRoute } from "../router";
 import { EntryEditor, EntryGroups, KIND_ONE } from "./BibleView";
+import { SeriesEntryMentions } from "./SeriesEntryMentions";
 import { SeriesNav } from "./SeriesNav";
 
 // A series' own Story Guide: the one place its entries are created, edited and deleted.
@@ -184,6 +185,7 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
                     setEntries((list) => list.filter((x) => x.id !== selected.id));
                     setSelectedId(null);
                   }}
+                  extras={<SeriesEntryMentions entry={selected} offline={offline} />}
                 />
               ) : (
                 <p className="bible-empty">

@@ -16,6 +16,7 @@ import {
   type NovelSeriesGuide,
   type SeriesEntry,
   type SeriesSearchPage,
+  type SeriesEntryMentions,
   type SeriesTimeline,
   type LockStatus,
   type BibleEntryDraft,
@@ -225,6 +226,23 @@ export const seriesSearchPage: Check<SeriesSearchPage> = object({
     line: number,
     excerpt: string,
     quote: string,
+  })),
+  next_cursor: nullable(string),
+});
+
+export const seriesEntryMentions: Check<SeriesEntryMentions> = object({
+  books: array(seriesBook),
+  archived_left_out: number,
+  chapters: number,
+  searched: number,
+  hidden: array(object({ project_id: string, names: array(object({ name: string, by: string })) })),
+  mentions: array(object({
+    project_id: string,
+    chapter_id: string,
+    chapter_title: string,
+    chapter: number,
+    links: number,
+    plain: number,
   })),
   next_cursor: nullable(string),
 });

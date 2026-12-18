@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, describeError } from "../api";
 import { chapterText } from "../sync";
-import { findLinks, guideIndex, linkKey, stripLinks } from "../../shared/wikilinks";
+import { guideIndex, linkKey } from "../../shared/wikilinks";
+import { mentionCounter, mentionSummary, type MentionCount } from "../../shared/mentions";
 import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta, type GuideEntry, type NovelSeriesGuide, type SeriesEntry } from "../../shared/types";
 import { attachmentCounts, deleteConfirm, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
@@ -530,12 +531,8 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
   );
 }
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-interface Mention {
+interface Mention extends MentionCount {
   chapter: ChapterMeta;
-  links: number;
-  plain: number;
 }
 
 /** Chapters that link to the entry, and those that name it without a link. */
@@ -548,8 +545,7 @@ function Mentions({ entry, chapters, onOpenChapter }: { entry: BibleEntry; chapt
   useEffect(() => {
     let live = true;
     setFound(null);
-    const wanted = new Set(names.map(linkKey));
-    const plainRe = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...names].sort((a, b) => b.length - a.length).map(escapeRe).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+    const count = mentionCounter(names);
     void (async () => {
       const out: Mention[] = [];
       let unavailable = 0;
@@ -559,10 +555,7 @@ function Mentions({ entry, chapters, onOpenChapter }: { entry: BibleEntry; chapt
           unavailable++;
           continue;
         }
-        const links = findLinks(text).filter((l) => wanted.has(linkKey(l.name))).length;
-        // Plain mentions: the name in running text, outside any [[link]].
-        const prose = stripLinks(text.replace(/\[\[[^[\]\n]*\]\]/g, " "));
-        const plain = prose.match(plainRe)?.length ?? 0;
+        const { links, plain } = count(text);
         if (links || plain) out.push({ chapter: c, links, plain });
       }
       if (live) {
@@ -587,14 +580,7 @@ function Mentions({ entry, chapters, onOpenChapter }: { entry: BibleEntry; chapt
             <li key={m.chapter.id}>
               <button className="mention" onClick={() => onOpenChapter(m.chapter.id)}>
                 <span className="mention-title">{m.chapter.title}</span>
-                <span className="mention-count">
-                  {[
-                    m.links ? `${m.links} ${m.links === 1 ? "link" : "links"}` : "",
-                    m.plain ? `${m.plain} unlinked` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                </span>
+                <span className="mention-count">{mentionSummary(m)}</span>
               </button>
             </li>
           ))}

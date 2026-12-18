@@ -280,6 +280,14 @@ export const api = {
     if (search.cursor) query.set("cursor", search.cursor);
     return request(schema.seriesSearchPage, "GET", `/api/series/${seriesId}/search?${query}`);
   },
+  /** One page of the chapters across a series' novels that mention a series entry. */
+  seriesEntryMentions: (entryId: string, page: { archived?: boolean; cursor?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (page.archived) query.set("archived", "1");
+    if (page.cursor) query.set("cursor", page.cursor);
+    const text = query.toString();
+    return request(schema.seriesEntryMentions, "GET", `/api/series-entries/${entryId}/mentions${text ? `?${text}` : ""}`);
+  },
   seriesTimeline: (seriesId: string, archived = false) =>
     request(schema.seriesTimeline, "GET", `/api/series/${seriesId}/timeline${archived ? "?archived=1" : ""}`),
   deletedChapters: (projectId: string) =>

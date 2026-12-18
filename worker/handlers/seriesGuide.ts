@@ -31,7 +31,7 @@ async function entriesOf(env: Env, seriesId: string): Promise<SeriesEntry[]> {
   return results.map(toEntry);
 }
 
-async function requireSeriesEntry(env: Env, id: string): Promise<SeriesEntry> {
+export async function requireSeriesEntry(env: Env, id: string): Promise<SeriesEntry> {
   const row = await env.DB.prepare(
     `SELECT ${SERIES_ENTRY_COLS} FROM series_entries
       WHERE id = ? AND deleted_at IS NULL AND series_id IN (SELECT id FROM series)`,
