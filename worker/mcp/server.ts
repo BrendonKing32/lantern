@@ -13,7 +13,8 @@ export const WRITE_SCOPE = "lantern:write";
 
 const ABOUT = `Lantern is the author's novel-writing app. Each novel has chapters of markdown text, \
 chapter synopses, scene cards, and a story guide of characters, places, things and notes. \
-In chapter text, [[Name]] and [[Name|shown words]] link to story guide entries; \
+In chapter text, [[Name]] and [[Name|shown words]] link to story guide entries: the novel's own entry first, \
+then, for a novel in a series, the series' shared guide, which is read-only through this connection; \
 ***, --- or a lone # on its own line marks a scene break. Scene cards can be tied to passages between breaks. \
 Start with list_novels, then get_outline for chapter ids.`;
 

@@ -16,9 +16,11 @@ import { countWords } from "../../shared/wordcount";
 import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
+import { linkKey } from "../../shared/wikilinks";
 import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftBaseKey, claudeDraftVersionKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { createEntry, updateEntry } from "../handlers/bible";
+import { seriesGuideOf, seriesOfEntry } from "../handlers/seriesGuide";
 import { logClaudeChange } from "../handlers/claudeChanges";
 import { updateChapter } from "../handlers/chapters";
 import { commitDraftVersion, draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
@@ -511,8 +513,9 @@ export function registerWriteTools(server: McpServer, env: Env) {
     {
       title: "Add a story guide entry",
       description:
-        "Add a character, place, thing or note to the story guide. Names and other names must not already " +
-        "be used by another entry. Chapters can then link to it with [[Name]].",
+        "Add a character, place, thing or note to the novel's own story guide. Names and other names must not already " +
+        "be used by another of the novel's entries. Chapters can then link to it with [[Name]]. It never goes into a " +
+        "series' guide; a novel entry that shares a name with a series entry hides that series entry from this novel's links.",
       inputSchema: {
         novel_id: z.string(),
         kind: z.enum(BIBLE_KINDS as [string, ...string[]]),
@@ -531,7 +534,15 @@ export function registerWriteTools(server: McpServer, env: Env) {
           chapter_id: null, summary: `Added “${e.name}” to the story guide`,
           detail: listed([e.kind, ...(e.aliases.length ? [`also ${e.aliases.join(", ")}`] : [])]),
         });
-        return data({ id: e.id, kind: e.kind, name: e.name, aliases: e.aliases });
+        const { series, entries } = await seriesGuideOf(env, e.project_id);
+        const names = new Set([e.name, ...e.aliases].map(linkKey));
+        const hidden = entries.filter((s) => [s.name, ...s.aliases].some((n) => names.has(linkKey(n))));
+        return data({
+          id: e.id, kind: e.kind, name: e.name, aliases: e.aliases,
+          ...(hidden.length
+            ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series!.title })) }
+            : {}),
+        });
       }),
   );
 
@@ -541,8 +552,9 @@ export function registerWriteTools(server: McpServer, env: Env) {
     {
       title: "Change a story guide entry",
       description:
-        "Change a story guide entry. Fields you leave out stay as they are. notes replaces the notes; " +
-        "add_to_notes appends a paragraph to them instead. aliases replaces the whole list of other names.",
+        "Change one of the novel's own story guide entries. Fields you leave out stay as they are. notes replaces the notes; " +
+        "add_to_notes appends a paragraph to them instead. aliases replaces the whole list of other names. " +
+        "Entries whose source is \"series\" are read-only here: the author edits them in the series' Story Guide.",
       inputSchema: {
         entry_id: z.string().describe("From get_story_guide or get_story_entry"),
         kind: z.enum(BIBLE_KINDS as [string, ...string[]]).optional(),
@@ -557,6 +569,14 @@ export function registerWriteTools(server: McpServer, env: Env) {
     async ({ entry_id, kind, name, aliases, notes, add_to_notes }) =>
       guarded(async () => {
         if (notes !== undefined && add_to_notes !== undefined) throw new EditError("Use notes or add_to_notes, not both.");
+        const series = await seriesOfEntry(env, entry_id);
+        if (series) {
+          throw new EditError(
+            `That entry belongs to the series “${series.title}”, not to a novel. Series entries can't be changed ` +
+              "through this connection: the author edits them in the series' Story Guide in Lantern. " +
+              "Suggest the change to the author instead.",
+          );
+        }
         let body = notes;
         if (add_to_notes !== undefined) {
           const current = await env.DB.prepare(

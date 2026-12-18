@@ -224,7 +224,10 @@ only connector action that moves an in-text passage. Record the change in
 Register MCP prompts for these jobs:
 
 - A continuity pass on one chapter, using the chapter, Story Guide and
-  relevant surrounding context.
+  relevant surrounding context. Since Series shipped, `get_story_guide` and
+  `get_story_entry` include the series entries a novel's links can reach,
+  labelled by source, and the prompt tells the client that a novel entry
+  hides a series entry of the same name.
 - A synopsis draft based on the outline and chapter text.
 - A query letter draft based on the novel's synopsis and relevant submission
   details.

@@ -84,6 +84,11 @@ When you connect, you choose what it may do:
   **History** lists come 100 versions at a time, newest first; the client continues from
   `next_cursor`. If a version's saved text is missing from storage, the client is told so rather
   than shown an empty version.
+  In a novel that belongs to a series, the story guide also lists the series' shared **Story Guide**
+  entries, each marked as the novel's or the series' (with the series' name). A `[[Name]]` link reaches
+  the novel's own entry first, as in Lantern, so the client is told when a novel entry hides a series
+  entry of the same name. `list_novels` names each novel's series and its place in it; search covers one
+  novel at a time.
   `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
   scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
   without sending any chapter text.
@@ -96,11 +101,12 @@ When you connect, you choose what it may do:
   whether you resolved it; it only shows links you created, never a link's address. Passage
   comments stay in margin notes. Neither can change anything.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
-  end), add chapters, rename chapters and change synopses, and add or change story guide
+  end), add chapters, rename chapters and change synopses, and add or change the novel's own story guide entries
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
   use `move_scene` to move in-text scenes with their passages, keeping a copy in
   **History**, and `link_scene` to tie a planned scene card to an uncarded passage in its own
-  chapter, as **Scenes** does when you choose a passage for a card. Linking needs the chapter
+  chapter, as **Scenes** does when you choose a passage for a card. Series entries can't be changed through the
+  connector; you edit them in the series' **Story Guide**. Linking needs the chapter
   version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
   through the connector.
 
