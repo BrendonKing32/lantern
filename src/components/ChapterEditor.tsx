@@ -15,7 +15,6 @@ import { grammar, recheckGrammar } from "../grammar";
 import { onGrammarListsChange } from "../grammarLists";
 import { countWords } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
-import { splitScenes } from "../../shared/scenes";
 import { createSceneLabelCache, sceneBreakKeymap, sceneLabels, type LabelSnapshot } from "../sceneLabels";
 import { minimalChange } from "../minimalChange";
 import { findAnchor, makeAnchor, type TextAnchor } from "../../shared/anchors";
@@ -34,18 +33,12 @@ import {
   type VoiceSettings,
 } from "../readAloudSettings";
 import { ReadAloudPlayer } from "./ReadAloudPlayer";
+import { revealQuote, revealSceneAt, returnToPlace } from "../editorPassage";
 import type { GuideEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
+import type { EditorControls, SaveState } from "./editorControls";
 
-export type SaveState =
-  | "loading"
-  | "saved"
-  | "editing"
-  | "saving"
-  | "offline"
-  | "conflict"
-  | "signedout"
-  | "error";
+export type { EditorControls, EditorPlace, SaveState } from "./editorControls";
 
 interface Props {
   /** Open Share at a review link's Reading. */
@@ -93,48 +86,8 @@ interface Props {
   controls?: { current: EditorControls | null };
 }
 
-export interface EditorControls {
-  /** The text on screen, unsaved writing included. */
-  text: () => string;
-  saveForMilestone?: () => Promise<void>;
-  restore?: (content: string) => Promise<void>;
-  /** Select and scroll to a quoted passage. False if it isn't in the chapter. */
-  reveal: (quote: string) => boolean;
-  revealScene: (index: number) => boolean;
-  /** Where the writer is: the selection, to come back to later. */
-  place: () => EditorPlace | null;
-  /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
-  returnTo: (place: EditorPlace) => boolean;
-  addNote?: () => void;
-  /** Read the chapter aloud from the caret, or just the selection. */
-  readAloud?: () => void;
-  /** The shortcut: start reading, or pause and resume while reading. */
-  toggleReadAloud?: () => void;
-}
-
 /** How long "Finished" stays in the player before it closes. */
 const FINISHED_SHOWN = 3000;
-
-export interface EditorPlace {
-  anchor: number;
-  head: number;
-}
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Where a quote sits in the text: exactly, ignoring spacing and case, or by its opening words. */
-function locate(doc: string, quote: string): [number, number] | null {
-  const q = quote.trim();
-  if (!q) return null;
-  const exact = doc.indexOf(q);
-  if (exact >= 0) return [exact, exact + q.length];
-  const words = q.split(/\s+/).map(escapeRe);
-  const loose = new RegExp(words.join("\\s+"), "i").exec(doc);
-  if (loose) return [loose.index, loose.index + loose[0].length];
-  if (words.length <= 3) return null;
-  const head = new RegExp(words.slice(0, 6).join("\\s+"), "i").exec(doc);
-  return head ? [head.index, head.index + head[0].length] : null;
-}
 
 /** How often an open chapter checks for changes saved elsewhere (another device) and for an AI draft. */
 const REFRESH_INTERVAL = 30_000;
@@ -521,46 +474,13 @@ export function ChapterEditor({
         }
       },
       restore: (content) => restore(content),
-      reveal: (quote) => {
-        const v = view.current;
-        const at = v && locate(v.state.doc.toString(), quote);
-        if (!v || !at) return false;
-        v.dispatch({
-          selection: EditorSelection.range(at[0], at[1]),
-          effects: EditorView.scrollIntoView(at[0], { y: "center" }),
-        });
-        if (!readOnlyRef.current) v.focus();
-        return true;
-      },
-      revealScene: (index) => {
-        const v = view.current;
-        if (!v) return false;
-        const passage = splitScenes(v.state.doc.toString())[index];
-        if (!passage) return false;
-        v.dispatch({
-          selection: EditorSelection.cursor(passage.start),
-          effects: EditorView.scrollIntoView(passage.start, { y: "center" }),
-        });
-        if (!readOnlyRef.current) v.focus();
-        return true;
-      },
+      reveal: (quote) => revealQuote(view.current, quote, readOnlyRef.current),
+      revealScene: (index) => revealSceneAt(view.current, index, readOnlyRef.current),
       place: () => {
         const sel = view.current?.state.selection.main;
         return sel ? { anchor: sel.anchor, head: sel.head } : null;
       },
-      returnTo: (place) => {
-        const v = view.current;
-        if (!v) return false;
-        const end = v.state.doc.length;
-        const anchor = Math.min(place.anchor, end);
-        const head = Math.min(place.head, end);
-        v.dispatch({
-          selection: EditorSelection.range(anchor, head),
-          effects: EditorView.scrollIntoView(head, { y: "center" }),
-        });
-        if (!readOnlyRef.current) v.focus();
-        return true;
-      },
+      returnTo: (place) => returnToPlace(view.current, place, readOnlyRef.current),
       addNote: () => noteHost.current.add(),
       readAloud: () => startReadingRef.current(),
       toggleReadAloud: () => {
