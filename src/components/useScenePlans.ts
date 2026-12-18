@@ -19,7 +19,7 @@ export function useSceneListing(projectId: string, view: View) {
 
   // Scenes and Timeline load on entry, from this device when offline.
   useEffect(() => {
-    if (view !== "scenes" && view !== "timeline") return;
+    if (view !== "scenes" && view !== "timeline" && view !== "tasks") return;
     let active = true;
     setScenes(null);
     setScenesError(null);

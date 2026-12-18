@@ -42,6 +42,7 @@ import {
   type RevisionPass,
   type ProjectDetail,
   type ProjectSummary,
+  type ProjectTask,
   type Series,
   type Submission,
   type SubmissionReply,
@@ -67,6 +68,11 @@ import {
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged } from "./validate";
 
 export const ok = object({ ok: literal(true) });
+export const projectTask: Check<ProjectTask> = object({
+  id: string, project_id: string, title: string, notes: string, due_date: nullable(string),
+  priority: literal("low", "normal", "high"), chapter_id: nullable(string), scene_id: nullable(string),
+  completed_at: nullable(string), created_at: string, updated_at: string,
+});
 export const publication: Check<Publication> = object({
   title_page: string, copyright: string, dedication: string, epigraph: string,
   acknowledgements: string, about_author: string,

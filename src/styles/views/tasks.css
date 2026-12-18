@@ -1,0 +1,34 @@
+.tasks-view {
+  width: min(55rem, 100%);
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+.task-form, .task-list {
+  display: grid;
+  gap: 1rem;
+}
+.task-form label {
+  display: grid;
+  gap: .35rem;
+}
+.task-form input, .task-form textarea, .task-form select {
+  width: 100%;
+  padding: .5rem;
+  color: var(--wick);
+  background: var(--shade);
+  border: 1px solid var(--rule);
+  border-radius: .25rem;
+  font: inherit;
+}
+.task-form textarea { min-height: 5rem; resize: vertical; }
+.task-list {
+  list-style: none;
+  padding: 0;
+}
+.task-list li {
+  border-bottom: 1px solid var(--rule);
+  padding: .75rem 0;
+}
+.task-list p { margin: .4rem 0; }
+.task-notes { white-space: pre-wrap; }
+.task-actions { display: flex; gap: .5rem; }
