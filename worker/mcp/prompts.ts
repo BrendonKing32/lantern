@@ -67,7 +67,9 @@ export function registerPrompts(server: McpServer, env: Env, { canWrite = false 
         `Do a continuity pass on ${target}.\n\n${groundRules(canWrite)}\n\nSteps:\n` +
           "1. Read the whole chapter with read_chapter, following every continuation.\n" +
           "2. Call get_story_guide for the novel, and get_story_entry for each character, place or thing the chapter " +
-          "names or links with [[Name]].\n" +
+          "names or links with [[Name]]. If the novel is in a series, the guide includes the series' shared entries; " +
+          "a [[Name]] link means the novel's own entry when there is one, so don't hold the chapter to a series entry " +
+          "a novel entry hides (hidden_by).\n" +
           "3. Call get_outline, and read the chapter before and after with read_chapter for context.\n" +
           "4. Use search_book to check a name, date or detail against the rest of the novel when it matters.\n" +
           "5. List each possible contradiction (names, ages, timeline, places, objects, who knows what) with a short " +

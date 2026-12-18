@@ -3,7 +3,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { splitScenes } from "../../shared/scenes";
-import type { BibleEntry, ChapterMeta, Snapshot } from "../../shared/types";
+import type { BibleEntry, ChapterMeta, GuideEntry, SeriesEntry, Snapshot } from "../../shared/types";
+import { guideIndex, isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS } from "../../shared/types";
 import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
 import type { Env } from "../env";
@@ -11,6 +12,7 @@ import { listActs } from "../handlers/acts";
 import { BIBLE_COLS, toEntry, type BibleRow } from "../handlers/bible";
 import { draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { sceneListing } from "../handlers/scenes";
+import { seriesGuideOf } from "../handlers/seriesGuide";
 import { bookStructure, trimStructure } from "../handlers/structure";
 import { letterText, liveLetters, requireLetter } from "../handlers/letters";
 import { listRows as liveRecipients } from "../handlers/recipients";
@@ -28,6 +30,32 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: f
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 const data = dataResult;
+
+/**
+ * A novel's own Story Guide entries and the series guide its links fall back to, with the index a
+ * [[link]] resolves through (novel first, then series), as the app builds it.
+ */
+async function storyGuide(env: Env, projectId: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT ${BIBLE_COLS} FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL`,
+  )
+    .bind(projectId)
+    .all<BibleRow>();
+  const local: BibleEntry[] = results.map(toEntry);
+  const series = await seriesGuideOf(env, projectId);
+  return { local, series, index: guideIndex(local, series.entries) };
+}
+
+/** Which novel entries take a series entry's names, and whether any link still reaches it. */
+function shadowing(entry: SeriesEntry, index: Map<string, GuideEntry>) {
+  const owners = [entry.name, ...entry.aliases].map((n) => index.get(linkKey(n)));
+  const hiders = new Map<string, string>();
+  for (const o of owners) if (o && !isSeriesEntry(o)) hiders.set(o.id, o.name);
+  return {
+    hidden_by: [...hiders].map(([id, name]) => ({ id, name })),
+    reachable: owners.some((o) => o === entry),
+  };
+}
 
 async function chapters(env: Env, projectId: string): Promise<ChapterMeta[]> {
   const { results } = await env.DB.prepare(
@@ -339,8 +367,8 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
     {
       title: "List novels",
       description:
-        "List the novels on the Lantern shelf with their ids, chapter counts and word counts. " +
-        "Start here to find a novel_id.",
+        "List the novels on the Lantern shelf with their ids, chapter counts and word counts, and the series " +
+        "each belongs to (title and book number), if any. Start here to find a novel_id.",
       inputSchema: {},
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
@@ -348,13 +376,25 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
     async () => {
       const { results } = await env.DB.prepare(
         `SELECT p.id, p.title, p.updated_at, p.archived_at IS NOT NULL AS archived,
-                COUNT(c.id) AS chapter_count, COALESCE(SUM(c.word_count), 0) AS word_count
+                COUNT(c.id) AS chapter_count, COALESCE(SUM(c.word_count), 0) AS word_count,
+                s.id AS series_id, s.title AS series_title,
+                (SELECT COUNT(*) FROM series_books o JOIN projects op ON op.id = o.project_id AND op.deleted_at IS NULL
+                  WHERE o.series_id = b.series_id AND (o.position < b.position OR (o.position = b.position AND o.project_id < b.project_id))) + 1 AS book
            FROM projects p
            LEFT JOIN chapters c ON c.project_id = p.id AND c.deleted_at IS NULL
+           LEFT JOIN series_books b ON b.project_id = p.id
+           LEFT JOIN series s ON s.id = b.series_id
           WHERE p.deleted_at IS NULL
           GROUP BY p.id ORDER BY p.updated_at DESC`,
-      ).all<{ id: string; title: string; updated_at: string; archived: number; chapter_count: number; word_count: number }>();
-      return data(results.map((r) => ({ ...r, archived: Boolean(r.archived) })));
+      ).all<{
+        id: string; title: string; updated_at: string; archived: number; chapter_count: number; word_count: number;
+        series_id: string | null; series_title: string | null; book: number;
+      }>();
+      return data(results.map(({ series_id, series_title, book, ...r }) => ({
+        ...r,
+        archived: Boolean(r.archived),
+        series: series_id ? { id: series_id, title: series_title, book } : null,
+      })));
     },
   );
 
@@ -646,7 +686,8 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       title: "Search a novel",
       description:
         `Find a literal word or phrase in the novel's saved text, in reading order (up to ${SEARCH_LIMIT} matches ` +
-        `and ${SEARCH_CHAPTER_LIMIT} chapters per call, with the line and surrounding text). Searches saved text only. ` +
+        `and ${SEARCH_CHAPTER_LIMIT} chapters per call, with the line and surrounding text). Searches saved text only, ` +
+        "in this one novel: to check a whole series, search each of its novels (list_novels names each novel's series). " +
         "When next_cursor is returned, call again with the same query, match_case and that cursor to get the next " +
         "matches; nothing is skipped or repeated. complete is true only when the search reached the end of the novel. " +
         "total counts the matches from where this call started to the end of the last chapter it scanned, including " +
@@ -713,7 +754,11 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       title: "Get the story guide",
       description:
         "The novel's story guide: characters, places, things and notes, each with its other names and " +
-        `the start of its notes (first ${PREVIEW} characters). Use get_story_entry for an entry's full notes.`,
+        `the start of its notes (first ${PREVIEW} characters). Use get_story_entry for an entry's full notes. ` +
+        "If the novel is in a series, the series' shared guide follows the novel's own entries: source says " +
+        "\"novel\" or \"series\" (with the series title). A [[Name]] link reaches the novel's entry first, so a " +
+        "series entry lists hidden_by for each novel entry that takes one of its names, and reachable false when " +
+        "no link can reach it. Series entries are read-only here; the author edits them in the series' Story Guide.",
       inputSchema: {
         novel_id: z.string(),
         kind: z.enum(BIBLE_KINDS as [string, ...string[]]).optional(),
@@ -723,22 +768,26 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
     },
     async ({ novel_id, kind }) => {
       await requireProject(env, novel_id);
-      const { results } = await env.DB.prepare(
-        `SELECT ${BIBLE_COLS} FROM bible_entries
-          WHERE project_id = ? AND deleted_at IS NULL ${kind ? "AND kind = ?" : ""}
-          ORDER BY kind, name COLLATE NOCASE`,
-      )
-        .bind(...(kind ? [novel_id, kind] : [novel_id]))
-        .all<BibleRow>();
-      return data(
-        results.map(toEntry).map(({ id, kind, name, aliases, body }) => ({
-          id,
-          kind,
-          name,
-          aliases,
-          notes: body.length > PREVIEW ? `${body.slice(0, PREVIEW)}…` : body,
+      const { local, series, index } = await storyGuide(env, novel_id);
+      const ofKind = <E extends { kind: string }>(list: E[]) => (kind ? list.filter((e) => e.kind === kind) : list);
+      const byKindAndName = <E extends { kind: string; name: string }>(a: E, b: E) =>
+        a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      const preview = (body: string) => (body.length > PREVIEW ? `${body.slice(0, PREVIEW)}…` : body);
+      return data([
+        ...ofKind(local).sort(byKindAndName).map(({ id, kind, name, aliases, body }) => ({
+          id, kind, name, aliases, notes: preview(body), source: "novel",
         })),
-      );
+        ...ofKind(series.entries).sort(byKindAndName).map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          name: e.name,
+          aliases: e.aliases,
+          notes: preview(e.body),
+          source: "series",
+          series_title: series.series!.title,
+          ...shadowing(e, index),
+        })),
+      ]);
     },
   );
 
@@ -747,7 +796,10 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
     "get_story_entry",
     {
       title: "Read a story guide entry",
-      description: "One story guide entry in full, found by its id or by its name or one of its other names.",
+      description:
+        "One story guide entry in full, found by its id or by its name or one of its other names. A name resolves " +
+        "as a [[Name]] link in the novel does: the novel's own entry first, then its series' entry. source says " +
+        "which; a novel entry that hides a series entry of the same name says so in hides_series_entries.",
       inputSchema: {
         novel_id: z.string(),
         entry: z.string().describe("The entry's id, name or alias"),
@@ -757,18 +809,24 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
     },
     async ({ novel_id, entry }) => {
       await requireProject(env, novel_id);
-      const { results } = await env.DB.prepare(
-        `SELECT ${BIBLE_COLS} FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL`,
-      )
-        .bind(novel_id)
-        .all<BibleRow>();
-      const wanted = entry.trim().toLowerCase();
-      const found: BibleEntry | undefined = results
-        .map(toEntry)
-        .find((e) => e.id === entry || [e.name, ...e.aliases].some((n) => n.toLowerCase() === wanted));
+      const { local, series, index } = await storyGuide(env, novel_id);
+      const found: GuideEntry | undefined =
+        local.find((e) => e.id === entry) ?? series.entries.find((e) => e.id === entry) ?? index.get(linkKey(entry));
       if (!found) throw new HttpError(404, `No story guide entry is called “${entry}”`);
+      if (isSeriesEntry(found)) {
+        const { series_id: _, ...rest } = found;
+        return data({ ...rest, source: "series", series_title: series.series!.title, ...shadowing(found, index) });
+      }
       const { project_id: _, ...rest } = found;
-      return data(rest);
+      const names = new Set([found.name, ...found.aliases].map(linkKey));
+      const hidden = series.entries.filter((s) => [s.name, ...s.aliases].some((n) => names.has(linkKey(n))));
+      return data({
+        ...rest,
+        source: "novel",
+        ...(hidden.length
+          ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series.series!.title })) }
+          : {}),
+      });
     },
   );
 

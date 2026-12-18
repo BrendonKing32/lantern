@@ -85,9 +85,21 @@ export const deleteSeriesEntry: Handler = async (_req, env, p) => {
  */
 export const novelSeriesGuide: Handler = async (_req, env, p) => {
   await requireProject(env, p.id);
+  return json(await seriesGuideOf(env, p.id));
+};
+
+/** The series guide behind a novel's links, for a novel already known to exist. The connector reads it too. */
+export async function seriesGuideOf(env: Env, projectId: string): Promise<NovelSeriesGuide> {
   const series = await env.DB.prepare(
     "SELECT s.id, s.title FROM series_books b JOIN series s ON s.id = b.series_id WHERE b.project_id = ?",
-  ).bind(p.id).first<{ id: string; title: string }>();
-  const guide: NovelSeriesGuide = series ? { series, entries: await entriesOf(env, series.id) } : { series: null, entries: [] };
-  return json(guide);
-};
+  ).bind(projectId).first<{ id: string; title: string }>();
+  return series ? { series, entries: await entriesOf(env, series.id) } : { series: null, entries: [] };
+}
+
+/** The series a live series entry belongs to, or null when the id isn't one. */
+export async function seriesOfEntry(env: Env, entryId: string): Promise<{ id: string; title: string } | null> {
+  return env.DB.prepare(
+    `SELECT s.id, s.title FROM series_entries e JOIN series s ON s.id = e.series_id
+      WHERE e.id = ? AND e.deleted_at IS NULL`,
+  ).bind(entryId).first<{ id: string; title: string }>();
+}

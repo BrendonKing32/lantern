@@ -66,6 +66,7 @@ function fakeDb() {
     }
     if (q.includes("FROM chapter_snapshots")) return snapshots.filter((s) => s.chapter_id === args[0]);
     if (q.includes("FROM claude_drafts")) return [];
+    if (q.includes("FROM series_books")) return [];
     throw new Error(`unexpected query: ${q}`);
   };
   const statement = (sql: string, args: unknown[] = []) => ({
