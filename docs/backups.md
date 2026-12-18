@@ -10,7 +10,7 @@ npx wrangler r2 bucket create lantern-backups
 ```
 
 The Worker runs the backup at 03:17 UTC. Each complete backup contains a
-restorable SQL export of every D1 table, every object in
+restorable SQL export of the D1 database (all but three tables, below), every object in
 `lantern-manuscripts` (including chapter history and attachments), and a
 manifest. Attachments are included with each nightly copy, so the 1 GB
 attachment limit can use about 30 GB across the 30 days of retained backups.
@@ -22,6 +22,13 @@ object (chapters and history alike) still has the version that was copied,
 with none added or removed. Any change to a database row or a manuscript
 object during the run leaves it incomplete; the next scheduled run tries
 again. An incomplete run has no manifest and should not be used for recovery.
+
+The backup leaves out three tables on purpose: `backup_runs` (the record of
+the backups themselves), and the lock's `lock_settings` and `lock_sessions`, so
+a restore keeps your current passcode and unlocked devices. When a migration
+adds a table, add it to `TABLES` in `worker/backups.ts` (with a `DELETE` in the
+export) or to `EXCLUDED_TABLES` with the reason it's safe to lose;
+`worker/backups.test.ts` fails until you do.
 
 The foot of the shelf says when the last complete backup ran. If none has
 completed for two days, it turns into a warning that says why: no run at all
@@ -89,6 +96,10 @@ The script has to get past Cloudflare Access, which needs a service token:
    In PowerShell, set the two values with
    `$env:LANTERN_ACCESS_CLIENT_ID = "<client-id>"` (and the same for the
    secret), then run the `node` line.
+
+While a lock passcode is set, the Worker refuses the script, because it has no
+unlocked session. Remove the passcode first (see **Lock** in
+[Using it](../README.md#using-it)) and set it again afterwards.
 
 Leave out `--backup` to use the last complete backup shown on the shelf. It
 shows what the backup holds and asks you to type the backup id before it
