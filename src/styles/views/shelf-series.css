@@ -132,3 +132,79 @@
     padding: 0 1rem;
   }
 }
+
+/* Search series and the series timeline: read-only pages beside the series Story Guide. */
+.series-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+.series-nav a[aria-current="page"] {
+  color: var(--wick);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.series-view {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 4rem;
+}
+.series-view .series-guide-intro {
+  margin: 1.5rem 0 1.25rem;
+  padding: 0;
+}
+.series-view h2 {
+  margin: 2rem 0 0.75rem;
+  color: var(--wick);
+  font: 400 1.25rem/1.3 var(--font-prose);
+}
+.series-search-form {
+  flex-wrap: wrap;
+  max-width: 60rem;
+}
+.series-results h2.series-book-head {
+  margin-top: 1.5rem;
+}
+.series-book-number,
+.series-book-archived,
+.series-written {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.series-results a.search-result {
+  text-decoration: none;
+}
+.series-events {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 60rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.series-event {
+  min-height: 0;
+}
+.series-event h3 {
+  margin: 0.2rem 0;
+  font: 500 1rem/1.35 var(--font-prose);
+}
+.series-event a {
+  color: inherit;
+}
+.series-event .scene-meta,
+.series-event .scene-summary {
+  margin: 0.15rem 0;
+}
+.series-archived {
+  padding-bottom: 0;
+}
+@media (max-width: 800px) {
+  .series-view {
+    padding: 0 1rem 3rem;
+  }
+  .series-nav {
+    margin-left: 0;
+  }
+}

@@ -3,7 +3,7 @@ import { navigate, useRoute } from "./router";
 import { ProjectList } from "./components/ProjectList";
 import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
-import { SeriesGuideView, ThemeDesigner } from "./deferredViews";
+import { SeriesGuideView, SeriesSearchView, SeriesTimelineView, ThemeDesigner } from "./deferredViews";
 import { DeferredBoundary } from "./deferred";
 import { SyncNotice } from "./components/SyncNotice";
 import { LockGate, useLocked } from "./components/LockScreen";
@@ -16,7 +16,7 @@ export const loadProjectView = () => import("./components/ProjectView");
 const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.ProjectView })));
 
 export function App() {
-  const { projectId, chapterId, open, shareToken, changelog, themes, seriesGuide } = useRoute();
+  const { projectId, chapterId, open, find, shareToken, changelog, themes, seriesGuide, seriesSearch, seriesTimeline } = useRoute();
   const locked = useLocked();
   if (shareToken) return <PublicShareView token={shareToken} />;
   // While locked nothing else is mounted, so no writing sits in the page to be uncovered.
@@ -49,10 +49,34 @@ export function App() {
         >
           <SeriesGuideView key={`${seriesGuide.seriesId}:${seriesGuide.entryId ?? ""}`} {...seriesGuide} />
         </DeferredBoundary>
+      ) : seriesSearch ? (
+        <DeferredBoundary
+          name="Search series"
+          loading="Opening the series search…"
+          leave={
+            <button className="btn btn-quiet" onClick={() => navigate()}>
+              Back to shelf
+            </button>
+          }
+        >
+          <SeriesSearchView key={seriesSearch.seriesId} {...seriesSearch} />
+        </DeferredBoundary>
+      ) : seriesTimeline ? (
+        <DeferredBoundary
+          name="The series timeline"
+          loading="Opening the series timeline…"
+          leave={
+            <button className="btn btn-quiet" onClick={() => navigate()}>
+              Back to shelf
+            </button>
+          }
+        >
+          <SeriesTimelineView key={seriesTimeline.seriesId} {...seriesTimeline} />
+        </DeferredBoundary>
       ) : projectId ? (
         <OpenFailed key={projectId}>
           <Suspense fallback={<div className="screen-message">Opening…</div>}>
-            <ProjectView projectId={projectId} chapterId={chapterId} open={open} />
+            <ProjectView projectId={projectId} chapterId={chapterId} open={open} find={find} />
           </Suspense>
         </OpenFailed>
       ) : (

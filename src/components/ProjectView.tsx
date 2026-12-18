@@ -86,9 +86,11 @@ interface Props {
   projectId: string;
   chapterId?: string;
   open?: OpenItem;
+  /** Text to select in the chapter once it opens, such as a series search result. */
+  find?: string;
 }
 
-export function ProjectView({ projectId, chapterId, open }: Props) {
+export function ProjectView({ projectId, chapterId, open, find }: Props) {
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<Record<string, number>>({});
@@ -222,6 +224,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   const [view, setViewState] = useState<View>(() => {
     // An entry or card to open, such as one just captured from the shelf.
     if (open) return open.view;
+    if (find) return "write";
     // A one-time request from the shelf, such as opening at Submissions.
     try {
       const once = sessionStorage.getItem(openViewKey(projectId)) as View | null;
@@ -514,6 +517,15 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
       window.setTimeout(attempt, selected?.id === chapterId ? 0 : 150);
     });
   };
+
+  // A passage asked for in the address: select it, then drop it from the address.
+  const loaded = detail !== null;
+  useEffect(() => {
+    if (!find || !chapterId || !loaded) return;
+    setView("write");
+    void openQuote(chapterId, find).then(() => navigate(projectId, chapterId, true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [find, chapterId, loaded]);
 
   // Keep the URL pointing at a real chapter.
   useEffect(() => {

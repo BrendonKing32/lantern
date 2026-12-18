@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { openItem, parseRoute, seriesGuideHash } from "./router";
+import { chapterFindHash, openItem, parseRoute, seriesGuideHash, seriesSearchHash, seriesTimelineHash } from "./router";
 
 describe("changelog routing", () => {
   it("opens the changelog by hash without changing project routes", () => {
@@ -52,5 +52,20 @@ describe("series guide routing", () => {
     expect(parseRoute("/", hash)).toEqual({ seriesGuide: { seriesId: "s-1", entryId: "e 2", fromProjectId: "p-3" } });
     // Novel routes are unchanged.
     expect(parseRoute("/", "#/p/series")).toEqual({ projectId: "series", chapterId: undefined });
+  });
+});
+
+describe("series search and timeline routing", () => {
+  it("opens a series search with its query and options, and a series timeline", () => {
+    expect(parseRoute("/", "#/series/s-1/search")).toEqual({ seriesSearch: { seriesId: "s-1" } });
+    const hash = seriesSearchHash({ seriesId: "s-1", query: "the lamp & ash?", matchCase: true, archived: true });
+    expect(parseRoute("/", hash)).toEqual({ seriesSearch: { seriesId: "s-1", query: "the lamp & ash?", matchCase: true, archived: true } });
+    expect(parseRoute("/", seriesTimelineHash({ seriesId: "s-1" }))).toEqual({ seriesTimeline: { seriesId: "s-1" } });
+    expect(parseRoute("/", seriesTimelineHash({ seriesId: "s-1", archived: true }))).toEqual({ seriesTimeline: { seriesId: "s-1", archived: true } });
+  });
+
+  it("opens a novel at a chapter with text to find, leaving plain chapter routes alone", () => {
+    expect(parseRoute("/", chapterFindHash("p1", "c2", "a lamp, lit?/#"))).toEqual({ projectId: "p1", chapterId: "c2", find: "a lamp, lit?/#" });
+    expect(parseRoute("/", "#/p/p1/c2")).toEqual({ projectId: "p1", chapterId: "c2" });
   });
 });

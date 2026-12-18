@@ -10,6 +10,25 @@ export interface Route {
   themes?: boolean;
   /** A series' own Story Guide, opened from the shelf or from a novel in it. */
   seriesGuide?: SeriesGuideRoute;
+  /** Search through the saved chapter text of a series' novels. */
+  seriesSearch?: SeriesSearchRoute;
+  /** The scene cards of a series' novels in story order. */
+  seriesTimeline?: SeriesTimelineRoute;
+  /** Text to find and select in the chapter once it opens, such as a series search result. */
+  find?: string;
+}
+
+export interface SeriesSearchRoute {
+  seriesId: string;
+  query?: string;
+  matchCase?: boolean;
+  /** Search archived novels in the series too. */
+  archived?: boolean;
+}
+
+export interface SeriesTimelineRoute {
+  seriesId: string;
+  archived?: boolean;
 }
 
 export interface SeriesGuideRoute {
@@ -43,6 +62,26 @@ export function parseRoute(pathname: string, hash: string): Route {
       },
     };
   }
+  const view = hash.match(/^#\/series\/([^/?]+)\/(search|timeline)\/?(?:\?(.*))?$/);
+  if (view) {
+    const seriesId = decodeURIComponent(view[1]);
+    const q = new URLSearchParams(view[3] ?? "");
+    const archived = q.get("archived") === "1" ? { archived: true } : {};
+    if (view[2] === "timeline") return { seriesTimeline: { seriesId, ...archived } };
+    return {
+      seriesSearch: {
+        seriesId,
+        ...(q.get("q") ? { query: q.get("q")! } : {}),
+        ...(q.get("case") === "1" ? { matchCase: true } : {}),
+        ...archived,
+      },
+    };
+  }
+  const find = hash.match(/^#\/p\/([^/?]+)\/([^/?]+)\/?\?(.*)$/);
+  if (find) {
+    const text = new URLSearchParams(find[3]).get("find");
+    return { projectId: find[1], chapterId: find[2], ...(text ? { find: text } : {}) };
+  }
   const open = hash.match(/^#\/p\/([^/]+)\/(guide|scenes)\/([^/]+)\/?$/);
   if (open) return { projectId: open[1], open: { view: open[2] === "guide" ? "bible" : "scenes", id: decodeURIComponent(open[3]) } };
   const m = hash.match(/^#\/p\/([^/]+)(?:\/([^/]+))?/);
@@ -65,6 +104,25 @@ export function seriesGuideHash({ seriesId, entryId, fromProjectId }: SeriesGuid
 
 export function openSeriesGuide(route: SeriesGuideRoute) {
   window.location.hash = seriesGuideHash(route);
+}
+
+/** The address of a series search, run for `query` when one is given. */
+export function seriesSearchHash({ seriesId, query, matchCase, archived }: SeriesSearchRoute): string {
+  const q = new URLSearchParams();
+  if (query) q.set("q", query);
+  if (matchCase) q.set("case", "1");
+  if (archived) q.set("archived", "1");
+  const text = q.toString();
+  return `#/series/${encodeURIComponent(seriesId)}/search${text ? `?${text}` : ""}`;
+}
+
+export function seriesTimelineHash({ seriesId, archived }: SeriesTimelineRoute): string {
+  return `#/series/${encodeURIComponent(seriesId)}/timeline${archived ? "?archived=1" : ""}`;
+}
+
+/** Open a novel at a chapter with a passage in it selected. */
+export function chapterFindHash(projectId: string, chapterId: string, text: string): string {
+  return `#/p/${projectId}/${chapterId}?${new URLSearchParams({ find: text })}`;
 }
 
 export function navigate(projectId?: string, chapterId?: string, replace = false) {

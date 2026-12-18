@@ -4,7 +4,7 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
 
@@ -87,6 +87,14 @@ export const loadSeriesEntries = (seriesId: string): Promise<Loaded<SeriesEntry[
     () => api.seriesEntries(seriesId),
     (list) => cache.setSeriesEntries(seriesId, list),
     () => cache.seriesEntries(seriesId),
+  );
+
+/** A series timeline, kept on this device so it can be read offline like a novel's. */
+export const loadSeriesTimeline = (seriesId: string, archived: boolean): Promise<Loaded<SeriesTimeline>> =>
+  withFallback(
+    () => api.seriesTimeline(seriesId, archived),
+    (timeline) => cache.setSeriesTimeline(seriesId, archived, timeline),
+    () => cache.seriesTimeline(seriesId, archived),
   );
 
 export const loadScenes = (projectId: string): Promise<Loaded<SceneListing>> =>

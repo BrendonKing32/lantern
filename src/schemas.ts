@@ -15,6 +15,8 @@ import {
   type BibleEntry,
   type NovelSeriesGuide,
   type SeriesEntry,
+  type SeriesSearchPage,
+  type SeriesTimeline,
   type LockStatus,
   type BibleEntryDraft,
   type BookCheckEvent,
@@ -200,6 +202,43 @@ export const seriesEntry: Check<SeriesEntry> = object({
 export const novelSeriesGuide: Check<NovelSeriesGuide> = object({
   series: nullable(object({ id: string, title: string })),
   entries: array(seriesEntry),
+});
+
+const seriesBook = object({ id: string, title: string, book: number, archived: boolean });
+
+export const seriesSearchPage: Check<SeriesSearchPage> = object({
+  books: array(seriesBook),
+  archived_left_out: number,
+  chapters: number,
+  searched: number,
+  matches: array(object({
+    project_id: string,
+    chapter_id: string,
+    chapter_title: string,
+    chapter: number,
+    line: number,
+    excerpt: string,
+    quote: string,
+  })),
+  next_cursor: nullable(string),
+});
+
+export const seriesTimeline: Check<SeriesTimeline> = object({
+  books: array(seriesBook),
+  archived_left_out: number,
+  chapters: array(object({ id: string, project_id: string, title: string, position: number })),
+  scenes: array(object({
+    id: string,
+    project_id: string,
+    chapter_id: nullable(string),
+    title: string,
+    summary: string,
+    pov: string,
+    location: string,
+    position: number,
+    story_time: string,
+    story_minutes: nullable(number),
+  })),
 });
 
 export const attachment: Check<Attachment> = object({

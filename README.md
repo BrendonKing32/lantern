@@ -359,7 +359,8 @@ app and private API protected.
   never mixed: the kind used by most cards sets the timeline (ties use the first in reading order).
   Select a title to find its card in **Scenes**, or **Show in chapter** to open its passage.
   **Timeline** and **Scenes** can show the last scene list kept on this device offline; editing
-  cards needs a connection. Both views flag a point-of-view character at different locations
+  cards needs a connection. A novel in a series also appears in its series' **Timeline** (see
+  **Series** below); the novel's own **Timeline** is unchanged. Both views flag a point-of-view character at different locations
   at overlapping story times, without calling Claude. Missing points of view or locations
   aren't treated as clashes. Without a duration, a date or day number with no time of day
   covers the whole day; durations
@@ -395,7 +396,8 @@ app and private API protected.
   drafts saved on this device. Choose whether to match case, then open a result to jump to it
   in the chapter editor. Search shows up to 500 matches at a time. **Replace across the book**
   previews chapter counts first, includes this device's unsaved drafts, checks for version conflicts,
-  and saves a restorable copy of each changed chapter in History before replacing.
+  and saves a restorable copy of each changed chapter in History before replacing. To search every
+  novel in a series at once, use **Search series** (see **Series** below).
 - **Review links:** **Share** creates up to 20 unlisted links, each labelled for a reader or round.
   Choose current chapters or a saved milestone; milestone links always show its copied text. Readers
   can send private feedback on a whole chapter, or select a passage and choose **Comment on this
@@ -683,5 +685,22 @@ app and private API protected.
   private: they're never in exports, review links, checks or word counts, and removing the series
   deletes them. Like a novel's guide, a series guide can be read offline once opened, but
   changing it needs a connection.
+  **Search series** beside a series' name finds a literal word or phrase in the saved chapters of
+  every novel in it, in book order. Results are grouped by novel and name each chapter; open one
+  to go to that chapter in its novel with the passage selected, and use Back to return to the
+  results. It reads only saved chapter text: not notes, letters, reader comments, front and back
+  matter, attachments, deleted chapters or changes not yet saved from this device. Archived novels
+  are left out unless you tick **Include archived novels**; deleted novels never appear. Matches
+  come 50 at a time, with **Show more matches** for the rest. Searching a series needs a
+  connection.
+  **Timeline** beside a series' name shows the scene cards of every novel in it. Cards with a
+  calendar date are listed together in story order across the series. Day numbers (`Day 3`) count
+  from each novel's own Day 1, so each novel's day-numbered cards get a list of their own and are
+  never matched against another novel's days or dates. Cards at the same time follow book order,
+  then chapter and scene order. Cards with no story time, or one Lantern can't read, are under
+  **No story time** in book and reading order. Each card shows its story time as Lantern reads it
+  and as you wrote it, with its novel and chapter; select a title to open the card in its novel's
+  **Scenes**. The series timeline leaves out archived novels unless you include them, can be read
+  offline once opened, and never changes a card.
 - **Backups:** the last line on the shelf says when Lantern last made a complete backup. If
   two days pass without one, the line is outlined and says what went wrong and where to look.
