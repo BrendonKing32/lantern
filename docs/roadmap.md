@@ -74,22 +74,19 @@ Steps 1–5 of the [performance implementation spec](design/performance.md) ship
 scene parsing, index local chapter versions and avoid downloading unchanged editor text. The spec
 is an implementation record, not a pending roadmap item.
 
-## Next: split the novel view
+### Split the novel view
 
-This is a separate follow-on to the completed performance work. That work reduced chapter and
-editor loading costs; it did not split the novel view into smaller modules. Complete this
-maintainability task before proposed Phase 4 work. The proposed implementation spec is
-[`split-novel-view.md`](design/split-novel-view.md).
+The three steps of the [novel view split](design/split-novel-view.md) shipped in #297, #300 and
+#296. The writer sees no change except a short loading message, or an error with **Try again**,
+when a view's code has not loaded yet.
 
-**Why:** `src/components/ProjectView.tsx` is 2,058 lines and still imports **Submissions**,
-**Timeline** and **Analytics** synchronously; `src/styles.css` is 5,689 lines. Phone writing needs
-a lighter first load, and every new view makes this file harder to change safely.
-
-- Lazy-load **Submissions**, **Timeline**, **Analytics** (including book structure) and the theme
-  designer.
-- Move each view's state into its own hook, leaving `ProjectView` as layout and routing.
-- Split `src/styles.css` (5,689 lines) by view, keeping the theme tokens in one place.
-- No behaviour changes; the existing tests must pass unchanged.
+- **Submissions**, **Timeline**, **Analytics** (with **Book**) and the theme designer now load on
+  their own and are downloaded in the background, so they still open offline. Opening a novel
+  now downloads 1,353 KiB (410 KiB gzipped), down from 1,430 KiB (428 KiB). The four views
+  (83 KiB, 24 KiB gzipped) are no longer part of that download.
+- Each view's state lives in its own hook. `ProjectView.tsx` went from 2,070 to 1,796 lines.
+- `src/styles.css` is now an ordered list of imports from 44 files in `src/styles/` (`base/`,
+  `shared/` and `views/`). The built CSS is byte-identical to before.
 
 ## Phase 4: after the finished book (shipped)
 
