@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { api, describeError } from "../api";
+import { loadScenes } from "../sync";
+import { cache } from "../local";
+import { deleteConfirm, ownerAttachments, type AttachmentOwner } from "../attachments";
+import { arrangeChapterScenes, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
+import type { Attachment, ChapterMeta, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { View } from "./views";
+
+/**
+ * The novel's scene listing, shared by Scenes, Timeline and the Corkboard. The novel view calls
+ * this once and passes it to each of them, so there is only ever one copy.
+ */
+export function useSceneListing(projectId: string, view: View) {
+  const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
+  const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
+  const [scenesError, setScenesError] = useState<string | null>(null);
+  const [scenesOffline, setScenesOffline] = useState(false);
+
+  // Scenes and Timeline load on entry, from this device when offline.
+  useEffect(() => {
+    if (view !== "scenes" && view !== "timeline") return;
+    let active = true;
+    setScenes(null);
+    setScenesError(null);
+    loadScenes(projectId).then(({ data: { scenes, placeholders }, offline }) => {
+      if (active) { setScenes(scenes); setPlaceholders(placeholders); setScenesOffline(offline); }
+    }).catch((e) => { if (active) setScenesError(describeError(e)); });
+    return () => { active = false; };
+  }, [projectId, view]);
+  // The Corkboard reads the listing too, online only.
+  useEffect(() => {
+    if (view !== "board") return;
+    let active = true;
+    api.scenes(projectId).then(({ scenes, placeholders }) => {
+      if (active) { setScenes(scenes); setPlaceholders(placeholders); }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [projectId, view]);
+
+  const reloadScenes = async () => {
+    const listing = await api.scenes(projectId);
+    void cache.setScenes(projectId, listing);
+    setScenes(listing.scenes);
+    setPlaceholders(listing.placeholders);
+  };
+
+  return { scenes, setScenes, placeholders, scenesError, setScenesError, scenesOffline, reloadScenes };
+}
+
+export type SceneListing = ReturnType<typeof useSceneListing>;
+
+export type SceneMove =
+  | { kind: "arrange"; chapter: ChapterMeta; sceneIds: string[]; expectedIds: string[]; title: string }
+  | { kind: "across"; from: ChapterMeta; to: ChapterMeta; sceneId: string; passageIndex: number; sourceVersion: number; title: string };
+
+export type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
+  link?: { passage_index: number }; unlink?: true; confirm?: true;
+};
+
+interface SceneBoardInputs {
+  projectId: string;
+  listing: SceneListing;
+  chapters: ChapterMeta[];
+  /** Offline, or this device has no connection: moves need one. */
+  offline: boolean;
+  attachments: Attachment[];
+  setOwnerAttachments: (owner: AttachmentOwner, next: Attachment[]) => void;
+  onSaved: (id: string, info: SaveResult, replaced?: boolean) => void;
+  setLive: Dispatch<SetStateAction<Record<string, number>>>;
+  setDetail: Dispatch<SetStateAction<ProjectDetail | null>>;
+  /** Reload the novel from the server after a move fails. */
+  reload: () => void;
+  /** A card to open, such as one just captured. */
+  initialScene: string | null;
+}
+
+/**
+ * The Scenes board's selection, card changes, moves and Undo. It lives with the novel view, so a
+ * move's Undo survives a trip to Timeline or Write as it always has.
+ */
+export function useSceneBoard({
+  projectId, listing, chapters, offline, attachments, setOwnerAttachments, onSaved, setLive, setDetail, reload, initialScene,
+}: SceneBoardInputs) {
+  const { scenes, setScenes, setScenesError, reloadScenes } = listing;
+  const [selectedScene, setSelectedScene] = useState<string | null>(initialScene);
+  const [sceneMove, setSceneMove] = useState<SceneMove | null>(null);
+  const [movingScene, setMovingScene] = useState(false);
+  const sceneMoveBusy = useRef(false);
+
+  const addScene = async (chapterId: string | null): Promise<SceneMeta | null> => {
+    try {
+      const scene = await api.createScene(projectId, chapterId);
+      setScenes((list) => [...(list ?? []), scene]);
+      return scene;
+    } catch (e) {
+      alert(describeError(e));
+      return null;
+    }
+  };
+
+  const updateScene = async (scene: SceneMeta, patch: ScenePatch) => {
+    try {
+      await api.updateScene(scene.id, patch);
+      await reloadScenes();
+    } catch (e) {
+      alert(describeError(e));
+      throw e;
+    }
+  };
+
+  const deleteScene = async (scene: SceneMeta) => {
+    const files = ownerAttachments(attachments, { scene_id: scene.id }).length;
+    if (!confirm(deleteConfirm(`Delete the scene plan “${scene.title}”?`, files))) return;
+    try {
+      await api.deleteScene(scene.id);
+      // The Worker deletes a card's attachments with it.
+      if (files) setOwnerAttachments({ scene_id: scene.id }, []);
+      await reloadScenes();
+    } catch (e) {
+      alert(describeError(e));
+    }
+  };
+
+  const reorderScenes = async (chapterId: string | null, sceneIds: string[], movedId: string) => {
+    if (sceneMoveBusy.current) return;
+    const group = (scenes ?? []).filter((scene) => scene.chapter_id === chapterId).sort((a, b) => a.position - b.position);
+    const chapter = chapters.find((c) => c.id === chapterId);
+    const moved = group.find((scene) => scene.id === movedId);
+    if (offline || !moved) return;
+    sceneMoveBusy.current = true;
+    setMovingScene(true);
+    try {
+      if (chapter && group.some((scene) => scene.in_text)) {
+        const result = await arrangeChapterScenes(chapter, sceneIds, { projectId, sceneIds: group.map((scene) => scene.id) });
+        onSaved(chapter.id, result);
+        setLive((current) => ({ ...current, [chapter.id]: result.word_count }));
+        const cached = await cache.project(projectId);
+        if (cached) await cache.setProject({ ...cached, chapters: cached.chapters.map((c) => c.id === chapter.id ? { ...c, ...result } : c) });
+        setSceneMove({ kind: "arrange", chapter, sceneIds: group.map((scene) => scene.id), expectedIds: sceneIds, title: moved.title });
+      } else {
+        await api.reorderScenes(projectId, chapterId, sceneIds);
+        setSceneMove(null);
+      }
+      await reloadScenes();
+    } catch (e) {
+      alert(e instanceof SceneMoveError ? e.message : describeError(e));
+      await reloadScenes().catch((error) => setScenesError(describeError(error)));
+    } finally {
+      sceneMoveBusy.current = false;
+      setMovingScene(false);
+    }
+  };
+
+  const updateMovedChapters = async (from: ChapterMeta, to: ChapterMeta, result: Awaited<ReturnType<typeof moveSceneBetweenChapters>>) => {
+    const updates = new Map([[from.id, result.from], [to.id, result.to]]);
+    const apply = (chapter: ChapterMeta) => {
+      const update = updates.get(chapter.id);
+      return update && chapter.version <= update.version ? { ...chapter, ...update } : chapter;
+    };
+    setDetail((current) => current ? { ...current, chapters: current.chapters.map(apply) } : current);
+    setLive((current) => ({ ...current, [from.id]: result.from.word_count, [to.id]: result.to.word_count }));
+    const cached = await cache.project(projectId);
+    if (cached) await cache.setProject({ ...cached, chapters: cached.chapters.map(apply) });
+  };
+
+  const moveAcrossChapters = async (scene: SceneMeta, chapterId: string, beforePassageIndex: number | null) => {
+    const from = chapters.find((chapter) => chapter.id === scene.chapter_id);
+    const to = chapters.find((chapter) => chapter.id === chapterId);
+    if (sceneMoveBusy.current || offline || !from || !to) return;
+    sceneMoveBusy.current = true;
+    setMovingScene(true);
+    setSceneMove(null);
+    try {
+      const result = await moveSceneBetweenChapters(scene.id, from, to, beforePassageIndex);
+      setSceneMove({ kind: "across", from, to, sceneId: scene.id, passageIndex: result.from_passage_index, sourceVersion: result.from.version, title: scene.title });
+      await updateMovedChapters(from, to, result);
+      await reloadScenes();
+    } catch (e) {
+      alert(e instanceof SceneMoveError ? e.message : describeError(e));
+      reload();
+      await reloadScenes().catch((error) => setScenesError(describeError(error)));
+    } finally {
+      sceneMoveBusy.current = false;
+      setMovingScene(false);
+    }
+  };
+
+  const undoSceneMove = async () => {
+    if (!sceneMove || sceneMoveBusy.current || offline) return;
+    sceneMoveBusy.current = true;
+    setMovingScene(true);
+    try {
+      if (sceneMove.kind === "across") {
+        const result = await moveSceneBetweenChapters(sceneMove.sceneId, sceneMove.to, sceneMove.from, sceneMove.passageIndex, {
+          projectId, destinationVersion: sceneMove.sourceVersion,
+        });
+        await updateMovedChapters(sceneMove.to, sceneMove.from, result);
+      } else {
+        const result = await arrangeChapterScenes(sceneMove.chapter, sceneMove.sceneIds, { projectId, sceneIds: sceneMove.expectedIds });
+        onSaved(sceneMove.chapter.id, result);
+        setLive((current) => ({ ...current, [sceneMove.chapter.id]: result.word_count }));
+        const cached = await cache.project(projectId);
+        if (cached) await cache.setProject({ ...cached, chapters: cached.chapters.map((c) => c.id === sceneMove.chapter.id ? { ...c, ...result } : c) });
+      }
+      setSceneMove(null);
+      await reloadScenes();
+    } catch (e) {
+      alert(e instanceof SceneMoveError ? e.message : describeError(e));
+      reload();
+      await reloadScenes().catch((error) => setScenesError(describeError(error)));
+    } finally {
+      sceneMoveBusy.current = false;
+      setMovingScene(false);
+    }
+  };
+
+  return {
+    selectedScene, setSelectedScene, sceneMove, movingScene,
+    addScene, updateScene, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
+  };
+}
