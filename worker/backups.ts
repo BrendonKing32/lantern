@@ -1,6 +1,11 @@
 import { mapConcurrent } from "../shared/concurrency";
 
-const TABLES = [
+/**
+ * Every D1 table the nightly backup exports. A table a migration adds belongs here or in
+ * EXCLUDED_TABLES; backups.test.ts fails until it is in one of them. A table listed here also
+ * needs a DELETE in exportDatabase, children before the tables they reference.
+ */
+export const TABLES = [
   "projects",
   "acts",
   "chapters",
@@ -34,7 +39,16 @@ const TABLES = [
   "letter_snapshots",
   "submissions",
   "submission_replies",
+  // Rows point at chapters, so they have to be cleared and restored with them.
+  "mcp_chapter_creations",
 ] as const;
+
+/** D1 tables the nightly backup leaves out on purpose, each with the reason. */
+export const EXCLUDED_TABLES: Record<string, string> = {
+  backup_runs: "Records the backups themselves; restoring an older database keeps this record as it is.",
+  lock_settings: "The lock passcode hash; a restore keeps the current passcode rather than bringing back an old one.",
+  lock_sessions: "Unlocked device sessions; they belong to the current passcode and expire on their own.",
+};
 
 const BACKUP_PREFIX = "backups/";
 const RETENTION_DAYS = 30;
@@ -100,6 +114,7 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
 
   const sql = [
     "-- Lantern D1 backup. Restore only after downloading and reviewing this file.",
+    "DELETE FROM \"mcp_chapter_creations\";",
     "DELETE FROM \"submission_replies\";",
     "DELETE FROM \"submissions\";",
     "DELETE FROM \"letter_snapshots\";",
