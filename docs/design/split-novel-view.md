@@ -1,8 +1,9 @@
 # Split the novel view: implementation spec
 
-> **Status: Proposed** — This is the next maintainability item in the
-> [roadmap](../roadmap.md#next-split-the-novel-view), after the completed
-> [performance work](performance.md).
+> **Status: Shipped** — [PR #297](https://github.com/BrendonKing32/lantern/pull/297),
+> [PR #300](https://github.com/BrendonKing32/lantern/pull/300), and
+> [PR #296](https://github.com/BrendonKing32/lantern/pull/296) implement the three steps. See the
+> [roadmap](../roadmap.md#split-the-novel-view) for the measured result.
 
 Split the novel view into smaller pieces and defer secondary views without changing how the writer
 uses Lantern. Implement one numbered step per pull request, in order. Each step must leave `main`
