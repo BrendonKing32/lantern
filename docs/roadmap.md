@@ -76,7 +76,8 @@ is an implementation record, not a pending roadmap item.
 
 This is a separate follow-on to the completed performance work. That work reduced chapter and
 editor loading costs; it did not split the novel view into smaller modules. Complete this
-maintainability task before proposed Phase 4 work.
+maintainability task before proposed Phase 4 work. The proposed implementation spec is
+[`split-novel-view.md`](design/split-novel-view.md).
 
 **Why:** `src/components/ProjectView.tsx` is 2,058 lines and still imports **Submissions**,
 **Timeline** and **Analytics** synchronously; `src/styles.css` is 5,689 lines. Phone writing needs
