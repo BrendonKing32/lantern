@@ -13,6 +13,8 @@ import {
   type BackupRun,
   type BackupStatus,
   type BibleEntry,
+  type NovelSeriesGuide,
+  type SeriesEntry,
   type LockStatus,
   type BibleEntryDraft,
   type BookCheckEvent,
@@ -182,6 +184,22 @@ export const bibleEntry: Check<BibleEntry> = object({
   body: string,
   created_at: string,
   updated_at: string,
+});
+
+export const seriesEntry: Check<SeriesEntry> = object({
+  id: string,
+  series_id: string,
+  kind: literal(...BIBLE_KINDS),
+  name: string,
+  aliases: array(string),
+  body: string,
+  created_at: string,
+  updated_at: string,
+});
+
+export const novelSeriesGuide: Check<NovelSeriesGuide> = object({
+  series: nullable(object({ id: string, title: string })),
+  entries: array(seriesEntry),
 });
 
 export const attachment: Check<Attachment> = object({

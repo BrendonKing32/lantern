@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, describeError } from "../api";
 import { chapterText } from "../sync";
-import { findLinks, linkKey, stripLinks } from "../../shared/wikilinks";
-import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta } from "../../shared/types";
+import { findLinks, guideIndex, linkKey, stripLinks } from "../../shared/wikilinks";
+import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta, type GuideEntry, type NovelSeriesGuide, type SeriesEntry } from "../../shared/types";
 import { attachmentCounts, deleteConfirm, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
 
@@ -34,21 +34,23 @@ interface Props {
   /** Every attachment in the novel; the view shows each entry's own. */
   attachments: Attachment[];
   onAttachments: (entryId: string, next: Attachment[]) => void;
+  /** The guide of the series this novel is in, shown read-only below the novel's own entries. */
+  series?: NovelSeriesGuide;
+  /** Open the series guide, at one of its entries, to edit it there. */
+  onOpenSeriesEntry?: (entryId: string) => void;
 }
 
 /** The story guide: characters, places, things and notes for this novel. */
-export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments }: Props) {
+export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, series, onOpenSeriesEntry }: Props) {
   const [query, setQuery] = useState("");
   const counts = useMemo(() => attachmentCounts(attachments), [attachments]);
   const [error, setError] = useState<string | null>(null);
   const selected = entries.find((e) => e.id === selectedId) ?? null;
+  const seriesEntries = series?.series ? series.entries : [];
+  const selectedSeries = selected ? null : seriesEntries.find((e) => e.id === selectedId) ?? null;
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q
-      ? entries.filter((e) => [e.name, ...e.aliases].some((n) => n.toLowerCase().includes(q)) || e.body.toLowerCase().includes(q))
-      : entries;
-  }, [entries, query]);
+  const shown = useMemo(() => matching(entries, query), [entries, query]);
+  const shownSeries = useMemo(() => matching(seriesEntries, query), [seriesEntries, query]);
 
   const create = async (kind: BibleKind) => {
     // A unique placeholder name, renamed straight away in the editor.
@@ -67,7 +69,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
   };
 
   return (
-    <section className={`bible${selected ? " has-selection" : ""}`} aria-label="Story Guide">
+    <section className={`bible${selected || selectedSeries ? " has-selection" : ""}`} aria-label="Story Guide">
       {returnChapter && (
         <div className="bible-return">
           <button className="btn btn-quiet" onClick={onReturn} title="Back to where you were writing">
@@ -103,57 +105,73 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             by typing <code>[[</code> and a name.
           </p>
         )}
-        {BIBLE_KINDS.map((k) => {
-          const group = shown.filter((e) => e.kind === k);
-          if (!group.length) return null;
-          return (
-            <div key={k} className="bible-group">
-              <h3>{KIND_LABEL[k]}</h3>
-              <ul>
-                {group.map((e) => (
-                  <li key={e.id}>
-                    <button
-                      className={`bible-item${e.id === selectedId ? " is-selected" : ""}`}
-                      aria-current={e.id === selectedId ? "true" : undefined}
-                      onClick={() => onSelect(e.id)}
-                    >
-                      <span className="bible-item-name">
-                        {e.name}
-                        {counts.get(e.id) ? <AttachmentCount count={counts.get(e.id)!} /> : null}
-                      </span>
-                      {e.aliases.length > 0 && <span className="bible-item-aka">{e.aliases.join(", ")}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-        {query && shown.length === 0 && <p className="bible-note">No entries match “{query}”.</p>}
+        <EntryGroups entries={shown} selectedId={selectedId} onSelect={onSelect} counts={counts} />
+        {series?.series && shownSeries.length > 0 && (
+          <div className="bible-group series-guide-group" role="group" aria-label={`From the series ${series.series.title}`}>
+            <h3>From the series “{series.series.title}”</h3>
+            <ul>
+              {shownSeries.map((e) => (
+                <li key={e.id}>
+                  <button
+                    className={`bible-item${e.id === selectedId ? " is-selected" : ""}`}
+                    aria-current={e.id === selectedId ? "true" : undefined}
+                    onClick={() => onSelect(e.id)}
+                  >
+                    <span className="bible-item-name">{e.name}</span>
+                    <span className="bible-item-aka">{[KIND_ONE[e.kind], ...e.aliases].join(", ")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {query && shown.length === 0 && shownSeries.length === 0 && <p className="bible-note">No entries match “{query}”.</p>}
       </div>
 
       <div className="bible-detail">
-        {selected && (
+        {(selected || selectedSeries) && (
           <button className="btn btn-quiet bible-back" onClick={() => onSelect(null)}>
             ← All entries
           </button>
         )}
-        {selected ? (
+        {selectedSeries && series?.series ? (
+          <SeriesEntryCard
+            key={selectedSeries.id}
+            entry={selectedSeries}
+            seriesTitle={series.series.title}
+            local={entries}
+            series={seriesEntries}
+            onEdit={onOpenSeriesEntry ? () => onOpenSeriesEntry(selectedSeries.id) : undefined}
+          />
+        ) : selected ? (
           <EntryEditor
             key={selected.id}
             entry={selected}
             offline={offline}
+            save={api.updateEntry}
+            remove={api.deleteEntry}
+            confirmDelete={(n) => entryDeleteConfirm(n, ownerAttachments(attachments, { entry_id: selected.id }).length)}
             onSaved={(e) => onEntries((list) => list.map((x) => (x.id === e.id ? e : x)))}
             onDeleted={() => {
               onEntries((list) => list.filter((x) => x.id !== selected.id));
               onAttachments(selected.id, []); // the Worker deleted them with the entry
               onSelect(null);
             }}
-            chapters={chapters}
-            onOpenChapter={onOpenChapter}
-            projectId={projectId}
-            attachments={ownerAttachments(attachments, { entry_id: selected.id })}
-            onAttachments={(next) => onAttachments(selected.id, next)}
+            extras={
+              <>
+                <section className="entry-attachments" aria-label="Attachments">
+                  <h3>Attachments</h3>
+                  <AttachmentStrip
+                    projectId={projectId}
+                    owner={{ entry_id: selected.id }}
+                    attachments={ownerAttachments(attachments, { entry_id: selected.id })}
+                    offline={offline}
+                    onChange={(next) => onAttachments(selected.id, next)}
+                  />
+                </section>
+                <Mentions entry={selected} chapters={chapters} onOpenChapter={onOpenChapter} />
+              </>
+            }
           />
         ) : (
           <p className="bible-empty">
@@ -165,16 +183,112 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
   );
 }
 
-interface EditorProps {
-  entry: BibleEntry;
+/** Entries whose names, aliases or notes contain the search, ignoring case. */
+function matching<E extends GuideEntry>(entries: E[], query: string): E[] {
+  const q = query.trim().toLowerCase();
+  return q
+    ? entries.filter((e) => [e.name, ...e.aliases].some((n) => n.toLowerCase().includes(q)) || e.body.toLowerCase().includes(q))
+    : entries;
+}
+
+/** Entries grouped by kind, as buttons that select one. */
+export function EntryGroups({ entries, selectedId, onSelect, counts }: {
+  entries: GuideEntry[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  counts?: Map<string, number>;
+}) {
+  return (
+    <>
+      {BIBLE_KINDS.map((k) => {
+        const group = entries.filter((e) => e.kind === k);
+        if (!group.length) return null;
+        return (
+          <div key={k} className="bible-group">
+            <h3>{KIND_LABEL[k]}</h3>
+            <ul>
+              {group.map((e) => (
+                <li key={e.id}>
+                  <button
+                    className={`bible-item${e.id === selectedId ? " is-selected" : ""}`}
+                    aria-current={e.id === selectedId ? "true" : undefined}
+                    onClick={() => onSelect(e.id)}
+                  >
+                    <span className="bible-item-name">
+                      {e.name}
+                      {counts?.get(e.id) ? <AttachmentCount count={counts.get(e.id)!} /> : null}
+                    </span>
+                    {e.aliases.length > 0 && <span className="bible-item-aka">{e.aliases.join(", ")}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * A series entry seen from a novel in the series: read-only here, edited in the series guide.
+ * Names the novel's own entries use are pointed out, since those links go to the novel's entry.
+ */
+function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit }: {
+  entry: SeriesEntry;
+  seriesTitle: string;
+  local: BibleEntry[];
+  series: SeriesEntry[];
+  onEdit?: () => void;
+}) {
+  const index = guideIndex(local, series);
+  const hidden = [entry.name, ...entry.aliases]
+    .map((n) => ({ name: n, by: index.get(linkKey(n)) }))
+    .filter((h): h is { name: string; by: GuideEntry } => !!h.by && h.by.id !== entry.id);
+  return (
+    <article className="entry series-entry" aria-label={`Series entry ${entry.name}`}>
+      <header className="entry-head">
+        <span className="entry-kind">{KIND_ONE[entry.kind]}</span>
+        <span className="entry-status">From the series “{seriesTitle}”</span>
+        <span className="desk-spacer" />
+        {onEdit && (
+          <button className="btn btn-quiet" onClick={onEdit}>
+            Edit in the series guide
+          </button>
+        )}
+      </header>
+      <h2 className="entry-name">{entry.name}</h2>
+      {entry.aliases.length > 0 && <p className="entry-hint">Also called {entry.aliases.join(", ")}</p>}
+      {hidden.length > 0 && (
+        <p className="bible-note">
+          {hidden.map((h, i) => (
+            <span key={h.name}>
+              {i > 0 ? " " : ""}
+              <code>[[{h.name}]]</code> links to this novel's own entry “{h.by.name}” instead.
+            </span>
+          ))}
+        </p>
+      )}
+      <div className="peek-body series-entry-body">{entry.body.trim() || <span className="peek-empty">No notes yet.</span>}</div>
+      <p className="entry-hint">This entry belongs to the whole series. Change it from the series guide.</p>
+    </article>
+  );
+}
+
+type EntryPatch = Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>;
+
+interface EditorProps<E extends GuideEntry> {
+  entry: E;
   offline: boolean;
-  onSaved: (e: BibleEntry) => void;
+  /** Saves a change to the entry and answers with it as saved. */
+  save: (id: string, patch: EntryPatch) => Promise<E>;
+  remove: (id: string) => Promise<unknown>;
+  /** The question asked before deleting the entry with this name. */
+  confirmDelete: (name: string) => string;
+  onSaved: (e: E) => void;
   onDeleted: () => void;
-  chapters: ChapterMeta[];
-  onOpenChapter: (id: string) => void;
-  projectId: string;
-  attachments: Attachment[];
-  onAttachments: (next: Attachment[]) => void;
+  /** Shown under the notes: a novel entry's attachments and mentions. */
+  extras?: ReactNode;
 }
 
 const SAVE_DELAY = 800;
@@ -183,14 +297,14 @@ const SAVE_DELAY = 800;
 export const entryDeleteConfirm = (name: string, attachments: number) =>
   deleteConfirm(`Delete “${name}” from the story guide? Links to it in chapters stay as plain [[text]].`, attachments);
 
-type EntryPatch = Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>;
 type EntryField = keyof EntryPatch;
 type EntryStatus = { state: "saved" | "saving" | "editing" } | { state: "error"; detail: string };
 
 const parseAliases = (text: string) => text.split(",").map((a) => a.trim()).filter(Boolean);
 const sameList = (a: string[], b: string[]) => a.join("\n") === b.join("\n");
 
-function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapter, projectId, attachments, onAttachments }: EditorProps) {
+/** One entry's fields, saved as they're edited. Serves a novel's guide and a series' alike. */
+export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEntry, remove: removeEntry, confirmDelete, onSaved, onDeleted, extras }: EditorProps<E>) {
   const [name, setName] = useState(entry.name);
   const [aliases, setAliases] = useState(entry.aliases.join(", "));
   const [body, setBody] = useState(entry.body);
@@ -202,6 +316,8 @@ function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapt
   latest.current = entry;
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
+  const saveRef = useRef(saveEntry);
+  saveRef.current = saveEntry;
   const fields = useRef({ name, aliases, body, kind });
   fields.current = { name, aliases, body, kind };
   const inFlight = useRef(0);
@@ -237,7 +353,7 @@ function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapt
     inFlight.current++;
     refresh();
     try {
-      const e = await api.updateEntry(entry.id, patch);
+      const e = await saveRef.current(entry.id, patch);
       onSavedRef.current(e);
       latest.current = e;
       for (const k of keys) failed.current.fields.delete(k);
@@ -275,7 +391,7 @@ function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapt
       window.removeEventListener("beforeunload", warn);
       cancelTimer();
       const patch = unsaved();
-      if (Object.keys(patch).length) void api.updateEntry(entry.id, patch).then((e) => onSavedRef.current(e), () => {});
+      if (Object.keys(patch).length) void saveRef.current(entry.id, patch).then((e) => onSavedRef.current(e), () => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -296,9 +412,9 @@ function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapt
   };
 
   const remove = async () => {
-    if (!confirm(entryDeleteConfirm(entry.name, attachments.length))) return;
+    if (!confirm(confirmDelete(entry.name))) return;
     try {
-      await api.deleteEntry(entry.id);
+      await removeEntry(entry.id);
       onDeleted();
     } catch (err) {
       setDeleteError(describeError(err));
@@ -409,18 +525,7 @@ function EntryEditor({ entry, offline, onSaved, onDeleted, chapters, onOpenChapt
         }}
       />
 
-      <section className="entry-attachments" aria-label="Attachments">
-        <h3>Attachments</h3>
-        <AttachmentStrip
-          projectId={projectId}
-          owner={{ entry_id: entry.id }}
-          attachments={attachments}
-          offline={offline}
-          onChange={onAttachments}
-        />
-      </section>
-
-      <Mentions entry={entry} chapters={chapters} onOpenChapter={onOpenChapter} />
+      {extras}
     </article>
   );
 }

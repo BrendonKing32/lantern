@@ -3,7 +3,7 @@ import { navigate, useRoute } from "./router";
 import { ProjectList } from "./components/ProjectList";
 import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
-import { ThemeDesigner } from "./deferredViews";
+import { SeriesGuideView, ThemeDesigner } from "./deferredViews";
 import { DeferredBoundary } from "./deferred";
 import { SyncNotice } from "./components/SyncNotice";
 import { LockGate, useLocked } from "./components/LockScreen";
@@ -16,7 +16,7 @@ export const loadProjectView = () => import("./components/ProjectView");
 const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.ProjectView })));
 
 export function App() {
-  const { projectId, chapterId, open, shareToken, changelog, themes } = useRoute();
+  const { projectId, chapterId, open, shareToken, changelog, themes, seriesGuide } = useRoute();
   const locked = useLocked();
   if (shareToken) return <PublicShareView token={shareToken} />;
   // While locked nothing else is mounted, so no writing sits in the page to be uncovered.
@@ -36,6 +36,18 @@ export function App() {
           }
         >
           <ThemeDesigner />
+        </DeferredBoundary>
+      ) : seriesGuide ? (
+        <DeferredBoundary
+          name="The series Story Guide"
+          loading="Opening the series guide…"
+          leave={
+            <button className="btn btn-quiet" onClick={() => navigate()}>
+              Back to shelf
+            </button>
+          }
+        >
+          <SeriesGuideView key={`${seriesGuide.seriesId}:${seriesGuide.entryId ?? ""}`} {...seriesGuide} />
         </DeferredBoundary>
       ) : projectId ? (
         <OpenFailed key={projectId}>

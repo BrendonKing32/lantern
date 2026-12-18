@@ -1,8 +1,9 @@
 import { EditorState, type Transaction } from "@codemirror/state";
 import { ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BibleEntry } from "../shared/types";
-import { entriesChanged, wikilinkMarks } from "./wikilinkEditor";
+import type { BibleEntry, GuideEntry, SeriesEntry } from "../shared/types";
+import { CompletionContext } from "@codemirror/autocomplete";
+import { entriesChanged, linkCompletions, wikilinkMarks } from "./wikilinkEditor";
 
 describe("wikilink decorations", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -58,5 +59,45 @@ describe("wikilink decorations", () => {
     );
     expect(recreatedClasses).toEqual(["cm-wikilink cm-wikilink-missing", "cm-wikilink"]);
     expect(host.entries).toHaveBeenCalledTimes(3);
+  });
+
+  it("marks links that reach the series guide, unless the novel's own entry hides it", () => {
+    const entries: GuideEntry[] = [
+      { id: "n", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", created_at: "", updated_at: "" } satisfies BibleEntry,
+      { id: "s1", series_id: "s", kind: "character", name: "Mara", aliases: ["Old Mara"], body: "", created_at: "", updated_at: "" } satisfies SeriesEntry,
+      { id: "s2", series_id: "s", kind: "place", name: "Harbour", aliases: [], body: "", created_at: "", updated_at: "" } satisfies SeriesEntry,
+    ];
+    const host = { entries: () => entries, open: vi.fn() };
+    const fromClass = vi.spyOn(ViewPlugin, "fromClass");
+    wikilinkMarks(host);
+    const state = EditorState.create({ doc: "[[Mara]] [[Harbour|the harbour]] [[Old Mara]] [[Nobody]]" });
+    const view = { state, visibleRanges: [{ from: 0, to: state.doc.length }] } as unknown as EditorView;
+    const plugin = new (fromClass.mock.calls[0][0])(view, undefined) as { decorations: DecorationSet };
+    const classes: string[] = [];
+    plugin.decorations.between(0, state.doc.length, (_f, _t, value) => { classes.push(value.spec.class); });
+    expect(classes).toEqual([
+      "cm-wikilink",
+      "cm-wikilink cm-wikilink-series",
+      "cm-wikilink cm-wikilink-series",
+      "cm-wikilink cm-wikilink-missing",
+    ]);
+  });
+});
+
+describe("wikilink completion", () => {
+  it("offers series entries, marked as such, but not names the novel's own entries already use", () => {
+    const entries: GuideEntry[] = [
+      { id: "n", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", created_at: "", updated_at: "" },
+      { id: "s1", series_id: "s", kind: "character", name: "Mara", aliases: ["Old Mara"], body: "", created_at: "", updated_at: "" },
+      { id: "s2", series_id: "s", kind: "place", name: "Harbour", aliases: [], body: "", created_at: "", updated_at: "" },
+    ];
+    const source = linkCompletions({ entries: () => entries, open: vi.fn() });
+    const state = EditorState.create({ doc: "[[" });
+    const result = source(new CompletionContext(state, 2, false))!;
+    expect(result.options.map((o) => [o.label, o.detail])).toEqual([
+      ["Mara", "character"],
+      ["Old Mara", "Mara, character, series"],
+      ["Harbour", "place, series"],
+    ]);
   });
 });

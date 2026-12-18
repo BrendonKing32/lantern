@@ -71,6 +71,27 @@ export interface BibleEntry {
   updated_at: string;
 }
 
+/** An entry in a series' shared Story Guide: the same fields as a novel's, owned by the series. */
+export interface SeriesEntry {
+  id: string;
+  series_id: string;
+  kind: BibleKind;
+  name: string;
+  aliases: string[];
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Either kind of Story Guide entry. Series entries are told apart by `series_id`. */
+export type GuideEntry = BibleEntry | SeriesEntry;
+
+/** The series guide a novel's [[links]] fall back to, or no series when it's in none. */
+export interface NovelSeriesGuide {
+  series: { id: string; title: string } | null;
+  entries: SeriesEntry[];
+}
+
 /** What quick capture on the shelf makes: a Story Guide note or an unassigned scene card. */
 export type CaptureKind = "note" | "scene";
 

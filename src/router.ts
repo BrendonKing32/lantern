@@ -8,6 +8,16 @@ export interface Route {
   shareToken?: string;
   changelog?: boolean;
   themes?: boolean;
+  /** A series' own Story Guide, opened from the shelf or from a novel in it. */
+  seriesGuide?: SeriesGuideRoute;
+}
+
+export interface SeriesGuideRoute {
+  seriesId: string;
+  /** An entry to select once the guide opens. */
+  entryId?: string;
+  /** The novel it was opened from, to go straight back to. */
+  fromProjectId?: string;
 }
 
 export interface OpenItem {
@@ -22,6 +32,17 @@ export function parseRoute(pathname: string, hash: string): Route {
   if (share) return { shareToken: decodeURIComponent(share[1]) };
   if (/^#\/changelog\/?$/.test(hash)) return { changelog: true };
   if (/^#\/themes\/?$/.test(hash)) return { themes: true };
+  const guide = hash.match(/^#\/series\/([^/?]+)\/guide\/?(?:\?(.*))?$/);
+  if (guide) {
+    const q = new URLSearchParams(guide[2] ?? "");
+    return {
+      seriesGuide: {
+        seriesId: decodeURIComponent(guide[1]),
+        ...(q.get("entry") ? { entryId: q.get("entry")! } : {}),
+        ...(q.get("from") ? { fromProjectId: q.get("from")! } : {}),
+      },
+    };
+  }
   const open = hash.match(/^#\/p\/([^/]+)\/(guide|scenes)\/([^/]+)\/?$/);
   if (open) return { projectId: open[1], open: { view: open[2] === "guide" ? "bible" : "scenes", id: decodeURIComponent(open[3]) } };
   const m = hash.match(/^#\/p\/([^/]+)(?:\/([^/]+))?/);
@@ -31,6 +52,19 @@ export function parseRoute(pathname: string, hash: string): Route {
 /** Open a novel at its Story Guide or Scenes with one entry or card selected. */
 export function openItem(projectId: string, item: OpenItem) {
   window.location.hash = `#/p/${projectId}/${OPEN_SEGMENT[item.view]}/${encodeURIComponent(item.id)}`;
+}
+
+/** The address of a series' Story Guide, optionally at one entry and with a way back to a novel. */
+export function seriesGuideHash({ seriesId, entryId, fromProjectId }: SeriesGuideRoute): string {
+  const q = new URLSearchParams();
+  if (entryId) q.set("entry", entryId);
+  if (fromProjectId) q.set("from", fromProjectId);
+  const query = q.toString();
+  return `#/series/${encodeURIComponent(seriesId)}/guide${query ? `?${query}` : ""}`;
+}
+
+export function openSeriesGuide(route: SeriesGuideRoute) {
+  window.location.hash = seriesGuideHash(route);
 }
 
 export function navigate(projectId?: string, chapterId?: string, replace = false) {

@@ -11,7 +11,7 @@ import { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Lint, WorkerLinter } from "harper.js";
 import { findLinks, overlapsLink } from "../shared/wikilinks";
-import type { BibleEntry, Dialect as GrammarDialect } from "../shared/types";
+import type { GuideEntry, Dialect as GrammarDialect } from "../shared/types";
 import { dialogueRanges, inRanges } from "../shared/dialogue";
 import { addDictionaryWord, addIgnoredProblem, grammarLists } from "./grammarLists";
 
@@ -162,7 +162,7 @@ export function recheckGrammar(view: EditorView) {
 }
 
 /** Lowercased words from the story bible's names and aliases, which are never misspellings. */
-function bibleWords(entries: BibleEntry[]): Set<string> {
+function bibleWords(entries: GuideEntry[]): Set<string> {
   const words = new Set<string>();
   for (const e of entries) {
     for (const name of [e.name, ...e.aliases]) {
@@ -194,8 +194,8 @@ function checkedInDialogue(rule: string, kind: string): boolean {
 export interface GrammarHost {
   /** The novel being checked, whose dictionary and ignored problems apply. */
   projectId: () => string;
-  /** The novel's bible entries, read fresh on each check. */
-  entries: () => BibleEntry[];
+  /** The Story Guide entries links can reach (the novel's, then its series'), read fresh on each check. */
+  entries: () => GuideEntry[];
   /** The English the novel is written in, read fresh on each check. */
   dialect: () => GrammarDialect;
 }

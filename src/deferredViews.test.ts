@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // in the app would pull a view back into the shell or the novel view. scripts/chunk-graph.mjs
 // checks the real build; this catches it before one.
 
-const DEFERRED = ["SubmissionsView", "TimelineView", "AnalyticsView", "BookStructure", "ThemeDesigner"];
+const DEFERRED = ["SubmissionsView", "TimelineView", "AnalyticsView", "BookStructure", "ThemeDesigner", "SeriesGuideView"];
 const src = new URL(".", import.meta.url).pathname;
 
 function sources(dir: string): string[] {

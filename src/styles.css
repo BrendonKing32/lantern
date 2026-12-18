@@ -5758,3 +5758,67 @@ dialog[open]::backdrop {
 .series-start-row {
   margin: 0.5rem 0 3rem;
 }
+
+/* Series Story Guide: its own page, and series entries seen from a novel. */
+.series-tools a.btn {
+  text-decoration: none;
+}
+.series-guide-page {
+  min-height: 100%;
+  padding-top: 2rem;
+}
+.series-guide-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+.series-guide-top a {
+  text-decoration: none;
+}
+.series-guide-intro {
+  max-width: 68rem;
+  margin: 1.5rem auto 0;
+  padding: 0 1.5rem;
+}
+.series-guide-intro h1 {
+  margin: 0 0 0.4rem;
+  font: 500 1.75rem/1.25 var(--font-prose);
+}
+.series-guide-intro p {
+  margin: 0;
+  max-width: 46rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.series-guide-intro code,
+.peek-series code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.series-guide-group {
+  margin-top: 1.5rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--rule);
+}
+.series-entry h2.entry-name {
+  margin: 0.25rem 0 0.4rem;
+}
+.peek-series {
+  margin: 0 0 0.6rem;
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+@media (max-width: 800px) {
+  .series-guide-page {
+    padding-top: 1rem;
+  }
+  .series-guide-top,
+  .series-guide-intro {
+    padding: 0 1rem;
+  }
+}

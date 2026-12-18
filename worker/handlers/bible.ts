@@ -9,7 +9,8 @@ const MAX_BIBLE_BODY = 200_000;
 export const BIBLE_COLS = "id, project_id, kind, name, aliases, body, created_at, updated_at";
 export type BibleRow = Omit<BibleEntry, "aliases"> & { aliases: string };
 
-export const toEntry = (r: BibleRow): BibleEntry => {
+/** A stored row with its aliases parsed. Serves novel and series entries alike. */
+export const toEntry = <R extends { aliases: string }>(r: R): Omit<R, "aliases"> & { aliases: string[] } => {
   let aliases: string[] = [];
   try {
     const parsed = JSON.parse(r.aliases);
@@ -20,7 +21,7 @@ export const toEntry = (r: BibleRow): BibleEntry => {
   return { ...r, aliases };
 };
 
-function cleanAliases(value: unknown, name: string): string[] {
+export function cleanAliases(value: unknown, name: string): string[] {
   if (!Array.isArray(value)) throw new HttpError(400, "aliases must be a list of names");
   const seen = new Set([name.toLowerCase()]);
   const out: string[] = [];
@@ -35,7 +36,7 @@ function cleanAliases(value: unknown, name: string): string[] {
   return out.slice(0, 30);
 }
 
-function cleanName(value: unknown): string {
+export function cleanName(value: unknown): string {
   // Brackets and pipes would break [[links]] to the entry.
   const n = typeof value === "string" ? value.trim().replace(/[[\]|]/g, "").slice(0, 120) : "";
   if (!n) throw new HttpError(400, "An entry needs a name");
@@ -54,22 +55,57 @@ async function requireEntry(env: Env, id: string): Promise<BibleEntry> {
   return toEntry(row);
 }
 
-// Names are matched case-insensitively, so two entries can't share one.
-export async function assertNameFree(env: Env, projectId: string, names: string[], exceptId: string | null) {
+/** Where one Story Guide keeps its entries: a novel's, or a series' shared one. */
+export interface GuideStore {
+  table: "bible_entries" | "series_entries";
+  owner: "project_id" | "series_id";
+  /** How a clashing entry is named in errors. */
+  noun: string;
+}
+export const NOVEL_GUIDE: GuideStore = { table: "bible_entries", owner: "project_id", noun: "entry" };
+export const SERIES_GUIDE: GuideStore = { table: "series_entries", owner: "series_id", noun: "series entry" };
+
+// Names are matched case-insensitively, so two entries in one guide can't share one.
+// A novel's guide and its series' guide are checked separately: a novel entry may
+// intentionally hide a series entry of the same name.
+export async function assertNameFree(env: Env, ownerId: string, names: string[], exceptId: string | null, guide: GuideStore = NOVEL_GUIDE) {
   const { results } = await env.DB.prepare(
-    "SELECT id, name, aliases FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL",
+    `SELECT id, name, aliases FROM ${guide.table} WHERE ${guide.owner} = ? AND deleted_at IS NULL`,
   )
-    .bind(projectId)
+    .bind(ownerId)
     .all<{ id: string; name: string; aliases: string }>();
   const wanted = new Map(names.map((n) => [n.toLowerCase(), n]));
   for (const r of results) {
     if (r.id === exceptId) continue;
-    const e = toEntry({ ...r, aliases: r.aliases } as BibleRow);
+    const e = toEntry(r);
     for (const taken of [e.name, ...e.aliases]) {
       const clash = wanted.get(taken.toLowerCase());
-      if (clash) throw new HttpError(409, `“${clash}” is already used by the entry “${e.name}”`);
+      if (clash) {
+        throw new HttpError(409, `“${clash}” is already used by the ${guide.noun} “${e.name}”. Choose another name, or add to “${e.name}” instead.`);
+      }
     }
   }
+}
+
+type EntryInput = { kind?: unknown; name?: unknown; aliases?: unknown; body?: unknown };
+type EntryFields = Pick<BibleEntry, "kind" | "name" | "aliases" | "body">;
+
+/** The fields of a new entry, cleaned the same way for every guide. */
+export function newEntryFields(b: EntryInput): EntryFields {
+  const name = cleanName(b.name);
+  const kind: BibleKind = BIBLE_KINDS.includes(b.kind as BibleKind) ? (b.kind as BibleKind) : "note";
+  const aliases = cleanAliases(b.aliases ?? [], name);
+  const body = typeof b.body === "string" ? b.body.slice(0, MAX_BIBLE_BODY) : "";
+  return { kind, name, aliases, body };
+}
+
+/** An entry's fields after a patch; `named` says whether names or aliases may have changed. */
+export function patchedEntryFields(entry: EntryFields, b: EntryInput): EntryFields & { named: boolean } {
+  const name = b.name === undefined ? entry.name : cleanName(b.name);
+  const kind = b.kind === undefined ? entry.kind : BIBLE_KINDS.includes(b.kind as BibleKind) ? (b.kind as BibleKind) : entry.kind;
+  const aliases = b.aliases === undefined ? entry.aliases.filter((a) => a.toLowerCase() !== name.toLowerCase()) : cleanAliases(b.aliases, name);
+  const body = typeof b.body === "string" ? b.body.slice(0, MAX_BIBLE_BODY) : entry.body;
+  return { kind, name, aliases, body, named: b.name !== undefined || b.aliases !== undefined };
 }
 
 export const listBible: Handler = async (_req, env, p) => {
@@ -84,11 +120,7 @@ export const listBible: Handler = async (_req, env, p) => {
 
 export const createEntry: Handler = async (req, env, p) => {
   await requireProject(env, p.id);
-  const b = await body<{ kind?: unknown; name?: unknown; aliases?: unknown; body?: unknown }>(req);
-  const name = cleanName(b.name);
-  const kind: BibleKind = BIBLE_KINDS.includes(b.kind as BibleKind) ? (b.kind as BibleKind) : "note";
-  const aliases = cleanAliases(b.aliases ?? [], name);
-  const text = typeof b.body === "string" ? b.body.slice(0, MAX_BIBLE_BODY) : "";
+  const { kind, name, aliases, body: text } = newEntryFields(await body<EntryInput>(req));
   await assertNameFree(env, p.id, [name, ...aliases], null);
   const id = newId();
   const ts = now();
@@ -104,12 +136,8 @@ export const createEntry: Handler = async (req, env, p) => {
 
 export const updateEntry: Handler = async (req, env, p) => {
   const entry = await requireEntry(env, p.id);
-  const b = await body<{ kind?: unknown; name?: unknown; aliases?: unknown; body?: unknown }>(req);
-  const name = b.name === undefined ? entry.name : cleanName(b.name);
-  const kind = b.kind === undefined ? entry.kind : BIBLE_KINDS.includes(b.kind as BibleKind) ? (b.kind as BibleKind) : entry.kind;
-  const aliases = b.aliases === undefined ? entry.aliases.filter((a) => a.toLowerCase() !== name.toLowerCase()) : cleanAliases(b.aliases, name);
-  const text = typeof b.body === "string" ? b.body.slice(0, MAX_BIBLE_BODY) : entry.body;
-  if (b.name !== undefined || b.aliases !== undefined) await assertNameFree(env, entry.project_id, [name, ...aliases], entry.id);
+  const { kind, name, aliases, body: text, named } = patchedEntryFields(entry, await body<EntryInput>(req));
+  if (named) await assertNameFree(env, entry.project_id, [name, ...aliases], entry.id);
   const ts = now();
   await env.DB.prepare(
     "UPDATE bible_entries SET kind = ?, name = ?, aliases = ?, body = ?, updated_at = ? WHERE id = ?",

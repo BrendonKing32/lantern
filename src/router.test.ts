@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { openItem, parseRoute } from "./router";
+import { openItem, parseRoute, seriesGuideHash } from "./router";
 
 describe("changelog routing", () => {
   it("opens the changelog by hash without changing project routes", () => {
@@ -42,5 +42,15 @@ describe("opening a captured entry or card", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("series guide routing", () => {
+  it("opens a series' Story Guide, at an entry and with a way back to a novel", () => {
+    expect(parseRoute("/", "#/series/s-1/guide")).toEqual({ seriesGuide: { seriesId: "s-1" } });
+    const hash = seriesGuideHash({ seriesId: "s-1", entryId: "e 2", fromProjectId: "p-3" });
+    expect(parseRoute("/", hash)).toEqual({ seriesGuide: { seriesId: "s-1", entryId: "e 2", fromProjectId: "p-3" } });
+    // Novel routes are unchanged.
+    expect(parseRoute("/", "#/p/series")).toEqual({ projectId: "series", chapterId: undefined });
   });
 });

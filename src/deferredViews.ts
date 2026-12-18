@@ -7,11 +7,14 @@ export const timelineLoader = retryable(() => import("./components/TimelineView"
 /** Analytics, with Book. */
 export const analyticsLoader = retryable(() => import("./components/AnalyticsView"));
 export const themeDesignerLoader = retryable(() => import("./components/ThemeDesigner"));
+/** A series' own Story Guide, opened from the shelf or a novel in the series. */
+export const seriesGuideLoader = retryable(() => import("./components/SeriesGuideView"));
 
 /** Every deferred view, for warming in the background (src/warm.ts). */
-export const deferredLoaders = [submissionsLoader, timelineLoader, analyticsLoader, themeDesignerLoader];
+export const deferredLoaders = [submissionsLoader, timelineLoader, analyticsLoader, themeDesignerLoader, seriesGuideLoader];
 
 export const SubmissionsView = deferredView(submissionsLoader, (m) => m.SubmissionsView);
 export const TimelineView = deferredView(timelineLoader, (m) => m.TimelineView);
 export const AnalyticsView = deferredView(analyticsLoader, (m) => m.AnalyticsView);
 export const ThemeDesigner = deferredView(themeDesignerLoader, (m) => m.ThemeDesigner);
+export const SeriesGuideView = deferredView(seriesGuideLoader, (m) => m.SeriesGuideView);

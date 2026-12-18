@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from "react-dom";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
-import { navigate, type OpenItem } from "../router";
+import { navigate, openSeriesGuide, type OpenItem } from "../router";
 import { forgetChapter, loadProject } from "../sync";
 import { ago } from "../when";
 import { RestoreIcon } from "./ProjectList";
@@ -274,7 +274,9 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   const board = view === "board";
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
-  const { entries, setEntries, index } = useStoryGuideEntries(projectId);
+  const { entries, setEntries, index, seriesGuide, linkEntries } = useStoryGuideEntries(projectId);
+  const openSeriesEntry = (entryId: string) =>
+    seriesGuide.series && openSeriesGuide({ seriesId: seriesGuide.series.id, entryId, fromProjectId: projectId });
   const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
   const [peek, setPeek] = useState<string | null>(null);
   const [scenePeek, setScenePeek] = useState<string | null>(null);
@@ -1451,6 +1453,8 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
             offline={offline}
             attachments={attachments}
             onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
+            series={seriesGuide}
+            onOpenSeriesEntry={openSeriesEntry}
           />
         ) : board ? (
           <Corkboard
@@ -1533,7 +1537,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
               setNotesOpen(true);
             }}
             onCloseNotes={() => setNotesOpen(false)}
-            entries={entries}
+            entries={linkEntries}
             onOpenLink={openLink}
             labelSnapshot={labelSnapshot?.chapterId === selected.id ? labelSnapshot : null}
             sceneLabelsOn={sceneLabelsOn && !focus}
@@ -1577,6 +1581,8 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
           <LinkPeek
             name={peek}
             entry={index.get(linkKey(peek)) ?? null}
+            seriesTitle={seriesGuide.series?.title}
+            onEditSeries={(e) => openSeriesEntry(e.id)}
             offline={offline}
             attachments={(() => {
               const entry = index.get(linkKey(peek));
