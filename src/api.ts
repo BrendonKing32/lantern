@@ -268,6 +268,16 @@ export const api = {
   updateSeriesEntry: (id: string, patch: Partial<Pick<SeriesEntry, "name" | "kind" | "aliases" | "body">>) =>
     request(schema.seriesEntry, "PATCH", `/api/series-entries/${id}`, patch),
   deleteSeriesEntry: (id: string) => request(schema.ok, "DELETE", `/api/series-entries/${id}`),
+  /** One page of a search through the saved chapter text of a series' novels. */
+  searchSeries: (seriesId: string, search: { query: string; matchCase?: boolean; archived?: boolean; cursor?: string }) => {
+    const query = new URLSearchParams({ q: search.query });
+    if (search.matchCase) query.set("case", "1");
+    if (search.archived) query.set("archived", "1");
+    if (search.cursor) query.set("cursor", search.cursor);
+    return request(schema.seriesSearchPage, "GET", `/api/series/${seriesId}/search?${query}`);
+  },
+  seriesTimeline: (seriesId: string, archived = false) =>
+    request(schema.seriesTimeline, "GET", `/api/series/${seriesId}/timeline${archived ? "?archived=1" : ""}`),
   deletedChapters: (projectId: string) =>
     request(array(schema.deletedChapter), "GET", `/api/projects/${projectId}/trash`),
   restoreChapter: (id: string) => request(schema.chapterMeta, "POST", `/api/chapters/${id}/restore`),

@@ -92,6 +92,69 @@ export interface NovelSeriesGuide {
   entries: SeriesEntry[];
 }
 
+/** A novel as series search and the series timeline see it. */
+export interface SeriesBook {
+  id: string;
+  title: string;
+  /** Its place in the series' book order, counting archived novels, from 1. */
+  book: number;
+  archived: boolean;
+}
+
+/** One match in a series search. The novel is in the page's `books`. */
+export interface SeriesSearchMatch {
+  project_id: string;
+  chapter_id: string;
+  chapter_title: string;
+  /** The chapter's number in its own novel, from 1. */
+  chapter: number;
+  /** The line of the saved chapter text the match is on, from 1. */
+  line: number;
+  /** The match with some of its line around it, for the result list. */
+  excerpt: string;
+  /** Exact text around the match, from the saved chapter, for finding it in the editor. */
+  quote: string;
+}
+
+/** One page of a series search through saved chapter text, in book and reading order. */
+export interface SeriesSearchPage {
+  /** The novels searched, in book order. */
+  books: SeriesBook[];
+  /** Archived novels in the series that were left out. */
+  archived_left_out: number;
+  /** Chapters in the novels searched. */
+  chapters: number;
+  /** Chapters searched so far, counting earlier pages. */
+  searched: number;
+  matches: SeriesSearchMatch[];
+  /** Pass back as `cursor` for the next page; null when the search reached the end. */
+  next_cursor: string | null;
+}
+
+/** A scene card as the series timeline sees it. */
+export interface SeriesTimelineScene {
+  id: string;
+  project_id: string;
+  chapter_id: string | null;
+  title: string;
+  summary: string;
+  pov: string;
+  location: string;
+  /** Order within its chapter, or among the novel's unassigned cards. */
+  position: number;
+  story_time: string;
+  story_minutes: number | null;
+}
+
+/** Every scene card in a series' novels, with the chapters and novels to order them by. */
+export interface SeriesTimeline {
+  books: SeriesBook[];
+  archived_left_out: number;
+  /** Live chapters of those novels, each novel's in chapter order. */
+  chapters: { id: string; project_id: string; title: string; position: number }[];
+  scenes: SeriesTimelineScene[];
+}
+
 /** What quick capture on the shelf makes: a Story Guide note or an unassigned scene card. */
 export type CaptureKind = "note" | "scene";
 

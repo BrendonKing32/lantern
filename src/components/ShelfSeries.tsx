@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { api, describeError } from "../api";
 import type { ProjectSummary, Series } from "../../shared/types";
 import { nudge, nudgeBook, SERIES_OFFLINE, type SeriesGroup } from "../series";
-import { seriesGuideHash } from "../router";
+import { seriesGuideHash, seriesSearchHash, seriesTimelineHash } from "../router";
 
 interface Change {
   offline: boolean;
@@ -131,6 +131,12 @@ function SeriesSection({ group, first, last, busy, run, onMove, candidates, seri
           <span className="series-tools">
             <a className="btn btn-quiet" href={seriesGuideHash({ seriesId: series.id })} aria-label={`Story Guide for ${series.title}`}>
               Story Guide
+            </a>
+            <a className="btn btn-quiet" href={seriesSearchHash({ seriesId: series.id })} aria-label={`Search ${series.title}`}>
+              Search series
+            </a>
+            <a className="btn btn-quiet" href={seriesTimelineHash({ seriesId: series.id })} aria-label={`Timeline for ${series.title}`}>
+              Timeline
             </a>
             <button className="btn btn-quiet" type="button" onClick={() => setRenaming(series.title)}>Rename</button>
             {!first && (

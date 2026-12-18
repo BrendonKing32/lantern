@@ -13,8 +13,8 @@ export interface Timeline {
 export interface Clash { pov: string; a: TimelineRow; b: TimelineRow }
 
 /** Scene numbers in chapter order, indexed once for all timeline rows. */
-export function sceneOrderNumbers(scenes: SceneMeta[]): Map<string, number> {
-  const byChapter = new Map<string, SceneMeta[]>();
+export function sceneOrderNumbers(scenes: Pick<SceneMeta, "id" | "chapter_id" | "position">[]): Map<string, number> {
+  const byChapter = new Map<string, Pick<SceneMeta, "id" | "chapter_id" | "position">[]>();
   for (const scene of scenes) {
     if (!scene.chapter_id) continue;
     const cards = byChapter.get(scene.chapter_id) ?? [];

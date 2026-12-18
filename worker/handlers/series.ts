@@ -29,7 +29,7 @@ async function seriesList(env: Env): Promise<Series[]> {
   return (series.results as Omit<Series, "project_ids">[]).map((s) => ({ ...s, project_ids: members.get(s.id) ?? [] }));
 }
 
-async function requireSeries(env: Env, id: string): Promise<{ id: string; title: string }> {
+export async function requireSeries(env: Env, id: string): Promise<{ id: string; title: string }> {
   const row = await env.DB.prepare("SELECT id, title FROM series WHERE id = ?").bind(id).first<{ id: string; title: string }>();
   if (!row) throw new HttpError(404, "That series wasn't found. Reload the shelf and try again.");
   return row;

@@ -5,7 +5,7 @@ import { linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS, type BibleKind, type Series, type SeriesEntry } from "../../shared/types";
 import type { SeriesGuideRoute } from "../router";
 import { EntryEditor, EntryGroups, KIND_ONE } from "./BibleView";
-import { LanternMark } from "./LanternMark";
+import { SeriesNav } from "./SeriesNav";
 
 // A series' own Story Guide: the one place its entries are created, edited and deleted.
 // It opens from the series on the shelf, or from a series entry seen in one of its novels.
@@ -108,14 +108,13 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
 
   return (
     <div className="series-guide-page">
-      <header className="series-guide-top">
-        <a className="home-link" href="#/"><LanternMark /> Back to shelf</a>
+      <SeriesNav seriesId={seriesId} current="guide">
         {fromProjectId && (
           <a className="btn btn-quiet" href={`#/p/${fromProjectId}`}>
             ← Back to {fromTitle ? <span className="bible-return-title">{fromTitle}</span> : "the novel"}
           </a>
         )}
-      </header>
+      </SeriesNav>
       {loading.state === "missing" ? (
         <div className="screen-message" role="alert">
           <p>The series guide didn't open.</p>

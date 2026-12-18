@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
 export interface Draft {
@@ -375,6 +375,11 @@ export const cache = {
     run<SeriesEntry[]>("cache", "readonly", (s) => s.get(`seriesEntries:${seriesId}`)).then((v) => v ?? null),
   setSeriesEntries: (seriesId: string, list: SeriesEntry[]) =>
     run("cache", "readwrite", (s) => s.put(list, `seriesEntries:${seriesId}`)),
+  /** A series timeline as last loaded, with or without archived novels, for reading offline. */
+  seriesTimeline: (seriesId: string, archived: boolean) =>
+    run<SeriesTimeline>("cache", "readonly", (s) => s.get(`seriesTimeline:${seriesId}:${archived ? 1 : 0}`)).then((v) => v ?? null),
+  setSeriesTimeline: (seriesId: string, archived: boolean, timeline: SeriesTimeline) =>
+    run("cache", "readwrite", (s) => s.put(timeline, `seriesTimeline:${seriesId}:${archived ? 1 : 0}`)),
   attachments: (projectId: string) =>
     run<Attachment[]>("cache", "readonly", (s) => s.get(`attachments:${projectId}`)).then((v) => v ?? null),
   setAttachments: (projectId: string, list: Attachment[]) =>

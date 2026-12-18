@@ -64,6 +64,7 @@ import {
   updateProject,
 } from "./handlers/projects";
 import { createSeriesEntry, deleteSeriesEntry, listSeriesEntries, novelSeriesGuide, updateSeriesEntry } from "./handlers/seriesGuide";
+import { searchSeries, seriesTimeline } from "./handlers/seriesViews";
 import { createSeries, deleteSeries, listSeries, renameSeries, reorderSeries, reorderSeriesBooks, setProjectSeries } from "./handlers/series";
 import { importManuscript } from "./handlers/imports";
 import { restoreNovel } from "./handlers/restore";
@@ -189,6 +190,8 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/series-entries/:id", updateSeriesEntry],
   ["DELETE", "/api/series-entries/:id", deleteSeriesEntry],
   ["GET", "/api/projects/:id/series-guide", novelSeriesGuide],
+  ["GET", "/api/series/:id/search", searchSeries],
+  ["GET", "/api/series/:id/timeline", seriesTimeline],
   ["GET", "/api/trash/projects", listDeletedProjects],
   ["POST", "/api/projects/:id/restore", restoreProject],
   ["GET", "/api/projects/:id/trash", listDeletedChapters],

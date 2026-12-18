@@ -37,12 +37,14 @@ phone writing and the MCP connector.
 **Finished-book tools.** Front and back matter, publish-ready EPUB and print-interior PDF exports,
 and a revision pass that gathers open notes, reader feedback, check findings and AI drafts are
 shipped. Ready-made MCP prompts for continuity, synopsis, query-letter and scene-card work are also
-shipped.
+shipped. Series group a writer's novels on the shelf with a shared Story Guide, a series-wide
+search and a series timeline.
 
 | Item | Spec | Shipped |
 |---|---|---|
 | Front and back matter, publish-ready exports | [`publish-exports.md`](design/publish-exports.md) | #266 |
 | Revision pass | | #260 |
+| Series: shelf groups, series Story Guide, series search and timeline | [`phase-4.md`](design/phase-4.md#5-item-3-series) | #299, #301, #SERIES3 |
 | MCP connector prompts | [`mcp-tools.md`](design/mcp-tools.md) | `6fdd456` |
 
 ## Shipped since Phase 3
@@ -89,22 +91,12 @@ a lighter first load, and every new view makes this file harder to change safely
 - Split `src/styles.css` (5,689 lines) by view, keeping the theme tokens in one place.
 - No behaviour changes; the existing tests must pass unchanged.
 
-## Phase 4: after the finished book (proposed)
+## Phase 4: after the finished book (shipped)
 
-Phase 4 is about what comes after the draft is good: turning it into a book, writing the next
-one, and working through feedback without hunting for it. The build spec is
-[`phase-4.md`](design/phase-4.md); connector prompts are already specified in
-[`mcp-tools.md`](design/mcp-tools.md) and shipped.
-
-### 1. Series
-
-**Why:** a story guide and timeline are per novel. A writer with a second book in the same world
-copies characters by hand, and they drift apart.
-
-- Group novels into a series on the shelf.
-- A series story guide that each novel in it can link to with `[[Name]]`, beside its own entries.
-- Series-wide search and a series timeline.
-- Still one writer; this is about one writer's several books.
+Phase 4 was about what comes after the draft is good: turning it into a book, writing the next
+one, and working through feedback without hunting for it. Its build spec is
+[`phase-4.md`](design/phase-4.md). Every item has shipped; see **Finished-book tools** above.
+Series shipped in #299, #301 and #SERIES3.
 
 ## Not planned
 
