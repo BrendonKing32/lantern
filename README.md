@@ -87,8 +87,13 @@ When you connect, you choose what it may do:
   In a novel that belongs to a series, the story guide also lists the series' shared **Story Guide**
   entries, each marked as the novel's or the series' (with the series' name). A `[[Name]]` link reaches
   the novel's own entry first, as in Lantern, so the client is told when a novel entry hides a series
-  entry of the same name. `list_novels` names each novel's series and its place in it; search covers one
-  novel at a time.
+  entry of the same name. `list_novels` names each novel's series and its place in it. `search_series` searches the saved
+  chapters of every novel in a series, in book order, with the same limits and continuation as novel
+  search; each match names its novel, book number and chapter. `get_series_timeline` lines up the
+  series' scene cards as **Timeline** does: calendar dates in one list across the books, day numbers
+  in a list per novel (never compared between novels), and cards with no story time apart, each with
+  your story time as written beside Lantern's reading of it. Both leave archived novels out unless
+  the client asks for them, and neither can change anything.
   `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
   scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
   without sending any chapter text.
@@ -112,7 +117,7 @@ When you connect, you choose what it may do:
 
 Clients that support MCP prompts also list four ready-made jobs, each filled in with the novel
 or chapter you choose: **continuity_pass** (check a chapter against the **Story Guide** and the
-chapters around it), **synopsis_draft** (a synopsis from the outline and chapters),
+chapters around it, and the other books of its series), **synopsis_draft** (a synopsis from the outline and chapters),
 **query_letter_draft** (a query letter from the synopsis, optionally for one recipient on your
 **Where to submit** list) and **scene_card_check** (does a chapter still match its **Scenes**
 cards?). They only tell your client which tools to use; they give it no new powers. On a read-only

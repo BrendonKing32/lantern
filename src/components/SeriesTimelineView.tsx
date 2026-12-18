@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Series, SeriesTimeline } from "../../shared/types";
 import { describeError } from "../api";
 import { seriesTimelineHash, type SeriesTimelineRoute } from "../router";
-import { arrangeSeriesTimeline, type SeriesEvent } from "../seriesTimeline";
+import { arrangeSeriesTimeline, type SeriesEvent } from "../../shared/seriesTimeline";
 import { loadSeries, loadSeriesTimeline } from "../sync";
 import { SeriesNav } from "./SeriesNav";
 

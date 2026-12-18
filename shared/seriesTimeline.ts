@@ -1,13 +1,14 @@
-import { formatStoryTime, parseStoryTime, type StoryTime } from "../shared/storyTime";
-import type { SeriesBook, SeriesTimeline, SeriesTimelineScene } from "../shared/types";
-import { sceneOrderNumbers } from "./timeline";
+import { sceneOrderNumbers } from "./sceneOrder";
+import { formatStoryTime, parseStoryTime, type StoryTime } from "./storyTime";
+import type { SeriesBook, SeriesTimeline, SeriesTimelineScene } from "./types";
 
 // The series timeline: scene cards from every novel in a series, read with the novel timeline's
 // parser (shared/storyTime.ts). Calendar dates mean the same in every novel, so dated cards share
 // one list in story order. Day numbers count from each novel's own Day 1, so they're never
 // compared across novels: each novel's day-numbered cards keep a list of their own. Cards with
 // no story time, or one Lantern can't read, go under No story time. Ties, and everything
-// without a time, follow series book order, then chapter order, then scene order.
+// without a time, follow series book order, then chapter order, then scene order. The app's
+// Timeline page and the connector's get_series_timeline both arrange cards with this code.
 
 export interface SeriesEvent {
   scene: SeriesTimelineScene;

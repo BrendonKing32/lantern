@@ -13,7 +13,7 @@ import { requireSeries } from "./series";
 const MAX_QUERY = 200;
 
 /** The novels a series view covers, in book order, and how many archived ones it left out. */
-async function seriesBooks(env: Env, seriesId: string, withArchived: boolean) {
+export async function seriesBooks(env: Env, seriesId: string, withArchived: boolean) {
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.title, p.archived_at FROM series_books b
        JOIN projects p ON p.id = b.project_id
@@ -26,7 +26,7 @@ async function seriesBooks(env: Env, seriesId: string, withArchived: boolean) {
 }
 
 /** Live chapters of these novels: book order, then chapter order. */
-async function seriesChapters(env: Env, books: SeriesBook[]): Promise<ChapterMeta[]> {
+export async function seriesChapters(env: Env, books: SeriesBook[]): Promise<ChapterMeta[]> {
   if (!books.length) return [];
   const { results } = await env.DB.prepare(
     `SELECT ${CHAPTER_COLS} FROM chapters
@@ -99,7 +99,12 @@ export const searchSeries: Handler = async (req, env, p) => {
  */
 export const seriesTimeline: Handler = async (req, env, p) => {
   await requireSeries(env, p.id);
-  const { books, archivedLeftOut } = await seriesBooks(env, p.id, flag(new URL(req.url).searchParams, "archived"));
+  return json(await seriesTimelineData(env, p.id, flag(new URL(req.url).searchParams, "archived")));
+};
+
+/** The cards, chapters and book order a series timeline is arranged from. The connector uses it too. */
+export async function seriesTimelineData(env: Env, seriesId: string, withArchived: boolean): Promise<SeriesTimeline> {
+  const { books, archivedLeftOut } = await seriesBooks(env, seriesId, withArchived);
   const chapters = await seriesChapters(env, books);
   let scenes: SeriesTimelineScene[] = [];
   if (books.length) {
@@ -113,11 +118,10 @@ export const seriesTimeline: Handler = async (req, env, p) => {
     ).bind(...books.map((b) => b.id)).all<SeriesTimelineScene>();
     scenes = results;
   }
-  const result: SeriesTimeline = {
+  return {
     books,
     archived_left_out: archivedLeftOut,
     chapters: chapters.map(({ id, project_id, title, position }) => ({ id, project_id, title, position })),
     scenes,
   };
-  return json(result);
-};
+}

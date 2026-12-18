@@ -71,7 +71,10 @@ export function registerPrompts(server: McpServer, env: Env, { canWrite = false 
           "a [[Name]] link means the novel's own entry when there is one, so don't hold the chapter to a series entry " +
           "a novel entry hides (hidden_by).\n" +
           "3. Call get_outline, and read the chapter before and after with read_chapter for context.\n" +
-          "4. Use search_book to check a name, date or detail against the rest of the novel when it matters.\n" +
+          "4. Use search_book to check a name, date or detail against the rest of the novel when it matters. If " +
+          "list_novels shows the novel is in a series, use search_series to check it against the other books, and " +
+          "get_series_timeline when the chapter depends on when something happened in another book. Day numbers " +
+          "count from each novel's own Day 1: never compare them between novels.\n" +
           "5. List each possible contradiction (names, ages, timeline, places, objects, who knows what) with a short " +
           "quote from the chapter, what it conflicts with and where. Mark how sure you are. Don't fix prose style.",
         "A continuity pass on one chapter",
