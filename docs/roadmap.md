@@ -44,7 +44,7 @@ search and a series timeline.
 |---|---|---|
 | Front and back matter, publish-ready exports | [`publish-exports.md`](design/publish-exports.md) | #266 |
 | Revision pass | | #260 |
-| Series: shelf groups, series Story Guide, series search and timeline | [`phase-4.md`](design/phase-4.md#5-item-3-series) | #299, #301, #SERIES3 |
+| Series: shelf groups, series Story Guide, series search and timeline | [`phase-4.md`](design/phase-4.md#5-item-3-series) | #299, #301, #302 |
 | MCP connector prompts | [`mcp-tools.md`](design/mcp-tools.md) | `6fdd456` |
 
 ## Shipped since Phase 3
@@ -96,7 +96,7 @@ a lighter first load, and every new view makes this file harder to change safely
 Phase 4 was about what comes after the draft is good: turning it into a book, writing the next
 one, and working through feedback without hunting for it. Its build spec is
 [`phase-4.md`](design/phase-4.md). Every item has shipped; see **Finished-book tools** above.
-Series shipped in #299, #301 and #SERIES3.
+Series shipped in #299, #301 and #302.
 
 ## Not planned
 
