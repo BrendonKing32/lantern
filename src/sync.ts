@@ -4,7 +4,7 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult, SceneListing } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
 
@@ -33,6 +33,10 @@ async function withFallback<T>(fetcher: () => Promise<T>, remember: (v: T) => un
 
 export const loadShelf = (): Promise<Loaded<ProjectSummary[]>> =>
   withFallback(api.listProjects, cache.setShelf, cache.shelf);
+
+/** The series on the shelf, kept on this device so the shelf groups them offline too. */
+export const loadSeries = (): Promise<Loaded<Series[]>> =>
+  withFallback(api.listSeries, cache.setSeries, cache.series);
 
 export async function loadProject(id: string): Promise<Loaded<ProjectDetail>> {
   const res = await withFallback(() => api.getProject(id), cache.setProject, () => cache.project(id));

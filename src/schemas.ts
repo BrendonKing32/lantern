@@ -38,6 +38,7 @@ import {
   type RevisionPass,
   type ProjectDetail,
   type ProjectSummary,
+  type Series,
   type Submission,
   type SubmissionReply,
   type SubmissionsDue,
@@ -102,6 +103,15 @@ export const projectSummary: Check<ProjectSummary> = object({
   archived_at: nullable(string),
   chapter_count: number,
   word_count: number,
+});
+
+export const series: Check<Series> = object({
+  id: string,
+  title: string,
+  position: number,
+  created_at: string,
+  updated_at: string,
+  project_ids: array(string),
 });
 
 export const projectRef = object({ id: string, title: string });

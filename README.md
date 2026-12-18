@@ -644,7 +644,10 @@ app and private API protected.
   Chapters download in the background; opening one can use its download already in progress.
   Unsaved writing from any chapter is sent when you reconnect, with up to four closed chapters
   saving at once. The open chapter saves through its editor. Creating, renaming, reordering, deleting
-  and restoring still need a connection.
+  and restoring still need a connection. **Submissions**, **Timeline**, **Analytics** and the theme
+  designer load on their own and download in the background for offline use. If one doesn't open
+  (offline before it finished downloading, say), it says so: choose **Try again** once you're
+  connected, or **Back to Write** (**Back to shelf** for the theme designer) to carry on writing.
 - **Two devices:** if a chapter was saved somewhere else while you were writing (on another
   device), Lantern stops and asks which version to keep instead of overwriting
   either one. With nothing unsaved, an open chapter picks up the newer version by itself.
@@ -654,5 +657,15 @@ app and private API protected.
   move to the **Archived** section at the bottom, where the arrow button puts them back.
 - **Delete a novel:** the trash button, on the shelf or in Archived. It moves to **Deleted**
   at the bottom of the shelf, where the arrow button restores it with all its chapters.
+- **Series:** group novels that belong together. Under the new novel form, **Start a series**
+  and name it; the series appears at the top of the shelf with your other novels under
+  **Other novels**. Use **Add a novel** to put a novel in it (a novel is in one series at most, so
+  choosing one from another series moves it). Each novel shows its place, **Book 1**, **Book 2**,
+  and the arrow buttons change that order without touching its chapters or text; the other
+  button takes it out of the series. **Rename** and the arrows beside a series' name rename it
+  or move it up and down the shelf. **Remove series** asks first, then deletes only the series:
+  its novels stay on the shelf. An archived novel keeps its place in its series and says so in
+  **Archived**; a deleted novel comes back to its old place when restored. Changing a series
+  needs a connection; offline the shelf still shows your series and says so if you try.
 - **Backups:** the last line on the shelf says when Lantern last made a complete backup. If
   two days pass without one, the line is outlined and says what went wrong and where to look.

@@ -1,9 +1,10 @@
 import { Component, lazy, Suspense, type ReactNode } from "react";
-import { useRoute } from "./router";
+import { navigate, useRoute } from "./router";
 import { ProjectList } from "./components/ProjectList";
 import { PublicShareView } from "./components/PublicShareView";
 import { Changelog } from "./components/Changelog";
-import { ThemeDesigner } from "./components/ThemeDesigner";
+import { ThemeDesigner } from "./deferredViews";
+import { DeferredBoundary } from "./deferred";
 import { SyncNotice } from "./components/SyncNotice";
 import { LockGate, useLocked } from "./components/LockScreen";
 
@@ -25,7 +26,17 @@ export function App() {
       {changelog ? (
         <Changelog />
       ) : themes ? (
-        <ThemeDesigner />
+        <DeferredBoundary
+          name="The theme designer"
+          loading="Opening the theme designer…"
+          leave={
+            <button className="btn btn-quiet" onClick={() => navigate()}>
+              Back to shelf
+            </button>
+          }
+        >
+          <ThemeDesigner />
+        </DeferredBoundary>
       ) : projectId ? (
         <OpenFailed key={projectId}>
           <Suspense fallback={<div className="screen-message">Opening…</div>}>

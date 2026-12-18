@@ -3,8 +3,8 @@ import { flushSync } from "react-dom";
 import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate, type OpenItem } from "../router";
-import { forgetChapter, loadProject, loadScenes } from "../sync";
-import { ago, localDay } from "../when";
+import { forgetChapter, loadProject } from "../sync";
+import { ago } from "../when";
 import { RestoreIcon } from "./ProjectList";
 import { LanternMark } from "./LanternMark";
 import { TargetMeter } from "./TargetMeter";
@@ -17,49 +17,43 @@ import { ImportDialog } from "./ImportDialog";
 import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
 import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
-import { TimelineView } from "./TimelineView";
 import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
 import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
 import { BibleView } from "./BibleView";
-import { AnalyticsView } from "./AnalyticsView";
 import { RevisionPass } from "./RevisionPass";
-import { SubmissionsView } from "./SubmissionsView";
+import { AnalyticsView, SubmissionsView, TimelineView } from "../deferredViews";
+import { DeferredBoundary } from "../deferred";
 import { LinkPeek } from "./LinkPeek";
 import { followDeskBar } from "../phoneWriting";
-import { loadBible } from "../sync";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
-import { entryIndex, linkKey } from "../../shared/wikilinks";
+import { linkKey } from "../../shared/wikilinks";
 import { ChapterList } from "./ChapterList";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
-import { sceneLabelsEnabled, setSceneLabelsEnabled, type LabelSnapshot } from "../sceneLabels";
+import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { openLockSettings, requestLock } from "../lock";
 import { DIALECTS } from "../../shared/types";
-import { attachmentCounts, deleteConfirm, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
-import type { Act, Attachment, BibleEntry, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
+import type { Act, Attachment, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
-import { countScenePassages } from "../../shared/scenes";
-import { arrangeChapterScenes, flushForSceneMove, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
+import { flushForSceneMove } from "../sceneArrangement";
+import { VIEWS, VIEW_LABELS, type View } from "./views";
+import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
+import { useSceneBoard, useSceneListing } from "./useScenePlans";
+import { useStoryGuideEntries } from "./useStoryGuideEntries";
+import { useSearchChapter } from "./useSearchChapter";
+import { overdueWords, useOverdueReplies } from "./useOverdueReplies";
+import { useNotesRequest } from "./useNotesRequest";
 
-type View = "write" | "board" | "scenes" | "timeline" | "search" | "bible" | "submissions" | "analytics" | "revision";
-const VIEWS: View[] = ["write", "board", "scenes", "timeline", "search", "bible", "submissions", "analytics", "revision"];
-const VIEW_LABELS = [
-  ["write", "Write"],
-  ["board", "Corkboard"],
-  ["scenes", "Scenes"],
-  ["timeline", "Timeline"],
-  ["bible", "Story Guide"],
-  ["submissions", "Submissions"],
-  ["analytics", "Analytics"],
-  ["revision", "Revision pass"],
-] as const;
+// The scene-label snapshot moved beside its hook; its tests still import it from here.
+export { peekScene, useLabelSnapshot };
 
 /** Keep in step with the compact desk bar in styles.css. */
 const THEME_IN_MORE = "(max-width: 1439px)";
@@ -70,96 +64,12 @@ const THEME_IN_MORE = "(max-width: 1439px)";
  */
 const VIEW_MENU = "(min-width: 601px) and (max-width: 1299px)";
 
-const overdueWords = (count: number) => `${count} ${count === 1 ? "reply" : "replies"} overdue`;
-
 /** Where the shelf asks a novel to open, once. */
 export const openViewKey = (projectId: string) => `lantern:open-view:${projectId}`;
 
 // With no daily goal, session words at which the lamp reaches full brightness.
 const FULL_GLOW_WORDS = 1000;
 
-
-/** The card a scene label opens. A label can only open a card of the open chapter, so it comes from the label snapshot. */
-export function peekScene(snapshot: LabelSnapshot | null, chapterId: string | undefined, sceneId: string): SceneMeta | undefined {
-  if (!snapshot || snapshot.chapterId !== chapterId) return undefined;
-  return snapshot.scenes.find((scene) => scene.id === sceneId);
-}
-
-export function useLabelSnapshot(
-  projectId: string,
-  view: View,
-  chapterId: string | undefined,
-  title: string | undefined,
-  controls: { current: EditorControls | null },
-) {
-  const [snapshot, setSnapshot] = useState<LabelSnapshot | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const lastRefresh = useRef(0);
-  const lastRequest = useRef<{ projectId: string; chapterId: string; refresh: number } | null>(null);
-  const visitedScenes = useRef(false);
-
-  useEffect(() => {
-    if (view === "scenes") visitedScenes.current = true;
-    if (view !== "write" || !chapterId) return;
-    const returningFromScenes = visitedScenes.current;
-    visitedScenes.current = false;
-    const previous = lastRequest.current;
-    if (!returningFromScenes && previous?.projectId === projectId && previous.chapterId === chapterId && previous.refresh === refresh) return;
-    const request = { projectId, chapterId, refresh };
-    lastRequest.current = request;
-    lastRefresh.current = Date.now();
-    let active = true;
-    let finished = false;
-    let retryTimer: number | undefined;
-    // One request returns the text and version the cards were matched against, so they always agree.
-    const loadLabels = async () => {
-      const labels = await api.sceneLabels(chapterId);
-      if (!active || labels.chapter.id !== chapterId) return false;
-      const { title, version } = labels.chapter;
-      setSnapshot({ chapterId, title, version, baseline: labels.text, scenes: labels.scenes });
-      return true;
-    };
-    void loadLabels().catch(() => false).then((success) => {
-      finished = true;
-      if (active && !success) retryTimer = window.setTimeout(() => setRefresh((n) => n + 1), 30_000);
-    });
-    return () => {
-      active = false;
-      window.clearTimeout(retryTimer);
-      if (!finished && lastRequest.current === request) lastRequest.current = null;
-    };
-  }, [projectId, view, chapterId, refresh]);
-
-  useEffect(() => {
-    if (view !== "write" || !chapterId || snapshot?.chapterId !== chapterId) return;
-    const baselineCount = countScenePassages(snapshot.baseline);
-    let lastText: string | undefined;
-    let passageCount = baselineCount;
-    const timer = window.setInterval(() => {
-      const text = controls.current?.text();
-      if (text === undefined || Date.now() - lastRefresh.current < 30_000) return;
-      if (text !== lastText) {
-        lastText = text;
-        passageCount = countScenePassages(text);
-      }
-      if (passageCount !== baselineCount) {
-        setRefresh((n) => n + 1);
-      }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [view, chapterId, title, snapshot, controls]);
-
-  // Labels are matched with the title the baseline was read with; a rename refreshes them once.
-  useEffect(() => {
-    if (view !== "write" || !snapshot || snapshot.chapterId !== chapterId || title === undefined) return;
-    if (title !== snapshot.title) setRefresh((n) => n + 1);
-  }, [view, chapterId, title, snapshot]);
-
-  const chapterSaved = useCallback((id: string, replaced?: boolean) => {
-    if (replaced && id === chapterId) setRefresh((n) => n + 1);
-  }, [chapterId]);
-  return { snapshot, chapterSaved };
-}
 
 const STATUS_TEXT: Record<SaveState, string> = {
   loading: "Opening",
@@ -225,7 +135,6 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   const [markdownShortcutsOpen, setMarkdownShortcutsOpen] = useState(false);
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  const pendingNotesChapter = useRef<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
   const [milestoneExport, setMilestoneExport] = useState<Milestone | null>(null);
@@ -233,13 +142,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   const addedMilestoneChapters = useRef(new Map<string, ChapterMeta>());
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   // Overdue replies for this novel, shown on the Submissions button. Absent offline.
-  const [overdueCount, setOverdueCount] = useState(0);
-  useEffect(() => {
-    api.submissionsDue(localDay()).then(
-      (due) => setOverdueCount(due.find((d) => d.project_id === projectId)?.overdue ?? 0),
-      () => setOverdueCount(0),
-    );
-  }, [projectId]);
+  const [overdueCount, setOverdueCount] = useOverdueReplies(projectId);
   const [milestonesError, setMilestonesError] = useState<string | null>(null);
   const refreshMilestones = useCallback(async () => {
     try {
@@ -351,7 +254,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
       const place = editorControls.current?.place();
       leftAt.current = place && selected ? { chapterId: selected.id, place } : null;
     }
-    if ((v === "scenes" || v === "timeline") && v !== view) setScenes(null);
+    if ((v === "scenes" || v === "timeline") && v !== view) sceneListing.setScenes(null);
     // The footer's save state belongs to the chapter editor, which unmounts
     // outside Write. Start fresh so a return never shows a stale state.
     if (v !== view) setSave({ state: "loading" });
@@ -371,24 +274,10 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   const board = view === "board";
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
-  const [entries, setEntriesState] = useState<BibleEntry[]>([]);
+  const { entries, setEntries, index } = useStoryGuideEntries(projectId);
   const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
   const [peek, setPeek] = useState<string | null>(null);
   const [scenePeek, setScenePeek] = useState<string | null>(null);
-  const setEntries = useCallback(
-    (update: (list: BibleEntry[]) => BibleEntry[]) =>
-      setEntriesState((list) => {
-        const next = update(list).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-        void cache.setBible(projectId, next);
-        return next;
-      }),
-    [projectId],
-  );
-  useEffect(() => {
-    loadBible(projectId)
-      .then(({ data }) => setEntriesState(data))
-      .catch(() => {});
-  }, [projectId]);
   // Attachments on story guide entries and scene cards: one list per novel, kept for offline.
   const [attachments, setAttachmentsState] = useState<Attachment[]>([]);
   const setOwnerAttachments = useCallback(
@@ -415,7 +304,6 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
       .catch(() => {});
     return () => { live = false; };
   }, [projectId]);
-  const index = useMemo(() => entryIndex(entries), [entries]);
   const openLink = useCallback((name: string) => {
     setHistoryOpen(false);
     setNotesOpen(false);
@@ -470,11 +358,9 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   }, [refreshMilestones, disconnected]);
   const [lastChapterId, setLastChapterId] = useState<string | null>(null);
   const [trash, setTrash] = useState<DeletedChapter[]>([]);
-  const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
-  const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
-  const [scenesError, setScenesError] = useState<string | null>(null);
-  const [scenesOffline, setScenesOffline] = useState(false);
-  const [selectedScene, setSelectedScene] = useState<string | null>(open?.view === "scenes" ? open.id : null);
+  // One scene listing for Scenes, Timeline and the Corkboard.
+  const sceneListing = useSceneListing(projectId, view);
+  const { scenes, placeholders, scenesError, scenesOffline } = sceneListing;
   // Opening another entry or card while this novel is open (the first one is opened above).
   const openedItem = useRef(open ? `${open.view}:${open.id}` : null);
   useEffect(() => {
@@ -484,17 +370,9 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
     openedItem.current = key;
     setView(open.view);
     if (open.view === "bible") setEntryId(open.id);
-    else setSelectedScene(open.id);
+    else sceneBoard.setSelectedScene(open.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open?.view, open?.id]);
-  const [sceneMove, setSceneMove] = useState<
-    | { kind: "arrange"; chapter: ChapterMeta; sceneIds: string[]; expectedIds: string[]; title: string }
-    | { kind: "across"; from: ChapterMeta; to: ChapterMeta; sceneId: string; passageIndex: number; sourceVersion: number; title: string }
-    | null
-  >(null);
-  const [movingScene, setMovingScene] = useState(false);
-  const sceneMoveBusy = useRef(false);
-  const [searchText, setSearchText] = useState<{ id: string; content: string; version: number } | null>(null);
   // Words written today across all novels, and the daily goal (null: none).
   const [today, setToday] = useState<{ words: number; goal: number | null } | null>(null);
   const sessionStart = useRef<Record<string, number>>({});
@@ -602,24 +480,6 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
     if (!phone || !deskBar) return;
     return followDeskBar(deskBar);
   }, [phone, deskBar]);
-  useEffect(() => {
-    if (view !== "scenes" && view !== "timeline") return;
-    let active = true;
-    setScenes(null);
-    setScenesError(null);
-    loadScenes(projectId).then(({ data: { scenes, placeholders }, offline }) => {
-      if (active) { setScenes(scenes); setPlaceholders(placeholders); setScenesOffline(offline); }
-    }).catch((e) => { if (active) setScenesError(describeError(e)); });
-    return () => { active = false; };
-  }, [projectId, view]);
-  useEffect(() => {
-    if (view !== "board") return;
-    let active = true;
-    api.scenes(projectId).then(({ scenes, placeholders }) => {
-      if (active) { setScenes(scenes); setPlaceholders(placeholders); }
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [projectId, view]);
   // Novels saved on this device before dialects existed have none: US English.
   const dialect: Dialect = detail?.project.dialect ?? "american";
   // The novel's grammar dictionary and ignored problems are shared between
@@ -634,16 +494,8 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   // History belongs to one chapter; the check panel follows you between chapters.
   useEffect(() => setHistoryOpen(false), [selected?.id]);
   useEffect(() => setNotesOpen(false), [selected?.id]);
-  useEffect(() => {
-    // One try only: once the route reaches the chapter (or the writer leaves), the request is used up,
-    // so Notes can't open later on its own.
-    const pending = pendingNotesChapter.current;
-    if (!pending) return;
-    if (view !== "write") { pendingNotesChapter.current = null; return; }
-    if (chapterId !== pending) return; // The hash route updates a render after the view.
-    pendingNotesChapter.current = null;
-    if (selected?.id === pending) setNotesOpen(true);
-  }, [view, chapterId, selected?.id]);
+  // Analytics' open-notes action; after the effect above, so opening Notes wins.
+  const requestNotes = useNotesRequest(view, chapterId, selected?.id, () => setNotesOpen(true));
   useEffect(() => setScenePeek(null), [selected?.id]);
 
   // Open a chapter and select a passage in it, waiting for the editor to load.
@@ -712,6 +564,22 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
     );
   }, [chapterSaved]);
 
+  const sceneBoard = useSceneBoard({
+    projectId,
+    listing: sceneListing,
+    chapters,
+    offline: offline || disconnected,
+    attachments,
+    setOwnerAttachments,
+    onSaved,
+    setLive,
+    setDetail,
+    reload: load,
+    initialScene: open?.view === "scenes" ? open.id : null,
+  });
+  const { selectedScene, setSelectedScene, sceneMove, movingScene } = sceneBoard;
+  const { searchText, captureSearchText, onReplaced: onSearchReplaced } = useSearchChapter(onSaved, setLive);
+
   const onStatus = useCallback((state: SaveState, detail?: string) => setSave({ state, detail }), []);
   const showConflict = () => {
     const notice = document.querySelector<HTMLElement>(".page .conflict");
@@ -727,8 +595,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   }, [closeDrawer, drawerOpen, projectId]);
 
   const openSearch = () => {
-    const text = editorControls.current?.text();
-    setSearchText(text !== undefined && selected ? { id: selected.id, content: text, version: selected.version } : null);
+    captureSearchText(selected, editorControls.current?.text());
     setView("search");
   };
 
@@ -1043,13 +910,6 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
     window.setTimeout(attempt, 0);
   };
 
-  const reloadScenes = async () => {
-    const listing = await api.scenes(projectId);
-    void cache.setScenes(projectId, listing);
-    setScenes(listing.scenes);
-    setPlaceholders(listing.placeholders);
-  };
-
   const openScene = (scene: SceneMeta) => {
     if (!scene.chapter_id || scene.passage_index === null) return;
     openPassage(scene.chapter_id, scene.passage_index);
@@ -1066,137 +926,6 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
     window.setTimeout(attempt, 150);
   };
 
-  const addScene = async (chapterId: string | null): Promise<SceneMeta | null> => {
-    try {
-      const scene = await api.createScene(projectId, chapterId);
-      setScenes((list) => [...(list ?? []), scene]);
-      return scene;
-    } catch (e) {
-      alert(describeError(e));
-      return null;
-    }
-  };
-
-  const updateScene = async (
-    scene: SceneMeta,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
-      link?: { passage_index: number }; unlink?: true; confirm?: true;
-    },
-  ) => {
-    try {
-      await api.updateScene(scene.id, patch);
-      await reloadScenes();
-    } catch (e) {
-      alert(describeError(e));
-      throw e;
-    }
-  };
-
-  const deleteScene = async (scene: SceneMeta) => {
-    const files = ownerAttachments(attachments, { scene_id: scene.id }).length;
-    if (!confirm(deleteConfirm(`Delete the scene plan “${scene.title}”?`, files))) return;
-    try {
-      await api.deleteScene(scene.id);
-      // The Worker deletes a card's attachments with it.
-      if (files) setOwnerAttachments({ scene_id: scene.id }, []);
-      await reloadScenes();
-    } catch (e) {
-      alert(describeError(e));
-    }
-  };
-
-  const reorderScenes = async (chapterId: string | null, sceneIds: string[], movedId: string) => {
-    if (sceneMoveBusy.current) return;
-    const group = (scenes ?? []).filter((scene) => scene.chapter_id === chapterId).sort((a, b) => a.position - b.position);
-    const chapter = chapters.find((c) => c.id === chapterId);
-    const moved = group.find((scene) => scene.id === movedId);
-    if (offline || disconnected || !moved) return;
-    sceneMoveBusy.current = true;
-    setMovingScene(true);
-    try {
-      if (chapter && group.some((scene) => scene.in_text)) {
-        const result = await arrangeChapterScenes(chapter, sceneIds, { projectId, sceneIds: group.map((scene) => scene.id) });
-        onSaved(chapter.id, result);
-        setLive((current) => ({ ...current, [chapter.id]: result.word_count }));
-        const cached = await cache.project(projectId);
-        if (cached) await cache.setProject({ ...cached, chapters: cached.chapters.map((c) => c.id === chapter.id ? { ...c, ...result } : c) });
-        setSceneMove({ kind: "arrange", chapter, sceneIds: group.map((scene) => scene.id), expectedIds: sceneIds, title: moved.title });
-      } else {
-        await api.reorderScenes(projectId, chapterId, sceneIds);
-        setSceneMove(null);
-      }
-      await reloadScenes();
-    } catch (e) {
-      alert(e instanceof SceneMoveError ? e.message : describeError(e));
-      await reloadScenes().catch((error) => setScenesError(describeError(error)));
-    } finally {
-      sceneMoveBusy.current = false;
-      setMovingScene(false);
-    }
-  };
-
-  const updateMovedChapters = async (from: ChapterMeta, to: ChapterMeta, result: Awaited<ReturnType<typeof moveSceneBetweenChapters>>) => {
-    const updates = new Map([[from.id, result.from], [to.id, result.to]]);
-    const apply = (chapter: ChapterMeta) => {
-      const update = updates.get(chapter.id);
-      return update && chapter.version <= update.version ? { ...chapter, ...update } : chapter;
-    };
-    setDetail((current) => current ? { ...current, chapters: current.chapters.map(apply) } : current);
-    setLive((current) => ({ ...current, [from.id]: result.from.word_count, [to.id]: result.to.word_count }));
-    const cached = await cache.project(projectId);
-    if (cached) await cache.setProject({ ...cached, chapters: cached.chapters.map(apply) });
-  };
-
-  const moveAcrossChapters = async (scene: SceneMeta, chapterId: string, beforePassageIndex: number | null) => {
-    const from = chapters.find((chapter) => chapter.id === scene.chapter_id);
-    const to = chapters.find((chapter) => chapter.id === chapterId);
-    if (sceneMoveBusy.current || offline || disconnected || !from || !to) return;
-    sceneMoveBusy.current = true;
-    setMovingScene(true);
-    setSceneMove(null);
-    try {
-      const result = await moveSceneBetweenChapters(scene.id, from, to, beforePassageIndex);
-      setSceneMove({ kind: "across", from, to, sceneId: scene.id, passageIndex: result.from_passage_index, sourceVersion: result.from.version, title: scene.title });
-      await updateMovedChapters(from, to, result);
-      await reloadScenes();
-    } catch (e) {
-      alert(e instanceof SceneMoveError ? e.message : describeError(e));
-      load();
-      await reloadScenes().catch((error) => setScenesError(describeError(error)));
-    } finally {
-      sceneMoveBusy.current = false;
-      setMovingScene(false);
-    }
-  };
-
-  const undoSceneMove = async () => {
-    if (!sceneMove || sceneMoveBusy.current || offline || disconnected) return;
-    sceneMoveBusy.current = true;
-    setMovingScene(true);
-    try {
-      if (sceneMove.kind === "across") {
-        const result = await moveSceneBetweenChapters(sceneMove.sceneId, sceneMove.to, sceneMove.from, sceneMove.passageIndex, {
-          projectId, destinationVersion: sceneMove.sourceVersion,
-        });
-        await updateMovedChapters(sceneMove.to, sceneMove.from, result);
-      } else {
-        const result = await arrangeChapterScenes(sceneMove.chapter, sceneMove.sceneIds, { projectId, sceneIds: sceneMove.expectedIds });
-        onSaved(sceneMove.chapter.id, result);
-        setLive((current) => ({ ...current, [sceneMove.chapter.id]: result.word_count }));
-        const cached = await cache.project(projectId);
-        if (cached) await cache.setProject({ ...cached, chapters: cached.chapters.map((c) => c.id === sceneMove.chapter.id ? { ...c, ...result } : c) });
-      }
-      setSceneMove(null);
-      await reloadScenes();
-    } catch (e) {
-      alert(e instanceof SceneMoveError ? e.message : describeError(e));
-      load();
-      await reloadScenes().catch((error) => setScenesError(describeError(error)));
-    } finally {
-      sceneMoveBusy.current = false;
-      setMovingScene(false);
-    }
-  };
   const remove = useCallback(async (c: ChapterMeta) => {
     if (chapters.length === 1) {
       alert("A novel needs at least one chapter.");
@@ -1253,6 +982,13 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
   }
 
   if (!detail) return <div className="screen-message">Opening…</div>;
+
+  // The way out when a deferred view's code doesn't load (src/deferred.tsx).
+  const backToWrite = (
+    <button className="btn btn-quiet" onClick={() => setView("write")}>
+      Back to Write
+    </button>
+  );
 
   const viewButtons = VIEW_LABELS.map(([v, label]) => (
     <button
@@ -1665,6 +1401,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
         {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
         <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
         {view === "submissions" ? (
+          <DeferredBoundary name="Submissions" loading="Opening Submissions…" leave={backToWrite}>
           <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected}
             onOverdue={setOverdueCount}
             onOpenMilestone={(id) => {
@@ -1673,6 +1410,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
                 if (milestone) setComparison({ milestone, activeText: null });
               }, (e) => alert(describeError(e)));
             }} />
+          </DeferredBoundary>
         ) : view === "revision" ? (
           <RevisionPass
             projectId={projectId}
@@ -1684,19 +1422,21 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
             }}
           />
         ) : view === "analytics" ? (
+          <DeferredBoundary name="Analytics" loading="Opening Analytics…" leave={backToWrite}>
           <AnalyticsView
             projectId={projectId}
             offline={offline || disconnected}
             onOpenPassage={openPassage}
             onOpenChapter={openFromBoard}
             onOpenNotes={(id) => {
-              pendingNotesChapter.current = id;
+              requestNotes(id);
               openFromBoard(id);
             }}
             milestones={milestones}
             milestonesError={milestonesError}
             onCompareMilestone={(milestone) => setComparison({ milestone, activeText: null, readOnly: true })}
           />
+          </DeferredBoundary>
         ) : view === "bible" ? (
           <BibleView
             projectId={projectId}
@@ -1734,10 +1474,12 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
               <p className="screen-message-detail">{scenesError}</p>
             </div>
           ) : scenes ? (
-            view === "timeline" ? <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
-              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} /> : <>
+            view === "timeline" ? <DeferredBoundary name="Timeline" loading="Opening Timeline…" leave={backToWrite}>
+              <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
+              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} />
+            </DeferredBoundary> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
-              <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void undoSceneMove()}>Undo</button>
+              <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void sceneBoard.undoSceneMove()}>Undo</button>
             </p>}
             <SceneBoard
               chapters={chapters}
@@ -1748,11 +1490,11 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
               offline={offline || disconnected || scenesOffline}
               selectedId={selectedScene}
               moving={movingScene}
-              onAdd={addScene}
-              onUpdate={updateScene}
-              onDelete={(scene) => void deleteScene(scene)}
-              onMove={(chapterId, sceneIds, movedId) => void reorderScenes(chapterId, sceneIds, movedId)}
-              onMoveAcross={(scene, chapterId, beforePassageIndex) => void moveAcrossChapters(scene, chapterId, beforePassageIndex)}
+              onAdd={sceneBoard.addScene}
+              onUpdate={sceneBoard.updateScene}
+              onDelete={(scene) => void sceneBoard.deleteScene(scene)}
+              onMove={(chapterId, sceneIds, movedId) => void sceneBoard.reorderScenes(chapterId, sceneIds, movedId)}
+              onMoveAcross={(scene, chapterId, beforePassageIndex) => void sceneBoard.moveAcrossChapters(scene, chapterId, beforePassageIndex)}
               onOpen={openScene}
               attachments={attachments}
               onAttachments={(sceneId, next) => setOwnerAttachments({ scene_id: sceneId }, next)}
@@ -1763,11 +1505,7 @@ export function ProjectView({ projectId, chapterId, open }: Props) {
           <SearchPanel
             chapters={chapters}
             currentChapter={searchText}
-            onReplaced={(id, info, content) => {
-              onSaved(id, info, true);
-              setLive((current) => ({ ...current, [id]: info.word_count }));
-              setSearchText((current) => current?.id === id ? { ...current, content, version: info.version } : current);
-            }}
+            onReplaced={onSearchReplaced}
             onOpen={(id, quote) => {
               setView("write");
               void openQuote(id, quote);

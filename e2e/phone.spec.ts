@@ -64,7 +64,7 @@ test.describe("on a phone", () => {
     await editor.focus();
     await page.keyboard.type("close.");
     await expect(editor.locator(".cm-line").last()).toHaveText("Line two The close.");
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     await expect(editor.locator(".cm-line").last()).toHaveText("Line two The end.");
     await expect(saveState(page)).toHaveText("Saved");
     expect((await serverChapter(request, chapter.chapterId)).content).toBe(written);

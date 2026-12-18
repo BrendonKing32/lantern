@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBackup, runScheduledBackup } from "./backups";
+import { createBackup, EXCLUDED_TABLES, runScheduledBackup, TABLES } from "./backups";
 import { backupStatus } from "./handlers/backups";
 import type { Env } from "./env";
 import type { BackupStatus } from "../shared/types";
@@ -127,6 +127,60 @@ function fakeDatabase() {
   return db as unknown as D1Database & typeof db;
 }
 
+describe("backup table coverage", () => {
+  // Every table the migrations leave behind, as D1 would hold it.
+  function migratedTables(): string[] {
+    const db = sqliteD1();
+    const rows = db.raw.prepare(
+      `SELECT name FROM sqlite_master WHERE type = 'table'
+         AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name != 'd1_migrations'
+       ORDER BY name`,
+    ).all() as { name: string }[];
+    db.raw.close();
+    return rows.map((row) => row.name);
+  }
+
+  const backedUp = new Set<string>(TABLES);
+  const excluded = new Set(Object.keys(EXCLUDED_TABLES));
+
+  it("backs up or deliberately excludes every table", () => {
+    const missing = migratedTables().filter((table) => !backedUp.has(table) && !excluded.has(table));
+    expect(
+      missing,
+      `These tables are in neither TABLES nor EXCLUDED_TABLES in worker/backups.ts: ${missing.join(", ")}. ` +
+        "Add each to TABLES (and a DELETE in exportDatabase) so the nightly backup keeps it, " +
+        "or to EXCLUDED_TABLES with the reason it is safe to lose.",
+    ).toEqual([]);
+  });
+
+  it("lists only tables that exist, each in one list", () => {
+    const tables = new Set(migratedTables());
+    const unknown = [...backedUp, ...excluded].filter((table) => !tables.has(table));
+    expect(
+      unknown,
+      `worker/backups.ts lists tables no migration creates: ${unknown.join(", ")}. ` +
+        "Remove them from TABLES or EXCLUDED_TABLES, or fix the name.",
+    ).toEqual([]);
+    const both = [...backedUp].filter((table) => excluded.has(table));
+    expect(both, `Tables in both TABLES and EXCLUDED_TABLES: ${both.join(", ")}. Keep each in one.`).toEqual([]);
+    for (const [table, reason] of Object.entries(EXCLUDED_TABLES)) {
+      expect(reason.trim(), `EXCLUDED_TABLES.${table} needs a reason`).not.toBe("");
+    }
+  });
+
+  it("clears every backed-up table before restoring it", async () => {
+    const backups = fakeBucket();
+    await createBackup({ DB: sqliteD1() as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))![1].value as string;
+    const notCleared = TABLES.filter((table) => !sql.includes(`DELETE FROM "${table}";`));
+    expect(
+      notCleared,
+      `exportDatabase in worker/backups.ts has no DELETE for: ${notCleared.join(", ")}. ` +
+        "Add one, before the DELETE of any table it references.",
+    ).toEqual([]);
+  });
+});
+
 describe("scheduled backups", () => {
   it("restores milestone links and feedback with foreign keys enabled", async () => {
     const db = sqliteD1();
@@ -146,6 +200,8 @@ describe("scheduled backups", () => {
       INSERT INTO share_comments (id, share_id, chapter_id, body, created_at) VALUES ('f', 's', 'c', 'Note', '2026');
       INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, created_at, updated_at, share_id, reader_name)
         VALUES ('r', 'p', 'c', 'Quote', '', '', 'Passage', 'reader', '2026', '2026', 's', 'Sam');
+      INSERT INTO mcp_chapter_creations (project_id, operation_id, input_hash, chapter_id, status, result_json, lease_until, created_at, updated_at)
+        VALUES ('p', 'op', 'hash', 'c', 'complete', '{}', '', '2026', '2026');
     `);
     const backups = fakeBucket();
     await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
@@ -160,6 +216,7 @@ describe("scheduled backups", () => {
       .toEqual({ dedication: "For you", author: "A. Writer", cover_id: "a", version: 2 });
     expect(db.raw.prepare("SELECT result FROM chapter_checks WHERE id = 'check'").get()).toEqual({ result: '{"findings":[]}' });
     expect(db.raw.prepare("SELECT finding_index FROM revision_check_done WHERE check_id = 'check'").get()).toEqual({ finding_index: 0 });
+    expect(db.raw.prepare("SELECT chapter_id FROM mcp_chapter_creations WHERE operation_id = 'op'").get()).toEqual({ chapter_id: "c" });
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     db.raw.close();
   });
@@ -230,6 +287,34 @@ describe("scheduled backups", () => {
     await expectIncomplete(({ DB }) => {
       DB.tables.chapters[0].version = 3;
     }, "The database changed during backup");
+  });
+
+  it("restores series, book order and series Story Guide entries with foreign keys enabled", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p1', 'One', '2026', '2026'), ('p2', 'Two', '2026', '2026');
+      UPDATE projects SET deleted_at = '2026' WHERE id = 'p2';
+      INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '2026', '2026');
+      INSERT INTO series_books (project_id, series_id, position, added_at) VALUES ('p1', 's', 1, '2026'), ('p2', 's', 0, '2026');
+      INSERT INTO series_entries (id, series_id, kind, name, aliases, body, created_at, updated_at)
+        VALUES ('e', 's', 'character', 'Mara', '["M"]', 'Shared notes', '2026', '2026');
+    `);
+    const original = {
+      series: db.raw.prepare("SELECT * FROM series").all(),
+      books: db.raw.prepare("SELECT * FROM series_books ORDER BY position").all(),
+      entries: db.raw.prepare("SELECT * FROM series_entries").all(),
+    };
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    db.raw.exec("DELETE FROM series_entries; DELETE FROM series_books; UPDATE series SET title = 'Changed'");
+    db.raw.exec(sql);
+    expect(db.raw.prepare("SELECT * FROM series").all()).toEqual(original.series);
+    expect(db.raw.prepare("SELECT * FROM series_books ORDER BY position").all()).toEqual(original.books);
+    expect(db.raw.prepare("SELECT * FROM series_entries").all()).toEqual(original.entries);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
   });
 
   it("restores open and resolved margin notes with foreign keys enabled", async () => {

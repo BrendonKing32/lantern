@@ -5,12 +5,13 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 
-export const E2E_API_PORT = 8788;
-const PERSIST = ".wrangler/e2e";
+// playwright.sw.config.ts runs a second Worker beside it, serving the production build.
+export const E2E_API_PORT = Number(process.env.E2E_API_PORT ?? 8788);
+const PERSIST = process.env.E2E_PERSIST ?? ".wrangler/e2e";
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 
 rmSync(PERSIST, { recursive: true, force: true });
-mkdirSync("dist", { recursive: true }); // wrangler's [assets] directory; the UI comes from Vite
+mkdirSync("dist", { recursive: true }); // wrangler's [assets] directory; the UI comes from Vite, except under playwright.sw.config.ts
 
 const migrate = spawnSync(npx, ["wrangler", "d1", "migrations", "apply", "lantern-db", "--local", "--persist-to", PERSIST], {
   stdio: "inherit",
