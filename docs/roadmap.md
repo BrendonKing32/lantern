@@ -110,8 +110,8 @@ ordering as the app. The ordering now lives in `shared/seriesTimeline.ts`.
 
 ## Next
 
-These items come from gaps found while shipping Series. Both have specs. Implement one numbered
-step per pull request, in the order each spec gives.
+Items 1 and 2 come from gaps found while shipping Series. Each item has a spec.
+Implement one numbered step per pull request, in the order each spec gives.
 
 ### 1. Split the chapter editor
 
@@ -139,6 +139,20 @@ The spec is [`consistency-fixes.md`](design/consistency-fixes.md). It has three 
 None of these steps edits `ChapterEditor.tsx`, so they can land before or after the editor split.
 Step 1 relies on the editor's passage lookup (`reveal`/`locate`), which the split's first step
 moves. If both are in progress, land the split's step 1 first.
+
+### 3. Writing analytics, part 2
+
+**Why:** **Analytics → Writing** always looks back 30 days, though Lantern already records every
+autosave with its chapter and time and keeps daily words from a novel's first day.
+
+The spec is [`writing-analytics.md`](design/writing-analytics.md). It has four steps:
+
+- Choose the range: 30 days, 90 days, a year or all time.
+- **Where your words went**: net and revised words per chapter.
+- **Sessions**: sittings, their usual length and words per hour.
+- **Records**: best day, best week and longest run of writing days.
+
+It needs no migration, adds no tracking and doesn't touch `ChapterEditor.tsx` or the save path.
 
 ## Not planned
 
