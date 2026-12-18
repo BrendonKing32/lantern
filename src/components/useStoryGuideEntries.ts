@@ -32,13 +32,74 @@ export function useStoryGuideEntries(projectId: string) {
     loadBible(projectId)
       .then(({ data }) => { if (live) setEntriesState(data); })
       .catch(() => {});
-    // Fetched each time the novel opens, so a novel moved to another series links to its new guide.
-    loadNovelSeriesGuide(projectId)
-      .then(({ data }) => { if (live) setSeriesGuide(data); })
-      .catch(() => {});
-    return () => { live = false; };
+    const stop = watchSeriesGuide(projectId, (guide) => setSeriesGuide((old) => (sameSeriesGuide(old, guide) ? old : guide)));
+    return () => { live = false; stop(); };
   }, [projectId]);
-  const index = useMemo(() => guideIndex(entries, seriesGuide.entries), [entries, seriesGuide]);
-  const linkEntries = useMemo<GuideEntry[]>(() => [...entries, ...seriesGuide.entries], [entries, seriesGuide]);
+  const { index, linkEntries } = useMemo(() => storyGuideLinks(entries, seriesGuide), [entries, seriesGuide]);
   return { entries, setEntries, index, seriesGuide, linkEntries };
+}
+
+/** The name lookup and the editor's list for a novel's entries and its series guide. */
+export function storyGuideLinks(entries: BibleEntry[], seriesGuide: NovelSeriesGuide) {
+  const linkEntries: GuideEntry[] = [...entries, ...seriesGuide.entries];
+  return { index: guideIndex(entries, seriesGuide.entries), linkEntries };
+}
+
+/**
+ * Whether two series guides would link the same way: the same series, and the same entries at the
+ * same saved state. Keeping the old object then spares the editor re-marking links on every return.
+ */
+export function sameSeriesGuide(a: NovelSeriesGuide, b: NovelSeriesGuide): boolean {
+  if (a === b) return true;
+  if (a.series?.id !== b.series?.id || a.series?.title !== b.series?.title) return false;
+  if (a.entries.length !== b.entries.length) return false;
+  const saved = new Map(a.entries.map((e) => [e.id, e.updated_at]));
+  return b.entries.every((e) => saved.get(e.id) === e.updated_at);
+}
+
+interface WatchEnv {
+  load: (projectId: string) => Promise<{ data: NovelSeriesGuide }>;
+  win: Pick<Window, "addEventListener" | "removeEventListener">;
+  doc: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
+  online: () => boolean;
+}
+
+/**
+ * Fetches a novel's series guide when it opens, then again whenever the writer comes back to it
+ * (window focus, the tab shown again, the connection back), so a move to another series made on
+ * the shelf, in another tab or on another device reaches its links without a reload. A return
+ * while offline or while a fetch is still running fetches nothing. Returns a stop function; a
+ * reply that arrives after it is ignored.
+ */
+export function watchSeriesGuide(
+  projectId: string,
+  onGuide: (guide: NovelSeriesGuide) => void,
+  env: WatchEnv = { load: loadNovelSeriesGuide, win: window, doc: document, online: () => navigator.onLine },
+): () => void {
+  let live = true;
+  let running = false;
+  const fetchGuide = () => {
+    running = true;
+    env.load(projectId)
+      .then(({ data }) => { if (live) onGuide(data); })
+      .catch(() => {})
+      .finally(() => { running = false; });
+  };
+  const again = () => {
+    if (live && !running && env.online()) fetchGuide();
+  };
+  const shown = () => {
+    if (env.doc.visibilityState === "visible") again();
+  };
+  // The first fetch runs offline too: it falls back to the guide saved on this device.
+  fetchGuide();
+  env.win.addEventListener("focus", again);
+  env.win.addEventListener("online", again);
+  env.doc.addEventListener("visibilitychange", shown);
+  return () => {
+    live = false;
+    env.win.removeEventListener("focus", again);
+    env.win.removeEventListener("online", again);
+    env.doc.removeEventListener("visibilitychange", shown);
+  };
 }
