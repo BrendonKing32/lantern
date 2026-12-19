@@ -458,6 +458,9 @@ export function ChapterEditor({
 
   saveRef.current = async () => {
     if (!dirty.current || blocked.current) return;
+    // A retry left over from a closed editor stops once the chapter is open again: the new
+    // editor took over the draft and saves it, so a second save would meet it as a conflict.
+    if (!alive.current && openEditors.has(chapterId)) return;
     if (inFlight.current) {
       saveAgain.current = true;
       return;

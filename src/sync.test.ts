@@ -222,6 +222,43 @@ describe("offline draft sync", () => {
     );
   });
 
+  it("leaves a draft to the editor holding its chapter open in another tab", async () => {
+    // A stand-in for navigator.locks: shared holders are the editors open in any tab.
+    const holders = new Map<string, number>();
+    const locks = {
+      request: async (name: string, options: LockOptions, callback: (lock: Lock | null) => Promise<unknown>) => {
+        const held = holders.get(name) ?? 0;
+        if (options.ifAvailable && held > 0) return callback(null);
+        holders.set(name, held + 1);
+        try { return await callback({ name, mode: options.mode ?? "exclusive" }); } finally { holders.set(name, (holders.get(name) ?? 1) - 1); }
+      },
+    };
+    vi.stubGlobal("navigator", { locks });
+    try {
+      mocks.saveChapter.mockResolvedValue(saved);
+      // "Another tab": a shared lock taken directly, not through this tab's openEditors.
+      let closeOtherTab = () => {};
+      void locks.request(`lantern:chapter:${draft.chapterId}`, { mode: "shared" }, () => new Promise<void>((resolve) => { closeOtherTab = resolve; }));
+      await expect(syncDrafts()).resolves.toBe("done");
+      expect(mocks.saveChapter).not.toHaveBeenCalled();
+
+      closeOtherTab();
+      await Promise.resolve();
+      await expect(syncDrafts()).resolves.toBe("done");
+      expect(mocks.saveChapter).toHaveBeenCalledTimes(1);
+
+      // This tab's own editor holds the same lock while open, and lets go on closing.
+      mocks.saveChapter.mockClear();
+      openEditors.add(draft.chapterId);
+      expect(holders.get(`lantern:chapter:${draft.chapterId}`)).toBe(1);
+      openEditors.delete(draft.chapterId);
+      await Promise.resolve();
+      expect(holders.get(`lantern:chapter:${draft.chapterId}`)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps a conflicting draft for the writer to resolve", async () => {
     mocks.saveChapter.mockRejectedValue(new ApiError(409, "conflict", { version: 5 }));
 
