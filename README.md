@@ -547,8 +547,10 @@ app and private API protected.
   The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward my streak**
   to count a day when either net words or revised words meet the goal; it's off by default.
 - **Analytics:** open **Analytics** in a novel. It has two tabs, and remembers the last one on this
-  device. **Writing** shows the last 30 days of net writing and revision,
-  active writing days, local writing-time patterns, chapter progress, and stalled chapters.
+  device. **Writing** shows net writing and revision, active days and writing-time patterns for
+  the range you choose (30 days, 90 days, a year or all time). Target pace always uses the last
+  30 days. The range is remembered on this device too. It also shows chapter progress and stalled
+  chapters.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
   Set a target length and date to see how many net words per week you need, alongside your average

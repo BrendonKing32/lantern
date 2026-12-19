@@ -36,6 +36,15 @@ test("uses Analytics to plan writing and review changes in the book", async ({ p
   await openChapter(page, chapter);
   await chooseView(page, "Analytics");
   await expect(page.getByText("per week to meet the deadline.", { exact: false })).toBeVisible();
+  const range = page.getByRole("radiogroup", { name: "Range" });
+  await expect(range.getByRole("radio", { name: "30 days" })).toHaveAttribute("aria-checked", "true");
+  await range.getByRole("radio", { name: "90 days" }).click();
+  await expect(page.getByText("Last 90 days", { exact: true })).toBeVisible();
+  await page.reload();
+  await range.or(page.locator(".cm-content")).first().waitFor();
+  if (!(await range.isVisible())) await chooseView(page, "Analytics");
+  await expect(range.getByRole("radio", { name: "90 days" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("Last 90 days", { exact: true })).toBeVisible();
   const checklist = page.getByRole("region", { name: "Revision checklist" });
   await checklist.getByRole("button", { name: "The return: 1 open margin note" }).click();
   await expect(page.getByRole("complementary", { name: "Notes for The return" }).getByText("Check the timing.")).toBeVisible();

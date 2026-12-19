@@ -14,6 +14,19 @@
 .analytics-head h2 { margin: 0; }
 .analytics-head p,
 .analytics-small { color: var(--text-faint); }
+.analytics-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+.analytics-range-label { color: var(--text-faint); font-size: 0.82rem; margin-right: 0.25rem; }
+.analytics-range .btn.is-on {
+  color: var(--lamp);
+  border-color: var(--rule);
+  background: var(--shade);
+}
 .analytics-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

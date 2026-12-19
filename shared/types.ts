@@ -681,7 +681,18 @@ export interface AnalyticsPattern {
   saves: number;
 }
 
+/** How far back **Analytics → Writing** looks: a number of days, or the novel's first day. */
+export type AnalyticsRange = 30 | 90 | 365 | "all";
+export const ANALYTICS_RANGES: readonly AnalyticsRange[] = [30, 90, 365, "all"];
+
 export interface ProjectAnalytics {
+  range: AnalyticsRange;
+  /** The first day the cards, chart and patterns count. */
+  since: string;
+  /** What one entry in `days` covers; each entry is keyed by its first day. */
+  bucket: "day" | "week" | "month";
+  /** The first day with a recorded writing time, or null if none. */
+  patterns_since: string | null;
   project_words: number;
   target_words: number | null;
   target_date: string | null;
