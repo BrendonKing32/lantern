@@ -1,6 +1,6 @@
 # Split the chapter editor: implementation spec
 
-> **Status: Proposed**
+> **Status: Shipped** — [PR #311](https://github.com/BrendonKing32/lantern/pull/311), [PR #314](https://github.com/BrendonKing32/lantern/pull/314), [PR #318](https://github.com/BrendonKing32/lantern/pull/318), [PR #321](https://github.com/BrendonKing32/lantern/pull/321), [PR #323](https://github.com/BrendonKing32/lantern/pull/323) and [PR #324](https://github.com/BrendonKing32/lantern/pull/324) implement the six steps.
 
 Split `src/components/ChapterEditor.tsx` (1,268 lines) into smaller pieces without changing how the
 writer uses Lantern. The novel-view split ([spec](split-novel-view.md)) made `ProjectView.tsx`

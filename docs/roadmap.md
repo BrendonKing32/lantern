@@ -108,23 +108,19 @@ passcode and unlocked devices survive the restore.
 read-only `search_series` and `get_series_timeline` tools use the same search engine and timeline
 ordering as the app. The ordering now lives in `shared/seriesTimeline.ts`.
 
+**Split the chapter editor** shipped in #311, #314, #318, #321, #323 and #324
+([spec](design/split-chapter-editor.md)). The writer sees no change. Passage lookup, read aloud,
+the editor's configuration, margin notes, the AI draft review and the save session each live in
+their own module, and `ChapterEditor.tsx` went from 1,268 to 255 lines. Read aloud, focus mode,
+grammar, accepting an AI draft while typing, and the save paths without browser tests (restore
+over unsaved writing, the unmount flush, a milestone during a pending save) gained them.
+
 ## Next
 
-Items 1 and 2 come from gaps found while shipping Series. Each item has a spec.
+Item 1 comes from gaps found while shipping Series. Each item has a spec.
 Implement one numbered step per pull request, in the order each spec gives.
 
-### 1. Split the chapter editor
-
-**Why:** `src/components/ChapterEditor.tsx` is 1,268 lines and sits closest to the save path. The
-novel-view split made `ProjectView.tsx` easier to change; the editor is now the riskiest file to
-touch.
-
-The spec is [`split-chapter-editor.md`](design/split-chapter-editor.md). It has six steps, with
-the save session last. Saves, drafts, version checks, History and daily words don't change, and
-the existing tests pass unchanged. Read aloud, grammar and focus mode get browser tests before
-their code moves.
-
-### 2. Small consistency fixes
+### 1. Small consistency fixes
 
 **Why:** Series made a few differences between novel and series views visible. Each is small, but
 together they make Lantern feel less predictable.
@@ -140,7 +136,7 @@ None of these steps edits `ChapterEditor.tsx`, so they can land before or after 
 Step 1 relies on the editor's passage lookup (`reveal`/`locate`), which the split's first step
 moves. If both are in progress, land the split's step 1 first.
 
-### 3. Writing analytics, part 2
+### 2. Writing analytics, part 2
 
 **Why:** **Analytics → Writing** always looks back 30 days, though Lantern already records every
 autosave with its chapter and time and keeps daily words from a novel's first day.
