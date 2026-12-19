@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, describeError } from "../api";
-import type { Milestone, ProjectAnalytics } from "../../shared/types";
+import { ANALYTICS_RANGES, type AnalyticsRange, type Milestone, type ProjectAnalytics } from "../../shared/types";
 import { STATUS_NAMES, countOf } from "../bookStructure";
 import { BookStructure } from "./BookStructure";
 
@@ -78,6 +78,43 @@ export function AnalyticsView({ projectId, onOpenChapter, onOpenPassage, onOpenN
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+const RANGE_KEY = "lantern:analytics-range";
+const RANGE_NAMES: Record<AnalyticsRange, string> = { 30: "30 days", 90: "90 days", 365: "Year", all: "All time" };
+
+/** The last range chosen on this device; the same for every novel. */
+export function rememberedRange(): AnalyticsRange {
+  try {
+    const saved = localStorage.getItem(RANGE_KEY);
+    return ANALYTICS_RANGES.find((range) => String(range) === saved) ?? 30;
+  } catch {
+    return 30;
+  }
+}
+
+function rememberRange(range: AnalyticsRange) {
+  try {
+    localStorage.setItem(RANGE_KEY, String(range));
+  } catch {
+    /* only a convenience */
+  }
+}
+
+/** A local `YYYY-MM-DD` day as "Mar 4, 2025". */
+function formatDay(day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) {
+  return new Date(`${day}T00:00:00`).toLocaleDateString(undefined, options);
+}
+
+function rangeHeading(analytics: ProjectAnalytics) {
+  if (analytics.range === "all") return `Since ${formatDay(analytics.since)}`;
+  return analytics.range === 365 ? "Last 12 months" : `Last ${analytics.range} days`;
+}
+
+function bucketName(bucket: ProjectAnalytics["bucket"], day: string) {
+  if (bucket === "week") return `Week of ${formatDay(day)}`;
+  if (bucket === "month") return formatDay(day, { month: "long", year: "numeric" });
+  return formatDay(day);
+}
+
 function MilestonePicker({ milestones, error, offline, onCompare }: { milestones: Milestone[]; error: string | null; offline: boolean; onCompare: Props["onCompareMilestone"] }) {
   const [id, setId] = useState("");
   const milestone = milestones.find((item) => item.id === id) ?? milestones[0];
@@ -105,18 +142,23 @@ function MilestonePicker({ milestones, error, offline, onCompare }: { milestones
 function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pick<Props, "projectId" | "offline" | "onOpenChapter" | "onOpenNotes">) {
   const [analytics, setAnalytics] = useState<ProjectAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [range, setRange] = useState<AnalyticsRange>(rememberedRange);
+  const chooseRange = (next: AnalyticsRange) => {
+    setRange(next);
+    rememberRange(next);
+  };
 
   useEffect(() => {
     if (offline) return;
     let alive = true;
     setError(null);
-    api.projectAnalytics(projectId).then((value) => {
+    api.projectAnalytics(projectId, range).then((value) => {
       if (alive) setAnalytics(value);
     }).catch((err) => {
       if (alive) setError(describeError(err));
     });
     return () => { alive = false; };
-  }, [projectId, offline]);
+  }, [projectId, offline, range]);
 
   const dayPeak = useMemo(
     () => Math.max(1, ...(analytics?.days.map((day) => Math.max(day.words, day.revised)) ?? [1])),
@@ -132,16 +174,34 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
   const stalled = analytics.chapters.filter((chapter) => chapter.stalled);
   const checklist = analytics.chapters.filter((chapter) => chapter.revision_status !== "done" || chapter.open_notes > 0);
   const pace = analytics.deadline_pace;
-  const projected = analytics.projected_date
-    ? new Date(`${analytics.projected_date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+  const projected = analytics.projected_date ? formatDay(analytics.projected_date) : null;
+  const heading = rangeHeading(analytics);
+  const wrote = analytics.days.some((day) => day.words !== 0 || day.revised !== 0);
+  const patternsFrom = analytics.patterns_since !== null && analytics.since < analytics.patterns_since
+    ? formatDay(analytics.patterns_since)
     : null;
 
   return (
     <section className="analytics" aria-label="Writing analytics">
       <header className="analytics-head">
         <h2>Analytics</h2>
-        <p>Based on the last 30 days of saves</p>
+        <p>{heading}</p>
       </header>
+
+      <div className="analytics-range" role="radiogroup" aria-label="Range">
+        <span className="analytics-range-label" aria-hidden="true">Range</span>
+        {ANALYTICS_RANGES.map((option) => (
+          <button
+            key={option}
+            role="radio"
+            aria-checked={range === option}
+            className={`btn btn-quiet${range === option ? " is-on" : ""}`}
+            onClick={() => chooseRange(option)}
+          >
+            {RANGE_NAMES[option]}
+          </button>
+        ))}
+      </div>
 
       <div className="analytics-cards">
         <div className="analytics-card">
@@ -165,11 +225,11 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
       <div className="analytics-grid">
         <div className="analytics-panel">
           <h3>Daily activity</h3>
-          <div className="analytics-daily" aria-label="Net words and revised words over the last 30 days">
-            {analytics.days.length === 0 ? (
+          <div className="analytics-daily" aria-label={`Net words and revised words, ${heading.toLowerCase()}`}>
+            {!wrote ? (
               <p className="analytics-empty">No writing saves in this period.</p>
             ) : analytics.days.map((day) => (
-              <div className="analytics-day" key={day.day} title={`${day.day}: ${day.words.toLocaleString()} net words, ${day.revised.toLocaleString()} revised`}>
+              <div className="analytics-day" key={day.day} title={`${bucketName(analytics.bucket, day.day)}: ${day.words.toLocaleString()} net words, ${day.revised.toLocaleString()} revised`}>
                 <span className="analytics-bar drafted" style={{ height: `${Math.max(0, day.words) / dayPeak * 100}%` }} />
                 <span className="analytics-bar revision" style={{ height: `${day.revised / dayPeak * 100}%` }} />
               </div>
@@ -181,6 +241,7 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
         <div className="analytics-panel">
           <h3>Writing patterns</h3>
           <p className="analytics-small">By the writer's local time</p>
+          {patternsFrom && <p className="analytics-small">Writing times are recorded from {patternsFrom}.</p>}
           <div className="analytics-weekdays" aria-label="Writing activity by weekday">
             {analytics.weekday.map((row) => (
               <div className="analytics-weekday" key={row.period}>
@@ -220,6 +281,7 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
                   : `Recent pace: ${countOf(pace.recent_weekly, "net word")} per week over the last 30 days.`}
               </p>}
               {analytics.project_words >= analytics.target_words && <p><strong>Target reached.</strong></p>}
+              <p className="analytics-small">Pace uses the last 30 days.</p>
             </>
           )}
         </div>

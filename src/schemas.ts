@@ -532,6 +532,10 @@ export const stats: Check<Stats> = object({
 });
 
 export const projectAnalytics: Check<ProjectAnalytics> = object({
+  range: literal(30, 90, 365, "all"),
+  since: string,
+  bucket: literal("day", "week", "month"),
+  patterns_since: nullable(string),
   project_words: number,
   target_words: nullable(number),
   target_date: nullable(string),

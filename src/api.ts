@@ -1,4 +1,4 @@
-import type { Attachment, BibleEntry, BibleKind, SeriesEntry, BookCheckEvent, CaptureKind, Dialect, LetterKind, ProjectTaskInput, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
+import type { AnalyticsRange, Attachment, BibleEntry, BibleKind, SeriesEntry, BookCheckEvent, CaptureKind, Dialect, LetterKind, ProjectTaskInput, Publication, RecipientFields, ReplyKind, SceneMeta } from "../shared/types";
 
 /** What the writer chooses when recording a submission. */
 export interface SubmissionInput {
@@ -237,8 +237,8 @@ export const api = {
   aiStatus: () => request(schema.aiStatus, "GET", "/api/ai/status"),
   aiTest: () => request(schema.aiTest, "POST", "/api/ai/test"),
   stats: () => request(schema.stats, "GET", `/api/stats?today=${localDay()}`),
-  projectAnalytics: (projectId: string) =>
-    request(schema.projectAnalytics, "GET", `/api/projects/${projectId}/analytics?today=${localDay()}`),
+  projectAnalytics: (projectId: string, range: AnalyticsRange = 30) =>
+    request(schema.projectAnalytics, "GET", `/api/projects/${projectId}/analytics?today=${localDay()}&range=${range}`),
   revisionPass: (projectId: string) =>
     request(schema.revisionPass, "GET", `/api/projects/${projectId}/revision-pass`),
   updateRevisionFinding: (projectId: string, checkId: string, findingIndex: number, done: boolean) =>
