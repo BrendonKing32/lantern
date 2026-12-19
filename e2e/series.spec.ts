@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { API } from "./lantern";
+import { API, unique } from "./lantern";
 
 // Series on the shelf, against the real Worker.
 
 test("groups novels into a series, orders them and removes the series", async ({ page, request }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const titles = [`First light ${stamp}`, `Second light ${stamp}`];
   const ids: string[] = [];
   for (const title of titles) {
@@ -19,8 +19,8 @@ test("groups novels into a series, orders them and removes the series", async ({
 
   const section = page.getByRole("region", { name });
   await expect(section).toContainText("No novels in this series yet.");
-  for (const title of titles) {
-    await section.getByLabel("Add a novel").selectOption({ label: title });
+  for (const [i, title] of titles.entries()) {
+    await section.getByLabel("Add a novel").selectOption(ids[i]);
     await expect(section.locator(".book-name", { hasText: title })).toBeVisible();
   }
   await expect(section.locator(".book-name")).toHaveText(titles);

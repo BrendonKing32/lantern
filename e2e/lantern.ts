@@ -1,4 +1,5 @@
 // Helpers for the browser tests that run against the real Worker (scripts/e2e-api.mjs).
+import { randomUUID } from "node:crypto";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 // playwright.sw.config.ts points the tests at its own Worker.
@@ -9,9 +10,15 @@ export interface Chapter {
   chapterId: string;
 }
 
+/**
+ * A short token no other test will make, even in another worker at the same moment. The tests share
+ * one Worker and one shelf, so a title built from `Date.now()` can match another test's novel.
+ */
+export const unique = () => randomUUID().slice(0, 8);
+
 /** A new novel with one chapter, optionally holding `text`, made through the API. */
 export async function newChapter(request: APIRequestContext, text = ""): Promise<Chapter> {
-  const project = await (await request.post(`${API}/api/projects`, { data: { title: `Test novel ${Date.now()}` } })).json();
+  const project = await (await request.post(`${API}/api/projects`, { data: { title: `Test novel ${unique()}` } })).json();
   const detail = await (await request.get(`${API}/api/projects/${project.id}`)).json();
   const chapterId: string = detail.chapters[0].id;
   if (text) {
