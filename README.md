@@ -445,8 +445,8 @@ app and private API protected.
   link peek says which series the entry comes from. The **Story Guide** view lists the series'
   entries under **From the series**, read-only, and says which of their names this novel's own
   entries hide; **Edit in the series guide** opens one where it can be changed. When a novel moves
-  to another series or out of one, its links reach the new guide the next time it opens; its text
-  never changes.
+  to another series or out of one, an open novel picks up the new guide when you come back to its
+  window or tab, without reloading; its text never changes.
   **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
   (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
   1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file

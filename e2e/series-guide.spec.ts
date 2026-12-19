@@ -1,7 +1,7 @@
 // The series Story Guide against the real Worker: editing it from the shelf, and [[links]] in a
 // novel that look in the novel's own guide first, then the series'.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { API, newChapter, openChapter, serverChapter, type Chapter } from "./lantern";
+import { API, newChapter, openChapter, saveState, serverChapter, type Chapter } from "./lantern";
 
 interface SeriesRef { id: string; title: string }
 
@@ -21,6 +21,15 @@ async function seriesEntry(request: APIRequestContext, seriesId: string, data: {
 }
 
 const peek = (page: Page) => page.locator("aside.peek");
+
+/**
+ * Come back to a tab. Headless Chromium keeps every page visible and focused and fires nothing on
+ * bringToFront, so this also sends the focus event a browser sends when the writer returns.
+ */
+async function comeBack(page: Page) {
+  await page.bringToFront();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+}
 
 async function chooseView(page: Page, label: string) {
   const menu = page.locator(".view-menu");
@@ -239,4 +248,56 @@ test("a series entry lists the chapters across the series that mention it, by bo
   await context.setOffline(true);
   await expect(page.getByRole("region", { name: "Mentioned in" }).getByRole("alert")).toHaveText("Finding mentions across the series needs a connection.");
   await context.setOffline(false);
+});
+
+test("an open novel picks up a series move made in another tab, and its text stays as written", async ({ context, page, request }) => {
+  const stamp = Date.now();
+  const withAsh = await newSeries(request, `Embers ${stamp}`);
+  const withoutAsh = await newSeries(request, `Tides ${stamp}`);
+  await seriesEntry(request, withAsh.id, { name: "Ash", body: "Ash of the embers." });
+  await seriesEntry(request, withoutAsh.id, { name: "Wren" });
+  const text = "[[Ash]] kept the fire.";
+  const chapter = await novelInSeries(request, text, withAsh.id);
+  const novel = ((await (await request.get(`${API}/api/projects/${chapter.projectId}`)).json()) as { project: { title: string } }).project.title;
+
+  // The chapter open, its link on the series entry, and a sentence typed that hasn't saved yet.
+  const editor = await openChapter(page, chapter);
+  await expect(editor.locator(".cm-wikilink-series")).toHaveText(["[[Ash]]"]);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" The tide came in.");
+  const written = `${text} The tide came in.`;
+
+  // Moved elsewhere to a series without Ash. Back in this tab, without a reload, the link has no
+  // entry now; the text, unsaved sentence included, is as written and still saves.
+  await join(request, chapter.projectId, withoutAsh.id);
+  await comeBack(page);
+  await expect(editor.locator(".cm-wikilink-missing")).toHaveText(["[[Ash]]"]);
+  await expect(editor.locator(".cm-line")).toHaveText([written]);
+  await expect(saveState(page)).toHaveText("Saved");
+  await expect.poll(async () => (await serverChapter(request, chapter.chapterId)).content).toBe(written);
+
+  // Moved back from the shelf in another tab: the series mark returns, and [[As suggests Ash as a
+  // series entry.
+  const other = await context.newPage();
+  await other.goto("/");
+  const embers = other.getByRole("region", { name: `Embers ${stamp}` });
+  await embers.getByLabel("Add a novel").selectOption({ label: `${novel} (moves from Tides ${stamp})` });
+  await expect(embers.locator(".book-name", { hasText: novel })).toBeVisible();
+  await comeBack(page);
+  await expect(editor.locator(".cm-wikilink-series")).toHaveText(["[[Ash]]"]);
+  await expect(editor.locator(".cm-line")).toHaveText([written]);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" [[As");
+  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("character, series");
+  await page.keyboard.press("Escape");
+
+  // Out of every series: the Story Guide view no longer lists From the series.
+  await chooseView(page, "Story Guide");
+  await expect(page.getByRole("group", { name: `From the series Embers ${stamp}` })).toBeVisible();
+  await join(request, chapter.projectId, null);
+  await comeBack(page);
+  await expect(page.getByRole("group", { name: /^From the series/ })).toHaveCount(0);
+  await other.close();
 });
