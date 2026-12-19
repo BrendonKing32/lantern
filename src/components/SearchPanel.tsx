@@ -172,6 +172,8 @@ export function SearchPanel({ chapters, currentChapter, onOpen, onReplaced }: Pr
         replaced++;
       }
       const count = plan.reduce((sum, item) => sum + item.count, 0);
+      setMatches([]);
+      setStatus("Search again to see the changed text.");
       setReplaceStatus(`Replaced ${count.toLocaleString()} ${count === 1 ? "match" : "matches"} in ${replaced} ${replaced === 1 ? "chapter" : "chapters"}. Earlier versions are in History.`);
       setPlan(null);
     } catch (error) {
@@ -204,7 +206,7 @@ export function SearchPanel({ chapters, currentChapter, onOpen, onReplaced }: Pr
         <ol className="search-results">
           {matches.map((match, i) => (
             <li key={`${match.chapterId}:${match.index}`}>
-              <button className="search-result" onClick={() => onOpen(match.chapterId, match.text)}>
+              <button className="search-result" onClick={() => onOpen(match.chapterId, match.quote)}>
                 <strong>{match.chapterTitle}</strong>
                 <span>{match.excerpt}</span>
                 <small>Match {i + 1}</small>

@@ -1,0 +1,79 @@
+// The novel Search lands on the match that was opened, not the word's first occurrence
+// (docs/design/consistency-fixes.md, step 1), against the real Worker.
+import { expect, test, type Page } from "@playwright/test";
+import { API, newChapter, openChapter, saveState, serverChapter } from "./lantern";
+
+const sentences = [
+  "The lamp on the hall table had gone out long before anyone looked.",
+  "She carried a second lamp up the stairs, counting every step.",
+  "At dawn the brass lamp in the attic window was the only light left.",
+];
+const text = sentences.join(" ");
+
+const selection = (page: Page) => page.evaluate(() => window.getSelection()?.toString() ?? "");
+
+async function search(page: Page, term: string) {
+  await page.locator(".desk-actions").getByRole("button", { name: "Search", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Search and replace across the whole book" });
+  await panel.getByLabel("Find a word or phrase").fill(term);
+  await panel.getByRole("button", { name: "Search", exact: true }).click();
+  return panel;
+}
+
+test("opening the third of three matches selects the third one", async ({ page, request }) => {
+  const chapter = await newChapter(request, text);
+  await openChapter(page, chapter);
+
+  const panel = await search(page, "lamp");
+  await expect(panel.locator(".search-status").first()).toHaveText("3 matches.");
+  await panel.getByRole("button", { name: /Match 3$/ }).click();
+
+  await expect.poll(() => selection(page)).toContain("brass lamp in the attic");
+  expect(await selection(page)).not.toContain("hall table");
+});
+
+test("lands on the right match when an unsaved offline edit moved it", async ({ page, context, request }) => {
+  const chapter = await newChapter(request, text);
+  const editor = await openChapter(page, chapter);
+
+  await context.setOffline(true);
+  try {
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+Home");
+    await page.keyboard.type("A new lamp glowed. ");
+    await expect(saveState(page)).toHaveText("Offline, kept on this device");
+
+    const panel = await search(page, "lamp");
+    await expect(panel.locator(".search-status").first()).toHaveText("4 matches.");
+    // The original third match is now the fourth.
+    await panel.getByRole("button", { name: /Match 4$/ }).click();
+
+    await expect.poll(() => selection(page)).toContain("brass lamp in the attic");
+    expect(await selection(page)).not.toContain("glowed");
+    expect((await serverChapter(request, chapter.chapterId)).content).toBe(text);
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
+test("falls back to a loose match when the chapter was saved elsewhere after searching", async ({ page, request }) => {
+  const first = await newChapter(request, "Nothing to find here.");
+  const created = await request.post(`${API}/api/projects/${first.projectId}/chapters`, { data: { title: "The attic" } });
+  expect(created.ok()).toBe(true);
+  const { id: secondId } = await created.json();
+  expect((await request.put(`${API}/api/chapters/${secondId}`, { data: { content: text, baseVersion: 0 } })).ok()).toBe(true);
+  await openChapter(page, first);
+
+  const panel = await search(page, "lamp");
+  await expect(panel.locator(".search-status").first()).toHaveText("3 matches.");
+
+  // Another device changes only the spacing inside the third match's stretch.
+  const moved = text.replace("brass lamp in the attic", "brass  lamp in   the attic");
+  expect((await request.put(`${API}/api/chapters/${secondId}`, { data: { content: moved, baseVersion: 1 } })).ok()).toBe(true);
+
+  await panel.getByRole("button", { name: /Match 3$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`#/p/${first.projectId}/${secondId}$`));
+  await expect(page.locator(".cm-content")).toContainText("lamp in   the attic");
+  await expect.poll(() => selection(page)).toContain("lamp in   the attic");
+  expect(await selection(page)).toContain("brass  lamp");
+});

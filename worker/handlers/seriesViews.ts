@@ -3,6 +3,7 @@ import { CHAPTER_COLS } from "../db";
 import type { Env } from "../env";
 import { HttpError, json, type Handler } from "../http";
 import { asSearchCursor, encodeCursor, lineExcerpt, searchFingerprint, searchPage } from "../search";
+import { matchQuote } from "../../shared/searchQuote";
 import { requireSeries } from "./series";
 
 // Read-only views across a series' novels: a search of their saved chapter text and a timeline
@@ -85,7 +86,7 @@ export const searchSeries: Handler = async (req, env, p) => {
       chapter: m.number,
       line: m.line,
       excerpt: lineExcerpt(m, 60, 90),
-      quote: lineExcerpt(m, 40, 40).replace(/^…|…$/g, "").trim(),
+      quote: matchQuote(m.lineText, m.column, m.length),
     })),
     next_cursor: page.next ? encodeCursor(page.next) : null,
   };
