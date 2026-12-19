@@ -1,7 +1,7 @@
 // Search series and the series timeline against the real Worker: novel boundaries, deleted
 // chapters, archived and deleted novels, opening a result, ties, unknown times and empty series.
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { API, newChapter, type Chapter } from "./lantern";
+import { API, newChapter, unique, type Chapter } from "./lantern";
 
 interface SeriesRef { id: string; title: string }
 
@@ -38,7 +38,7 @@ async function card(request: APIRequestContext, chapterId: string, title: string
 }
 
 test("searches a series' saved chapters by novel, leaves out what it should, and opens a match in its novel", async ({ page, request, context }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const word = `glimmer${stamp}`;
   const title = `Lamp cycle ${stamp}`;
   const series = await newSeries(request, title);
@@ -91,7 +91,7 @@ test("searches a series' saved chapters by novel, leaves out what it should, and
 });
 
 test("an empty series says so in its search and timeline", async ({ page, request }) => {
-  const series = await newSeries(request, `Empty ${Date.now()}`);
+  const series = await newSeries(request, `Empty ${unique()}`);
   await page.goto(`/#/series/${series.id}/search?q=lamp`);
   await expect(page.getByText("This series has no novels yet. Add one from the shelf.")).toBeVisible();
   await page.getByRole("navigation", { name: "This series" }).getByRole("link", { name: "Timeline" }).click();
@@ -100,7 +100,7 @@ test("an empty series says so in its search and timeline", async ({ page, reques
 });
 
 test("the series timeline orders cards by story time, keeps day numbers per novel and unknown times apart", async ({ page, request }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const title = `Saga ${stamp}`;
   const series = await newSeries(request, title);
   const first = await novel(request, `First ${stamp}`, "One.", series.id);

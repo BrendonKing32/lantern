@@ -1,7 +1,7 @@
 // The series Story Guide against the real Worker: editing it from the shelf, and [[links]] in a
 // novel that look in the novel's own guide first, then the series'.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { API, newChapter, openChapter, serverChapter, type Chapter } from "./lantern";
+import { API, newChapter, openChapter, serverChapter, unique, type Chapter } from "./lantern";
 
 interface SeriesRef { id: string; title: string }
 
@@ -39,7 +39,7 @@ async function novelInSeries(request: APIRequestContext, text: string, seriesId:
 }
 
 test("edits a series Story Guide from the shelf and refuses a name it already uses", async ({ page, request }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const title = `Lamp cycle ${stamp}`;
   const series = await newSeries(request, title);
   await seriesEntry(request, series.id, { name: `Tobin ${stamp}` });
@@ -71,7 +71,7 @@ test("edits a series Story Guide from the shelf and refuses a name it already us
 });
 
 test("links reach the series guide, a novel's own entry hides it, and LinkPeek says which", async ({ page, request }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const series = await newSeries(request, `Saga ${stamp}`);
   await seriesEntry(request, series.id, { name: "Harbour", kind: "place", body: "Cold water, older than the town." });
   await seriesEntry(request, series.id, { name: "Mara", body: "The series' Mara." });
@@ -123,7 +123,7 @@ test("links reach the series guide, a novel's own entry hides it, and LinkPeek s
 });
 
 test("a novel moved between series links to its new guide, and a deleted entry stops resolving", async ({ page, request }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const first = await newSeries(request, `First ${stamp}`);
   const second = await newSeries(request, `Second ${stamp}`);
   await seriesEntry(request, first.id, { name: "Ash", body: "Ash of the first series." });
@@ -162,7 +162,7 @@ test("a novel moved between series links to its new guide, and a deleted entry s
 });
 
 test("offline, series entries can be read but not changed", async ({ page, context, request }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const series = await newSeries(request, `Offline saga ${stamp}`);
   const entry = await seriesEntry(request, series.id, { name: "Wren", body: "Carries the map." });
   const chapter = await novelInSeries(request, "[[Wren]] left at dawn.", series.id);
@@ -199,7 +199,7 @@ async function namedNovel(request: APIRequestContext, title: string, text: strin
 }
 
 test("a series entry lists the chapters across the series that mention it, by book", async ({ page, context, request }) => {
-  const stamp = Date.now();
+  const stamp = unique();
   const series = await newSeries(request, `Ash saga ${stamp}`);
   const entry = await seriesEntry(request, series.id, { name: "Ash", body: "Ash's notes don't count." });
   await namedNovel(request, `First ${stamp}`, "[[Ash]] lit the lamp.", series.id);
