@@ -79,6 +79,52 @@ test("edits a series Story Guide from the shelf and refuses a name it already us
   expect(saved.find((e) => e.name === `Mara ${stamp}`)).toMatchObject({ aliases: [`The Keeper ${stamp}`], body: "Keeps the lamps in every book." });
 });
 
+test("keeps a rename made while an earlier save of the entry is still in flight", async ({ page, request }) => {
+  const stamp = unique();
+  const title = `Lamp cycle ${stamp}`;
+  const series = await newSeries(request, title);
+  await seriesEntry(request, series.id, { name: `New character ${stamp}` });
+
+  // Hold back the answer to the first save, so the writer changes another field meanwhile.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  let renamed!: () => void;
+  const renameDone = new Promise<void>((r) => (renamed = r));
+  let saves = 0;
+  await page.route("**/api/series-entries/*", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    const first = ++saves === 1;
+    const response = await route.fetch();
+    if (first) await held;
+    await route.fulfill({ response });
+    if (!first) renamed();
+  });
+
+  await page.goto("/");
+  await page.getByRole("region", { name: title }).getByRole("link", { name: `Story Guide for ${title}` }).click();
+  await page.locator(".bible-item", { hasText: `New character ${stamp}` }).click();
+  const status = page.locator(".entry-status");
+  const aliases = page.getByPlaceholder("Other names, separated by commas");
+  await aliases.fill(`The Keeper ${stamp}`);
+  await aliases.press("Enter");
+  await expect(status).toHaveText("Saving");
+
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill(`Mara ${stamp}`);
+  await name.press("Enter");
+  // Give a rename sent alongside the held save time to land first, as it could for a writer.
+  await Promise.race([renameDone, page.waitForTimeout(1000)]);
+  await expect(status).toHaveText("Saving");
+  release();
+
+  await expect(status).toHaveText("Saved");
+  await expect(name).toHaveValue(`Mara ${stamp}`);
+  await expect(page.locator(".bible-item-name")).toHaveText([`Mara ${stamp}`]);
+  await expect(page.locator(".bible-item-aka")).toHaveText([`The Keeper ${stamp}`]);
+  const saved = (await (await request.get(`${API}/api/series/${series.id}/entries`)).json()) as { name: string; aliases: string[] }[];
+  expect(saved).toEqual([expect.objectContaining({ name: `Mara ${stamp}`, aliases: [`The Keeper ${stamp}`] })]);
+});
+
 test("links reach the series guide, a novel's own entry hides it, and LinkPeek says which", async ({ page, request }) => {
   const stamp = unique();
   const series = await newSeries(request, `Saga ${stamp}`);

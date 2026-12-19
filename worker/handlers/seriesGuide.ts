@@ -2,7 +2,7 @@ import type { NovelSeriesGuide, SeriesEntry } from "../../shared/types";
 import { requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
-import { assertNameFree, newEntryFields, patchedEntryFields, SERIES_GUIDE, toEntry } from "./bible";
+import { assertNameFree, newEntryFields, SERIES_GUIDE, toEntry, writeEntryPatch } from "./bible";
 
 // A series' shared Story Guide. Entries have the same kinds, names, aliases and notes as a
 // novel's and go through the same cleaning and uniqueness checks, against the series' own
@@ -12,7 +12,7 @@ import { assertNameFree, newEntryFields, patchedEntryFields, SERIES_GUIDE, toEnt
 //
 // Series entries are private: no public route, export, check or word count reads them.
 
-const SERIES_ENTRY_COLS = "id, series_id, kind, name, aliases, body, created_at, updated_at";
+const SERIES_ENTRY_COLS = SERIES_GUIDE.cols;
 type SeriesEntryRow = Omit<SeriesEntry, "aliases"> & { aliases: string };
 
 const NO_SERIES = "That series wasn't found. Reload the shelf and try again.";
@@ -63,13 +63,7 @@ export const createSeriesEntry: Handler = async (req, env, p) => {
 
 export const updateSeriesEntry: Handler = async (req, env, p) => {
   const entry = await requireSeriesEntry(env, p.id);
-  const { kind, name, aliases, body: text, named } = patchedEntryFields(entry, await body(req));
-  if (named) await assertNameFree(env, entry.series_id, [name, ...aliases], entry.id, SERIES_GUIDE);
-  const ts = now();
-  await env.DB.prepare(
-    "UPDATE series_entries SET kind = ?, name = ?, aliases = ?, body = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-  ).bind(kind, name, JSON.stringify(aliases), text, ts, entry.id).run();
-  return json({ ...entry, kind, name, aliases, body: text, updated_at: ts });
+  return json(await writeEntryPatch<SeriesEntry>(env, SERIES_GUIDE, entry.series_id, entry, await body(req)));
 };
 
 /** Deleted entries are kept (with deleted_at) like novel entries; links to them show as missing. */

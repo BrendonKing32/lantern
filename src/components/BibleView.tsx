@@ -321,7 +321,10 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
   saveRef.current = saveEntry;
   const fields = useRef({ name, aliases, body, kind });
   fields.current = { name, aliases, body, kind };
+  // Saves waiting or under way. They go one at a time, so each answer is the entry as stored after
+  // every earlier save, and an older answer never lands after a newer one.
   const inFlight = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   // Fields whose last save failed, and why. They stay as typed until a save works.
   const failed = useRef<{ fields: Set<EntryField>; detail: string }>({ fields: new Set(), detail: "" });
   const alive = useRef(true);
@@ -353,19 +356,24 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
     if (!keys.length) return refresh();
     inFlight.current++;
     refresh();
-    try {
-      const e = await saveRef.current(entry.id, patch);
-      onSavedRef.current(e);
-      latest.current = e;
-      for (const k of keys) failed.current.fields.delete(k);
-    } catch (err) {
-      for (const k of keys) failed.current.fields.add(k);
-      failed.current.detail = describeError(err);
-    } finally {
-      inFlight.current--;
-      refresh();
-    }
+    await enqueue(async () => {
+      try {
+        const e = await saveRef.current(entry.id, patch);
+        onSavedRef.current(e);
+        latest.current = e;
+        for (const k of keys) failed.current.fields.delete(k);
+      } catch (err) {
+        for (const k of keys) failed.current.fields.add(k);
+        failed.current.detail = describeError(err);
+      } finally {
+        inFlight.current--;
+        refresh();
+      }
+    });
   };
+
+  /** Runs a save once every earlier one has finished. */
+  const enqueue = (run: () => Promise<void>) => (queue.current = queue.current.then(run));
 
   const cancelTimer = () => {
     window.clearTimeout(timer.current);
@@ -391,8 +399,11 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
       alive.current = false;
       window.removeEventListener("beforeunload", warn);
       cancelTimer();
-      const patch = unsaved();
-      if (Object.keys(patch).length) void saveRef.current(entry.id, patch).then((e) => onSavedRef.current(e), () => {});
+      // Whatever is still unsaved once the earlier saves have finished.
+      void enqueue(async () => {
+        const patch = unsaved();
+        if (Object.keys(patch).length) await saveRef.current(entry.id, patch).then((e) => onSavedRef.current(e), () => {});
+      });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

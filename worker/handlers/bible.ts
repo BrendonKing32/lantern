@@ -59,11 +59,18 @@ async function requireEntry(env: Env, id: string): Promise<BibleEntry> {
 export interface GuideStore {
   table: "bible_entries" | "series_entries";
   owner: "project_id" | "series_id";
+  /** The columns an entry is read with. */
+  cols: string;
   /** How a clashing entry is named in errors. */
   noun: string;
 }
-export const NOVEL_GUIDE: GuideStore = { table: "bible_entries", owner: "project_id", noun: "entry" };
-export const SERIES_GUIDE: GuideStore = { table: "series_entries", owner: "series_id", noun: "series entry" };
+export const NOVEL_GUIDE: GuideStore = { table: "bible_entries", owner: "project_id", cols: BIBLE_COLS, noun: "entry" };
+export const SERIES_GUIDE: GuideStore = {
+  table: "series_entries",
+  owner: "series_id",
+  cols: "id, series_id, kind, name, aliases, body, created_at, updated_at",
+  noun: "series entry",
+};
 
 // Names are matched case-insensitively, so two entries in one guide can't share one.
 // A novel's guide and its series' guide are checked separately: a novel entry may
@@ -108,6 +115,37 @@ export function patchedEntryFields(entry: EntryFields, b: EntryInput): EntryFiel
   return { kind, name, aliases, body, named: b.name !== undefined || b.aliases !== undefined };
 }
 
+/**
+ * Applies a patch to a stored entry and answers with the entry as stored afterwards.
+ *
+ * Only the fields the patch names are written. The editor saves each field as its own request,
+ * so two can overlap: writing every field from an older read would put back a name or notes that
+ * a newer request had just changed. Other names are also written when a rename drops one that
+ * now matches the name.
+ */
+export async function writeEntryPatch<E extends StoredEntry>(env: Env, guide: GuideStore, ownerId: string, entry: StoredEntry, b: EntryInput): Promise<E> {
+  const next = patchedEntryFields(entry, b);
+  if (next.named) await assertNameFree(env, ownerId, [next.name, ...next.aliases], entry.id, guide);
+  const sets: string[] = [];
+  const args: (string | number)[] = [];
+  if (b.kind !== undefined) sets.push("kind = ?"), args.push(next.kind);
+  if (b.name !== undefined) sets.push("name = ?"), args.push(next.name);
+  if (b.aliases !== undefined || !sameNames(next.aliases, entry.aliases)) sets.push("aliases = ?"), args.push(JSON.stringify(next.aliases));
+  if (typeof b.body === "string") sets.push("body = ?"), args.push(next.body);
+  sets.push("updated_at = ?");
+  args.push(now());
+  const row = await env.DB.prepare(
+    `UPDATE ${guide.table} SET ${sets.join(", ")} WHERE id = ? AND deleted_at IS NULL RETURNING ${guide.cols}`,
+  )
+    .bind(...args, entry.id)
+    .first<Omit<E, "aliases"> & { aliases: string }>();
+  if (!row) throw new HttpError(404, `That ${guide.noun} wasn't found. Reload the Story Guide and try again.`);
+  return toEntry(row) as unknown as E;
+}
+
+type StoredEntry = EntryFields & { id: string };
+const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
 export const listBible: Handler = async (_req, env, p) => {
   await requireProject(env, p.id);
   const { results } = await env.DB.prepare(
@@ -136,15 +174,7 @@ export const createEntry: Handler = async (req, env, p) => {
 
 export const updateEntry: Handler = async (req, env, p) => {
   const entry = await requireEntry(env, p.id);
-  const { kind, name, aliases, body: text, named } = patchedEntryFields(entry, await body<EntryInput>(req));
-  if (named) await assertNameFree(env, entry.project_id, [name, ...aliases], entry.id);
-  const ts = now();
-  await env.DB.prepare(
-    "UPDATE bible_entries SET kind = ?, name = ?, aliases = ?, body = ?, updated_at = ? WHERE id = ?",
-  )
-    .bind(kind, name, JSON.stringify(aliases), text, ts, entry.id)
-    .run();
-  return json({ ...entry, kind, name, aliases, body: text, updated_at: ts });
+  return json(await writeEntryPatch<BibleEntry>(env, NOVEL_GUIDE, entry.project_id, entry, await body<EntryInput>(req)));
 };
 
 export const deleteEntry: Handler = async (_req, env, p) => {
