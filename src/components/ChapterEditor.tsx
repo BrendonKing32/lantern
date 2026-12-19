@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+import { EditorSelection } from "@codemirror/state";
 import { api, ApiError, describeError } from "../api";
 import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
@@ -9,25 +9,21 @@ import { refreshChapter } from "../chapterRefresh";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { ClaudeDraftPanel, type DraftView } from "./ClaudeDraftPanel";
 import { draftSplitRemembered, rememberDraftSplit, SPLIT_MEDIA } from "../draftSplit";
-import { basicSetup, proseBehaviour, prosePresentation } from "../editorSetup";
-import { entriesChanged, wikilinkCompletion, wikilinkMarks } from "../wikilinkEditor";
-import { grammar, recheckGrammar } from "../grammar";
-import { onGrammarListsChange } from "../grammarLists";
+import { basicSetup } from "../editorSetup";
 import { countWords } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
-import { createSceneLabelCache, sceneBreakKeymap, sceneLabels, type LabelSnapshot } from "../sceneLabels";
+import type { LabelSnapshot } from "../sceneLabels";
 import { minimalChange } from "../minimalChange";
 import { findAnchor, makeAnchor, type TextAnchor } from "../../shared/anchors";
-import { noteExtensions, notesChanged } from "../noteDecorations";
-import { followVisibleViewport, keyboardScrollMargin, plainTextPresentation } from "../phoneWriting";
+import { notesChanged } from "../noteDecorations";
 import { NoteLoadGate } from "../noteLoad";
 import { NotesPanel } from "./NotesPanel";
 import { revisedWords } from "../revisedWords";
 import { EditorWordCount } from "../editorWordCount";
 import { waitForChapterActivity } from "../chapterActivity";
-import { paragraphDimming, typewriterScrolling } from "../focusMode";
 import { noteTarget, readingRange } from "../readAloudEditor";
 import { useReadAloud } from "./useReadAloud";
+import { useEditorConfig } from "./useEditorConfig";
 import { revealQuote, revealSceneAt, returnToPlace } from "../editorPassage";
 import type { GuideEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
@@ -157,10 +153,6 @@ export function ChapterEditor({
   const applyingRemote = useRef(false); // set while text saved elsewhere is put on screen
   const refreshing = useRef(false);
 
-  // [[links]]: the extension reads the latest entries and click handler from
-  // refs, so it's built once and the editor never has to be recreated.
-  const linkHost = useRef({ entries, onOpenLink });
-  linkHost.current = { entries, onOpenLink };
   const view = useRef<EditorView | null>(null);
   const noteHost = useRef({
     notes,
@@ -203,98 +195,11 @@ export function ChapterEditor({
     },
     changed: setNoteText,
   };
-  const sceneHost = useRef({ labelSnapshot, onOpenScene });
-  sceneHost.current = { labelSnapshot, onOpenScene };
-  const sceneSlot = useRef(new Compartment());
-  // One per editor, kept across reconfigures so refreshes of the same snapshot don't split it again.
-  const sceneCache = useRef(createSceneLabelCache());
-  const plainTextRef = useRef(plainText);
-  plainTextRef.current = plainText;
-  const labelExtensions = () =>
-    sceneLabelsOn && !plainTextRef.current && sceneHost.current.labelSnapshot?.chapterId === chapterId
-      ? sceneLabels({
-          snapshot: () => {
-            const snapshot = sceneHost.current.labelSnapshot!;
-            return {
-              chapterId: snapshot.chapterId,
-              baselineVersion: snapshot.version,
-              baselineText: snapshot.baseline,
-              // The title the baseline was read with; a rename refreshes the snapshot.
-              chapterTitle: snapshot.title,
-              cards: snapshot.scenes.filter((scene) => scene.chapter_id === snapshot.chapterId),
-            };
-          },
-          open: (scene) => sceneHost.current.onOpenScene(scene),
-          cache: sceneCache.current,
-        })
-      : [];
-  const readingSlot = useRef(new Compartment());
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
-  const readingMode = (on: boolean) => [
-    EditorState.readOnly.of(on),
-    EditorView.editable.of(!on),
-    EditorView.contentAttributes.of({ "aria-readonly": String(on) }),
-  ];
-  // Grammar checking sits in a compartment so it can be switched without
-  // recreating the editor. The latest setting is read when an editor is made.
-  const grammarSlot = useRef(new Compartment());
-  const dialectRef = useRef(dialect);
-  dialectRef.current = dialect;
-  const projectRef = useRef(projectId);
-  projectRef.current = projectId;
-  const grammarExt = useRef(
-    grammar({ projectId: () => projectRef.current, entries: () => linkHost.current.entries, dialect: () => dialectRef.current }),
-  );
-  const grammarOnRef = useRef(grammarOn);
-  grammarOnRef.current = grammarOn;
-  const proofing = (on: boolean) =>
-    on
-      ? [grammarExt.current, EditorView.contentAttributes.of({ spellcheck: "false" })]
-      : EditorView.contentAttributes.of({ spellcheck: "true" });
-  const typewriterSlot = useRef(new Compartment());
-  const typewriterRef = useRef(typewriter);
-  typewriterRef.current = typewriter;
-  const typewriterExt = (on: boolean) => (on ? typewriterScrolling() : []);
-  const dimSlot = useRef(new Compartment());
-  const dimmingRef = useRef(dimming);
-  dimmingRef.current = dimming;
-  const dimExt = (on: boolean) => (on ? paragraphDimming() : []);
   // Read aloud. Its effects (voice subscriptions, stopping when no voice is left, the unmount
   // cleanup) are the first in this component, as they were before it moved into the hook.
   const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => noteHost.current.add(true) });
-  // How the text is shown: styled markdown, link marks and note markers, or (writing on a
-  // phone) the plain characters. One set of extension objects, so switching keeps their state.
-  const presentationSlot = useRef(new Compartment());
-  const [presentationParts] = useState(() => {
-    const notes = noteExtensions({
-      notes: () => noteHost.current.notes,
-      add: () => noteHost.current.add(),
-      open: (id) => noteHost.current.open(id),
-      changed: (content) => noteHost.current.changed(content),
-    });
-    const linkHostFns = { entries: () => linkHost.current.entries, open: (n: string) => linkHost.current.onOpenLink(n) };
-    return {
-      notes: notes.core,
-      links: wikilinkCompletion(linkHostFns),
-      styled: [...prosePresentation, wikilinkMarks(linkHostFns), notes.marks],
-    };
-  });
-  const presentation = (plain: boolean) => (plain ? plainTextPresentation : presentationParts.styled);
-  const [extensions] = useState(() => [
-    ...readAloud.extensions,
-    ...proseBehaviour,
-    presentationParts.links,
-    sceneBreakKeymap,
-    presentationParts.notes,
-    keyboardScrollMargin,
-    presentationSlot.current.of(presentation(plainTextRef.current)),
-    sceneSlot.current.of([]),
-    grammarSlot.current.of(proofing(grammarOnRef.current)),
-    readingSlot.current.of(readingMode(readOnlyRef.current)),
-    typewriterSlot.current.of(typewriterExt(typewriterRef.current)),
-    dimSlot.current.of(dimExt(dimmingRef.current)),
-  ]);
   useEffect(() => {
     view.current?.dispatch({ effects: notesChanged.of(notes) });
   }, [notes]);
@@ -310,71 +215,33 @@ export function ChapterEditor({
     ).finally(() => { if (active && current()) setNotesLoading(false); });
     return () => { active = false; };
   }, [chapterId, offline, notesOpen]);
-  useEffect(() => {
-    const editor = view.current;
-    if (!editor) return;
-    editor.dispatch({ effects: readingSlot.current.reconfigure(readingMode(readOnly)) });
-    // Edit doesn't focus the text: on a phone that would bring up the keyboard before the
-    // writer has chosen where to write. Tapping the text places the caret.
-    if (readOnly && editor.hasFocus) editor.contentDOM.blur();
-  }, [readOnly]);
-  useEffect(() => {
-    const editor = view.current;
-    if (plainText) setDraftOpen(false); // nothing beside or over the text while writing on a phone
-    if (!editor) return;
-    // Only the presentation changes: the document, selection and undo history stay as they are.
-    editor.dispatch({ effects: [
-      presentationSlot.current.reconfigure(presentation(plainText)),
-      sceneSlot.current.reconfigure(labelExtensions()),
-    ] });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plainText]);
-  // Keep the caret in sight when the on-screen keyboard opens, closes or resizes.
-  useEffect(() => followVisibleViewport(() => {
-    const editor = view.current;
-    if (!editor?.hasFocus) return;
-    requestAnimationFrame(() => {
-      if (editor.hasFocus) editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main.head) });
-    });
-  }), []);
-  useEffect(() => {
-    if (!view.current) return;
-    view.current.dispatch({ effects: entriesChanged.of(null) });
-    recheckGrammar(view.current); // story guide names aren't misspellings
-  }, [entries]);
-  useEffect(() => {
-    view.current?.dispatch({ effects: sceneSlot.current.reconfigure(labelExtensions()) });
-  }, [labelSnapshot, sceneLabelsOn]);
-  useEffect(() => {
-    const editor = view.current;
-    if (!editor) return;
-    editor.dispatch({ effects: [
-      typewriterSlot.current.reconfigure(typewriterExt(typewriter)),
-      // Bring the cursor to the middle straight away rather than on the next keystroke.
-      ...(typewriter ? [EditorView.scrollIntoView(editor.state.selection.main.head, { y: "center" })] : []),
-    ] });
-  }, [typewriter]);
-  useEffect(() => {
-    view.current?.dispatch({ effects: dimSlot.current.reconfigure(dimExt(dimming)) });
-  }, [dimming]);
-  useEffect(() => {
-    view.current?.dispatch({ effects: grammarSlot.current.reconfigure(proofing(grammarOn)) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grammarOn]);
-  const firstDialect = useRef(dialect);
-  useEffect(() => {
-    if (dialect === firstDialect.current) return;
-    firstDialect.current = dialect;
-    if (view.current) recheckGrammar(view.current); // check again in the new dialect
-  }, [dialect]);
-  // Words added and problems ignored, here or on another device, apply straight away.
-  useEffect(
-    () =>
-      onGrammarListsChange((changed) => {
-        if (changed === projectRef.current && view.current && grammarOnRef.current) recheckGrammar(view.current);
-      }),
-    [],
-  );
+  // The editor's extensions, and the effects that switch its options, come after the notes
+  // effects and before `controls`, where they were before they moved into the hook.
+  const config = useEditorConfig({
+    view,
+    chapterId,
+    entries,
+    onOpenLink,
+    labelSnapshot,
+    sceneLabelsOn,
+    onOpenScene,
+    grammarOn,
+    dialect,
+    projectId,
+    readOnly,
+    readOnlyRef,
+    plainText,
+    typewriter,
+    dimming,
+    leading: readAloud.extensions,
+    notes: {
+      notes: () => noteHost.current.notes,
+      add: () => noteHost.current.add(),
+      open: (id) => noteHost.current.open(id),
+      changed: (content) => noteHost.current.changed(content),
+    },
+    onPlainText: () => setDraftOpen(false),
+  });
 
   useEffect(() => {
     if (!controls) return;
@@ -1034,21 +901,13 @@ export function ChapterEditor({
           key={editorKey}
           value={initialDoc}
           onChange={handleChange}
-          extensions={extensions}
+          extensions={config.extensions}
           onCreateEditor={(v) => {
             // A new editor (restore, the other version, an accepted draft) ends any reading.
             readAloud.stopForNewEditor(v);
             view.current = v;
             setNoteText(v.state.doc.toString());
-            v.dispatch({ effects: [
-              notesChanged.of(noteHost.current.notes),
-              grammarSlot.current.reconfigure(proofing(grammarOnRef.current)),
-              readingSlot.current.reconfigure(readingMode(readOnlyRef.current)),
-              presentationSlot.current.reconfigure(presentation(plainTextRef.current)),
-              sceneSlot.current.reconfigure(labelExtensions()),
-              typewriterSlot.current.reconfigure(typewriterExt(typewriterRef.current)),
-              dimSlot.current.reconfigure(dimExt(dimmingRef.current)),
-            ] });
+            config.configure(v, notesChanged.of(noteHost.current.notes));
           }}
           basicSetup={basicSetup}
           theme="none"
