@@ -557,6 +557,14 @@ export const projectAnalytics: Check<ProjectAnalytics> = object({
   })),
   weekday: array(object({ period: number, words: number, revised: number, saves: number })),
   hours: array(object({ period: number, words: number, revised: number, saves: number })),
+  chapter_activity: array(object({
+    chapter_id: nullable(string),
+    title: string,
+    words: number,
+    revised: number,
+    saves: number,
+    last_at: string,
+  })),
 });
 
 export const revisionPass: Check<RevisionPass> = object({

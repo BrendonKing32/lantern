@@ -107,6 +107,38 @@ function bucketDays(
   return days;
 }
 
+interface ActivityRow {
+  chapter_id: string;
+  title: string | null;
+  position: number | null;
+  words: number;
+  revised: number;
+  saves: number;
+  last_at: string;
+}
+
+/**
+ * Live chapters by `abs(words) + revised`, largest first, ties in book order, then one
+ * **Deleted chapters** row for everything saved in chapters deleted since.
+ */
+function chapterActivity(rows: ActivityRow[]): ProjectAnalytics["chapter_activity"] {
+  const live = rows
+    .filter((row) => row.title !== null)
+    .sort((a, b) =>
+      Math.abs(b.words) + b.revised - (Math.abs(a.words) + a.revised) || (a.position ?? 0) - (b.position ?? 0))
+    .map(({ chapter_id, title, words, revised, saves, last_at }) => ({ chapter_id, title: title ?? "", words, revised, saves, last_at }));
+  const deleted = rows.filter((row) => row.title === null);
+  if (deleted.length === 0) return live;
+  return [...live, {
+    chapter_id: null,
+    title: "",
+    words: deleted.reduce((sum, row) => sum + row.words, 0),
+    revised: deleted.reduce((sum, row) => sum + row.revised, 0),
+    saves: deleted.reduce((sum, row) => sum + row.saves, 0),
+    last_at: deleted.reduce((latest, row) => (row.last_at > latest ? row.last_at : latest), ""),
+  }];
+}
+
 export const getProjectAnalytics: Handler = async (req, env, p) => {
   await requireProject(env, p.id);
   const params = new URL(req.url).searchParams;
@@ -129,7 +161,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     : (Date.parse(mondayOf(today)) - Date.parse(mondayOf(since))) / (7 * DAY_MS) + 1 <= MAX_WEEKS ? "week"
     : "month";
 
-  const [project, projectWords, { results: fetched }, { results: chapterRows }, { results: weekdayRows }, { results: hourRows }, firstActivity] =
+  const [project, projectWords, { results: fetched }, { results: chapterRows }, { results: weekdayRows }, { results: hourRows }, firstActivity, { results: activityRows }] =
     await Promise.all([
       env.DB.prepare(
         "SELECT target_words, target_date FROM projects WHERE id = ?",
@@ -158,6 +190,16 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
       ).bind(p.id, since, today).all<{ period: number; words: number; revised: number; saves: number }>(),
       env.DB.prepare("SELECT MIN(day) AS day FROM writing_activity WHERE project_id = ?")
         .bind(p.id).first<{ day: string | null }>(),
+      // Rows whose chapter has since been deleted come back with a null title.
+      env.DB.prepare(
+        `SELECT writing_activity.chapter_id, chapters.title, chapters.position,
+          SUM(writing_activity.words) AS words, SUM(writing_activity.revised) AS revised,
+          COUNT(*) AS saves, MAX(writing_activity.occurred_at) AS last_at
+          FROM writing_activity
+          LEFT JOIN chapters ON chapters.id = writing_activity.chapter_id AND chapters.deleted_at IS NULL
+          WHERE writing_activity.project_id = ? AND writing_activity.day >= ? AND writing_activity.day <= ?
+          GROUP BY writing_activity.chapter_id`,
+      ).bind(p.id, since, today).all<ActivityRow>(),
     ]);
 
   const daily = fetched.filter((d) => d.day >= since);
@@ -225,6 +267,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     chapters,
     weekday,
     hours,
+    chapter_activity: chapterActivity(activityRows),
   };
   return json(analytics);
 };
