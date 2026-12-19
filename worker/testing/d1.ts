@@ -97,3 +97,37 @@ export function memoryR2() {
     },
   };
 }
+
+/**
+ * Wraps a D1 double so the next `first()` read whose SQL matches `pattern` returns its row only
+ * once `release()` is called. Lets a test land one request between another's read and its write.
+ */
+export function holdNextRead(d1: ReturnType<typeof sqliteD1>, pattern: RegExp) {
+  let reached!: () => void;
+  const atRead = new Promise<void>((r) => (reached = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let armed = true;
+  const db = {
+    ...d1,
+    prepare(sql: string) {
+      const statement = d1.prepare(sql);
+      if (!armed || !pattern.test(sql)) return statement;
+      armed = false;
+      return {
+        bind: (...args: unknown[]) => {
+          const bound = statement.bind(...args);
+          return {
+            first: async <T>(column?: string) => {
+              const row = await bound.first<T>(column);
+              reached();
+              await gate;
+              return row;
+            },
+          };
+        },
+      };
+    },
+  };
+  return { db, atRead, release };
+}

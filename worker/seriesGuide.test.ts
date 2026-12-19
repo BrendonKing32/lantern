@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import worker, { type Env } from "./index";
 import type { BibleEntry, NovelSeriesGuide, Series, SeriesEntry } from "../shared/types";
-import { memoryR2, sqliteD1 } from "./testing/d1";
+import { holdNextRead, memoryR2, sqliteD1 } from "./testing/d1";
 
 // The series Story Guide, on the real-SQLite D1 double.
 
@@ -89,6 +89,27 @@ describe("series Story Guide", () => {
     // Deleting an entry frees its names.
     await ok(`/api/series-entries/${mara.id}`, "DELETE");
     expect((await call(`/api/series/${s.id}/entries`, "POST", { name: "The Keeper" })).status).toBe(201);
+  });
+
+  it("keeps a rename that lands while an older notes save is in flight", async () => {
+    const s = await newSeries("Lamp cycle");
+    const mara = await addEntry(s.id, { name: "New character", kind: "character" });
+    // The notes save reads the entry, then waits while the rename lands.
+    const held = holdNextRead(db, /FROM series_entries\s+WHERE id = \?/);
+    env = { ...env, DB: held.db } as unknown as Env;
+    const notes = call(`/api/series-entries/${mara.id}`, "PATCH", { body: "Keeps the lamps." });
+    await held.atRead;
+    await ok(`/api/series-entries/${mara.id}`, "PATCH", { name: "Mara", aliases: ["the keeper"] });
+    held.release();
+    const after = await notes;
+    expect(after.status).toBe(200);
+    expect(await after.json()).toMatchObject({ name: "Mara", aliases: ["the keeper"], body: "Keeps the lamps." });
+    expect(await ok<SeriesEntry[]>(`/api/series/${s.id}/entries`)).toEqual([
+      expect.objectContaining({ name: "Mara", aliases: ["the keeper"], body: "Keeps the lamps." }),
+    ]);
+    // The old name is free again, and the new names are taken.
+    expect((await call(`/api/series/${s.id}/entries`, "POST", { name: "New character" })).status).toBe(201);
+    expect((await call(`/api/series/${s.id}/entries`, "POST", { name: "The Keeper" })).status).toBe(409);
   });
 
   it("keeps series guides apart from each other and from novel guides", async () => {
