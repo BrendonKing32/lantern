@@ -54,6 +54,11 @@ test("lands on the right match when an unsaved offline edit moved it", async ({ 
   } finally {
     await context.setOffline(false);
   }
+
+  // Back online in Write, the edit made offline is saved once, with no version choice.
+  await expect(saveState(page)).toHaveText("Saved", { timeout: 15_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: `A new lamp glowed. ${text}`, version: 2 });
 });
 
 test("falls back to a loose match when the chapter was saved elsewhere after searching", async ({ page, request }) => {

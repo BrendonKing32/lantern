@@ -137,6 +137,31 @@ test("keeps unsaved writing through view changes offline and saves it once on re
   });
 });
 
+for (const away of ["Scenes", "Search"]) {
+  test(`saves writing kept offline once on reconnecting in Write after a trip to ${away}`, async ({ page, context, request }) => {
+    const chapter = await newChapter(request, "It was a dark night.");
+    const editor = await openChapter(page, chapter);
+
+    await context.setOffline(true);
+    await typeAtEnd(page, " Written on the train.");
+    await expect(saveState(page)).toHaveText("Offline, kept on this device");
+    if (away === "Search") await page.getByRole("button", { name: "Search", exact: true }).click();
+    else await chooseView(page, away);
+    await chooseView(page, "Write");
+    await expect(editor.locator(".cm-line")).toHaveText(["It was a dark night. Written on the train."]);
+
+    // Reconnecting with the chapter open in Write: the editor sends the draft itself.
+    await context.setOffline(false);
+    await expect(saveState(page)).toHaveText("Saved", { timeout: 15_000 });
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(await serverChapter(request, chapter.chapterId)).toMatchObject({
+      content: "It was a dark night. Written on the train.",
+      version: 2,
+    });
+    await expect(editor.locator(".cm-line")).toHaveText(["It was a dark night. Written on the train."]);
+  });
+}
+
 test("keeps the version choice through a trip to another view", async ({ browser, request }) => {
   const chapter = await newChapter(request, "It was a dark night.");
   const desk = await (await browser.newContext()).newPage();

@@ -191,8 +191,51 @@ async function prefetchChapters(detail: ProjectDetail) {
 
 // ---------- sync queue ----------
 
+// Tabs share this device's drafts, so an open editor also holds a shared lock on its
+// chapter: a sync pass in any tab leaves that draft to the editor. Without Web Locks
+// (older browsers, tests) only this tab's editors are known.
+const chapterLock = (id: string) => `lantern:chapter:${id}`;
+const locks = (): LockManager | undefined =>
+  typeof navigator === "undefined" ? undefined : navigator.locks;
+
+function holdChapter(id: string): () => void {
+  const manager = locks();
+  if (!manager) return () => {};
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  manager.request(chapterLock(id), { mode: "shared" }, () => held).catch(() => {});
+  return release;
+}
+
+/** Runs `send` unless the chapter is open in an editor in some tab on this device. */
+async function unlessOpenElsewhere(id: string, send: () => Promise<void>): Promise<void> {
+  const manager = locks();
+  if (!manager) return send();
+  await manager.request(chapterLock(id), { ifAvailable: true }, async (lock) => {
+    if (lock) await send();
+  });
+}
+
+class OpenEditors extends Set<string> {
+  private releases = new Map<string, () => void>();
+  override add(id: string) {
+    if (!this.has(id)) this.releases.set(id, holdChapter(id));
+    return super.add(id);
+  }
+  override delete(id: string) {
+    this.releases.get(id)?.();
+    this.releases.delete(id);
+    return super.delete(id);
+  }
+  override clear() {
+    for (const release of this.releases.values()) release();
+    this.releases.clear();
+    super.clear();
+  }
+}
+
 /** Chapters open in an editor right now; the editor saves those itself. */
-export const openEditors = new Set<string>();
+export const openEditors: Set<string> = new OpenEditors();
 
 /**
  * How a sync pass ended:
@@ -276,7 +319,7 @@ export async function syncDrafts(): Promise<SyncOutcome> {
     await mapConcurrent(queue, DRAFT_UPLOAD_CONCURRENCY, async (d) => {
       if (offline || openEditors.has(d.chapterId)) return;
       try {
-        await trackChapterActivity(d.chapterId, (async () => {
+        await unlessOpenElsewhere(d.chapterId, () => trackChapterActivity(d.chapterId, (async () => {
           let pending: Draft | null = d;
           // A replacement is saved first; writing made after it is a separate author save.
           for (let pass = 0; pending && pass < 2; pass++) {
@@ -289,7 +332,7 @@ export async function syncDrafts(): Promise<SyncOutcome> {
             const next: Draft | null = await drafts.read(sent.chapterId);
             pending = next && next.generation === sent.generation && next.baseVersion === res.version ? next : null;
           }
-        })());
+        })()));
       } catch (e) {
         if (isNetworkError(e)) {
           offline = true;

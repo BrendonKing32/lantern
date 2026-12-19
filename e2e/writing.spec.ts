@@ -207,6 +207,34 @@ test("keeps writing done offline and saves it on reconnecting", async ({ page, c
   });
 });
 
+test("leaves a chapter open in one tab for that tab to save when another tab opens the shelf", async ({ context, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  const first = await context.newPage();
+  await openChapter(first, chapter);
+
+  // The first tab's saves don't reach the server yet, so its draft waits on this device.
+  await first.route(`**/api/chapters/${chapter.chapterId}`, (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.fallback());
+  await typeAtEnd(first, " Written in the first tab.");
+  await expect(saveState(first)).toHaveText("Offline, kept on this device");
+
+  // A second tab on the same device opens the shelf, which sends drafts from chapters that aren't open.
+  const second = await context.newPage();
+  await second.goto("/");
+  await expect(second.getByRole("heading", { name: "Lantern" })).toBeVisible();
+  await second.waitForLoadState("networkidle");
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: "It was a dark night.", version: 1 });
+
+  // The tab with the chapter open saves its own writing, once.
+  await first.unrouteAll();
+  await expect(saveState(first)).toHaveText("Saved", { timeout: 15_000 });
+  await expect(first.getByRole("alert")).toHaveCount(0);
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({
+    content: "It was a dark night. Written in the first tab.",
+    version: 2,
+  });
+});
+
 test("asks which version to keep when another device saved first", async ({ browser, request }) => {
   const chapter = await newChapter(request, "It was a dark night.");
   // Two devices: separate browser contexts, so each has its own local drafts.
