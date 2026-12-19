@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { connectClient } from "./connector";
-import { historyTexts, newChapter, openChapter, saveState, serverChapter } from "./lantern";
+import { API, historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd } from "./lantern";
 
 const TEXT = "Mara walked to the harbour. The boats were gone.";
 
@@ -144,4 +144,74 @@ test("shows an AI draft side by side with the chapter, which stays editable", as
   await expect(page.getByRole("button", { name: "Back to tray" })).toBeVisible();
   await page.getByRole("button", { name: "Back to tray" }).click();
   await expect(page.getByRole("button", { name: "Side by side" })).toBeVisible();
+});
+
+/** The novel's words written over all its days, as its analytics count them. */
+async function wordsWritten(request: APIRequestContext, projectId: string): Promise<number> {
+  return (await (await request.get(`${API}/api/projects/${projectId}/analytics?range=all`)).json()).period_words;
+}
+
+test("asks which version to keep when you type while an AI draft goes in, and adds none of its words to today's", async ({ page, request }) => {
+  const chapter = await newChapter(request, TEXT);
+  const call = await connectClient();
+  await call("edit_chapter", {
+    chapter_id: chapter.chapterId,
+    base_version: 1,
+    edits: [{ old_text: "harbour", new_text: "old harbour" }],
+  });
+  const before = await wordsWritten(request, chapter.projectId);
+
+  const editor = await openChapter(page, chapter);
+  await page.getByRole("button", { name: "Review draft" }).click();
+  // Hold the accept on its way to the server, so there is time to type while it is in flight.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let sent!: () => void;
+  const arrived = new Promise<void>((resolve) => { sent = resolve; });
+  await page.route("**/api/chapters/*/claude-draft/accept", async (route) => {
+    sent();
+    await held;
+    await route.continue();
+  });
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Accept draft" }).click();
+  await arrived;
+  await typeAtEnd(page, " Rain.");
+  release();
+
+  const notice = page.getByRole("alert").filter({ hasText: "This chapter was saved somewhere else" });
+  await expect(notice).toContainText("The other version has 10 words.");
+  await expect(notice.getByRole("button", { name: "Keep what's on this screen" })).toBeVisible();
+  await expect(notice.getByRole("button", { name: "Switch to the other version" })).toBeVisible();
+  // The typing is still on screen, and the draft is in the chapter on the server.
+  await expect(editor).toContainText("Mara walked to the harbour. The boats were gone. Rain.");
+  expect((await serverChapter(request, chapter.chapterId)).content).toBe("Mara walked to the old harbour. The boats were gone.");
+  expect(await historyTexts(request, chapter.chapterId)).toContain(TEXT);
+  expect(await wordsWritten(request, chapter.projectId)).toBe(before);
+
+  await notice.getByRole("button", { name: "Switch to the other version" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(editor).toContainText("Mara walked to the old harbour. The boats were gone.");
+  await expect(saveState(page)).toHaveText("Saved");
+});
+
+test("adds none of an accepted AI draft's words to today's", async ({ page, request }) => {
+  const chapter = await newChapter(request, TEXT);
+  const call = await connectClient();
+  await call("edit_chapter", {
+    chapter_id: chapter.chapterId,
+    base_version: 1,
+    edits: [{ old_text: "The boats were gone.", new_text: "The boats were gone, every one of them, out past the breakwater." }],
+  });
+  const before = await wordsWritten(request, chapter.projectId);
+
+  const editor = await openChapter(page, chapter);
+  await page.getByRole("button", { name: "Review draft" }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Accept draft" }).click();
+
+  await expect(editor).toContainText("out past the breakwater.");
+  await expect(saveState(page)).toHaveText("Saved");
+  await expect(page.getByText(/this session/)).toHaveCount(0);
+  expect(await wordsWritten(request, chapter.projectId)).toBe(before);
 });
