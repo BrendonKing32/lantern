@@ -1,6 +1,6 @@
 # Writing analytics, part 2: implementation spec
 
-> **Status: Proposed**
+> **Status: Shipped**
 
 **Analytics → Writing** (`src/components/AnalyticsView.tsx`, served by `getProjectAnalytics` in
 `worker/handlers/stats.ts`) always looks back exactly 30 days. It shows totals, a daily bar chart,

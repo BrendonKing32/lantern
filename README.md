@@ -559,6 +559,8 @@ app and private API protected.
   one. It shows how many sessions you had, how long they usually last, and your words per hour in
   longer sessions. Writing done offline is counted when it syncs, but isn't used for words per
   hour.
+  **Records** shows your best day, best week and longest run of writing days on this novel in
+  the range. It is separate from your streak on **Today**.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
   Set a target length and date to see how many net words per week you need, alongside your average
