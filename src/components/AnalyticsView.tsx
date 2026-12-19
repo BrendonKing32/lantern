@@ -3,6 +3,7 @@ import { api, describeError } from "../api";
 import { ANALYTICS_RANGES, type AnalyticsRange, type Milestone, type ProjectAnalytics } from "../../shared/types";
 import { STATUS_NAMES, countOf } from "../bookStructure";
 import { BookStructure } from "./BookStructure";
+import { ChapterActivity } from "./ChapterActivity";
 
 interface Props {
   projectId: string;
@@ -260,6 +261,8 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
           <p className="analytics-hours-label">12am <span>6am</span> <span>12pm</span> <span>6pm</span> 11pm</p>
         </div>
       </div>
+
+      <ChapterActivity rows={analytics.chapter_activity} onOpenChapter={onOpenChapter} />
 
       <div className="analytics-grid">
         <div className="analytics-panel">
