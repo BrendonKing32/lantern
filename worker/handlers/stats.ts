@@ -107,6 +107,64 @@ function bucketDays(
   return days;
 }
 
+/** A pause longer than this starts a new writing session. */
+export const SESSION_GAP_MINUTES = 30;
+/** The shortest a session can be: it covers the writing before its first save. */
+const SESSION_MIN_MINUTES = 5;
+/** Words per hour only counts sessions at least this long… */
+const RATE_MIN_MINUTES = 15;
+/** …and only once they add up to this many hours. */
+const RATE_MIN_HOURS = 2;
+/** A single save with more net words than this is writing done offline, synced at once. */
+const OFFLINE_SAVE_WORDS = 500;
+
+interface SessionRow {
+  started_at: string;
+  ended_at: string;
+  day: string;
+  words: number;
+  revised: number;
+  saves: number;
+}
+
+function writingSessions(rows: SessionRow[]): ProjectAnalytics["sessions"] {
+  const sessions = rows.map((row) => ({
+    ...row,
+    minutes: Math.max(SESSION_MIN_MINUTES, (Date.parse(row.ended_at) - Date.parse(row.started_at)) / 60_000),
+  }));
+  const lengths = { under_15: 0, to_45: 0, to_90: 0, over_90: 0 };
+  for (const { minutes } of sessions) {
+    if (minutes < 15) lengths.under_15++;
+    else if (minutes < 45) lengths.to_45++;
+    else if (minutes < 90) lengths.to_90++;
+    else lengths.over_90++;
+  }
+  const sorted = sessions.map((session) => session.minutes).sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  const median = sorted.length === 0 ? null
+    : Math.round(sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2);
+
+  const mostlyRevision = sessions.reduce((sum, session) => sum + session.revised, 0)
+    > sessions.reduce((sum, session) => sum + session.words, 0);
+  const rated = sessions.filter((session) => session.minutes >= RATE_MIN_MINUTES && session.words > 0
+    && !(session.saves === 1 && session.words > OFFLINE_SAVE_WORDS));
+  const ratedHours = rated.reduce((sum, session) => sum + session.minutes, 0) / 60;
+  const wordsPerHour = mostlyRevision || ratedHours < RATE_MIN_HOURS ? null
+    : Math.round(rated.reduce((sum, session) => sum + session.words, 0) / ratedHours);
+
+  // The longest; the earliest of equals.
+  const longest = sessions.reduce<(typeof sessions)[number] | null>(
+    (best, session) => (!best || session.minutes > best.minutes ? session : best), null);
+  return {
+    count: sessions.length,
+    median_minutes: median,
+    words_per_hour: wordsPerHour,
+    mostly_revision: mostlyRevision,
+    lengths,
+    longest: longest && { started_at: longest.started_at, minutes: Math.round(longest.minutes), words: longest.words },
+  };
+}
+
 interface ActivityRow {
   chapter_id: string;
   title: string | null;
@@ -161,7 +219,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     : (Date.parse(mondayOf(today)) - Date.parse(mondayOf(since))) / (7 * DAY_MS) + 1 <= MAX_WEEKS ? "week"
     : "month";
 
-  const [project, projectWords, { results: fetched }, { results: chapterRows }, { results: weekdayRows }, { results: hourRows }, firstActivity, { results: activityRows }] =
+  const [project, projectWords, { results: fetched }, { results: chapterRows }, { results: weekdayRows }, { results: hourRows }, firstActivity, { results: activityRows }, { results: sessionRows }] =
     await Promise.all([
       env.DB.prepare(
         "SELECT target_words, target_date FROM projects WHERE id = ?",
@@ -200,6 +258,24 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
           WHERE writing_activity.project_id = ? AND writing_activity.day >= ? AND writing_activity.day <= ?
           GROUP BY writing_activity.chapter_id`,
       ).bind(p.id, since, today).all<ActivityRow>(),
+      // One row per sitting, numbered in SQL so All time never loads every save. Saves from the
+      // day before `since` are read too, so a sitting that began then isn't counted as starting
+      // in the range. Gaps are compared in whole milliseconds: julianday() differences carry
+      // floating-point error, which would split sittings exactly 30 minutes apart.
+      env.DB.prepare(
+        `WITH saves AS (
+            SELECT id, occurred_at, day, words, revised,
+              ROUND((julianday(occurred_at) - julianday(LAG(occurred_at) OVER (ORDER BY occurred_at, id))) * 86400000) AS gap_ms
+              FROM writing_activity WHERE project_id = ? AND day >= ? AND day <= ?
+          ), numbered AS (
+            SELECT *, SUM(CASE WHEN gap_ms IS NULL OR gap_ms > ${SESSION_GAP_MINUTES * 60_000} THEN 1 ELSE 0 END)
+              OVER (ORDER BY occurred_at, id ROWS UNBOUNDED PRECEDING) AS session
+              FROM saves
+          )
+          SELECT MIN(occurred_at) AS started_at, MAX(occurred_at) AS ended_at, MIN(day) AS day,
+            SUM(words) AS words, SUM(revised) AS revised, COUNT(*) AS saves
+            FROM numbered GROUP BY session HAVING MIN(day) >= ?`,
+      ).bind(p.id, shiftDay(since, -1), today, since).all<SessionRow>(),
     ]);
 
   const daily = fetched.filter((d) => d.day >= since);
@@ -268,6 +344,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     weekday,
     hours,
     chapter_activity: chapterActivity(activityRows),
+    sessions: writingSessions(sessionRows),
   };
   return json(analytics);
 };

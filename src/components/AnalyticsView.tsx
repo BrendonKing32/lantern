@@ -4,6 +4,7 @@ import { ANALYTICS_RANGES, type AnalyticsRange, type Milestone, type ProjectAnal
 import { STATUS_NAMES, countOf } from "../bookStructure";
 import { BookStructure } from "./BookStructure";
 import { ChapterActivity } from "./ChapterActivity";
+import { WritingSessions } from "./WritingSessions";
 
 interface Props {
   projectId: string;
@@ -223,22 +224,24 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
         </div>
       </div>
 
-      <div className="analytics-grid">
-        <div className="analytics-panel">
-          <h3>Daily activity</h3>
-          <div className="analytics-daily" aria-label={`Net words and revised words, ${heading.toLowerCase()}`}>
-            {!wrote ? (
-              <p className="analytics-empty">No writing saves in this period.</p>
-            ) : analytics.days.map((day) => (
-              <div className="analytics-day" key={day.day} title={`${bucketName(analytics.bucket, day.day)}: ${day.words.toLocaleString()} net words, ${day.revised.toLocaleString()} revised`}>
-                <span className="analytics-bar drafted" style={{ height: `${Math.max(0, day.words) / dayPeak * 100}%` }} />
-                <span className="analytics-bar revision" style={{ height: `${day.revised / dayPeak * 100}%` }} />
-              </div>
-            ))}
-          </div>
-          <div className="analytics-legend"><span><i className="drafted" /> Net words</span><span><i className="revision" /> Revised</span></div>
+      <div className="analytics-panel analytics-wide">
+        <h3>Daily activity</h3>
+        <div className="analytics-daily" aria-label={`Net words and revised words, ${heading.toLowerCase()}`}>
+          {!wrote ? (
+            <p className="analytics-empty">No writing saves in this period.</p>
+          ) : analytics.days.map((day) => (
+            <div className="analytics-day" key={day.day} title={`${bucketName(analytics.bucket, day.day)}: ${day.words.toLocaleString()} net words, ${day.revised.toLocaleString()} revised`}>
+              <span className="analytics-bar drafted" style={{ height: `${Math.max(0, day.words) / dayPeak * 100}%` }} />
+              <span className="analytics-bar revision" style={{ height: `${day.revised / dayPeak * 100}%` }} />
+            </div>
+          ))}
         </div>
+        <div className="analytics-legend"><span><i className="drafted" /> Net words</span><span><i className="revision" /> Revised</span></div>
+      </div>
 
+      <ChapterActivity rows={analytics.chapter_activity} onOpenChapter={onOpenChapter} />
+
+      <div className="analytics-grid">
         <div className="analytics-panel">
           <h3>Writing patterns</h3>
           <p className="analytics-small">By the writer's local time</p>
@@ -260,9 +263,8 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
           </div>
           <p className="analytics-hours-label">12am <span>6am</span> <span>12pm</span> <span>6pm</span> 11pm</p>
         </div>
+        <WritingSessions sessions={analytics.sessions} recordedFrom={patternsFrom} />
       </div>
-
-      <ChapterActivity rows={analytics.chapter_activity} onOpenChapter={onOpenChapter} />
 
       <div className="analytics-grid">
         <div className="analytics-panel">

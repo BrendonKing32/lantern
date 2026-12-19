@@ -565,6 +565,14 @@ export const projectAnalytics: Check<ProjectAnalytics> = object({
     saves: number,
     last_at: string,
   })),
+  sessions: object({
+    count: number,
+    median_minutes: nullable(number),
+    words_per_hour: nullable(number),
+    mostly_revision: boolean,
+    lengths: object({ under_15: number, to_45: number, to_90: number, over_90: number }),
+    longest: nullable(object({ started_at: string, minutes: number, words: number })),
+  }),
 });
 
 export const revisionPass: Check<RevisionPass> = object({

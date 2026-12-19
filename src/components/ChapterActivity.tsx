@@ -10,15 +10,15 @@ export function netWords(words: number) {
   return `${sign}${Math.abs(words).toLocaleString()} net`;
 }
 
-/** The latest save as "Mar 12", with the year when it isn't this year. */
-function lastSaved(at: string) {
+/** A timestamp as "Mar 12", with the year when it isn't this year. */
+export function shortDate(at: string) {
   const date = new Date(at);
   const thisYear = date.getFullYear() === new Date().getFullYear();
   return date.toLocaleDateString(undefined, thisYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function activityLine(row: AnalyticsChapterActivity) {
-  return `${netWords(row.words)} · ${row.revised.toLocaleString()} revised · last ${lastSaved(row.last_at)}`;
+  return `${netWords(row.words)} · ${row.revised.toLocaleString()} revised · last ${shortDate(row.last_at)}`;
 }
 
 /** **Where your words went**: autosaved writing in the range, by chapter. */

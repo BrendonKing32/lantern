@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AnalyticsChapterActivity, ProjectAnalytics } from "../../shared/types";
+import type { AnalyticsChapterActivity, AnalyticsSessions, ProjectAnalytics } from "../../shared/types";
 import { api } from "../api";
 import { AnalyticsView } from "./AnalyticsView";
 import { activityLine, netWords } from "./ChapterActivity";
+import { duration } from "./WritingSessions";
 
 const hooks = vi.hoisted(() => ({ slots: [] as any[], index: 0, effects: [] as (() => void)[], dirty: false }));
 vi.mock("react", async (importOriginal) => {
@@ -59,7 +60,11 @@ function text(node: any): string {
 const activity = (id: string | null, words: number, revised = 0): AnalyticsChapterActivity => ({
   chapter_id: id, title: id === null ? "" : `Chapter ${id}`, words, revised, saves: 3, last_at: "2026-03-12T10:00:00.000Z",
 });
-const analytics = (rows: AnalyticsChapterActivity[]): ProjectAnalytics => ({
+const noSessions: AnalyticsSessions = {
+  count: 0, median_minutes: null, words_per_hour: null, mostly_revision: false,
+  lengths: { under_15: 0, to_45: 0, to_90: 0, over_90: 0 }, longest: null,
+};
+const analytics = (rows: AnalyticsChapterActivity[], sessions = noSessions): ProjectAnalytics => ({
   range: 30, since: "2026-02-12", bucket: "day", patterns_since: null,
   project_words: 0, target_words: null, target_date: null,
   period_words: 0, period_revised: 0, active_days: 0, average_per_active_day: 0,
@@ -68,9 +73,10 @@ const analytics = (rows: AnalyticsChapterActivity[]): ProjectAnalytics => ({
   weekday: Array.from({ length: 7 }, (_, period) => ({ period, words: 0, revised: 0, saves: 0 })),
   hours: Array.from({ length: 24 }, (_, period) => ({ period, words: 0, revised: 0, saves: 0 })),
   chapter_activity: rows,
+  sessions,
 });
 
-describe("Where your words went", () => {
+describe("Analytics → Writing", () => {
   let tree: any;
   let onOpenChapter: ReturnType<typeof vi.fn<(chapterId: string) => void>>;
   const render = () => {
@@ -93,8 +99,8 @@ describe("Where your words went", () => {
   const panel = () => elements(tree).find((element) => element.type === "section" && element.props["aria-labelledby"] === "analytics-went");
   const rows = () => elements(panel()).filter((element) => element.type === "li");
   const buttons = () => elements(panel()).filter((element) => element.type === "button");
-  const load = async (rows: AnalyticsChapterActivity[]) => {
-    vi.mocked(api.projectAnalytics).mockResolvedValue(analytics(rows));
+  const load = async (rows: AnalyticsChapterActivity[], sessions?: AnalyticsSessions) => {
+    vi.mocked(api.projectAnalytics).mockResolvedValue(analytics(rows, sessions));
     await settle();
   };
 
@@ -149,6 +155,34 @@ describe("Where your words went", () => {
     expect(text(panel())).toContain("No autosaved writing in this range.");
     expect(text(panel())).toContain("Counts autosaved writing. Restores, replacements and accepted AI drafts aren't included.");
   });
+
+  const sessionsPanel = () => elements(tree).find((element) => element.type === "section" && element.props["aria-labelledby"] === "analytics-sessions");
+
+  it("says when there are no sessions in the range", async () => {
+    await load([]);
+    expect(text(sessionsPanel())).toContain("No sessions in this range.");
+  });
+
+  it("summarises sessions, their lengths and the longest", async () => {
+    await load([], {
+      count: 14, median_minutes: 40, words_per_hour: 2100, mostly_revision: false,
+      lengths: { under_15: 3, to_45: 6, to_90: 4, over_90: 1 },
+      longest: { started_at: new Date(new Date().getFullYear(), 2, 9, 12).toISOString(), minutes: 130, words: 1880 },
+    });
+    const panel = text(sessionsPanel());
+    expect(panel).toContain("14 sessions · usually 40 min · 2,100 words/hour");
+    expect(panel).toContain(`Longest: 2 h 10 min on ${new Date(new Date().getFullYear(), 2, 9).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, 1,880 net words`);
+    expect(elements(sessionsPanel()).filter((element) => element.type === "i")).toHaveLength(4);
+    expect(panel).not.toContain("Mostly revision");
+  });
+
+  it("shows mostly revision instead of words per hour", async () => {
+    await load([], { ...noSessions, count: 2, median_minutes: 90, mostly_revision: true, lengths: { under_15: 0, to_45: 0, to_90: 0, over_90: 2 } });
+    const panel = text(sessionsPanel());
+    expect(panel).toContain("2 sessions · usually 1 h 30 min");
+    expect(panel).not.toContain("words/hour");
+    expect(panel).toContain("Mostly revision in this range");
+  });
 });
 
 describe("activity line", () => {
@@ -158,5 +192,15 @@ describe("activity line", () => {
     expect(netWords(0)).toBe("0 net");
     const line = activityLine({ ...activity("1", 1240, 380), last_at: new Date(new Date().getFullYear(), 2, 12, 12).toISOString() });
     expect(line).toBe(`+${(1240).toLocaleString()} net · 380 revised · last ${new Date(new Date().getFullYear(), 2, 12).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`);
+  });
+});
+
+describe("session lengths", () => {
+  it("uses min under an hour and h min above", () => {
+    expect(duration(5)).toBe("5 min");
+    expect(duration(40)).toBe("40 min");
+    expect(duration(59.6)).toBe("1 h");
+    expect(duration(60)).toBe("1 h");
+    expect(duration(130)).toBe("2 h 10 min");
   });
 });
