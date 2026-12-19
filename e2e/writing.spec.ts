@@ -36,6 +36,15 @@ test("uses Analytics to plan writing and review changes in the book", async ({ p
   await openChapter(page, chapter);
   await chooseView(page, "Analytics");
   await expect(page.getByText("per week to meet the deadline.", { exact: false })).toBeVisible();
+  const range = page.getByRole("radiogroup", { name: "Range" });
+  await expect(range.getByRole("radio", { name: "30 days" })).toHaveAttribute("aria-checked", "true");
+  await range.getByRole("radio", { name: "90 days" }).click();
+  await expect(page.getByText("Last 90 days", { exact: true })).toBeVisible();
+  await page.reload();
+  await range.or(page.locator(".cm-content")).first().waitFor();
+  if (!(await range.isVisible())) await chooseView(page, "Analytics");
+  await expect(range.getByRole("radio", { name: "90 days" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("Last 90 days", { exact: true })).toBeVisible();
   const checklist = page.getByRole("region", { name: "Revision checklist" });
   await checklist.getByRole("button", { name: "The return: 1 open margin note" }).click();
   await expect(page.getByRole("complementary", { name: "Notes for The return" }).getByText("Check the timing.")).toBeVisible();
@@ -194,6 +203,34 @@ test("keeps writing done offline and saves it on reconnecting", async ({ page, c
   await expect(saveState(page)).toHaveText("Saved", { timeout: 15_000 });
   expect(await serverChapter(request, chapter.chapterId)).toMatchObject({
     content: "It was a dark night. Written on the train.",
+    version: 2,
+  });
+});
+
+test("leaves a chapter open in one tab for that tab to save when another tab opens the shelf", async ({ context, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  const first = await context.newPage();
+  await openChapter(first, chapter);
+
+  // The first tab's saves don't reach the server yet, so its draft waits on this device.
+  await first.route(`**/api/chapters/${chapter.chapterId}`, (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.fallback());
+  await typeAtEnd(first, " Written in the first tab.");
+  await expect(saveState(first)).toHaveText("Offline, kept on this device");
+
+  // A second tab on the same device opens the shelf, which sends drafts from chapters that aren't open.
+  const second = await context.newPage();
+  await second.goto("/");
+  await expect(second.getByRole("heading", { name: "Lantern" })).toBeVisible();
+  await second.waitForLoadState("networkidle");
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: "It was a dark night.", version: 1 });
+
+  // The tab with the chapter open saves its own writing, once.
+  await first.unrouteAll();
+  await expect(saveState(first)).toHaveText("Saved", { timeout: 15_000 });
+  await expect(first.getByRole("alert")).toHaveCount(0);
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({
+    content: "It was a dark night. Written in the first tab.",
     version: 2,
   });
 });

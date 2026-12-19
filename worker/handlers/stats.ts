@@ -1,4 +1,4 @@
-import type { ProjectAnalytics, Stats } from "../../shared/types";
+import type { AnalyticsRange, ProjectAnalytics, Stats } from "../../shared/types";
 import type { Env } from "../env";
 import { body, HttpError, isDay, json, now, type Handler } from "../http";
 import { requireProject } from "../db";
@@ -64,13 +64,72 @@ export const getStats: Handler = async (req, env) => {
   return json(stats);
 };
 
+/** Weeks start on Monday. */
+const mondayOf = (day: string) => shiftDay(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+const monthOf = (day: string) => `${day.slice(0, 7)}-01`;
+function nextMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+}
+
+/** All time shows weeks until there would be more than this many, then months. */
+const MAX_WEEKS = 104;
+
+function parseRange(value: string | null): AnalyticsRange {
+  if (value === "all") return "all";
+  if (value === "90") return 90;
+  if (value === "365") return 365;
+  return 30;
+}
+
+/** One entry per bucket from `since` to `today`, keyed by its first day, empty ones included. */
+function bucketDays(
+  rows: { day: string; words: number; revised: number }[],
+  since: string,
+  today: string,
+  bucket: ProjectAnalytics["bucket"],
+): ProjectAnalytics["days"] {
+  const keyOf = bucket === "day" ? (d: string) => d : bucket === "week" ? mondayOf : monthOf;
+  const step = bucket === "day" ? (d: string) => shiftDay(d, 1) : bucket === "week" ? (d: string) => shiftDay(d, 7) : nextMonth;
+  const days: ProjectAnalytics["days"] = [];
+  const byKey = new Map<string, ProjectAnalytics["days"][number]>();
+  for (let key = keyOf(since); key <= today; key = step(key)) {
+    const entry = { day: key, words: 0, revised: 0 };
+    days.push(entry);
+    byKey.set(key, entry);
+  }
+  for (const row of rows) {
+    const entry = byKey.get(keyOf(row.day));
+    if (!entry) continue;
+    entry.words += row.words;
+    entry.revised += row.revised;
+  }
+  return days;
+}
+
 export const getProjectAnalytics: Handler = async (req, env, p) => {
   await requireProject(env, p.id);
-  const q = new URL(req.url).searchParams.get("today");
+  const params = new URL(req.url).searchParams;
+  const q = params.get("today");
   const today = isDay(q) ? q : now().slice(0, 10);
-  const since = shiftDay(today, -29);
+  const range = parseRange(params.get("range"));
+  let since: string;
+  if (range === "all") {
+    const first = await env.DB.prepare("SELECT MIN(day) AS day FROM daily_words WHERE project_id = ?")
+      .bind(p.id).first<{ day: string | null }>();
+    since = first?.day && first.day < today ? first.day : today;
+  } else {
+    since = shiftDay(today, -(range - 1));
+  }
+  // Target pace always looks at the last 30 days, whatever the range.
+  const recentSince = shiftDay(today, -29);
+  const fetchSince = since < recentSince ? since : recentSince;
+  const bucket: ProjectAnalytics["bucket"] = range === 30 || range === 90 ? "day"
+    : range === 365 ? "week"
+    : (Date.parse(mondayOf(today)) - Date.parse(mondayOf(since))) / (7 * DAY_MS) + 1 <= MAX_WEEKS ? "week"
+    : "month";
 
-  const [project, projectWords, { results: daily }, { results: chapterRows }, { results: weekdayRows }, { results: hourRows }] =
+  const [project, projectWords, { results: fetched }, { results: chapterRows }, { results: weekdayRows }, { results: hourRows }, firstActivity] =
     await Promise.all([
       env.DB.prepare(
         "SELECT target_words, target_date FROM projects WHERE id = ?",
@@ -81,7 +140,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
       env.DB.prepare(
         `SELECT day, SUM(words) AS words, SUM(revised) AS revised FROM daily_words
           WHERE project_id = ? AND day >= ? AND day <= ? GROUP BY day ORDER BY day`,
-      ).bind(p.id, since, today).all<{ day: string; words: number; revised: number }>(),
+      ).bind(p.id, fetchSince, today).all<{ day: string; words: number; revised: number }>(),
       env.DB.prepare(
         `SELECT id, title, word_count, revision_status, updated_at,
           (SELECT COUNT(*) FROM margin_notes WHERE chapter_id = chapters.id AND resolved_at IS NULL) AS open_notes
@@ -97,8 +156,11 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
           FROM writing_activity WHERE project_id = ? AND day >= ? AND day <= ?
           GROUP BY local_hour`,
       ).bind(p.id, since, today).all<{ period: number; words: number; revised: number; saves: number }>(),
+      env.DB.prepare("SELECT MIN(day) AS day FROM writing_activity WHERE project_id = ?")
+        .bind(p.id).first<{ day: string | null }>(),
     ]);
 
+  const daily = fetched.filter((d) => d.day >= since);
   const periodWords = daily.reduce((sum, d) => sum + d.words, 0);
   const periodRevised = daily.reduce((sum, d) => sum + d.revised, 0);
   const positiveDays = daily.filter((d) => d.words > 0);
@@ -106,10 +168,17 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     ? Math.round(positiveDays.reduce((sum, d) => sum + d.words, 0) / positiveDays.length)
     : 0;
 
+  const recent = fetched.filter((d) => d.day >= recentSince);
+  const recentWords = recent.reduce((sum, d) => sum + d.words, 0);
+  const recentPositive = recent.filter((d) => d.words > 0);
+  const recentAverage = recentPositive.length
+    ? Math.round(recentPositive.reduce((sum, d) => sum + d.words, 0) / recentPositive.length)
+    : 0;
+
   let projectedDate: string | null = null;
   const remaining = (project?.target_words ?? 0) - (projectWords?.words ?? 0);
-  if (project?.target_words && remaining > 0 && average > 0) {
-    const daysNeeded = Math.ceil(remaining / average);
+  if (project?.target_words && remaining > 0 && recentAverage > 0) {
+    const daysNeeded = Math.ceil(remaining / recentAverage);
     projectedDate = shiftDay(today, daysNeeded);
   } else if (project?.target_words && remaining <= 0) {
     projectedDate = today;
@@ -121,7 +190,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     deadlinePace = {
       days: Math.max(0, days),
       needed: days <= 0 ? null : Math.ceil(remaining * Math.min(1, 7 / days)),
-      recent_weekly: daily.length ? Math.round(periodWords * 7 / 30) + 0 : null,
+      recent_weekly: recent.length ? Math.round(recentWords * 7 / 30) + 0 : null,
     };
   }
 
@@ -139,6 +208,10 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     hourRows.find((row) => row.period === period) ?? { period, words: 0, revised: 0, saves: 0 });
 
   const analytics: ProjectAnalytics = {
+    range,
+    since,
+    bucket,
+    patterns_since: firstActivity?.day ?? null,
     project_words: projectWords?.words ?? 0,
     target_words: project?.target_words ?? null,
     target_date: project?.target_date ?? null,
@@ -148,7 +221,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     average_per_active_day: average,
     projected_date: projectedDate,
     deadline_pace: deadlinePace,
-    days: daily.map((d) => ({ day: d.day, words: d.words, revised: d.revised })),
+    days: bucketDays(daily, since, today, bucket),
     chapters,
     weekday,
     hours,

@@ -412,10 +412,12 @@ app and private API protected.
   reading from the caret, or to pause and resume. With focus in the player, Space pauses or
   resumes, ← and → go back and forward, and Escape stops and returns you to the page.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
-  drafts saved on this device. Choose whether to match case, then open a result to jump to it
-  in the chapter editor. Search shows up to 500 matches at a time. **Replace across the book**
-  previews chapter counts first, includes this device's unsaved drafts, checks for version conflicts,
-  and saves a restorable copy of each changed chapter in History before replacing. To search every
+  drafts saved on this device. Choose whether to match case, then open a result: the chapter
+  editor selects that match and the words around it, even when the word appears many times in the
+  chapter. Search shows up to 500 matches at a time. **Replace across the book** previews chapter
+  counts first, includes this device's unsaved drafts, checks for version conflicts, and saves a
+  restorable copy of each changed chapter in History before replacing. After **Replace all**, the
+  results are cleared; search again to see the changed text. To search every
   novel in a series at once, use **Search series** (see **Series** below).
 - **Review links:** **Share** creates up to 20 unlisted links, each labelled for a reader or round.
   Choose current chapters or a saved milestone; milestone links always show its copied text. Readers
@@ -445,8 +447,8 @@ app and private API protected.
   link peek says which series the entry comes from. The **Story Guide** view lists the series'
   entries under **From the series**, read-only, and says which of their names this novel's own
   entries hide; **Edit in the series guide** opens one where it can be changed. When a novel moves
-  to another series or out of one, its links reach the new guide the next time it opens; its text
-  never changes.
+  to another series or out of one, an open novel picks up the new guide when you come back to its
+  window or tab, without reloading; its text never changes.
   **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
   (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
   1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file
@@ -547,8 +549,10 @@ app and private API protected.
   The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward my streak**
   to count a day when either net words or revised words meet the goal; it's off by default.
 - **Analytics:** open **Analytics** in a novel. It has two tabs, and remembers the last one on this
-  device. **Writing** shows the last 30 days of net writing and revision,
-  active writing days, local writing-time patterns, chapter progress, and stalled chapters.
+  device. **Writing** shows net writing and revision, active days and writing-time patterns for
+  the range you choose (30 days, 90 days, a year or all time). Target pace always uses the last
+  30 days. The range is remembered on this device too. It also shows chapter progress and stalled
+  chapters.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
   Set a target length and date to see how many net words per week you need, alongside your average

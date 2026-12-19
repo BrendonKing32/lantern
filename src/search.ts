@@ -1,10 +1,14 @@
 import type { ChapterMeta } from "../shared/types";
+import { matchQuote } from "../shared/searchQuote";
 
 export interface SearchMatch {
   chapterId: string;
   chapterTitle: string;
   excerpt: string;
+  /** The matched characters, as written. */
   text: string;
+  /** The match and the words around it on its line, exactly as written, for the editor to select. */
+  quote: string;
   index: number;
 }
 
@@ -50,10 +54,19 @@ export function findBookMatches(
         chapterTitle: chapter.title,
         excerpt: `${left ? "…" : ""}${content.slice(left, right).replace(/\s+/g, " ")}${right < content.length ? "…" : ""}`,
         text: content.slice(index, end),
+        quote: quoteAt(content, index, end),
         index,
       });
     }
     if (matches.length >= limit) break;
   }
   return matches;
+}
+
+/** The exact stretch around content[index, end) on its own line, as series search sends it. */
+function quoteAt(content: string, index: number, end: number): string {
+  const lineStart = content.lastIndexOf("\n", index - 1) + 1;
+  const next = content.indexOf("\n", end);
+  const lineEnd = next === -1 ? content.length : next;
+  return matchQuote(content.slice(lineStart, lineEnd), index - lineStart, end - index);
 }
