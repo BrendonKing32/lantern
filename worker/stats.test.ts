@@ -268,4 +268,148 @@ describe("writing stats and analytics routes", () => {
       expect(await activity()).toMatchObject([{ chapter_id: "c", words: 1, saves: 1 }]);
     });
   });
+
+  describe("sessions", () => {
+    const sessions = async (query = "") =>
+      (await (await request(`/api/projects/p/analytics?today=2026-01-10${query}`)).json() as ProjectAnalytics).sessions;
+    let n = 0;
+    /** A save at `at` (UTC), counted on its UTC day unless a local day is given. */
+    const save = (at: string, words = 10, revised = 0, day = at.slice(0, 10)) =>
+      db.raw.prepare(`INSERT INTO writing_activity (id, project_id, chapter_id, occurred_at, day, local_weekday, local_hour, words, revised)
+        VALUES (?, 'p', 'c', ?, ?, 1, 9, ?, ?)`).run(`s${String(n++).padStart(6, "0")}`, at, day, words, revised);
+    /** Saves every `step` minutes from `start` for `minutes`, sharing the words between them. */
+    const session = (start: string, minutes: number, words: number, revised = 0, step = 10) => {
+      const saves = Math.floor(minutes / step) + 1;
+      for (let i = 0; i < saves; i++) {
+        const at = new Date(Date.parse(start) + Math.min(minutes, i * step) * 60_000).toISOString();
+        save(at, i === 0 ? words - Math.trunc(words / saves) * (saves - 1) : Math.trunc(words / saves), i === 0 ? revised : 0);
+      }
+    };
+
+    it("starts a new session after a pause of more than 30 minutes", async () => {
+      save("2026-01-09T09:00:00.000Z");
+      save("2026-01-09T09:10:00.000Z");
+      save("2026-01-09T09:20:00.000Z");
+      save("2026-01-09T09:51:00.000Z", 40);
+      expect(await sessions()).toEqual({
+        count: 2,
+        median_minutes: 13,
+        words_per_hour: null,
+        mostly_revision: false,
+        lengths: { under_15: 1, to_45: 1, to_90: 0, over_90: 0 },
+        longest: { started_at: "2026-01-09T09:00:00.000Z", minutes: 20, words: 30 },
+      });
+    });
+
+    it("counts a single save as a 5-minute session", async () => {
+      save("2026-01-09T09:00:00.000Z", 120);
+      expect(await sessions()).toMatchObject({ count: 1, median_minutes: 5, longest: { minutes: 5, words: 120 } });
+    });
+
+    it("puts a session crossing local midnight on its first day", async () => {
+      save("2026-01-09T23:50:00.000Z", 10, 0, "2026-01-09");
+      save("2026-01-10T00:10:00.000Z", 10, 0, "2026-01-10");
+      expect(await sessions()).toMatchObject({ count: 1, longest: { started_at: "2026-01-09T23:50:00.000Z", minutes: 20, words: 20 } });
+    });
+
+    it("leaves out a session whose first save is before the range", async () => {
+      save("2025-12-11T23:50:00.000Z", 10, 0, "2025-12-11");
+      save("2025-12-12T00:10:00.000Z", 10, 0, "2025-12-12");
+      save("2025-12-12T09:00:00.000Z", 30, 0, "2025-12-12");
+      expect(await sessions()).toMatchObject({ count: 1, longest: { started_at: "2025-12-12T09:00:00.000Z", words: 30 } });
+      expect(await sessions("&range=90")).toMatchObject({ count: 2 });
+    });
+
+    it("sorts sessions into length buckets", async () => {
+      session("2026-01-02T09:00:00.000Z", 0, 10);
+      session("2026-01-03T09:00:00.000Z", 14, 10, 0, 7);
+      session("2026-01-04T09:00:00.000Z", 15, 10, 0, 5);
+      session("2026-01-05T09:00:00.000Z", 60, 10);
+      session("2026-01-06T09:00:00.000Z", 90, 10);
+      session("2026-01-07T09:00:00.000Z", 130, 10);
+      expect(await sessions()).toMatchObject({
+        count: 6,
+        median_minutes: 38,
+        lengths: { under_15: 2, to_45: 1, to_90: 1, over_90: 2 },
+        longest: { started_at: "2026-01-07T09:00:00.000Z", minutes: 130 },
+      });
+    });
+
+    it("works out words per hour from longer sessions with net words only", async () => {
+      session("2026-01-02T09:00:00.000Z", 60, 1000);
+      session("2026-01-03T09:00:00.000Z", 60, 1400);
+      session("2026-01-04T09:00:00.000Z", 10, 300);
+      save("2026-01-05T09:00:00.000Z", 900);
+      session("2026-01-06T09:00:00.000Z", 60, -200);
+      expect(await sessions()).toMatchObject({ count: 5, words_per_hour: 1200, mostly_revision: false });
+    });
+
+    it("hides words per hour under 2 hours of longer sessions", async () => {
+      session("2026-01-02T09:00:00.000Z", 60, 1000);
+      session("2026-01-03T09:00:00.000Z", 50, 1000);
+      expect(await sessions()).toMatchObject({ count: 2, words_per_hour: null, mostly_revision: false });
+    });
+
+    it("says when the range is mostly revision", async () => {
+      session("2026-01-02T09:00:00.000Z", 90, 100, 500);
+      session("2026-01-03T09:00:00.000Z", 90, 100, 500);
+      expect(await sessions()).toMatchObject({ count: 2, words_per_hour: null, mostly_revision: true });
+    });
+
+    it("has no sessions in an empty range", async () => {
+      expect(await sessions()).toEqual({
+        count: 0, median_minutes: null, words_per_hour: null, mostly_revision: false,
+        lengths: { under_15: 0, to_45: 0, to_90: 0, over_90: 0 }, longest: null,
+      });
+    });
+
+    it("matches a straightforward count over 10,000 saves", async () => {
+      db.raw.prepare("INSERT INTO daily_words (project_id, day, words, revised) VALUES ('p', '2025-01-01', 1, 0)").run();
+      const gaps = [1, 4, 12, 29, 30, 31, 3, 45, 7, 240, 2, 18, 9];
+      const saves: { at: number; words: number; revised: number }[] = [];
+      let at = Date.parse("2025-01-01T06:00:00.000Z");
+      for (let i = 0; i < 10_000; i++) {
+        saves.push({ at, words: (i * 37) % 251 - 60, revised: (i * 13) % 97 });
+        at += gaps[(i * 7) % gaps.length] * 60_000;
+      }
+      expect(saves.at(-1)!.at).toBeLessThan(Date.parse("2026-01-10T00:00:00.000Z"));
+      db.raw.exec("BEGIN");
+      for (const row of saves) save(new Date(row.at).toISOString(), row.words, row.revised);
+      db.raw.exec("COMMIT");
+
+      const expected: { start: number; end: number; words: number; revised: number; saves: number }[] = [];
+      for (const row of saves) {
+        const last = expected.at(-1);
+        if (last && row.at - last.end <= 30 * 60_000) {
+          Object.assign(last, { end: row.at, words: last.words + row.words, revised: last.revised + row.revised, saves: last.saves + 1 });
+        } else {
+          expected.push({ start: row.at, end: row.at, words: row.words, revised: row.revised, saves: 1 });
+        }
+      }
+      const minutes = (s: (typeof expected)[number]) => Math.max(5, (s.end - s.start) / 60_000);
+      const rated = expected.filter((s) => minutes(s) >= 15 && s.words > 0 && !(s.saves === 1 && s.words > 500));
+      const hours = rated.reduce((sum, s) => sum + minutes(s), 0) / 60;
+      const longest = expected.reduce((best, s) => (minutes(s) > minutes(best) ? s : best));
+      const sorted = expected.map(minutes).sort((a, b) => a - b);
+      const mid = sorted.length >> 1;
+
+      const started = performance.now();
+      const data = await sessions("&range=all");
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(data).toEqual({
+        count: expected.length,
+        median_minutes: Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2),
+        words_per_hour: Math.round(rated.reduce((sum, s) => sum + s.words, 0) / hours),
+        mostly_revision: false,
+        lengths: {
+          under_15: expected.filter((s) => minutes(s) < 15).length,
+          to_45: expected.filter((s) => minutes(s) >= 15 && minutes(s) < 45).length,
+          to_90: expected.filter((s) => minutes(s) >= 45 && minutes(s) < 90).length,
+          over_90: expected.filter((s) => minutes(s) >= 90).length,
+        },
+        longest: { started_at: new Date(longest.start).toISOString(), minutes: Math.round(minutes(longest)), words: longest.words },
+      });
+      expect(data.count).toBeGreaterThan(500);
+    });
+  });
 });

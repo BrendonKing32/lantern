@@ -681,6 +681,17 @@ export interface AnalyticsPattern {
   saves: number;
 }
 
+export interface AnalyticsSessions {
+  count: number;
+  median_minutes: number | null;
+  /** Null under 2 hours of longer sessions, or when the range is mostly revision. */
+  words_per_hour: number | null;
+  /** Revised words outnumber net words in the range's sessions. */
+  mostly_revision: boolean;
+  lengths: { under_15: number; to_45: number; to_90: number; over_90: number };
+  longest: { started_at: string; minutes: number; words: number } | null;
+}
+
 export interface AnalyticsChapterActivity {
   /** Null for the **Deleted chapters** row. */
   chapter_id: string | null;
@@ -724,6 +735,8 @@ export interface ProjectAnalytics {
   hours: AnalyticsPattern[];
   /** Autosaves in the range by chapter, most worked on first; deleted chapters last, as one row. */
   chapter_activity: AnalyticsChapterActivity[];
+  /** Saves grouped into sittings: a pause of more than 30 minutes starts a new one. */
+  sessions: AnalyticsSessions;
 }
 
 export type RevisionPassItem =
