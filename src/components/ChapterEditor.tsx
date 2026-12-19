@@ -6,8 +6,6 @@ import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
 import { refreshChapter } from "../chapterRefresh";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
-import { ClaudeDraftPanel, type DraftView } from "./ClaudeDraftPanel";
-import { draftSplitRemembered, rememberDraftSplit, SPLIT_MEDIA } from "../draftSplit";
 import { basicSetup } from "../editorSetup";
 import { countWords } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
@@ -19,6 +17,7 @@ import { waitForChapterActivity } from "../chapterActivity";
 import { useReadAloud } from "./useReadAloud";
 import { useChapterNotes } from "./useChapterNotes";
 import { useEditorConfig } from "./useEditorConfig";
+import { useClaudeDraftReview, type AcceptMode, type AcceptProblem } from "./useClaudeDraftReview";
 import { revealQuote, revealSceneAt, returnToPlace } from "../editorPassage";
 import type { GuideEntry, ChapterWithContent, Dialect, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
@@ -111,13 +110,6 @@ export function ChapterEditor({
   const [editorKey, setEditorKey] = useState(0);
   const [conflict, setConflict] = useState<ChapterWithContent | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [claudeDraft, setClaudeDraft] = useState<ClaudeDraft | null>(null);
-  const [draftOpen, setDraftOpen] = useState(false);
-  const [draftView, setDraftView] = useState<DraftView>("original");
-  const [draftSplit, setDraftSplit] = useState(draftSplitRemembered);
-  const [splitFits, setSplitFits] = useState(() => window.matchMedia(SPLIT_MEDIA).matches);
-  const [draftBusy, setDraftBusy] = useState(false);
-  const [draftError, setDraftError] = useState<string | null>(null);
   const [, refreshDraftReview] = useState(0);
 
   const text = useRef("");
@@ -160,7 +152,7 @@ export function ChapterEditor({
     onOpenReading,
     reader: readAloud.reader,
     readOnly: readOnlyRef,
-    closeDraft: () => setDraftOpen(false),
+    closeDraft: () => draftReview.close(),
   });
   // The editor's extensions, and the effects that switch its options, come after the notes
   // effects and before `controls`, where they were before they moved into the hook.
@@ -182,7 +174,7 @@ export function ChapterEditor({
     dimming,
     leading: readAloud.extensions,
     notes: chapterNotes.markers,
-    onPlainText: () => setDraftOpen(false),
+    onPlainText: () => draftReview.close(),
   });
 
   useEffect(() => {
@@ -477,26 +469,13 @@ export function ChapterEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapterId, schedule]);
 
-  // The AI draft of this chapter, if the connector has made one. It sits
-  // beside the chapter and never changes the text on screen by itself.
-  const refreshDraft = async () => {
-    try {
-      const d = await api.claudeDraft(chapterId);
-      if (!alive.current) return;
-      setClaudeDraft((old) => (old?.version === d?.version && old?.updated_at === d?.updated_at && old?.base_text === d?.base_text ? old : d));
-      if (!d) setDraftOpen(false);
-    } catch {
-      // Offline or signed out: the next check tries again.
-    }
-  };
-
   // Pick up changes saved elsewhere, such as on another device, while nothing
   // on this screen is unsaved. With unsaved writing the next save meets the
   // newer version and asks which to keep, as before.
   const loaded = initialDoc !== null;
   useEffect(() => {
     if (!loaded) return;
-    void refreshDraft();
+    void draftReview.refresh();
     const quiet = () => !dirty.current && !inFlight.current && !blocked.current;
     const applyRemote = (server: ChapterWithContent) => {
       version.current = server.version;
@@ -525,7 +504,7 @@ export function ChapterEditor({
     };
     const check = async () => {
       if (document.visibilityState !== "visible") return;
-      void refreshDraft();
+      void draftReview.refresh();
       if (refreshing.current || !quiet()) return;
       refreshing.current = true;
       try {
@@ -635,134 +614,79 @@ export function ChapterEditor({
     await saveRef.current();
   };
 
-  useEffect(() => {
-    if (historyOpen) setDraftOpen(false);
-  }, [historyOpen]);
-
-  useEffect(() => {
-    const media = window.matchMedia(SPLIT_MEDIA);
-    const onChange = () => setSplitFits(media.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
-
-  const openDraft = () => {
-    onCloseHistory();
-    onCloseNotes();
-    setDraftError(null);
-    setDraftView("original");
-    setDraftOpen(true);
-    if (dirty.current) void saveRef.current();
-  };
-
-  const draftFailed = (e: unknown, action: string) => {
-    if (isNetworkError(e)) setDraftError(`${action} the AI draft needs a connection. Your chapter hasn't changed.`);
-    else setDraftError(describeError(e));
-    if (e instanceof ApiError && (e.status === 404 || e.data?.code === "draft_changed")) void refreshDraft();
-  };
-
   // Put the AI draft in the chapter. Unsaved writing is saved first, so the
-  // server can keep it in History before the draft replaces it.
-  const acceptDraft = async (mode: "as-drafted" | "replayed", expectedText: string) => {
-    const d = claudeDraft;
-    if (!d || blocked.current || draftBusy) return;
-    setDraftBusy(true);
-    setDraftError(null);
-    try {
-      window.clearTimeout(timer.current);
-      if (dirty.current) await saveRef.current();
-      if (dirty.current || inFlight.current || blocked.current) {
-        setDraftError("Your latest writing isn't saved yet. Accept the draft once it says Saved.");
-        return;
-      }
-      const before = text.current;
-      const beforeSerial = editSerial.current;
-      const currentMode = d.base_version === version.current ? "as-drafted" : "replayed";
-      if (mode !== currentMode || (mode === "replayed" && replayDraft(before, d.ops).text !== expectedText)) {
-        setDraftError("The chapter changed while you were reviewing. Look it over again.");
-        return;
-      }
-      blocked.current = true; // no saves while the chapter is being replaced
-      let res: ChapterWithContent;
-      try {
-        res = await api.acceptClaudeDraft(chapterId, version.current, d.version, mode, expectedText);
-      } catch (e) {
-        blocked.current = false;
-        if (dirty.current) schedule(SAVE_DELAY);
-        draftFailed(e, "Accepting");
-        return;
-      }
-      const info = { version: res.version, word_count: res.word_count, updated_at: res.updated_at };
-      version.current = res.version;
-      cb.current.onSaved(chapterId, info);
-      void rememberSaved(chapterId, res.content, info);
-      setClaudeDraft(null);
-      setDraftOpen(false);
-      if (!alive.current) return;
-      if (editSerial.current !== beforeSerial) {
-        // Typed while the draft went in: ask which to keep, as for another device.
-        status("conflict");
-        setConflict(res);
-        return;
-      }
-      blocked.current = false;
-      text.current = res.content;
-      wordCount.current = null;
-      dirty.current = false;
-      void drafts.clearOwned(chapterId, draftGeneration.current);
-      setInitialDoc(res.content);
-      setEditorKey((k) => k + 1);
-      // AI words aren't this session's writing.
-      window.clearTimeout(wordCountTimer.current);
-      wordCountTimer.current = undefined;
-      const words = countWords(res.content);
-      cb.current.onWords(chapterId, words, false, words - countWords(before));
-      status("saved");
-    } finally {
-      if (alive.current) setDraftBusy(false);
+  // server can keep it in History before the draft replaces it. The review
+  // around it (busy, errors, closing) is in useClaudeDraftReview.
+  const acceptDraft = async (
+    mode: AcceptMode, expectedText: string, d: ClaudeDraft, accepted: () => void,
+  ): Promise<AcceptProblem | undefined> => {
+    window.clearTimeout(timer.current);
+    if (dirty.current) await saveRef.current();
+    if (dirty.current || inFlight.current || blocked.current) {
+      return { message: "Your latest writing isn't saved yet. Accept the draft once it says Saved." };
     }
-  };
-
-  const discardDraft = async () => {
-    if (draftBusy) return;
-    setDraftBusy(true);
-    setDraftError(null);
+    const before = text.current;
+    const beforeSerial = editSerial.current;
+    const currentMode = d.base_version === version.current ? "as-drafted" : "replayed";
+    if (mode !== currentMode || (mode === "replayed" && replayDraft(before, d.ops).text !== expectedText)) {
+      return { message: "The chapter changed while you were reviewing. Look it over again." };
+    }
+    blocked.current = true; // no saves while the chapter is being replaced
+    let res: ChapterWithContent;
     try {
-      await api.discardClaudeDraft(chapterId);
-      if (!alive.current) return;
-      setClaudeDraft(null);
-      setDraftOpen(false);
+      res = await api.acceptClaudeDraft(chapterId, version.current, d.version, mode, expectedText);
     } catch (e) {
-      draftFailed(e, "Discarding");
-    } finally {
-      if (alive.current) setDraftBusy(false);
+      blocked.current = false;
+      if (dirty.current) schedule(SAVE_DELAY);
+      return { failed: e };
     }
+    const info = { version: res.version, word_count: res.word_count, updated_at: res.updated_at };
+    version.current = res.version;
+    cb.current.onSaved(chapterId, info);
+    void rememberSaved(chapterId, res.content, info);
+    accepted();
+    if (!alive.current) return;
+    if (editSerial.current !== beforeSerial) {
+      // Typed while the draft went in: ask which to keep, as for another device.
+      status("conflict");
+      setConflict(res);
+      return;
+    }
+    blocked.current = false;
+    text.current = res.content;
+    wordCount.current = null;
+    dirty.current = false;
+    void drafts.clearOwned(chapterId, draftGeneration.current);
+    setInitialDoc(res.content);
+    setEditorKey((k) => k + 1);
+    // AI words aren't this session's writing.
+    window.clearTimeout(wordCountTimer.current);
+    wordCountTimer.current = undefined;
+    const words = countWords(res.content);
+    cb.current.onWords(chapterId, words, false, words - countWords(before));
+    status("saved");
   };
 
-  const draftShown = draftOpen && claudeDraft !== null && initialDoc !== null;
-  const splitView = draftShown && draftSplit && splitFits;
-  const draftPanel = draftShown && (
-    <ClaudeDraftPanel
-      title={title}
-      draft={claudeDraft}
-      chapterText={text.current}
-      chapterChanged={claudeDraft.base_version !== version.current || dirty.current}
-      blockedBy={conflict ? "Choose a version in the notice first." : dirty.current || inFlight.current
-        ? "Your latest writing must be saved before accepting." : null}
-      busy={draftBusy}
-      error={draftError}
-      onAccept={(mode, expectedText) => void acceptDraft(mode, expectedText)}
-      onDiscard={() => void discardDraft()}
-      onClose={() => setDraftOpen(false)}
-      view={draftView}
-      onViewChange={setDraftView}
-      split={splitView}
-      onSplit={splitFits ? (on) => {
-        setDraftSplit(on);
-        rememberDraftSplit(on);
-      } : undefined}
-    />
-  );
+  // The AI draft review. Its effects (close on History, then whether side by side fits) come
+  // after the remote check, where they were before they moved into the hook. It is called
+  // here, in the component `status()` re-renders, so the panel reads the save session fresh.
+  const draftReview = useClaudeDraftReview({
+    chapterId,
+    title,
+    loaded: initialDoc !== null,
+    historyOpen,
+    onCloseHistory,
+    onCloseNotes,
+    alive,
+    text: () => text.current,
+    version: () => version.current,
+    dirty: () => dirty.current,
+    inFlight: () => inFlight.current,
+    blocked: () => blocked.current,
+    conflict: conflict !== null,
+    save: () => void saveRef.current(),
+    accept: acceptDraft,
+  });
 
   if (loadError) {
     return (
@@ -789,9 +713,9 @@ export function ChapterEditor({
       />
     )}
     {initialDoc !== null && chapterNotes.panel}
-    {!splitView && draftPanel}
+    {!draftReview.splitView && draftReview.panel}
     {/* Always here, so switching to side by side doesn't remount the editor; it lays out as nothing until then. */}
-    <div className={`chapter-pane${splitView ? " is-split" : ""}`}>
+    <div className={`chapter-pane${draftReview.splitView ? " is-split" : ""}`}>
     <article className={`page${readOnly ? " page-reading" : ""}${plainText ? " page-writing" : ""}`}>
       {conflict && (
         <div className="conflict" role="alert">
@@ -810,17 +734,7 @@ export function ChapterEditor({
           </div>
         </div>
       )}
-      {claudeDraft && !draftOpen && (
-        <div className="claude-draft-notice" role="status">
-          <p>
-            <strong>AI draft</strong> of this chapter is waiting
-            ({claudeDraft.word_count.toLocaleString()} words). It isn't part of your chapter until you accept it.
-          </p>
-          <button className="btn" onClick={openDraft}>
-            Review draft
-          </button>
-        </div>
-      )}
+      {draftReview.notice}
       <h1 className="page-title">{title}</h1>
       {initialDoc === null ? (
         <p className="page-loading">Opening chapter…</p>
@@ -842,7 +756,7 @@ export function ChapterEditor({
         />
       )}
     </article>
-    {splitView && draftPanel}
+    {draftReview.splitView && draftReview.panel}
     </div>
     {readAloud.player}
     </>
