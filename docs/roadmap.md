@@ -115,7 +115,7 @@ their own module, and `ChapterEditor.tsx` went from 1,268 to 255 lines. Read alo
 grammar, accepting an AI draft while typing, and the save paths without browser tests (restore
 over unsaved writing, the unmount flush, a milestone during a pending save) gained them.
 
-**Writing analytics, part 2** shipped in #317, #320, #326 and #PRNUM
+**Writing analytics, part 2** shipped in #317, #320, #326 and #327
 ([spec](design/writing-analytics.md)). **Analytics → Writing** now has a range (30 days, 90 days,
 a year or all time), **Where your words went** with net and revised words per chapter,
 **Sessions** with sittings, their usual length and words per hour, and **Records** with the best
