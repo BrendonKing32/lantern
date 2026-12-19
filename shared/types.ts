@@ -681,6 +681,18 @@ export interface AnalyticsPattern {
   saves: number;
 }
 
+export interface AnalyticsChapterActivity {
+  /** Null for the **Deleted chapters** row. */
+  chapter_id: string | null;
+  /** "" for the **Deleted chapters** row. */
+  title: string;
+  words: number;
+  revised: number;
+  saves: number;
+  /** The latest save's `occurred_at`. */
+  last_at: string;
+}
+
 /** How far back **Analytics → Writing** looks: a number of days, or the novel's first day. */
 export type AnalyticsRange = 30 | 90 | 365 | "all";
 export const ANALYTICS_RANGES: readonly AnalyticsRange[] = [30, 90, 365, "all"];
@@ -710,6 +722,8 @@ export interface ProjectAnalytics {
   chapters: AnalyticsChapter[];
   weekday: AnalyticsPattern[];
   hours: AnalyticsPattern[];
+  /** Autosaves in the range by chapter, most worked on first; deleted chapters last, as one row. */
+  chapter_activity: AnalyticsChapterActivity[];
 }
 
 export type RevisionPassItem =

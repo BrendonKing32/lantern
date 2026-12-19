@@ -190,4 +190,82 @@ describe("writing stats and analytics routes", () => {
       expect((await analytics("&range=365")).patterns_since).toBe("2025-11-11");
     });
   });
+
+  describe("where your words went", () => {
+    const activity = async (query = "") =>
+      (await (await request(`/api/projects/p/analytics?today=2026-01-10${query}`)).json() as ProjectAnalytics).chapter_activity;
+    let n = 0;
+    const save = (chapter: string, day: string, words: number, revised = 0, at = `${day}T09:00:00.000Z`) =>
+      db.raw.prepare(`INSERT INTO writing_activity (id, project_id, chapter_id, occurred_at, day, local_weekday, local_hour, words, revised)
+        VALUES (?, 'p', ?, ?, ?, 1, 9, ?, ?)`).run(`w${n++}`, chapter, at, day, words, revised);
+    const chapter = (id: string, title: string, position: number, deleted = false) =>
+      db.raw.prepare("INSERT INTO chapters (id, project_id, title, position, created_at, updated_at, deleted_at) VALUES (?, 'p', ?, ?, ?, ?, ?)")
+        .run(id, title, position, ts, ts, deleted ? ts : null);
+
+    it("sorts chapters by net and revised words, then by book position", async () => {
+      chapter("a", "Alpha", 1);
+      chapter("b", "Beta", 2);
+      chapter("tie", "Tie", 3);
+      save("a", "2026-01-08", 100, 50);
+      save("a", "2026-01-09", 20, 0, "2026-01-09T10:30:00.000Z");
+      save("b", "2026-01-09", 300, 10);
+      save("tie", "2026-01-09", 0, 170);
+      save("c", "2026-01-09", 70, 100);
+      expect(await activity()).toEqual([
+        { chapter_id: "b", title: "Beta", words: 300, revised: 10, saves: 1, last_at: "2026-01-09T09:00:00.000Z" },
+        { chapter_id: "c", title: "Chapter", words: 70, revised: 100, saves: 1, last_at: "2026-01-09T09:00:00.000Z" },
+        { chapter_id: "a", title: "Alpha", words: 120, revised: 50, saves: 2, last_at: "2026-01-09T10:30:00.000Z" },
+        { chapter_id: "tie", title: "Tie", words: 0, revised: 170, saves: 1, last_at: "2026-01-09T09:00:00.000Z" },
+      ]);
+    });
+
+    it("ranks a chapter that was mostly cut above a smaller addition", async () => {
+      chapter("cut", "Cut", 1);
+      save("c", "2026-01-09", 100);
+      save("cut", "2026-01-09", -600);
+      expect((await activity()).map((row) => [row.chapter_id, row.words])).toEqual([["cut", -600], ["c", 100]]);
+    });
+
+    it("groups deleted chapters into one last row without titles", async () => {
+      chapter("gone", "Secret title", 1, true);
+      chapter("also", "Another", 2, true);
+      save("gone", "2026-01-08", 900, 5);
+      save("also", "2026-01-09", -40, 20, "2026-01-09T11:00:00.000Z");
+      save("c", "2026-01-09", 10);
+      const rows = await activity();
+      expect(rows).toEqual([
+        { chapter_id: "c", title: "Chapter", words: 10, revised: 0, saves: 1, last_at: "2026-01-09T09:00:00.000Z" },
+        { chapter_id: null, title: "", words: 860, revised: 25, saves: 2, last_at: "2026-01-09T11:00:00.000Z" },
+      ]);
+      expect(JSON.stringify(rows)).not.toContain("Secret title");
+    });
+
+    it("counts only the range and leaves out chapters with no activity", async () => {
+      chapter("quiet", "Quiet", 1);
+      chapter("old", "Old", 2);
+      save("old", "2025-11-11", 500);
+      save("c", "2025-11-11", 40);
+      save("c", "2026-01-09", 20);
+      expect(await activity()).toEqual([
+        { chapter_id: "c", title: "Chapter", words: 20, revised: 0, saves: 1, last_at: "2026-01-09T09:00:00.000Z" },
+      ]);
+      expect((await activity("&range=90")).map((row) => [row.chapter_id, row.words])).toEqual([["old", 500], ["c", 60]]);
+      db.raw.prepare("INSERT INTO projects (id, title, created_at, updated_at) VALUES ('other', 'Other', ?, ?)").run(ts, ts);
+      db.raw.prepare("INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('x', 'other', 'Elsewhere', 0, ?, ?)").run(ts, ts);
+      db.raw.prepare(`INSERT INTO writing_activity (id, project_id, chapter_id, occurred_at, day, local_weekday, local_hour, words, revised)
+        VALUES ('elsewhere', 'other', 'x', ?, '2026-01-09', 1, 9, 999, 0)`).run(ts);
+      expect(await activity()).toHaveLength(1);
+    });
+
+    it("doesn't count restores or replacements", async () => {
+      db.raw.prepare("UPDATE chapters SET word_count = 3 WHERE id = 'c'").run();
+      await env.BUCKET.put("projects/p/chapters/c.md", "One two three.", { customMetadata: { version: "0" } });
+      const put = (content: string, baseVersion: number, extra: Record<string, unknown> = {}) =>
+        request("/api/chapters/c", "PUT", { content, baseVersion, day: "2026-01-10", ...extra });
+      expect((await put("One two three four.", 0)).status).toBe(200);
+      expect((await put("Back to an old version.", 1, { snapshot: "restore" })).status).toBe(200);
+      expect((await put("Replaced across the book.", 2, { snapshot: "replace" })).status).toBe(200);
+      expect(await activity()).toMatchObject([{ chapter_id: "c", words: 1, saves: 1 }]);
+    });
+  });
 });

@@ -553,6 +553,8 @@ app and private API protected.
   the range you choose (30 days, 90 days, a year or all time). Target pace always uses the last
   30 days. The range is remembered on this device too. It also shows chapter progress and stalled
   chapters.
+  **Where your words went** lists the chapters you worked on in the range, with net and revised
+  words for each. Select a title to open it.
   Target pace uses days with net writing; a projected finish date appears only when a target length
   and enough recent writing data are available. Restores, moves and accepted AI drafts are excluded.
   Set a target length and date to see how many net words per week you need, alongside your average
