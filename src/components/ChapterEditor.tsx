@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
-import { EditorSelection } from "@codemirror/state";
 import { api, ApiError, describeError } from "../api";
 import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
@@ -14,18 +13,14 @@ import { countWords } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
 import type { LabelSnapshot } from "../sceneLabels";
 import { minimalChange } from "../minimalChange";
-import { findAnchor, makeAnchor, type TextAnchor } from "../../shared/anchors";
-import { notesChanged } from "../noteDecorations";
-import { NoteLoadGate } from "../noteLoad";
-import { NotesPanel } from "./NotesPanel";
 import { revisedWords } from "../revisedWords";
 import { EditorWordCount } from "../editorWordCount";
 import { waitForChapterActivity } from "../chapterActivity";
-import { noteTarget, readingRange } from "../readAloudEditor";
 import { useReadAloud } from "./useReadAloud";
+import { useChapterNotes } from "./useChapterNotes";
 import { useEditorConfig } from "./useEditorConfig";
 import { revealQuote, revealSceneAt, returnToPlace } from "../editorPassage";
-import type { GuideEntry, ChapterWithContent, Dialect, MarginNote, SaveResult, SceneMeta } from "../../shared/types";
+import type { GuideEntry, ChapterWithContent, Dialect, SaveResult, SceneMeta } from "../../shared/types";
 import type { ClaudeDraft } from "../../shared/types";
 import type { EditorControls, SaveState } from "./editorControls";
 
@@ -124,14 +119,6 @@ export function ChapterEditor({
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [, refreshDraftReview] = useState(0);
-  const [notes, setNotes] = useState<MarginNote[]>([]);
-  const [notesLoading, setNotesLoading] = useState(false);
-  const [notesError, setNotesError] = useState<string | null>(null);
-  const [noteSelectionError, setNoteSelectionError] = useState<string | null>(null);
-  const [noteAnchor, setNoteAnchor] = useState<TextAnchor | null>(null);
-  const [selectedNote, setSelectedNote] = useState<string | null>(null);
-  const [noteText, setNoteText] = useState("");
-  const noteLoad = useRef(new NoteLoadGate());
 
   const text = useRef("");
   const version = useRef(0);
@@ -154,67 +141,27 @@ export function ChapterEditor({
   const refreshing = useRef(false);
 
   const view = useRef<EditorView | null>(null);
-  const noteHost = useRef({
-    notes,
-    add: (_fromPlayer?: boolean) => {},
-    open: (_id: string) => {},
-    changed: (_text: string) => {},
-  });
-  noteHost.current = {
-    notes,
-    add: (fromPlayer = false) => {
-      onOpenNotes();
-      setDraftOpen(false);
-      setSelectedNote(null);
-      setNoteAnchor(null);
-      setNoteSelectionError(null);
-      const editor = view.current;
-      // While listening, a note goes on the sentence being read: reading pauses there.
-      const sentence = editor && noteTarget(editor.state.selection.main, readingRange(editor.state), fromPlayer);
-      if (editor && sentence) {
-        readAloud.reader.current?.pause();
-        editor.dispatch({ selection: EditorSelection.range(sentence.from, sentence.to) });
-      }
-      const selection = editor?.state.selection.main;
-      if (!editor || !selection || selection.empty) {
-        setNoteSelectionError("Select a passage in the chapter, then choose Add note.");
-      } else if (selection.to - selection.from > 2000) {
-        setNoteSelectionError("Select a passage of 2,000 characters or fewer.");
-      } else if (offline) {
-        setNoteSelectionError("Notes need a connection. Reconnect and try again.");
-      } else {
-        setNoteAnchor(makeAnchor(editor.state.doc.toString(), selection.from, selection.to));
-      }
-    },
-    open: (id) => {
-      onOpenNotes();
-      setDraftOpen(false);
-      setNoteSelectionError(null);
-      setNoteAnchor(null);
-      setSelectedNote(id);
-    },
-    changed: setNoteText,
-  };
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   // Read aloud. Its effects (voice subscriptions, stopping when no voice is left, the unmount
   // cleanup) are the first in this component, as they were before it moved into the hook.
-  const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => noteHost.current.add(true) });
-  useEffect(() => {
-    view.current?.dispatch({ effects: notesChanged.of(notes) });
-  }, [notes]);
-  useEffect(() => {
-    if (offline) { setNotesLoading(false); return; }
-    let active = true;
-    const current = noteLoad.current.start();
-    setNotesLoading(true);
-    setNotesError(null);
-    void Promise.all([api.notes(chapterId, false), api.notes(chapterId, true)]).then(
-      ([open, resolved]) => { if (active && current()) setNotes([...open, ...resolved]); },
-      (error) => { if (active && current()) setNotesError(isNetworkError(error) ? "Notes need a connection. Reconnect and try again." : describeError(error)); },
-    ).finally(() => { if (active && current()) setNotesLoading(false); });
-    return () => { active = false; };
-  }, [chapterId, offline, notesOpen]);
+  const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => chapterNotes.host.current.add(true) });
+  // Margin notes. Their effects (notes to the editor, then note loading) come after read aloud's
+  // and before the editor configuration's, where they were before they moved into the hook.
+  const chapterNotes = useChapterNotes({
+    view,
+    chapterId,
+    projectId,
+    title,
+    offline,
+    notesOpen,
+    onOpenNotes,
+    onCloseNotes,
+    onOpenReading,
+    reader: readAloud.reader,
+    readOnly: readOnlyRef,
+    closeDraft: () => setDraftOpen(false),
+  });
   // The editor's extensions, and the effects that switch its options, come after the notes
   // effects and before `controls`, where they were before they moved into the hook.
   const config = useEditorConfig({
@@ -234,12 +181,7 @@ export function ChapterEditor({
     typewriter,
     dimming,
     leading: readAloud.extensions,
-    notes: {
-      notes: () => noteHost.current.notes,
-      add: () => noteHost.current.add(),
-      open: (id) => noteHost.current.open(id),
-      changed: (content) => noteHost.current.changed(content),
-    },
+    notes: chapterNotes.markers,
     onPlainText: () => setDraftOpen(false),
   });
 
@@ -263,7 +205,7 @@ export function ChapterEditor({
         return sel ? { anchor: sel.anchor, head: sel.head } : null;
       },
       returnTo: (place) => returnToPlace(view.current, place, readOnlyRef.current),
-      addNote: () => noteHost.current.add(),
+      addNote: () => chapterNotes.host.current.add(),
       readAloud: readAloud.start,
       toggleReadAloud: readAloud.toggle,
     };
@@ -846,24 +788,7 @@ export function ChapterEditor({
         onClose={onCloseHistory}
       />
     )}
-    {initialDoc !== null && (
-      <NotesPanel projectId={projectId} chapterId={chapterId} title={title} open={notesOpen} text={noteText} notes={notes} onNotes={(update) => {
-        noteLoad.current.invalidate();
-        setNotesLoading(false);
-        setNotes(update);
-      }}
-        offline={offline} loading={notesLoading} loadError={noteSelectionError ?? notesError} anchor={noteAnchor} selected={selectedNote}
-        onCancelAdd={() => setNoteAnchor(null)} onSelect={setSelectedNote}
-        onReply={(note) => setNoteAnchor({ quote: note.quote, prefix: note.prefix, suffix: note.suffix })}
-        onOpenReading={onOpenReading}
-        onJump={(note) => {
-          const editor = view.current;
-          const range = editor && findAnchor(editor.state.doc.toString(), note);
-          if (!editor || !range) return;
-          editor.dispatch({ selection: EditorSelection.range(range.from, range.to), effects: EditorView.scrollIntoView(range.from, { y: "center" }) });
-          if (!readOnlyRef.current) editor.focus();
-        }} onClose={onCloseNotes} />
-    )}
+    {initialDoc !== null && chapterNotes.panel}
     {!splitView && draftPanel}
     {/* Always here, so switching to side by side doesn't remount the editor; it lays out as nothing until then. */}
     <div className={`chapter-pane${splitView ? " is-split" : ""}`}>
@@ -909,8 +834,7 @@ export function ChapterEditor({
             // A new editor (restore, the other version, an accepted draft) ends any reading.
             readAloud.stopForNewEditor(v);
             view.current = v;
-            setNoteText(v.state.doc.toString());
-            config.configure(v, notesChanged.of(noteHost.current.notes));
+            config.configure(v, chapterNotes.forNewEditor(v));
           }}
           basicSetup={basicSetup}
           theme="none"
