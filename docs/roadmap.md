@@ -134,11 +134,19 @@ least six digits, and the lock screen then shows a keypad.
 
 ## Next
 
-Nothing is scheduled. The next item needs a spec in `docs/design/` before any code. Open leads:
+### 1. Repeated passages in Search
 
-- **Repeated passages in Search.** If the same stretch appears twice in a chapter, opening a
-  result selects the first one. Fixing it needs `reveal` to take a position hint
-  ([`consistency-fixes.md`](design/consistency-fixes.md), step 1, decision 6).
+**Why:** a Search result sends the editor its match and the words around it on its line. When
+that line repeats in the chapter, as short dialogue lines often do, every result selects the first
+copy.
+
+The spec is [`repeated-passages.md`](design/repeated-passages.md). It has two steps:
+
+- Novel **Search** sends which copy of the stretch it found, and the editor selects that copy.
+- **Search series** sends the same, through the address it opens.
+
+### Not yet specced
+
 - **Mentioned in for series entries inside a novel.** A series entry opened read-only from a
   novel's **Story Guide** has no **Mentioned in** list yet; it is shown only on the series guide
   page.
