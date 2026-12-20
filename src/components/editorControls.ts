@@ -13,8 +13,11 @@ export interface EditorControls {
   text: () => string;
   saveForMilestone?: () => Promise<void>;
   restore?: (content: string) => Promise<void>;
-  /** Select and scroll to a quoted passage. False if it isn't in the chapter. */
-  reveal: (quote: string) => boolean;
+  /**
+   * Select and scroll to a quoted passage: the copy numbered `occurrence` (from 0) if it
+   * appears more than once. False if it isn't in the chapter.
+   */
+  reveal: (quote: string, occurrence?: number) => boolean;
   revealScene: (index: number) => boolean;
   /** Where the writer is: the selection, to come back to later. */
   place: () => EditorPlace | null;

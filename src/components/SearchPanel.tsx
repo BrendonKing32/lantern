@@ -23,7 +23,7 @@ interface ReplaceItem {
 interface Props {
   chapters: ChapterMeta[];
   currentChapter?: { id: string; content: string; version: number } | null;
-  onOpen: (chapterId: string, quote: string) => void;
+  onOpen: (chapterId: string, quote: string, occurrence: number) => void;
   onReplaced: (chapterId: string, result: SaveResult, content: string) => void;
 }
 
@@ -206,7 +206,7 @@ export function SearchPanel({ chapters, currentChapter, onOpen, onReplaced }: Pr
         <ol className="search-results">
           {matches.map((match, i) => (
             <li key={`${match.chapterId}:${match.index}`}>
-              <button className="search-result" onClick={() => onOpen(match.chapterId, match.quote)}>
+              <button className="search-result" onClick={() => onOpen(match.chapterId, match.quote, match.occurrence)}>
                 <strong>{match.chapterTitle}</strong>
                 <span>{match.excerpt}</span>
                 <small>Match {i + 1}</small>

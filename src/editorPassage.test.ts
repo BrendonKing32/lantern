@@ -36,6 +36,26 @@ describe("locate", () => {
     expect(locate(twice, "SAID   no")).toEqual([4, 11]);
   });
 
+  describe("with a copy number", () => {
+    const lines = '"No."\nShe turned away.\n"No."\nHe followed.\n"No."\nThe door shut.';
+    const third = lines.lastIndexOf('"No."');
+
+    it("finds the copy with that number", () => {
+      expect(locate(lines, '"No."', 2)).toEqual([third, third + 5]);
+      expect(locate(lines, '"No."', 1)).toEqual([lines.indexOf('"No."', 1), lines.indexOf('"No."', 1) + 5]);
+    });
+
+    it("finds the first copy without a number, or with one past the last copy", () => {
+      expect(locate(lines, '"No."')).toEqual([0, 5]);
+      expect(locate(lines, '"No."', 0)).toEqual([0, 5]);
+      expect(locate(lines, '"No."', 3)).toEqual([0, 5]);
+    });
+
+    it("takes the first loose match when there's no exact copy, whatever the number", () => {
+      expect(locate(lines, '"no."', 2)).toEqual([0, 5]);
+    });
+  });
+
   it("finds a series-search excerpt: 40 characters either side, ellipses trimmed", () => {
     const line = "Long before the war, when the river still ran clear past the mill, Mara kept the lantern lit every night for the boats that never came.";
     const column = line.indexOf("lantern");
