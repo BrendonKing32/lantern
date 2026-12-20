@@ -729,8 +729,8 @@ app and private API protected.
   the rest. Finding mentions needs a connection.
   **Search series** beside a series' name finds a literal word or phrase in the saved chapters of
   every novel in it, in book order. Results are grouped by novel and name each chapter; open one
-  to go to that chapter in its novel with the passage selected, and use Back to return to the
-  results. It reads only saved chapter text: not notes, letters, reader comments, front and back
+  to go to that chapter in its novel with that match selected, even if the same line appears more
+  than once, and use Back to return to the results. It reads only saved chapter text: not notes, letters, reader comments, front and back
   matter, attachments, deleted chapters or changes not yet saved from this device. Archived novels
   are left out unless you tick **Include archived novels**; deleted novels never appear. Matches
   come 50 at a time, with **Show more matches** for the rest. Searching a series needs a

@@ -89,9 +89,11 @@ interface Props {
   open?: OpenItem;
   /** Text to select in the chapter once it opens, such as a series search result. */
   find?: string;
+  /** Which copy of `find` to select, from 0, when it appears more than once. */
+  findOccurrence?: number;
 }
 
-export function ProjectView({ projectId, chapterId, open, find }: Props) {
+export function ProjectView({ projectId, chapterId, open, find, findOccurrence }: Props) {
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<Record<string, number>>({});
@@ -525,9 +527,9 @@ export function ProjectView({ projectId, chapterId, open, find }: Props) {
   useEffect(() => {
     if (!find || !chapterId || !loaded) return;
     setView("write");
-    void openQuote(chapterId, find).then(() => navigate(projectId, chapterId, true));
+    void openQuote(chapterId, find, findOccurrence).then(() => navigate(projectId, chapterId, true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [find, chapterId, loaded]);
+  }, [find, findOccurrence, chapterId, loaded]);
 
   // Keep the URL pointing at a real chapter.
   useEffect(() => {

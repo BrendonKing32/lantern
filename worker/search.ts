@@ -14,8 +14,20 @@ export const SEARCH_BYTE_LIMIT = 20 * 1024 * 1024;
 /** A chapter to search, with its number in its own novel. */
 export interface SearchBook { chapter: ChapterMeta; number: number; content: string }
 
-/** One match: the line it's on (from 1) and where on that line it starts. */
-export interface LineMatch { chapter: ChapterMeta; number: number; line: number; column: number; length: number; lineText: string }
+/**
+ * One match: the line it's on (from 1) and where on that line it starts. `offset` is where that
+ * line starts in `text`, the chapter text searched, so a caller can place the match in it.
+ */
+export interface LineMatch {
+  chapter: ChapterMeta;
+  number: number;
+  line: number;
+  column: number;
+  length: number;
+  lineText: string;
+  offset: number;
+  text: string;
+}
 
 /** Literal, line-by-line matches across chapters, in reading order. */
 export function lineMatches(
@@ -31,7 +43,10 @@ export function lineMatches(
   let total = 0;
   let skipped = 0;
   for (const { chapter, number, content } of books) {
+    let offset = 0;
     content.split("\n").forEach((line, i) => {
+      const lineStart = offset;
+      offset += line.length + 1;
       const hay = matchCase ? line : line.toLowerCase();
       let at = hay.indexOf(needle);
       while (at !== -1) {
@@ -42,7 +57,9 @@ export function lineMatches(
         }
         total++;
         if (matches.length < limit) {
-          matches.push({ chapter, number, line: i + 1, column: at, length: needle.length, lineText: line });
+          matches.push({
+            chapter, number, line: i + 1, column: at, length: needle.length, lineText: line, offset: lineStart, text: content,
+          });
         }
         at = hay.indexOf(needle, at + needle.length);
       }

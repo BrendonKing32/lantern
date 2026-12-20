@@ -226,6 +226,7 @@ export const seriesSearchPage: Check<SeriesSearchPage> = object({
     line: number,
     excerpt: string,
     quote: string,
+    occurrence: number,
   })),
   next_cursor: nullable(string),
 });

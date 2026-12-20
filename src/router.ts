@@ -16,6 +16,8 @@ export interface Route {
   seriesTimeline?: SeriesTimelineRoute;
   /** Text to find and select in the chapter once it opens, such as a series search result. */
   find?: string;
+  /** Which copy of `find` to select, from 0, when the same text appears more than once. */
+  findOccurrence?: number;
 }
 
 export interface SeriesSearchRoute {
@@ -79,8 +81,16 @@ export function parseRoute(pathname: string, hash: string): Route {
   }
   const find = hash.match(/^#\/p\/([^/?]+)\/([^/?]+)\/?\?(.*)$/);
   if (find) {
-    const text = new URLSearchParams(find[3]).get("find");
-    return { projectId: find[1], chapterId: find[2], ...(text ? { find: text } : {}) };
+    const params = new URLSearchParams(find[3]);
+    const text = params.get("find");
+    const nth = params.get("nth");
+    // Only a whole number of 0 or more picks a copy; anything else is ignored.
+    const occurrence = nth !== null && /^\d+$/.test(nth) ? Number(nth) : undefined;
+    return {
+      projectId: find[1],
+      chapterId: find[2],
+      ...(text ? { find: text, ...(occurrence ? { findOccurrence: occurrence } : {}) } : {}),
+    };
   }
   const open = hash.match(/^#\/p\/([^/]+)\/(guide|scenes)\/([^/]+)\/?$/);
   if (open) return { projectId: open[1], open: { view: open[2] === "guide" ? "bible" : "scenes", id: decodeURIComponent(open[3]) } };
@@ -120,9 +130,14 @@ export function seriesTimelineHash({ seriesId, archived }: SeriesTimelineRoute):
   return `#/series/${encodeURIComponent(seriesId)}/timeline${archived ? "?archived=1" : ""}`;
 }
 
-/** Open a novel at a chapter with a passage in it selected. */
-export function chapterFindHash(projectId: string, chapterId: string, text: string): string {
-  return `#/p/${projectId}/${chapterId}?${new URLSearchParams({ find: text })}`;
+/**
+ * Open a novel at a chapter with a passage in it selected: the copy numbered `occurrence`
+ * (from 0) when it appears more than once. The first copy needs no `nth`.
+ */
+export function chapterFindHash(projectId: string, chapterId: string, text: string, occurrence = 0): string {
+  const params = new URLSearchParams({ find: text });
+  if (occurrence > 0) params.set("nth", String(occurrence));
+  return `#/p/${projectId}/${chapterId}?${params}`;
 }
 
 export function navigate(projectId?: string, chapterId?: string, replace = false) {

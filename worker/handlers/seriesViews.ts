@@ -3,7 +3,7 @@ import { CHAPTER_COLS } from "../db";
 import type { Env } from "../env";
 import { HttpError, json, type Handler } from "../http";
 import { asSearchCursor, encodeCursor, lineExcerpt, searchFingerprint, searchPage } from "../search";
-import { matchQuote } from "../../shared/searchQuote";
+import { matchQuoteAt, occurrenceAt } from "../../shared/searchQuote";
 import { requireSeries } from "./series";
 
 // Read-only views across a series' novels: a search of their saved chapter text and a timeline
@@ -79,15 +79,19 @@ export const searchSeries: Handler = async (req, env, p) => {
     archived_left_out: archivedLeftOut,
     chapters: list.length,
     searched: page.next ? page.next.c : list.length,
-    matches: page.matches.map((m) => ({
-      project_id: m.chapter.project_id,
-      chapter_id: m.chapter.id,
-      chapter_title: m.chapter.title,
-      chapter: m.number,
-      line: m.line,
-      excerpt: lineExcerpt(m, 60, 90),
-      quote: matchQuote(m.lineText, m.column, m.length),
-    })),
+    matches: page.matches.map((m) => {
+      const { quote, start } = matchQuoteAt(m.lineText, m.column, m.length);
+      return {
+        project_id: m.chapter.project_id,
+        chapter_id: m.chapter.id,
+        chapter_title: m.chapter.title,
+        chapter: m.number,
+        line: m.line,
+        excerpt: lineExcerpt(m, 60, 90),
+        quote,
+        occurrence: occurrenceAt(m.text, quote, m.offset + start),
+      };
+    }),
     next_cursor: page.next ? encodeCursor(page.next) : null,
   };
   return json(result);

@@ -180,7 +180,7 @@ export function SeriesSearchView({ seriesId, query = "", matchCase = false, arch
               <ol className="search-results">
                 {matches.map(({ match, n }) => (
                   <li key={`${match.chapter_id}:${n}`}>
-                    <a className="search-result" href={chapterFindHash(match.project_id, match.chapter_id, match.quote)}>
+                    <a className="search-result" href={chapterFindHash(match.project_id, match.chapter_id, match.quote, match.occurrence)}>
                       <strong>Chapter {match.chapter}: {match.chapter_title}</strong>
                       <span>{match.excerpt}</span>
                       <small>Match {n} · line {match.line}</small>
