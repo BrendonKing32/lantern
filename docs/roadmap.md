@@ -132,20 +132,16 @@ least six digits, and the lock screen then shows a keypad.
 
 **Halloween and Christmas themes** shipped in #330 and #331.
 
+**Repeated passages in Search** shipped in #333 and #334
+([spec](design/repeated-passages.md)). When the line around a match repeats in the chapter, as
+short dialogue lines often do, opening a **Search** or **Search series** result selects that copy,
+not the first.
+
 ## Next
 
-### 1. Repeated passages in Search
+Nothing is scheduled. The next item needs a spec in `docs/design/` before any code.
 
-**Why:** a Search result sends the editor its match and the words around it on its line. When
-that line repeats in the chapter, as short dialogue lines often do, every result selects the first
-copy.
-
-The spec is [`repeated-passages.md`](design/repeated-passages.md). It has two steps:
-
-- Novel **Search** sends which copy of the stretch it found, and the editor selects that copy.
-- **Search series** sends the same, through the address it opens.
-
-### Not yet specced
+### Open leads
 
 - **Mentioned in for series entries inside a novel.** A series entry opened read-only from a
   novel's **Story Guide** has no **Mentioned in** list yet; it is shown only on the series guide

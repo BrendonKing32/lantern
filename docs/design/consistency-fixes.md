@@ -81,7 +81,8 @@ the step that depends on it should say so in its pull request.
    and note passages. If nothing matches, the chapter opens without a selection, as today.
 6. **Known limit, same as series.** If the same stretch appears twice in a chapter (a repeated
    line, or a line that is only the word), the first occurrence is selected. The pull request
-   should not try to fix this; it needs `reveal` to take a position hint.
+   should not try to fix this; it needs `reveal` to take a position hint. (Fixed later by
+   [`repeated-passages.md`](repeated-passages.md).)
 7. **Replace.** **Replace across the book** is a separate, literal replace-all with its own
    preview. It does not use results or quotes, and its preview, version checks, History copies
    and draft handling don't change. One fix that follows from this step: after **Replace all**

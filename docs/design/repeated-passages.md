@@ -1,6 +1,7 @@
 # Repeated passages in Search: implementation spec
 
-> **Status: Proposed**
+> **Status: Shipped** — [PR #333](https://github.com/BrendonKing32/lantern/pull/333) and
+> [PR #334](https://github.com/BrendonKing32/lantern/pull/334) implement the two steps.
 
 The [consistency fixes](consistency-fixes.md) made a **Search** result open on its own match
 rather than the word's first occurrence. They left one known limit (step 1, decision 6): if the
