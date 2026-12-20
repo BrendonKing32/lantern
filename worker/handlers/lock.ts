@@ -4,7 +4,7 @@
 // Locking ends the session; deleting the cookie only leaves the device locked.
 // A forgotten passcode is cleared from the Cloudflare account (see README).
 import type { LockStatus } from "../../shared/types";
-import { isIdleChoice, isPin, MAX_PASSCODE, MIN_PASSCODE } from "../../shared/lock";
+import { isIdleChoice, isPin, MAX_PASSCODE, MIN_PASSCODE, MIN_PIN } from "../../shared/lock";
 import type { Env } from "../env";
 import { body, HttpError, json, now as isoNow } from "../http";
 
@@ -227,8 +227,9 @@ export async function setLock(req: Request, env: Env): Promise<Response> {
 
   // Left out, a new passcode keeps the type the old one had.
   const pin = input.pin === undefined ? !!existing?.pin : input.pin === true;
-  if (typeof input.passcode !== "string" || input.passcode.length < MIN_PASSCODE || input.passcode.length > MAX_PASSCODE) {
-    throw new HttpError(400, pin ? `Use at least ${MIN_PASSCODE} digits for the PIN.` : `Use at least ${MIN_PASSCODE} characters for the passcode.`);
+  const min = pin ? MIN_PIN : MIN_PASSCODE;
+  if (typeof input.passcode !== "string" || input.passcode.length < min || input.passcode.length > MAX_PASSCODE) {
+    throw new HttpError(400, pin ? `Use at least ${MIN_PIN} digits for the PIN.` : `Use at least ${MIN_PASSCODE} characters for the passcode.`);
   }
   if (pin && !isPin(input.passcode)) throw new HttpError(400, "A PIN uses only the numbers 0 to 9.");
   if (existing) await requirePasscode(env, input.current);

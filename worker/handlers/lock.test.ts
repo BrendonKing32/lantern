@@ -155,19 +155,22 @@ describe("the lock", () => {
 
   it("keeps a number PIN, says so while locked, and unlocks with it", async () => {
     const d = device();
-    expect((await d.call("/api/lock", "PUT", { passcode: "12a4", pin: true })).status).toBe(400);
-    expect((await d.call("/api/lock", "PUT", { passcode: "123", pin: true })).status).toBe(400);
+    expect((await d.call("/api/lock", "PUT", { passcode: "1234a6", pin: true })).status).toBe(400);
+    // Six digits at least, though four characters still make a passcode.
+    const short = await d.call("/api/lock", "PUT", { passcode: "24680", pin: true });
+    expect(short.status).toBe(400);
+    expect(await short.json()).toMatchObject({ error: "Use at least 6 digits for the PIN." });
     expect((await d.call("/api/lock", "PUT", { passcode: "lamp", pin: "yes" })).status).toBe(400);
-    expect(await (await setPasscode(d, "2468", { pin: true })).json()).toMatchObject({ pin: true });
+    expect(await (await setPasscode(d, "246810", { pin: true })).json()).toMatchObject({ pin: true });
     await d.call("/api/lock/lock", "POST");
     expect(await (await device().call("/api/lock")).json()).toMatchObject({ enabled: true, unlocked: false, pin: true });
-    expect(await (await d.call("/api/lock/unlock", "POST", { passcode: "2468" })).json()).toMatchObject({ unlocked: true, pin: true });
+    expect(await (await d.call("/api/lock/unlock", "POST", { passcode: "246810" })).json()).toMatchObject({ unlocked: true, pin: true });
 
     // Changing the auto-lock time keeps the PIN; switching type needs a new passcode.
     expect(await (await d.call("/api/lock", "PUT", { idle_minutes: 5 })).json()).toMatchObject({ pin: true, idle_minutes: 5 });
     expect((await d.call("/api/lock", "PUT", { idle_minutes: 5, pin: false })).status).toBe(400);
-    expect((await d.call("/api/lock", "PUT", { passcode: "lamp oil", current: "2468" })).status).toBe(400);
-    expect(await (await setPasscode(d, "lamp oil", { pin: false, current: "2468" })).json()).toMatchObject({ pin: false });
+    expect((await d.call("/api/lock", "PUT", { passcode: "lamp oil", current: "246810" })).status).toBe(400);
+    expect(await (await setPasscode(d, "lamp oil", { pin: false, current: "246810" })).json()).toMatchObject({ pin: false });
     expect(await (await d.call("/api/lock")).json()).toMatchObject({ pin: false });
 
     expect(await (await d.call("/api/lock", "DELETE", { current: "lamp oil" })).json()).toMatchObject({ enabled: false, pin: false });

@@ -291,7 +291,7 @@ app and private API protected.
   **More**) changes or removes the passcode (your other devices stay unlocked; the new passcode is
   the one they'll ask for next time) and can lock
   Lantern by itself after 5, 15, 30 or 60 minutes without use. Under **Unlock with**, choose
-  **A number PIN** (at least 4 digits) and the lock screen shows a keypad instead, quicker on a
+  **A number PIN** (at least 6 digits) and the lock screen shows a keypad instead, quicker on a
   phone; a keyboard's number keys and Enter work too. Switching between a passcode and a PIN
   needs a new one. Forgot it? Clear it from your
   Cloudflare account, then reload: in your Lantern folder run

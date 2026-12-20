@@ -17,6 +17,7 @@ import {
   lockState,
   markActive,
   MIN_PASSCODE,
+  MIN_PIN,
   pinLock,
   requestLock,
   unlockedHere,
@@ -397,8 +398,8 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
     if (changing) {
       if (switching && !next) return setError(pin ? "Type a new PIN to switch to a number PIN." : "Type a new passcode to switch from a number PIN.");
       if (pin && next && !isPin(next)) return setError("A PIN uses only the numbers 0 to 9.");
-      if (next.length < MIN_PASSCODE) {
-        return setError(pin ? `Use at least ${MIN_PASSCODE} digits for the PIN.` : `Use at least ${MIN_PASSCODE} characters for the passcode.`);
+      if (next.length < (pin ? MIN_PIN : MIN_PASSCODE)) {
+        return setError(pin ? `Use at least ${MIN_PIN} digits for the PIN.` : `Use at least ${MIN_PASSCODE} characters for the passcode.`);
       }
       if (next !== again) return setError(`The two ${noun}s don't match. Type the new one twice.`);
     }

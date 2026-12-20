@@ -8,7 +8,7 @@
 import type { LockStatus } from "../shared/types";
 import { isIdleChoice } from "../shared/lock";
 
-export { IDLE_CHOICES, isPin, MIN_PASSCODE } from "../shared/lock";
+export { IDLE_CHOICES, isPin, MIN_PASSCODE, MIN_PIN } from "../shared/lock";
 
 const ENABLED_KEY = "lantern:lock:enabled";
 const LOCKED_KEY = "lantern:lock:locked";
