@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LockStatus } from "../shared/types";
-import { applyStatus, endSessionLater, endSessionNow, idleExpired, idleMinutes, isLocked, isLockShortcut, lockedByServer, lockEnabled, lockHere, markActive, unlockedHere, unlockWith } from "./lock";
+import { applyStatus, endSessionLater, endSessionNow, idleExpired, idleMinutes, isLocked, isLockShortcut, lockedByServer, lockEnabled, lockHere, markActive, pinLock, unlockedHere, unlockWith } from "./lock";
 
 function storage(): Storage {
   const data = new Map<string, string>();
@@ -15,7 +15,7 @@ function storage(): Storage {
 }
 
 const status = (over: Partial<LockStatus> = {}): LockStatus => ({
-  enabled: true, unlocked: true, idle_minutes: 15, retry_after: null, ...over,
+  enabled: true, unlocked: true, idle_minutes: 15, pin: false, retry_after: null, ...over,
 });
 
 const key = (over: Partial<KeyboardEvent>) =>
@@ -156,6 +156,18 @@ describe("lock state", () => {
     applyStatus(status({ enabled: false, unlocked: true, idle_minutes: 0 }));
     expect(isLocked()).toBe(false);
     expect(lockEnabled()).toBe(false);
+  });
+
+  it("remembers a number PIN, so the keypad shows offline too, and forgets it with the passcode", () => {
+    applyStatus(status({ pin: true }));
+    expect(pinLock()).toBe(true);
+    lockHere();
+    expect(pinLock()).toBe(true);
+    applyStatus(status({ pin: false }));
+    expect(pinLock()).toBe(false);
+    applyStatus(status({ pin: true }));
+    applyStatus(status({ enabled: false, unlocked: true, idle_minutes: 0, pin: false }));
+    expect(pinLock()).toBe(false);
   });
 
   it("locks when the Worker refuses a request", () => {

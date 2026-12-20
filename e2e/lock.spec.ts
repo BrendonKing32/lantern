@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-// The passcode covers every device, so this runs on its own after the other tests (see playwright.config.ts).
+// The passcode covers every device, so these run on their own after the other tests (see playwright.config.ts),
+// one at a time.
+test.describe.configure({ mode: "serial" });
+
 test("locks Lantern behind a passcode the Worker checks, across a reload", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Lantern" })).toBeVisible();
@@ -49,4 +52,51 @@ test("locks Lantern behind a passcode the Worker checks, across a reload", async
   await expect(settings).toBeHidden();
   await page.getByRole("button", { name: "Lock", exact: true }).click();
   await expect(settings.getByText("Set a passcode first.")).toBeVisible();
+});
+
+test("unlocks a phone with a number PIN on the lock screen's keypad", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Lock settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Lock settings" });
+  await settings.getByLabel("Unlock with").selectOption("pin");
+  await settings.getByLabel("PIN", { exact: true }).fill("12a4");
+  await settings.getByLabel("PIN again").fill("12a4");
+  await settings.getByRole("button", { name: "Save and lock" }).click();
+  await expect(settings.getByRole("alert")).toHaveText("A PIN uses only the numbers 0 to 9.");
+  await settings.getByLabel("PIN", { exact: true }).fill("2468");
+  await settings.getByLabel("PIN again").fill("2468");
+  await settings.getByRole("button", { name: "Save and lock" }).click();
+
+  const lockScreen = page.getByRole("dialog", { name: "Lantern is locked" });
+  await expect(lockScreen).toBeVisible();
+  const pin = lockScreen.getByLabel("PIN");
+  // The keypad types the PIN; the phone's own keyboard stays away.
+  await expect(pin).toHaveAttribute("inputmode", "none");
+  const key = (name: string) => lockScreen.getByRole("button", { name, exact: true });
+  await expect(key("Unlock")).toBeDisabled();
+
+  for (const d of "2467") await key(d).click();
+  await key("Delete").click();
+  await key("9").click();
+  await expect(pin).toHaveValue("2469");
+  await key("Unlock").click();
+  await expect(lockScreen.getByRole("alert")).toHaveText("That PIN isn't right. Try again.");
+  await expect(pin).toHaveValue("");
+
+  // A keyboard still types it, through a reload too.
+  await page.reload();
+  await expect(lockScreen).toBeVisible();
+  await key("2").click();
+  await page.keyboard.type("468");
+  await expect(pin).toHaveValue("2468");
+  await page.keyboard.press("Enter");
+  await expect(lockScreen).toBeHidden();
+  expect((await page.request.get("/api/projects")).status()).toBe(200);
+
+  // Removing it leaves the rest of the tests unlocked.
+  await page.getByRole("button", { name: "Lock settings" }).click();
+  await settings.getByLabel("Current PIN").fill("2468");
+  await settings.getByRole("button", { name: "Remove PIN" }).click();
+  await expect(settings).toBeHidden();
 });

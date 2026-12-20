@@ -58,6 +58,70 @@
   outline: 2px solid var(--lamp);
   outline-offset: 1px;
 }
+/* A number PIN: the field shows the dots, the keypad types them. */
+.lock-form-pin {
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+.lock-form-pin input {
+  /* As wide as the keypad: three keys and two gaps. */
+  width: min(16rem, 100%);
+  flex: none;
+  text-align: center;
+  letter-spacing: 0.35em;
+  font-size: 1.25rem;
+}
+.lock-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 4.5rem);
+  gap: 0.75rem 1.25rem;
+  justify-content: center;
+}
+.lock-key {
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--shade);
+  color: var(--wick);
+  font: 500 1.625rem/1 var(--font-ui);
+  cursor: pointer;
+  /* Quick taps type digits rather than zooming the page. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-quick) var(--ease-out);
+}
+.lock-key:active:not(:disabled) {
+  background: var(--rule);
+}
+.lock-key:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+.lock-key:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lock-key-word {
+  border-color: transparent;
+  background: transparent;
+  font-size: 1rem;
+}
+.lock-key-go:not(:disabled) {
+  border-color: var(--lamp);
+  background: var(--lamp);
+  color: var(--lamp-ink);
+}
+.lock-key-go:active:not(:disabled) {
+  background: var(--lamp-hover);
+}
+/* Short phones: the keypad needs the room more than the top margin does. */
+@media (max-height: 640px) {
+  .lock-panel:has(.lock-keypad) {
+    margin-top: 6vh;
+  }
+}
 .lock-error {
   margin: 0;
   color: var(--rose);

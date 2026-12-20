@@ -111,7 +111,7 @@ export const api = {
   unlock: (passcode: string) => request(schema.lockStatus, "POST", "/api/lock/unlock", { passcode }),
   lockNow: (keepalive = false) => request(schema.lockStatus, "POST", "/api/lock/lock", {}, { keepalive }),
   lockActive: () => request(schema.ok, "POST", "/api/lock/active", {}),
-  setLock: (input: { current?: string; passcode?: string; idle_minutes: number }) =>
+  setLock: (input: { current?: string; passcode?: string; pin?: boolean; idle_minutes: number }) =>
     request(schema.lockStatus, "PUT", "/api/lock", input),
   clearLock: (current: string) => request(schema.lockStatus, "DELETE", "/api/lock", { current }),
   listProjects: () => request(array(schema.projectSummary), "GET", "/api/projects"),
