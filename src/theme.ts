@@ -26,6 +26,7 @@ export const THEMES = [
   { id: "github-light", name: "GitHub Light", night: "#ffffff" },
   { id: "clay", name: "Clay", night: "#262624" },
   { id: "halloween", name: "Halloween", night: "#16121c" },
+  { id: "christmas", name: "Christmas", night: "#0f1f19" },
   { id: "parchment", name: "Parchment", night: "#f4ecdc" },
 ] as const;
 

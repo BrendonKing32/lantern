@@ -173,6 +173,29 @@
   --selection: rgb(var(--lamp-rgb) / 0.26);
 }
 
+/* Christmas: an evergreen room by the fire, cranberry-red lamplight, gold warnings and holly green for done. */
+:root[data-theme="christmas"] {
+  --night: #0f1f19;
+  --shade: #152a22;
+  --rule: #2a4a3c;
+  --wick: #efeadc;
+  --page-text: #f4f1e8;
+  --text-soft: #c5cdbf;
+  --text-faint: #9fb0a3;
+  --mark: #5f8070;
+  --lamp: #ff6f6a;
+  --lamp-ink: #2b0806;
+  --lamp-hover: #ff8f8a;
+  --rose: #f2c14e;
+  --sage: #8fd9a2;
+  --chip: #1f3a2f;
+  --lamp-rgb: 255 111 106;
+  --glow-rgb: 255 170 90;
+  --rose-rgb: 242 193 78;
+  --shadow-rgb: 2 8 5;
+  --selection: rgb(var(--lamp-rgb) / 0.26);
+}
+
 :root[data-theme="parchment"] {
   --night: #f4ecdc;
   --shade: #ebe1cd;
