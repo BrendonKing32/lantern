@@ -412,4 +412,67 @@ describe("writing stats and analytics routes", () => {
       expect(data.count).toBeGreaterThan(500);
     });
   });
+
+  describe("records", () => {
+    const records = async (query = "") =>
+      (await (await request(`/api/projects/p/analytics?today=2026-01-10${query}`)).json() as ProjectAnalytics).records;
+    const day = (date: string, words: number, project = "p") =>
+      db.raw.prepare("INSERT INTO daily_words (project_id, day, words, revised) VALUES (?, ?, ?, 0)").run(project, date, words);
+
+    it("finds the best day and the best Monday-start week, across a month boundary", async () => {
+      // Mon Dec 29 – Sun Jan 4 spans two months: 200 + 150 + 100 = 450.
+      day("2025-12-29", 200);
+      day("2025-12-31", 150);
+      day("2026-01-04", 100);
+      // Mon Jan 5: the single best day, but its week totals only 400 − 20.
+      day("2026-01-05", 400);
+      day("2026-01-06", -20);
+      // Sun Dec 28 belongs to the week before.
+      day("2025-12-28", 300);
+      expect(await records()).toMatchObject({
+        best_day: { day: "2026-01-05", words: 400 },
+        best_week: { start: "2025-12-29", words: 450 },
+      });
+    });
+
+    it("breaks a run on a day with net words of 0 or less, and ignores the daily goal", async () => {
+      await request("/api/goal", "PUT", { daily_goal: 1000 });
+      day("2025-12-20", 5);
+      day("2025-12-21", 5);
+      day("2025-12-22", 0);
+      day("2025-12-23", 5);
+      day("2025-12-24", 5);
+      day("2025-12-25", 5);
+      day("2025-12-26", -3);
+      day("2025-12-27", 5);
+      // A missing day breaks a run too.
+      day("2025-12-29", 5);
+      expect((await records()).longest_run).toEqual({ start: "2025-12-23", end: "2025-12-25", days: 3 });
+    });
+
+    it("gives null everywhere for a range with only negative days", async () => {
+      day("2026-01-08", -50);
+      day("2026-01-09", -10);
+      expect(await records()).toEqual({ best_day: null, best_week: null, longest_run: null });
+    });
+
+    it("counts only the selected range", async () => {
+      day("2025-11-01", 900);
+      day("2026-01-09", 10);
+      expect((await records()).best_day).toEqual({ day: "2026-01-09", words: 10 });
+      expect((await records("&range=90")).best_day).toEqual({ day: "2025-11-01", words: 900 });
+    });
+
+    it("never counts another novel's days", async () => {
+      db.raw.prepare("INSERT INTO projects (id, title, created_at, updated_at) VALUES ('other', 'Other', ?, ?)").run(ts, ts);
+      day("2026-01-07", 5000, "other");
+      day("2026-01-08", 5000, "other");
+      day("2026-01-09", 30);
+      expect(await records()).toEqual({
+        best_day: { day: "2026-01-09", words: 30 },
+        best_week: { start: "2026-01-05", words: 30 },
+        longest_run: { start: "2026-01-09", end: "2026-01-09", days: 1 },
+      });
+    });
+  });
 });

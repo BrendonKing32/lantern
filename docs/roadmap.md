@@ -115,6 +115,12 @@ their own module, and `ChapterEditor.tsx` went from 1,268 to 255 lines. Read alo
 grammar, accepting an AI draft while typing, and the save paths without browser tests (restore
 over unsaved writing, the unmount flush, a milestone during a pending save) gained them.
 
+**Writing analytics, part 2** shipped in #317, #320, #326 and #327
+([spec](design/writing-analytics.md)). **Analytics → Writing** now has a range (30 days, 90 days,
+a year or all time), **Where your words went** with net and revised words per chapter,
+**Sessions** with sittings, their usual length and words per hour, and **Records** with the best
+day, best week and longest run of writing days. It needed no migration and adds no tracking.
+
 ## Next
 
 Item 1 comes from gaps found while shipping Series. Each item has a spec.
@@ -135,20 +141,6 @@ The spec is [`consistency-fixes.md`](design/consistency-fixes.md). It has three 
 None of these steps edits `ChapterEditor.tsx`, so they can land before or after the editor split.
 Step 1 relies on the editor's passage lookup (`reveal`/`locate`), which the split's first step
 moves. If both are in progress, land the split's step 1 first.
-
-### 2. Writing analytics, part 2
-
-**Why:** **Analytics → Writing** always looks back 30 days, though Lantern already records every
-autosave with its chapter and time and keeps daily words from a novel's first day.
-
-The spec is [`writing-analytics.md`](design/writing-analytics.md). It has four steps:
-
-- Choose the range: 30 days, 90 days, a year or all time.
-- **Where your words went**: net and revised words per chapter.
-- **Sessions**: sittings, their usual length and words per hour.
-- **Records**: best day, best week and longest run of writing days.
-
-It needs no migration, adds no tracking and doesn't touch `ChapterEditor.tsx` or the save path.
 
 ## Not planned
 

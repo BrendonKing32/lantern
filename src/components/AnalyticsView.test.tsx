@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AnalyticsChapterActivity, AnalyticsSessions, ProjectAnalytics } from "../../shared/types";
+import type { AnalyticsChapterActivity, AnalyticsRecords, AnalyticsSessions, ProjectAnalytics } from "../../shared/types";
 import { api } from "../api";
 import { AnalyticsView } from "./AnalyticsView";
 import { activityLine, netWords } from "./ChapterActivity";
@@ -64,7 +64,8 @@ const noSessions: AnalyticsSessions = {
   count: 0, median_minutes: null, words_per_hour: null, mostly_revision: false,
   lengths: { under_15: 0, to_45: 0, to_90: 0, over_90: 0 }, longest: null,
 };
-const analytics = (rows: AnalyticsChapterActivity[], sessions = noSessions): ProjectAnalytics => ({
+const noRecords: AnalyticsRecords = { best_day: null, best_week: null, longest_run: null };
+const analytics = (rows: AnalyticsChapterActivity[], sessions = noSessions, records = noRecords): ProjectAnalytics => ({
   range: 30, since: "2026-02-12", bucket: "day", patterns_since: null,
   project_words: 0, target_words: null, target_date: null,
   period_words: 0, period_revised: 0, active_days: 0, average_per_active_day: 0,
@@ -74,6 +75,7 @@ const analytics = (rows: AnalyticsChapterActivity[], sessions = noSessions): Pro
   hours: Array.from({ length: 24 }, (_, period) => ({ period, words: 0, revised: 0, saves: 0 })),
   chapter_activity: rows,
   sessions,
+  records,
 });
 
 describe("Analytics → Writing", () => {
@@ -99,8 +101,8 @@ describe("Analytics → Writing", () => {
   const panel = () => elements(tree).find((element) => element.type === "section" && element.props["aria-labelledby"] === "analytics-went");
   const rows = () => elements(panel()).filter((element) => element.type === "li");
   const buttons = () => elements(panel()).filter((element) => element.type === "button");
-  const load = async (rows: AnalyticsChapterActivity[], sessions?: AnalyticsSessions) => {
-    vi.mocked(api.projectAnalytics).mockResolvedValue(analytics(rows, sessions));
+  const load = async (rows: AnalyticsChapterActivity[], sessions?: AnalyticsSessions, records?: AnalyticsRecords) => {
+    vi.mocked(api.projectAnalytics).mockResolvedValue(analytics(rows, sessions, records));
     await settle();
   };
 
@@ -182,6 +184,27 @@ describe("Analytics → Writing", () => {
     expect(panel).toContain("2 sessions · usually 1 h 30 min");
     expect(panel).not.toContain("words/hour");
     expect(panel).toContain("Mostly revision in this range");
+  });
+
+  const recordsRow = () => elements(tree).find((element) => element.type === "section" && element.props["aria-label"] === "Records");
+
+  it("shows records, and hides a card with no data", async () => {
+    const year = new Date().getFullYear();
+    const day = (d: number) => new Date(year, 2, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    await load([], undefined, {
+      best_day: { day: `${year}-03-09`, words: 1880 },
+      best_week: null,
+      longest_run: { start: `${year}-03-04`, end: `${year}-03-10`, days: 7 },
+    });
+    const row = text(recordsRow());
+    expect(row).toContain(`Best day${(1880).toLocaleString()}net words on ${day(9)}`);
+    expect(row).not.toContain("Best week");
+    expect(row).toContain(`Longest run7days in a row writing this novel, ${day(4)} – ${day(10)}`);
+  });
+
+  it("leaves out the records row when there are none", async () => {
+    await load([]);
+    expect(recordsRow()).toBeUndefined();
   });
 });
 

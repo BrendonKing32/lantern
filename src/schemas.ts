@@ -573,6 +573,11 @@ export const projectAnalytics: Check<ProjectAnalytics> = object({
     lengths: object({ under_15: number, to_45: number, to_90: number, over_90: number }),
     longest: nullable(object({ started_at: string, minutes: number, words: number })),
   }),
+  records: object({
+    best_day: nullable(object({ day: string, words: number })),
+    best_week: nullable(object({ start: string, words: number })),
+    longest_run: nullable(object({ start: string, end: string, days: number })),
+  }),
 });
 
 export const revisionPass: Check<RevisionPass> = object({

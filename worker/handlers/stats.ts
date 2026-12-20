@@ -197,6 +197,42 @@ function chapterActivity(rows: ActivityRow[]): ProjectAnalytics["chapter_activit
   }];
 }
 
+/**
+ * **Best day**, **Best week** (Monday-start) and **Longest run** of days with positive net words,
+ * from the range's day rows (ascending, one per day). A week that began before the range counts
+ * only its days in the range. Ties go to the earliest. Each is null without a positive total.
+ */
+function writingRecords(rows: { day: string; words: number }[]): ProjectAnalytics["records"] {
+  let bestDay: ProjectAnalytics["records"]["best_day"] = null;
+  const weeks = new Map<string, number>();
+  let longestRun: ProjectAnalytics["records"]["longest_run"] = null;
+  let runStart = "";
+  let runEnd = "";
+  let runDays = 0;
+  for (const { day, words } of rows) {
+    if (words > 0 && (!bestDay || words > bestDay.words)) bestDay = { day, words };
+    const week = mondayOf(day);
+    weeks.set(week, (weeks.get(week) ?? 0) + words);
+    if (words <= 0) {
+      runDays = 0;
+      continue;
+    }
+    if (runDays > 0 && shiftDay(runEnd, 1) === day) {
+      runDays += 1;
+    } else {
+      runStart = day;
+      runDays = 1;
+    }
+    runEnd = day;
+    if (!longestRun || runDays > longestRun.days) longestRun = { start: runStart, end: runEnd, days: runDays };
+  }
+  let bestWeek: ProjectAnalytics["records"]["best_week"] = null;
+  for (const [start, words] of weeks) {
+    if (words > 0 && (!bestWeek || words > bestWeek.words)) bestWeek = { start, words };
+  }
+  return { best_day: bestDay, best_week: bestWeek, longest_run: longestRun };
+}
+
 export const getProjectAnalytics: Handler = async (req, env, p) => {
   await requireProject(env, p.id);
   const params = new URL(req.url).searchParams;
@@ -345,6 +381,7 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
     hours,
     chapter_activity: chapterActivity(activityRows),
     sessions: writingSessions(sessionRows),
+    records: writingRecords(daily),
   };
   return json(analytics);
 };

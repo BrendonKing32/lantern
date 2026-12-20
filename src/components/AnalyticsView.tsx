@@ -4,6 +4,7 @@ import { ANALYTICS_RANGES, type AnalyticsRange, type Milestone, type ProjectAnal
 import { STATUS_NAMES, countOf } from "../bookStructure";
 import { BookStructure } from "./BookStructure";
 import { ChapterActivity } from "./ChapterActivity";
+import { WritingRecords } from "./WritingRecords";
 import { WritingSessions } from "./WritingSessions";
 
 interface Props {
@@ -223,6 +224,8 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
           <span>average net words per active day</span>
         </div>
       </div>
+
+      <WritingRecords records={analytics.records} />
 
       <div className="analytics-panel analytics-wide">
         <h3>Daily activity</h3>

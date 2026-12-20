@@ -47,6 +47,14 @@
 }
 .analytics-card strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 .analytics-card span { color: var(--text-soft); font-size: 0.82rem; }
+.analytics-records {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.analytics-records .analytics-card { padding: 0.75rem 1rem; }
+.analytics-records .analytics-card strong { font-size: 1.1rem; }
+.analytics-card .analytics-record-name { color: var(--wick); font-weight: 600; }
 .analytics-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -192,6 +200,7 @@
   .analytics { width: calc(100% - 1rem); }
   .analytics-head { align-items: flex-start; }
   .analytics-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analytics-records { grid-template-columns: 1fr; }
   .analytics-grid { grid-template-columns: 1fr; }
   .analytics-chapters li { align-items: flex-start; flex-direction: column; }
   .analytics-went .analytics-chapters li { grid-template-columns: 1fr; }

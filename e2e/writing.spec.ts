@@ -12,15 +12,19 @@ async function chooseView(page: Page, label: string) {
 }
 
 test("uses Analytics to plan writing and review changes in the book", async ({ page, request }) => {
-  const chapter = await newChapter(request, "Mara left.\n\n***\n\nTime passed slowly.");
+  // Saves name the local day, as the app's own saves do, so Best day is today in any timezone.
+  const now = new Date();
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const chapter = await newChapter(request);
   const { projectId, chapterId } = chapter;
+  expect((await request.put(`${API}/api/chapters/${chapterId}`, { data: { content: "Mara left.\n\n***\n\nTime passed slowly.", baseVersion: 0, day } })).ok()).toBe(true);
   const project = `${API}/api/projects/${projectId}`;
   const next = await request.post(`${project}/chapters`, { data: { title: "The return" } });
   expect(next.ok()).toBe(true);
   const { id: nextId } = await next.json();
-  expect((await request.put(`${API}/api/chapters/${nextId}`, { data: { content: "Mara returned.", baseVersion: 0 } })).ok()).toBe(true);
+  expect((await request.put(`${API}/api/chapters/${nextId}`, { data: { content: "Mara returned.", baseVersion: 0, day } })).ok()).toBe(true);
   expect((await request.post(`${project}/milestones`, { data: { name: "First draft" } })).ok()).toBe(true);
-  expect((await request.put(`${API}/api/chapters/${chapterId}`, { data: { content: "Mara departed.\n\n***\n\nTime passed slowly.", baseVersion: 1 } })).ok()).toBe(true);
+  expect((await request.put(`${API}/api/chapters/${chapterId}`, { data: { content: "Mara departed.\n\n***\n\nTime passed slowly.", baseVersion: 1, day } })).ok()).toBe(true);
   for (const id of [chapterId, nextId]) {
     const created = await request.post(`${project}/scenes`, { data: { chapterId: id } });
     expect(created.ok()).toBe(true);
@@ -36,6 +40,10 @@ test("uses Analytics to plan writing and review changes in the book", async ({ p
   await openChapter(page, chapter);
   await chooseView(page, "Analytics");
   await expect(page.getByText("per week to meet the deadline.", { exact: false })).toBeVisible();
+  // 5 words, then 2, then "left" became "departed": 7 net words today.
+  const records = page.getByRole("region", { name: "Records" });
+  await expect(records.locator(".analytics-card").filter({ hasText: "Best day" })).toContainText("7net words on");
+  await expect(records.locator(".analytics-card").filter({ hasText: "Longest run" })).toContainText("1day writing this novel");
   const range = page.getByRole("radiogroup", { name: "Range" });
   await expect(range.getByRole("radio", { name: "30 days" })).toHaveAttribute("aria-checked", "true");
   await range.getByRole("radio", { name: "90 days" }).click();

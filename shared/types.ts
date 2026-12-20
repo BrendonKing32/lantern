@@ -704,6 +704,15 @@ export interface AnalyticsChapterActivity {
   last_at: string;
 }
 
+/** Bests in the range, from net words per day in this novel. Each is null without positive net words. */
+export interface AnalyticsRecords {
+  best_day: { day: string; words: number } | null;
+  /** `start` is the week's Monday. */
+  best_week: { start: string; words: number } | null;
+  /** The most days in a row with positive net words; ignores the daily goal. */
+  longest_run: { start: string; end: string; days: number } | null;
+}
+
 /** How far back **Analytics → Writing** looks: a number of days, or the novel's first day. */
 export type AnalyticsRange = 30 | 90 | 365 | "all";
 export const ANALYTICS_RANGES: readonly AnalyticsRange[] = [30, 90, 365, "all"];
@@ -737,6 +746,7 @@ export interface ProjectAnalytics {
   chapter_activity: AnalyticsChapterActivity[];
   /** Saves grouped into sittings: a pause of more than 30 minutes starts a new one. */
   sessions: AnalyticsSessions;
+  records: AnalyticsRecords;
 }
 
 export type RevisionPassItem =
