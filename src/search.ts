@@ -1,5 +1,5 @@
 import type { ChapterMeta } from "../shared/types";
-import { matchQuote } from "../shared/searchQuote";
+import { matchQuoteAt, occurrenceAt } from "../shared/searchQuote";
 
 export interface SearchMatch {
   chapterId: string;
@@ -9,6 +9,8 @@ export interface SearchMatch {
   text: string;
   /** The match and the words around it on its line, exactly as written, for the editor to select. */
   quote: string;
+  /** Which copy of `quote` in the chapter this is, from 0, when the same stretch repeats. */
+  occurrence: number;
   index: number;
 }
 
@@ -54,7 +56,7 @@ export function findBookMatches(
         chapterTitle: chapter.title,
         excerpt: `${left ? "…" : ""}${content.slice(left, right).replace(/\s+/g, " ")}${right < content.length ? "…" : ""}`,
         text: content.slice(index, end),
-        quote: quoteAt(content, index, end),
+        ...quoteAt(content, index, end),
         index,
       });
     }
@@ -63,10 +65,14 @@ export function findBookMatches(
   return matches;
 }
 
-/** The exact stretch around content[index, end) on its own line, as series search sends it. */
-function quoteAt(content: string, index: number, end: number): string {
+/**
+ * The exact stretch around content[index, end) on its own line, as series search sends it, and
+ * which copy of that stretch in the chapter it is.
+ */
+function quoteAt(content: string, index: number, end: number): { quote: string; occurrence: number } {
   const lineStart = content.lastIndexOf("\n", index - 1) + 1;
   const next = content.indexOf("\n", end);
   const lineEnd = next === -1 ? content.length : next;
-  return matchQuote(content.slice(lineStart, lineEnd), index - lineStart, end - index);
+  const { quote, start } = matchQuoteAt(content.slice(lineStart, lineEnd), index - lineStart, end - index);
+  return { quote, occurrence: occurrenceAt(content, quote, lineStart + start) };
 }

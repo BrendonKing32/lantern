@@ -1,15 +1,22 @@
 import { EditorView } from "@codemirror/view";
 import { EditorSelection } from "@codemirror/state";
 import { splitScenes } from "../shared/scenes";
+import { nthIndexOf } from "../shared/searchQuote";
 import type { EditorPlace } from "./components/editorControls";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Where a quote sits in the text: exactly, ignoring spacing and case, or by its opening words. */
-export function locate(doc: string, quote: string): [number, number] | null {
+/**
+ * Where a quote sits in the text: exactly, ignoring spacing and case, or by its opening words.
+ * `occurrence` picks which exact copy, counted from 0, for a quote that appears more than once;
+ * if there are fewer copies, the first. The looser tries only run once the text has changed,
+ * when a count made from the old text can't be trusted, so they take the first hit.
+ */
+export function locate(doc: string, quote: string, occurrence = 0): [number, number] | null {
   const q = quote.trim();
   if (!q) return null;
-  const exact = doc.indexOf(q);
+  const nth = occurrence > 0 ? nthIndexOf(doc, q, occurrence) : -1;
+  const exact = nth >= 0 ? nth : doc.indexOf(q);
   if (exact >= 0) return [exact, exact + q.length];
   const words = q.split(/\s+/).map(escapeRe);
   const loose = new RegExp(words.join("\\s+"), "i").exec(doc);
@@ -20,8 +27,8 @@ export function locate(doc: string, quote: string): [number, number] | null {
 }
 
 /** Select and scroll to a quoted passage. False if it isn't in the chapter. */
-export function revealQuote(v: EditorView | null, quote: string, readOnly: boolean): boolean {
-  const at = v && locate(v.state.doc.toString(), quote);
+export function revealQuote(v: EditorView | null, quote: string, readOnly: boolean, occurrence = 0): boolean {
+  const at = v && locate(v.state.doc.toString(), quote, occurrence);
   if (!v || !at) return false;
   v.dispatch({
     selection: EditorSelection.range(at[0], at[1]),

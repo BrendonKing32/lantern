@@ -64,7 +64,7 @@ const textOf = (node: any): string =>
 
 describe("SearchPanel", () => {
   let tree: any;
-  let onOpen: ReturnType<typeof vi.fn<(chapterId: string, quote: string) => void>>;
+  let onOpen: ReturnType<typeof vi.fn<(chapterId: string, quote: string, occurrence: number) => void>>;
   let onReplaced: ReturnType<typeof vi.fn<(chapterId: string, result: SaveResult, content: string) => void>>;
   const render = () => {
     hooks.index = 0;
@@ -102,7 +102,15 @@ describe("SearchPanel", () => {
     await searchFor("lamp");
     expect(results()).toHaveLength(3);
     results()[1].props.onClick();
-    expect(onOpen).toHaveBeenCalledWith("one", "She lit a second lamp on the stairs.");
+    expect(onOpen).toHaveBeenCalledWith("one", "She lit a second lamp on the stairs.", 0);
+  });
+
+  it("opens the second of three identical lines with its copy number", async () => {
+    store.saved.set("one", { content: '"No."\nShe turned away.\n"No."\nHe followed.\n"No."', version: 1 });
+    await searchFor("No.");
+    expect(results()).toHaveLength(3);
+    results()[1].props.onClick();
+    expect(onOpen).toHaveBeenCalledWith("one", '"No."', 1);
   });
 
   it("clears the results after Replace all succeeds", async () => {

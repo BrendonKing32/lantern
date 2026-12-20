@@ -143,7 +143,7 @@ export function ChapterEditor({
       text: session.text,
       saveForMilestone: session.saveForMilestone,
       restore: (content) => session.restore(content),
-      reveal: (quote) => revealQuote(view.current, quote, readOnlyRef.current),
+      reveal: (quote, occurrence) => revealQuote(view.current, quote, readOnlyRef.current, occurrence),
       revealScene: (index) => revealSceneAt(view.current, index, readOnlyRef.current),
       place: () => {
         const sel = view.current?.state.selection.main;

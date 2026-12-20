@@ -504,14 +504,15 @@ export function ProjectView({ projectId, chapterId, open, find }: Props) {
   const requestNotes = useNotesRequest(view, chapterId, selected?.id, () => setNotesOpen(true));
   useEffect(() => setScenePeek(null), [selected?.id]);
 
-  // Open a chapter and select a passage in it, waiting for the editor to load.
-  const openQuote = (chapterId: string, quote: string): Promise<boolean> => {
+  // Open a chapter and select a passage in it, waiting for the editor to load. `occurrence`
+  // picks which copy of a passage that appears more than once, as Search counted it.
+  const openQuote = (chapterId: string, quote: string, occurrence?: number): Promise<boolean> => {
     if (selected?.id !== chapterId) navigate(projectId, chapterId);
     return new Promise((resolve) => {
       const started = Date.now();
       const attempt = () => {
         const ready = editorControls.current;
-        if (ready && ready.reveal(quote)) return resolve(true);
+        if (ready && ready.reveal(quote, occurrence)) return resolve(true);
         if (Date.now() - started > 4000) return resolve(false);
         window.setTimeout(attempt, 120);
       };
@@ -1526,9 +1527,9 @@ export function ProjectView({ projectId, chapterId, open, find }: Props) {
             chapters={chapters}
             currentChapter={searchText}
             onReplaced={onSearchReplaced}
-            onOpen={(id, quote) => {
+            onOpen={(id, quote, occurrence) => {
               setView("write");
-              void openQuote(id, quote);
+              void openQuote(id, quote, occurrence);
             }}
           />
         ) : selected && (

@@ -417,7 +417,7 @@ app and private API protected.
 - **Search:** the **Search** view finds literal words or phrases across the whole book, including
   drafts saved on this device. Choose whether to match case, then open a result: the chapter
   editor selects that match and the words around it, even when the word appears many times in the
-  chapter. Search shows up to 500 matches at a time. **Replace across the book** previews chapter
+  chapter or the same line is repeated. Search shows up to 500 matches at a time. **Replace across the book** previews chapter
   counts first, includes this device's unsaved drafts, checks for version conflicts, and saves a
   restorable copy of each changed chapter in History before replacing. After **Replace all**, the
   results are cleared; search again to see the changed text. To search every

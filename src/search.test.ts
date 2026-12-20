@@ -91,6 +91,30 @@ describe("the stretch a result selects", () => {
     ]);
   });
 
+  it("numbers the copies of a stretch that repeats in the chapter", () => {
+    const content = '"No."\nShe turned away.\n"No."\nHe followed.\n"No."\nThe door shut.';
+    const found = one(content, "No.");
+    expect(found.map((m) => m.quote)).toEqual(['"No."', '"No."', '"No."']);
+    expect(found.map((m) => m.occurrence)).toEqual([0, 1, 2]);
+  });
+
+  it("gives different stretches copy 0, even when the word repeats", () => {
+    const content = [
+      "The lamp on the hall table had gone out long before anyone thought to look for matches.",
+      "She carried a second lamp up the stairs, counting the steps under her breath as she climbed.",
+      "By dawn the brass lamp in the attic window was the only light left anywhere on the street.",
+    ].join("\n");
+    expect(one(content, "lamp").map((m) => m.occurrence)).toEqual([0, 0, 0]);
+  });
+
+  it("counts copies of a stretch that a longer line contains", () => {
+    // The short line's whole stretch also appears inside the long line before it.
+    const content = 'He said "No." and left.\n"No."';
+    const [, second] = one(content, "No.");
+    expect(second.quote).toBe('"No."');
+    expect(second.occurrence).toBe(1);
+  });
+
   it("gives the same quote series search gives for the same line", () => {
     // From worker/seriesViews.test.ts: the first match in "Chapter f1" quotes "The lamp was lit.".
     const line = "The lamp was lit.";
