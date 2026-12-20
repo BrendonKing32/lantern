@@ -2,17 +2,19 @@
  * The lock screen's state on this device. The Worker enforces the lock (see
  * worker/handlers/lock.ts); this keeps what the app needs to cover itself at
  * once, in every tab and offline: whether a passcode is set, the auto-lock
- * time, whether this device is locked, and when it was last used.
+ * time, whether the passcode is a number PIN, whether this device is locked, and when it
+ * was last used.
  */
 import type { LockStatus } from "../shared/types";
 import { isIdleChoice } from "../shared/lock";
 
-export { IDLE_CHOICES, MIN_PASSCODE } from "../shared/lock";
+export { IDLE_CHOICES, isPin, MIN_PASSCODE } from "../shared/lock";
 
 const ENABLED_KEY = "lantern:lock:enabled";
 const LOCKED_KEY = "lantern:lock:locked";
 const IDLE_KEY = "lantern:lock:idle";
 const ACTIVE_KEY = "lantern:lock:active";
+const PIN_KEY = "lantern:lock:pin";
 
 function read(key: string): string | null {
   try {
@@ -41,6 +43,11 @@ export function isLocked(): boolean {
   return read(LOCKED_KEY) === "1" && lockEnabled();
 }
 
+/** Whether the passcode is a number PIN, so the lock screen shows a keypad, offline too. */
+export function pinLock(): boolean {
+  return read(PIN_KEY) === "1" && lockEnabled();
+}
+
 /** Minutes without use before Lantern locks itself; 0 is never. */
 export function idleMinutes(): number {
   const n = Number(read(IDLE_KEY));
@@ -54,6 +61,7 @@ export function idleMinutes(): number {
 export function applyStatus(s: LockStatus): void {
   write(ENABLED_KEY, s.enabled ? "1" : null);
   write(IDLE_KEY, s.enabled ? String(s.idle_minutes) : null);
+  write(PIN_KEY, s.enabled && s.pin ? "1" : null);
   if (!s.enabled) write(LOCKED_KEY, null);
   else if (!s.unlocked) write(LOCKED_KEY, "1");
   notify();

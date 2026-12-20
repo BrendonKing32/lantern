@@ -290,7 +290,10 @@ app and private API protected.
   five wrong tries, each try waits longer, up to an hour. **Lock settings** (on the shelf, or under
   **More**) changes or removes the passcode (your other devices stay unlocked; the new passcode is
   the one they'll ask for next time) and can lock
-  Lantern by itself after 5, 15, 30 or 60 minutes without use. Forgot it? Clear it from your
+  Lantern by itself after 5, 15, 30 or 60 minutes without use. Under **Unlock with**, choose
+  **A number PIN** (at least 4 digits) and the lock screen shows a keypad instead, quicker on a
+  phone; a keyboard's number keys and Enter work too. Switching between a passcode and a PIN
+  needs a new one. Forgot it? Clear it from your
   Cloudflare account, then reload: in your Lantern folder run
   `npx wrangler d1 execute lantern-db --remote --command "DELETE FROM lock_settings"`, or run
   `DELETE FROM lock_settings` in the **lantern-db** console under **D1** in the Cloudflare dashboard.

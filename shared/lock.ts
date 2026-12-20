@@ -7,3 +7,6 @@ export const IDLE_CHOICES = [0, 5, 15, 30, 60] as const;
 
 export const isIdleChoice = (n: unknown): n is number =>
   typeof n === "number" && (IDLE_CHOICES as readonly number[]).includes(n);
+
+/** A number PIN: digits only, typed on the lock screen's keypad. */
+export const isPin = (s: string): boolean => /^[0-9]+$/.test(s);

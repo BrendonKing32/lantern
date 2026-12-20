@@ -377,6 +377,7 @@ export const lockStatus: Check<LockStatus> = object({
   enabled: boolean,
   unlocked: boolean,
   idle_minutes: number,
+  pin: boolean,
   retry_after: nullable(number),
 });
 export const submissionsDue: Check<SubmissionsDue> = object({ project_id: string, overdue: number, to_send: number });

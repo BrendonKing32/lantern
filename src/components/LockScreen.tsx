@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { LockStatus } from "../../shared/types";
 import { api, ApiError, describeError } from "../api";
 import {
@@ -9,6 +9,7 @@ import {
   idleExpired,
   idleMinutes,
   isLocked,
+  isPin,
   isLockShortcut,
   lockedByServer,
   lockEnabled,
@@ -16,11 +17,13 @@ import {
   lockState,
   markActive,
   MIN_PASSCODE,
+  pinLock,
   requestLock,
   unlockedHere,
   unlockWith,
 } from "../lock";
 import { syncDrafts } from "../sync";
+import { MAX_PASSCODE } from "../../shared/lock";
 import { LanternMark } from "./LanternMark";
 
 const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart", "mousemove"] as const;
@@ -168,10 +171,14 @@ function useOnline(): boolean {
   return online;
 }
 
+const KEYPAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
+
 /** The cover itself, a modal dialog over an app that's been unloaded. */
 export function LockScreen() {
   const ref = useRef<HTMLDialogElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const online = useOnline();
+  const pin = pinLock();
   const [passcode, setPasscodeText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -207,9 +214,32 @@ export function LockScreen() {
       void syncDrafts();
     } catch (err) {
       setPasscodeText("");
-      setError(describeError(err));
+      const wrongPin = pin && err instanceof ApiError && err.data?.code === "wrong_passcode";
+      setError(wrongPin ? "That PIN isn't right. Try again." : describeError(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const press = (digit: string) => {
+    setError(null);
+    setPasscodeText((p) => (p.length < MAX_PASSCODE ? p + digit : p));
+  };
+  const erase = () => setPasscodeText((p) => p.slice(0, -1));
+
+  // With a keypad button focused, number keys and Backspace still type the PIN, and Enter unlocks
+  // rather than pressing that button again.
+  const onPinKey = (e: ReactKeyboardEvent<HTMLFormElement>) => {
+    if (e.target === inputRef.current || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.requestSubmit();
+    } else if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      press(e.key);
+    } else if (e.key === "Backspace") {
+      e.preventDefault();
+      erase();
     }
   };
 
@@ -233,21 +263,58 @@ export function LockScreen() {
             Unlocking needs a connection. Reconnect to unlock.
           </p>
         )}
-        <form className="lock-form" onSubmit={(e) => void submit(e)}>
-          <label className="visually-hidden" htmlFor="lock-passcode">Passcode</label>
-          <input
-            id="lock-passcode"
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            placeholder="Passcode"
-            value={passcode}
-            onChange={(e) => setPasscodeText(e.target.value)}
-          />
-          <button type="submit" className="btn btn-lamp" disabled={busy || !passcode || !online}>
-            {busy ? "Checking…" : "Unlock"}
-          </button>
-        </form>
+        {pin ? (
+          <form className="lock-form lock-form-pin" onSubmit={(e) => void submit(e)} onKeyDown={onPinKey}>
+            <label className="visually-hidden" htmlFor="lock-passcode">PIN</label>
+            <input
+              ref={inputRef}
+              id="lock-passcode"
+              type="password"
+              // The keypad below types the PIN, so a phone keeps its own keyboard out of the way.
+              inputMode="none"
+              autoComplete="off"
+              autoFocus
+              placeholder="PIN"
+              value={passcode}
+              onChange={(e) => {
+                setError(null);
+                setPasscodeText(e.target.value.replace(/[^0-9]/g, "").slice(0, MAX_PASSCODE));
+              }}
+            />
+            <div className="lock-keypad">
+              {KEYPAD.map((d) => (
+                <button key={d} type="button" className="lock-key" disabled={busy} onClick={() => press(d)}>
+                  {d}
+                </button>
+              ))}
+              <button type="button" className="lock-key lock-key-word" aria-label="Delete" disabled={busy || !passcode} onClick={erase}>
+                ⌫
+              </button>
+              <button type="button" className="lock-key" disabled={busy} onClick={() => press("0")}>
+                0
+              </button>
+              <button type="submit" className="lock-key lock-key-word lock-key-go" disabled={busy || !passcode || !online}>
+                {busy ? "…" : "Unlock"}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form className="lock-form" onSubmit={(e) => void submit(e)}>
+            <label className="visually-hidden" htmlFor="lock-passcode">Passcode</label>
+            <input
+              id="lock-passcode"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              placeholder="Passcode"
+              value={passcode}
+              onChange={(e) => setPasscodeText(e.target.value)}
+            />
+            <button type="submit" className="btn btn-lamp" disabled={busy || !passcode || !online}>
+              {busy ? "Checking…" : "Unlock"}
+            </button>
+          </form>
+        )}
         {error && <p className="lock-error" role="alert">{error}</p>}
         {forgot ? (
           <div className="lock-forgot">
@@ -264,7 +331,7 @@ export function LockScreen() {
         ) : (
           <div className="lock-links">
             <button type="button" className="btn btn-quiet" onClick={() => setForgot(true)}>
-              Forgot your passcode?
+              {pin ? "Forgot your PIN?" : "Forgot your passcode?"}
             </button>
           </div>
         )}
@@ -285,6 +352,7 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [idle, setIdle] = useState(() => idleMinutes());
+  const [pin, setPin] = useState(() => pinLock());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -298,6 +366,7 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
         applyStatus(s);
         setStatus(s);
         setIdle(s.idle_minutes);
+        if (s.enabled) setPin(s.pin);
       },
       (e) => live && setError(settingsError(e)),
     );
@@ -307,12 +376,16 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
   }, []);
 
   const existing = !!status?.enabled;
-  const changing = !existing || next !== "" || again !== "";
+  const switching = existing && pin !== status?.pin;
+  const changing = !existing || switching || next !== "" || again !== "";
+  const noun = pin ? "PIN" : "passcode";
+  const Noun = pin ? "PIN" : "Passcode";
+  const currentNoun = status?.pin ? "PIN" : "passcode";
 
   const failed = (e: unknown) => {
     if (e instanceof ApiError && e.data?.code === "wrong_passcode") {
       setCurrent("");
-      setError("The current passcode isn't right. Try again.");
+      setError(`The current ${currentNoun} isn't right. Try again.`);
     } else {
       setError(settingsError(e));
     }
@@ -322,14 +395,18 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
     if (!status) return;
     setError(null);
     if (changing) {
-      if (next.length < MIN_PASSCODE) return setError(`Use at least ${MIN_PASSCODE} characters for the passcode.`);
-      if (next !== again) return setError("The two passcodes don't match. Type the new one twice.");
+      if (switching && !next) return setError(pin ? "Type a new PIN to switch to a number PIN." : "Type a new passcode to switch from a number PIN.");
+      if (pin && next && !isPin(next)) return setError("A PIN uses only the numbers 0 to 9.");
+      if (next.length < MIN_PASSCODE) {
+        return setError(pin ? `Use at least ${MIN_PASSCODE} digits for the PIN.` : `Use at least ${MIN_PASSCODE} characters for the passcode.`);
+      }
+      if (next !== again) return setError(`The two ${noun}s don't match. Type the new one twice.`);
     }
     setBusy(true);
     try {
       applyStatus(await api.setLock({
         idle_minutes: idle,
-        ...(changing ? { passcode: next } : {}),
+        ...(changing ? { passcode: next, pin } : {}),
         ...(existing && changing ? { current } : {}),
       }));
       onClose();
@@ -368,7 +445,7 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
         <p className="export-note">
           Locking covers Lantern on this device, and Lantern refuses to open your writing there until you type the
           passcode. You stay signed in to Cloudflare Access. The passcode is the same on every device, and unlocking
-          needs a connection.
+          needs a connection. A number PIN unlocks with a keypad, quicker on a phone.
         </p>
 
         {!status && !error && <p className="export-note" role="status">Checking the lock…</p>}
@@ -376,23 +453,44 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
           <>
             {existing && (
               <label className="export-author">
-                Current passcode (to change or remove it)
-                <input type="password" autoComplete="current-password" autoFocus value={current} onChange={(e) => setCurrent(e.target.value)} />
+                Current {currentNoun} (to change or remove it)
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  inputMode={status.pin ? "numeric" : undefined}
+                  autoFocus
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                />
               </label>
             )}
             <label className="export-author">
-              {existing ? "New passcode (leave blank to keep it)" : "Passcode"}
+              Unlock with
+              <select value={pin ? "pin" : "passcode"} onChange={(e) => setPin(e.target.value === "pin")}>
+                <option value="passcode">A passcode</option>
+                <option value="pin">A number PIN</option>
+              </select>
+            </label>
+            <label className="export-author">
+              {existing && !switching ? `New ${noun} (leave blank to keep it)` : existing ? `New ${noun}` : Noun}
               <input
                 type="password"
                 autoComplete="new-password"
+                inputMode={pin ? "numeric" : undefined}
                 autoFocus={!existing}
                 value={next}
                 onChange={(e) => setNext(e.target.value)}
               />
             </label>
             <label className="export-author">
-              {existing ? "New passcode again" : "Passcode again"}
-              <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+              {existing ? `New ${noun} again` : `${Noun} again`}
+              <input
+                type="password"
+                autoComplete="new-password"
+                inputMode={pin ? "numeric" : undefined}
+                value={again}
+                onChange={(e) => setAgain(e.target.value)}
+              />
             </label>
             <label className="export-author">
               Lock when Lantern isn't used for
@@ -412,7 +510,7 @@ export function LockSettingsDialog({ notice, onClose }: { notice?: string; onClo
         <div className="export-actions">
           {existing && (
             <button type="button" className="btn btn-quiet lock-remove" disabled={busy} onClick={() => void remove()}>
-              Remove passcode
+              Remove {currentNoun}
             </button>
           )}
           <button type="button" className="btn btn-quiet" onClick={onClose}>

@@ -4,7 +4,7 @@
 // Locking ends the session; deleting the cookie only leaves the device locked.
 // A forgotten passcode is cleared from the Cloudflare account (see README).
 import type { LockStatus } from "../../shared/types";
-import { isIdleChoice, MAX_PASSCODE, MIN_PASSCODE } from "../../shared/lock";
+import { isIdleChoice, isPin, MAX_PASSCODE, MIN_PASSCODE } from "../../shared/lock";
 import type { Env } from "../env";
 import { body, HttpError, json, now as isoNow } from "../http";
 
@@ -30,11 +30,12 @@ interface Settings {
   hash: string;
   iterations: number;
   idle_minutes: number;
+  pin: number;
   retry_at: number;
 }
 
 const settings = (env: Env) =>
-  env.DB.prepare("SELECT salt, hash, iterations, idle_minutes, retry_at FROM lock_settings WHERE id = 1").first<Settings>();
+  env.DB.prepare("SELECT salt, hash, iterations, idle_minutes, pin, retry_at FROM lock_settings WHERE id = 1").first<Settings>();
 
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -114,6 +115,7 @@ async function status(req: Request, env: Env): Promise<LockStatus> {
     enabled: !!s,
     unlocked: !s || !!(await liveSession(req, env, s, at)),
     idle_minutes: s?.idle_minutes ?? 0,
+    pin: !!s?.pin,
     retry_after: retryAfter(s, at),
   };
 }
@@ -181,7 +183,8 @@ export async function unlockLock(req: Request, env: Env): Promise<Response> {
     env.DB.prepare("DELETE FROM lock_sessions WHERE last_seen < ?").bind(at - SESSION_MAX_IDLE_MS),
     session.insert,
   ]);
-  const res = json({ enabled: true, unlocked: true, idle_minutes: (await settings(env))?.idle_minutes ?? 0, retry_after: null } satisfies LockStatus);
+  const s = await settings(env);
+  const res = json({ enabled: true, unlocked: true, idle_minutes: s?.idle_minutes ?? 0, pin: !!s?.pin, retry_after: null } satisfies LockStatus);
   return withCookie(res, cookie(req, session.token, SESSION_COOKIE_AGE));
 }
 
@@ -190,7 +193,9 @@ export async function lockNow(req: Request, env: Env): Promise<Response> {
   const token = readCookie(req);
   if (token) await env.DB.prepare("DELETE FROM lock_sessions WHERE token_hash = ?").bind(await sha256(token)).run();
   const s = await settings(env);
-  const res = json({ enabled: !!s, unlocked: !s, idle_minutes: s?.idle_minutes ?? 0, retry_after: retryAfter(s, Date.now()) } satisfies LockStatus);
+  const res = json({
+    enabled: !!s, unlocked: !s, idle_minutes: s?.idle_minutes ?? 0, pin: !!s?.pin, retry_after: retryAfter(s, Date.now()),
+  } satisfies LockStatus);
   return withCookie(res, cookie(req, "", 0));
 }
 
@@ -201,44 +206,53 @@ export async function lockActive(): Promise<Response> {
 
 // PUT /api/lock — set or change the passcode, or the auto-lock time.
 export async function setLock(req: Request, env: Env): Promise<Response> {
-  const input = await body<{ current?: unknown; passcode?: unknown; idle_minutes?: unknown }>(req, BODY_LIMIT);
+  const input = await body<{ current?: unknown; passcode?: unknown; pin?: unknown; idle_minutes?: unknown }>(req, BODY_LIMIT);
   if (input.idle_minutes !== undefined && !isIdleChoice(input.idle_minutes)) {
     throw new HttpError(400, "Choose one of the auto-lock times in Lock settings.");
+  }
+  if (input.pin !== undefined && typeof input.pin !== "boolean") {
+    throw new HttpError(400, "Choose a number PIN or a passcode in Lock settings.");
   }
   const existing = await settings(env);
   const idle = (input.idle_minutes as number | undefined) ?? existing?.idle_minutes ?? 0;
 
   if (input.passcode === undefined) {
     if (!existing) throw new HttpError(400, "Set a passcode first.");
+    if (input.pin !== undefined && input.pin !== !!existing.pin) {
+      throw new HttpError(400, input.pin ? "Type a new PIN to switch to a number PIN." : "Type a new passcode to switch from a number PIN.");
+    }
     await env.DB.prepare("UPDATE lock_settings SET idle_minutes = ?, updated_at = ? WHERE id = 1").bind(idle, isoNow()).run();
     return json(await status(req, env));
   }
 
+  // Left out, a new passcode keeps the type the old one had.
+  const pin = input.pin === undefined ? !!existing?.pin : input.pin === true;
   if (typeof input.passcode !== "string" || input.passcode.length < MIN_PASSCODE || input.passcode.length > MAX_PASSCODE) {
-    throw new HttpError(400, `Use at least ${MIN_PASSCODE} characters for the passcode.`);
+    throw new HttpError(400, pin ? `Use at least ${MIN_PASSCODE} digits for the PIN.` : `Use at least ${MIN_PASSCODE} characters for the passcode.`);
   }
+  if (pin && !isPin(input.passcode)) throw new HttpError(400, "A PIN uses only the numbers 0 to 9.");
   if (existing) await requirePasscode(env, input.current);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await derive(input.passcode, salt, ITERATIONS);
   const at = Date.now();
   const upsert = env.DB.prepare(
-    `INSERT INTO lock_settings (id, salt, hash, iterations, idle_minutes, failed_attempts, retry_at, updated_at)
-     VALUES (1, ?, ?, ?, ?, 0, 0, ?)
+    `INSERT INTO lock_settings (id, salt, hash, iterations, idle_minutes, pin, failed_attempts, retry_at, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, 0, 0, ?)
      ON CONFLICT (id) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, iterations = excluded.iterations,
-       idle_minutes = excluded.idle_minutes, failed_attempts = 0, retry_at = 0, updated_at = excluded.updated_at`,
-  ).bind(toBase64(salt), toBase64(hash), ITERATIONS, idle, isoNow());
+       idle_minutes = excluded.idle_minutes, pin = excluded.pin, failed_attempts = 0, retry_at = 0, updated_at = excluded.updated_at`,
+  ).bind(toBase64(salt), toBase64(hash), ITERATIONS, idle, pin ? 1 : 0, isoNow());
 
   // A change keeps every device's session: a lock covers one device, so other devices stay as they are.
   // This device is already unlocked (requireUnlocked let the request through), so it keeps its cookie too.
   if (existing) {
     await upsert.run();
-    return json({ enabled: true, unlocked: true, idle_minutes: idle, retry_after: null } satisfies LockStatus);
+    return json({ enabled: true, unlocked: true, idle_minutes: idle, pin, retry_after: null } satisfies LockStatus);
   }
 
   // The first passcode: no device has a session yet, so drop any stale ones and start this device's.
   const session = await newSession(env, at);
   await env.DB.batch([upsert, env.DB.prepare("DELETE FROM lock_sessions"), session.insert]);
-  const res = json({ enabled: true, unlocked: true, idle_minutes: idle, retry_after: null } satisfies LockStatus);
+  const res = json({ enabled: true, unlocked: true, idle_minutes: idle, pin, retry_after: null } satisfies LockStatus);
   return withCookie(res, cookie(req, session.token, SESSION_COOKIE_AGE));
 }
 
@@ -249,6 +263,6 @@ export async function clearLock(req: Request, env: Env): Promise<Response> {
     await requirePasscode(env, input.current);
     await env.DB.batch([env.DB.prepare("DELETE FROM lock_settings"), env.DB.prepare("DELETE FROM lock_sessions")]);
   }
-  const res = json({ enabled: false, unlocked: true, idle_minutes: 0, retry_after: null } satisfies LockStatus);
+  const res = json({ enabled: false, unlocked: true, idle_minutes: 0, pin: false, retry_after: null } satisfies LockStatus);
   return withCookie(res, cookie(req, "", 0));
 }

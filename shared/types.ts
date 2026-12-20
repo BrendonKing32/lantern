@@ -355,6 +355,8 @@ export interface LockStatus {
   unlocked: boolean;
   /** Minutes without use before a device locks itself; 0 is never. */
   idle_minutes: number;
+  /** The passcode is a number PIN, so the lock screen shows a keypad. */
+  pin: boolean;
   /** Seconds until the passcode can be tried again after too many wrong ones. */
   retry_after: number | null;
 }
