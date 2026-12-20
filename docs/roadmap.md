@@ -121,26 +121,36 @@ a year or all time), **Where your words went** with net and revised words per ch
 **Sessions** with sittings, their usual length and words per hour, and **Records** with the best
 day, best week and longest run of writing days. It needed no migration and adds no tracking.
 
+**Small consistency fixes** shipped in #313, #315 and #316
+([spec](design/consistency-fixes.md)). Opening a novel **Search** result selects that match and
+the words around it, as series search does. Series Story Guide entries show **Mentioned in** across
+the series' novels, counted on the Worker from saved chapters. An open novel picks up a move into
+or out of a series made in another tab.
+
+**Unlocking with a number PIN** shipped in #328 and #329. The passcode can be a number PIN of at
+least six digits, and the lock screen then shows a keypad.
+
+**Halloween and Christmas themes** shipped in #330 and #331.
+
 ## Next
 
-Item 1 comes from gaps found while shipping Series. Each item has a spec.
-Implement one numbered step per pull request, in the order each spec gives.
+### 1. Repeated passages in Search
 
-### 1. Small consistency fixes
+**Why:** a Search result sends the editor its match and the words around it on its line. When
+that line repeats in the chapter, as short dialogue lines often do, every result selects the first
+copy.
 
-**Why:** Series made a few differences between novel and series views visible. Each is small, but
-together they make Lantern feel less predictable.
+The spec is [`repeated-passages.md`](design/repeated-passages.md). It has two steps:
 
-The spec is [`consistency-fixes.md`](design/consistency-fixes.md). It has three steps:
+- Novel **Search** sends which copy of the stretch it found, and the editor selects that copy.
+- **Search series** sends the same, through the address it opens.
 
-- The novel **Search** lands on the exact match, as series search does.
-- Series Story Guide entries get a **Mentioned in** list across the series' novels.
-- An open novel notices when another tab moves it into or out of a series, and refreshes its
-  links.
+### Not yet specced
 
-None of these steps edits `ChapterEditor.tsx`, so they can land before or after the editor split.
-Step 1 relies on the editor's passage lookup (`reveal`/`locate`), which the split's first step
-moves. If both are in progress, land the split's step 1 first.
+- **Mentioned in for series entries inside a novel.** A series entry opened read-only from a
+  novel's **Story Guide** has no **Mentioned in** list yet; it is shown only on the series guide
+  page.
+- **A second backup provider.** Optional; see **A copy outside Cloudflare** above.
 
 ## Not planned
 

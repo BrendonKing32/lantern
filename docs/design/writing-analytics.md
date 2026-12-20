@@ -1,6 +1,9 @@
 # Writing analytics, part 2: implementation spec
 
-> **Status: Shipped**
+> **Status: Shipped** — [PR #317](https://github.com/BrendonKing32/lantern/pull/317),
+> [PR #320](https://github.com/BrendonKing32/lantern/pull/320),
+> [PR #326](https://github.com/BrendonKing32/lantern/pull/326) and
+> [PR #327](https://github.com/BrendonKing32/lantern/pull/327) implement the four steps.
 
 **Analytics → Writing** (`src/components/AnalyticsView.tsx`, served by `getProjectAnalytics` in
 `worker/handlers/stats.ts`) always looks back exactly 30 days. It shows totals, a daily bar chart,

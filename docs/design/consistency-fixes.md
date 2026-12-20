@@ -1,6 +1,8 @@
 # Consistency fixes after Series: implementation spec
 
-> **Status: Proposed**
+> **Status: Shipped** — [PR #313](https://github.com/BrendonKing32/lantern/pull/313),
+> [PR #315](https://github.com/BrendonKing32/lantern/pull/315) and
+> [PR #316](https://github.com/BrendonKing32/lantern/pull/316) implement the three steps.
 
 Series ([PR #299](https://github.com/BrendonKing32/lantern/pull/299),
 [PR #301](https://github.com/BrendonKing32/lantern/pull/301) and
