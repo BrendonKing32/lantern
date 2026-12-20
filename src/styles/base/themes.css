@@ -150,6 +150,29 @@
   --selection: rgb(var(--lamp-rgb) / 0.28);
 }
 
+/* Halloween: an aubergine-black room lit by a carved pumpkin, with slime-green for done. */
+:root[data-theme="halloween"] {
+  --night: #16121c;
+  --shade: #1f1827;
+  --rule: #3a2e47;
+  --wick: #eee2d2;
+  --page-text: #f2e8da;
+  --text-soft: #cbbfc6;
+  --text-faint: #a99cab;
+  --mark: #76658a;
+  --lamp: #ff8c2e;
+  --lamp-ink: #2a1203;
+  --lamp-hover: #ffa65c;
+  --rose: #f2788a;
+  --sage: #a8d65c;
+  --chip: #2c2336;
+  --lamp-rgb: 255 140 46;
+  --glow-rgb: 255 120 30;
+  --rose-rgb: 242 120 138;
+  --shadow-rgb: 6 3 10;
+  --selection: rgb(var(--lamp-rgb) / 0.26);
+}
+
 :root[data-theme="parchment"] {
   --night: #f4ecdc;
   --shade: #ebe1cd;
