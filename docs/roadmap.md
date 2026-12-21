@@ -139,13 +139,18 @@ not the first.
 
 ## Next
 
-Nothing is scheduled. The next item needs a spec in `docs/design/` before any code.
+### 1. Mentioned in for series entries inside a novel
+
+**Why:** a series Story Guide entry lists where it is mentioned only on the series guide page.
+Opened from a novel's **Story Guide**, the same entry shows no list, so the writer has to leave
+the novel to see where a character appears.
+
+The spec is [`series-mentions-in-novel.md`](design/series-mentions-in-novel.md). It is one step:
+the novel's read-only series entry card shows the same **Mentioned in** list, marks the open
+novel, and opens that novel's chapters in **Write**. It needs no new API or migration.
 
 ### Open leads
 
-- **Mentioned in for series entries inside a novel.** A series entry opened read-only from a
-  novel's **Story Guide** has no **Mentioned in** list yet; it is shown only on the series guide
-  page.
 - **A second backup provider.** Optional; see **A copy outside Cloudflare** above.
 
 ## Not planned
