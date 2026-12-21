@@ -566,7 +566,8 @@ app and private API protected.
   160,000 words fit in one check.
 - **Grammar and spelling:** pick **Grammar: US English** or **Grammar: UK English** in the desk
   bar (or **Grammar off**), and [Harper](https://writewithharper.com) checks the chapter as you write and underlines problems: rose for spelling, amber for
-  grammar, dotted for style. Hover an underline for the suggested fix, **Add to dictionary**,
+  grammar, dotted for style. It checks when you pause for a moment, and leaves a word you're still
+  typing alone until you move past it. Hover an underline for the suggested fix, **Add to dictionary**,
   or **Ignore**. Harper runs entirely in the browser, so chapter text never leaves the device
   for these checks. Story guide names and aliases, and `[[links]]`, are never flagged as
   misspellings. The checks are tuned for fiction: long sentences and quotes left open across
