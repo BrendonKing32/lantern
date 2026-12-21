@@ -15,6 +15,8 @@ purpose while revising. There are four, used one at a time:
 A lens shows; it doesn't correct. A mark means "look here", not "this is wrong", so there are no
 suggested fixes, scores or grades.
 
+Build [`grammar-bar.md`](grammar-bar.md) first: it makes the bar a lens uses.
+
 Do **one numbered step per pull request**, in order. Each must leave `main` working: `npm test`,
 `npm run typecheck` and `npx vite build` pass, and so do the browser tests the step names. Update
 the README's **Using it** section as each step says. If the code no longer matches this spec, say
@@ -32,9 +34,9 @@ so in the pull request rather than redesigning. Conventions are in
 4. **It's a revising tool, so it stays out of drafting.** Marks and bar are hidden in Focus mode
    and in the plain-text editor used for writing on a phone, and return afterwards. They do show
    when reading a chapter on a phone.
-5. **Nothing depends on hovering.** Grammar findings are reached by hovering an underline, one at
-   a time. A lens has a bar with a count, **Previous** and **Next**, and it explains the current
-   mark there. The same controls work by mouse, touch and keyboard.
+5. **Nothing depends on hovering.** A lens uses the bar grammar uses, with a count, **Previous** and
+   **Next**, and explains the current mark there. The same controls work by mouse, touch and
+   keyboard.
 6. **Lenses are built-in extensions.** Each is one object in a list (section 2). The menu, bar and
    marks are drawn from that list and know nothing about a particular lens, so a new lens is a
    new file and one line. A lens gets text and returns ranges; it can't reach the editor, the
@@ -54,7 +56,7 @@ so in the pull request rather than redesigning. Conventions are in
 | `src/proseLens/index.ts` | `LENSES`, the list in menu order |
 | `src/proseLensEditor.ts` | The CodeMirror extension |
 | `src/proseLensSettings.ts` | The chosen lens and its options |
-| `src/components/useProseLens.tsx`, `ProseLensBar.tsx` | The hook and the bar |
+| `src/components/useProseLens.tsx` | The hook, which gives the shared `ReviewBar` its props |
 
 Everything in `src/proseLens/` is pure: no DOM, no React, no CodeMirror.
 
@@ -141,8 +143,8 @@ so this runs on the page and needs no worker.
 lens": **Lens off**, **Lens: Filter words**, **Lens: Echoes** and so on, listing only the lenses
 that have shipped. It's disabled with no chapter open.
 
-While a lens is on, a bar sits at the foot of the page where the read aloud player does and looks
-like it:
+While a lens is on, the shared bar (`ReviewBar`, see [`grammar-bar.md`](grammar-bar.md)) sits at the
+foot of the page:
 
 > **Filter words** · 3 of 14 · "noticed" · **Previous** **Next** **Options** **Close**
 
@@ -158,11 +160,11 @@ like it:
   **Skip dialogue** and, for Echoes, **Distance** (**Near**, 30 words; **Medium**, 75; **Far**,
   150). Options are kept on this device in `localStorage`.
 - Changes to the count are announced politely, at most once per look, and not while typing.
-- While the read aloud player is open the bar is hidden and the marks stay.
+- With the read aloud player open, the two stack. With a grammar problem open, grammar has the bar
+  until it's closed.
 - **Close** turns the lens off.
 
-Opening **History**, **Notes** or **Check** leaves the lens on. The bar keeps clear of side panels
-as `.read-aloud` does; share those rules rather than copying them.
+Opening **History**, **Notes** or **Check** leaves the lens on.
 
 ### Marks
 
@@ -204,7 +206,8 @@ the word itself, in quotes.
   nothing in headings, code and comments.
 - `proseLensEditor.test.ts`: marks move with an insertion before them; a deleted mark goes; the
   current finding survives a new look; a stale result is dropped.
-- `ProseLensBar.test.tsx`: count, wrapping, "None in this chapter.", and Escape.
+- `useProseLens.test.tsx`: count, wrapping, "None in this chapter.", and handing the bar to a
+  grammar problem and back.
 - `readAloud.test.ts` passes unchanged.
 - Browser, `e2e/prose-lens.spec.ts`: choose the lens, step with **Next** and check the selection;
   type a filter word and see the count rise; add a note on the current mark; enter and leave Focus
@@ -328,9 +331,8 @@ and leaves Filter words alone. Browser: ignore a word, reload, find it still unm
 
 ## Not in this spec
 
-- **Changing the grammar checker.** The bar is written so that grammar could use it later (it takes
-  a label, a count and a current finding, and knows nothing about lenses), but moving grammar onto
-  it needs its own spec.
+- **Changing the grammar checker.** Its move to the shared bar is in
+  [`grammar-bar.md`](grammar-bar.md).
 - **Lenses written outside Lantern,** and any way to load code at run time.
 - **Whole-book results,** such as a novel's most repeated words. **Analytics → Book** is the place
   for those.
