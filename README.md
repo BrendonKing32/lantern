@@ -108,6 +108,12 @@ When you connect, you choose what it may do:
   readers left through your review links, with each link's label, the reader's name, the date and
   whether you resolved it; it only shows links you created, never a link's address. Passage
   comments stay in margin notes. Neither can change anything.
+  `list_claude_changes` lists what was changed through the connector in a novel, newest first, the
+  same log as **More → AI changes**: when, what changed (a chapter, scene card, **Story Guide** entry
+  or margin note), the chapter, a summary and the detail. It can narrow to one chapter, comes 50
+  changes at a time (up to 100), and continues from `next_cursor`. The log keeps 180 days, and a
+  change can be missing from it if logging failed; the change itself is still saved. It can't
+  change anything.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change the novel's own story guide entries
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
