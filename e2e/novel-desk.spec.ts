@@ -430,62 +430,67 @@ test.describe("focus mode", () => {
 test.describe("the chapter drawer at 1,024 pixels wide", () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 
-  test.describe("with motion", () => {
-    // How most writers have it, and the drawer takes focus only then: see the reduced-motion test below.
-    test.use({ reducedMotion: "no-preference" });
-
-    test("takes focus, keeps Tab inside, and gives focus back on Escape", async ({ page, request }) => {
-      const chapter = await newChapter(request, "It was a dark night.");
-      await addChapter(request, chapter.projectId, "The return");
-      await openChapter(page, chapter);
-
-      const toggle = page.locator(".drawer-toggle");
-      await toggle.click();
-      const drawer = page.getByRole("dialog", { name: "Novel" });
-      await expect(drawer).toBeVisible();
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await expect(page.locator(".desk")).toHaveAttribute("inert");
-      await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-
-      // The ends of the drawer lead to each other.
-      const first = drawer.getByRole("button", { name: "Lantern" });
-      const last = drawer.getByRole("button", { name: "Add act" });
-      await page.keyboard.press("Shift+Tab");
-      await expect(first).toBeFocused();
-      await page.keyboard.press("Shift+Tab");
-      await expect(last).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(first).toBeFocused();
-      // Once round the whole drawer, focus never leaves it.
-      let steps = 0;
-      do {
-        await page.keyboard.press("Tab");
-        expect(await drawer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-      } while (!(await first.evaluate((element) => element === document.activeElement)) && ++steps < 40);
-      expect(steps).toBeGreaterThan(5);
-      await expect(first).toBeFocused();
-
-      await page.keyboard.press("Escape");
-      await expect(drawer).toHaveCount(0);
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(page.locator(".desk")).not.toHaveAttribute("inert");
-      await expect(toggle).toBeFocused();
-    });
-  });
-
-  // Today the drawer opens before its buttons can take focus when motion is reduced, so focus goes
-  // nowhere instead of to Close. Change this when that's fixed.
-  test("doesn't take focus with reduced motion, but still gives it back on Escape", async ({ page, request }) => {
-    await openChapter(page, await newChapter(request, "It was a dark night."));
-    const toggle = page.locator(".drawer-toggle");
-    await toggle.click();
+  async function openDrawer(page: Page): Promise<Locator> {
+    await page.locator(".drawer-toggle").click();
     const drawer = page.getByRole("dialog", { name: "Novel" });
-    await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeVisible();
-    await expect(page.locator("body")).toBeFocused();
+    await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+    return drawer;
+  }
 
-    await page.keyboard.press("Escape");
-    await expect(drawer).toHaveCount(0);
-    await expect(toggle).toBeFocused();
+  /** From Close, check the drawer's ends lead to each other, then Tab once round it without leaving. */
+  async function tabRound(page: Page, drawer: Locator, last: Locator) {
+    const first = drawer.getByRole("button", { name: "Lantern" });
+    await page.keyboard.press("Shift+Tab");
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(last).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    let steps = 0;
+    do {
+      await page.keyboard.press("Tab");
+      expect(await drawer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    } while (!(await first.evaluate((element) => element === document.activeElement)) && ++steps < 40);
+    expect(steps).toBeGreaterThan(5);
+    await expect(first).toBeFocused();
+  }
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test.describe(reducedMotion === "reduce" ? "with reduced motion" : "with motion", () => {
+      test.use({ reducedMotion });
+
+      test("takes focus, keeps Tab inside, and gives focus back on Escape", async ({ page, request }) => {
+        const chapter = await newChapter(request, "It was a dark night.");
+        await addChapter(request, chapter.projectId, "The return");
+        await openChapter(page, chapter);
+        const toggle = page.locator(".drawer-toggle");
+        const drawer = await openDrawer(page);
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await expect(page.locator(".desk")).toHaveAttribute("inert");
+        await tabRound(page, drawer, drawer.getByRole("button", { name: "Add act" }));
+
+        await page.keyboard.press("Escape");
+        await expect(drawer).toHaveCount(0);
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await expect(page.locator(".desk")).not.toHaveAttribute("inert");
+        await expect(toggle).toBeFocused();
+      });
+    });
+  }
+
+  test("keeps Tab inside with Recently deleted closed or open", async ({ page, request }) => {
+    const chapter = await newChapter(request, "It was a dark night.");
+    const gone = await addChapter(request, chapter.projectId, "The return");
+    expect((await request.delete(`${API}/api/chapters/${gone}`)).ok()).toBe(true);
+    await openChapter(page, chapter);
+    const drawer = await openDrawer(page);
+    const trash = drawer.locator(".trash > summary");
+    await expect(trash).toHaveText("Recently deleted (1)");
+    await tabRound(page, drawer, trash);
+
+    await trash.click();
+    await drawer.getByRole("button", { name: "Close", exact: true }).focus();
+    await tabRound(page, drawer, drawer.getByRole("button", { name: "Restore The return" }));
   });
 });
 
