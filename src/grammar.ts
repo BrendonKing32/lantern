@@ -13,6 +13,7 @@ import type { Lint, WorkerLinter } from "harper.js";
 import { findLinks, overlapsLink } from "../shared/wikilinks";
 import type { GuideEntry, Dialect as GrammarDialect } from "../shared/types";
 import { dialogueRanges, inRanges } from "../shared/dialogue";
+import { checkerStarted, checkerStatus, currentProblem } from "./grammarBar";
 import { addDictionaryWord, addIgnoredProblem, grammarLists } from "./grammarLists";
 
 const ENABLED_KEY = "lantern-grammar";
@@ -211,7 +212,7 @@ export interface GrammarHost {
   dialect: () => GrammarDialect;
 }
 
-/** A CodeMirror extension that underlines Harper's findings and offers its fixes. */
+/** A CodeMirror extension that underlines Harper's findings. The bar at the foot of the page offers the fixes. */
 export function grammar(host: GrammarHost) {
   /** The last check held back a word at the caret, so check again when the caret moves on. */
   let held = false;
@@ -225,8 +226,10 @@ export function grammar(host: GrammarHost) {
         h = await readyHarper(host.dialect(), projectId);
       } catch (e) {
         console.warn("Lantern couldn't start the grammar checker", e);
+        view.dispatch({ effects: checkerStarted.of(false) });
         return [];
       }
+      if (view.state.field(checkerStatus, false) === "failed") view.dispatch({ effects: checkerStarted.of(true) });
       const byRule = await h.organizedLints(source, { language: "markdown" });
       const names = bibleWords(host.entries());
       const links = findLinks(source);
@@ -242,7 +245,9 @@ export function grammar(host: GrammarHost) {
         // Names from the story bible, and [[links]] to it, aren't errors.
         if (cat === "spelling" && names.has(problem.toLowerCase())) continue;
         if (overlapsLink(links, from, to)) continue;
-        if (cat === "spelling" && stillTyping({ from, to }, view.state.selection.main, view.hasFocus)) {
+        // The problem open in the bar stays marked, even with the caret at its end.
+        const open = view.state.field(currentProblem, false);
+        if (cat === "spelling" && open?.from !== from && stillTyping({ from, to }, view.state.selection.main, view.hasFocus)) {
           held = true;
           continue;
         }
@@ -296,6 +301,8 @@ export function grammar(host: GrammarHost) {
     },
     {
       delay: CHECK_DELAY,
+      // Problems open in the bar, never in a popup. An empty list would still open an empty one.
+      tooltipFilter: () => null as unknown as Diagnostic[],
       needsRefresh: (u) =>
         (held && (u.selectionSet || u.focusChanged)) || u.transactions.some((t) => t.effects.some((e) => e.is(recheck))),
     },

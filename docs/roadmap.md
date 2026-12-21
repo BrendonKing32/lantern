@@ -156,6 +156,11 @@ start and rename acts. It can list what the connector changed, and read check fi
 novel's dictionary words, front and back matter, writing progress, research attachment details
 and where a series entry is mentioned. `list_tasks` can leave out completed tasks.
 
+**Grammar problems in a bar** ([spec](design/grammar-bar.md)) replaced the popups that opened on
+hover. Clicking or tapping an underlined word opens the problem at the foot of the page with its
+fixes, and **Previous**, **Next** and F8 go through the chapter. The prose lens will use the same
+bar.
+
 ## Next
 
 ### 1. Split the novel desk
@@ -168,16 +173,7 @@ The spec is [`split-novel-desk.md`](design/split-novel-desk.md). It has five ste
 for what has none today, then the markup, the panels and focus mode, chapter and act changes, and
 milestones.
 
-### 2. Grammar problems in a bar
-
-**Why:** grammar's popups cover the text, open when the pointer only passes by, and can't be
-reached by touch.
-
-The spec is [`grammar-bar.md`](design/grammar-bar.md), in one step. Choosing an underlined word
-opens the problem in a bar at the foot of the page, with its fixes and **Previous** and **Next**.
-The prose lens uses the same bar.
-
-### 3. Prose lens
+### 2. Prose lens
 
 **Why:** grammar checking finds mistakes, not habits. Nothing in Lantern shows a word that keeps
 coming back, or a page where every sentence is the same length.

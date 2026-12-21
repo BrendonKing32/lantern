@@ -26,6 +26,8 @@ export interface EditorControls {
   addNote?: () => void;
   /** Read the chapter aloud from the caret, or just the selection. */
   readAloud?: () => void;
+  /** Open the first grammar problem after the caret in the bar. */
+  grammarProblems?: () => void;
   /** The shortcut: start reading, or pause and resume while reading. */
   toggleReadAloud?: () => void;
 }

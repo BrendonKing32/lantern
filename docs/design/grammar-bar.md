@@ -1,6 +1,7 @@
 # Grammar problems in a bar: implementation spec
 
-> **Status: Proposed.** Nothing here has been built.
+> **Status: Shipped.** This is the original build spec; use the current code and README for
+> shipped behavior.
 
 Grammar and spelling problems open in a popup when the pointer rests on an underline. The popup
 covers the text around the word, opens when the writer didn't ask, closes when the pointer slips
@@ -17,7 +18,7 @@ redesigning. Conventions are in
 ## 1. Decisions
 
 1. **Nothing opens on hover.** Give `linter()` in `src/grammar.ts` a `tooltipFilter` that returns
-   no diagnostics. The underlines stay as they are.
+   nothing. (An empty list still opens an empty popup.) The underlines stay as they are.
 2. **The writer opens a problem** by clicking or tapping an underlined word, pressing F8, or
    choosing **Tools → Grammar problems** (**More** on phones). Until then there is no bar, so
    nothing new is on the page while drafting.

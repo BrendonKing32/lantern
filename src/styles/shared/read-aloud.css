@@ -7,16 +7,24 @@
   text-decoration: underline 2px var(--lamp);
   text-underline-offset: 0.25em;
 }
-.read-aloud {
+/* The bars at the foot of the page, stacked: grammar problems, then the read aloud player. */
+.page-foot {
   position: sticky;
-  bottom: 2.75rem; /* above the save state at the foot of the desk */
+  /* Above the save state at the foot of the desk, and the on-screen keyboard. */
+  bottom: calc(2.75rem + var(--keyboard-inset, 0px));
   z-index: 3;
+  display: grid;
+  gap: 0.4rem;
+  width: min(100% - 2rem, 40rem);
+  margin: 0 auto 0.5rem;
+}
+.read-aloud,
+.review-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.5rem;
-  width: min(100% - 2rem, 40rem);
-  margin: 0 auto 0.5rem;
+  min-width: 0;
   padding: 0.4rem 0.6rem 0.4rem 0.9rem;
   border: 1px solid var(--rule);
   border-radius: 12px;
@@ -25,14 +33,17 @@
   font-size: 0.8125rem;
   color: var(--text-soft);
 }
-.focus-mode .read-aloud {
-  bottom: 3rem; /* clear of the focus bar */
+.focus-mode .page-foot {
+  bottom: calc(3rem + var(--keyboard-inset, 0px)); /* clear of the focus bar */
+}
+.focus-mode .read-aloud,
+.focus-mode .review-bar {
   background: color-mix(in srgb, var(--shade) 85%, transparent);
 }
-/* A side panel (Notes, History) covers the right of the desk: keep the player clear of it,
+/* A side panel (Notes, History) covers the right of the desk: keep the bars clear of it,
    so Resume is at hand after writing a note. On phones the panel covers the whole screen. */
 @media (min-width: 601px) {
-  .desk:has(> .history) .read-aloud {
+  .desk:has(> .history) .page-foot {
     width: auto;
     max-width: 40rem;
     margin-left: 1rem;
@@ -107,8 +118,11 @@
   font-size: 0.75rem;
 }
 @media (max-width: 600px) {
-  .read-aloud {
+  .page-foot {
     width: calc(100% - 1rem);
+  }
+  .read-aloud,
+  .review-bar {
     padding-left: 0.6rem;
   }
   /* Icon-sized buttons; the names stay for screen readers through aria-label. */
@@ -121,5 +135,39 @@
   }
   .read-aloud-controls .btn {
     min-width: 2.5rem;
+  }
+}
+/* ---------- the review bar: grammar problems ---------- */
+
+.review-bar-count {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.review-bar-message {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--wick);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.review-bar-message:empty {
+  display: none;
+}
+.review-bar-actions,
+.review-bar-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.review-bar-steps {
+  margin-left: auto;
+}
+.review-bar-fix {
+  color: var(--lamp);
+  border-color: var(--lamp);
+}
+@media (max-width: 600px) {
+  .review-bar .btn {
+    min-height: 44px;
   }
 }

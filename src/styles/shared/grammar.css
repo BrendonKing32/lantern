@@ -20,48 +20,9 @@
   text-decoration-style: dotted;
   text-decoration-color: var(--mark);
 }
-.cm-editor .cm-tooltip.cm-tooltip-hover:has(.cm-tooltip-lint) {
-  max-width: 24rem;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--shade);
-  box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 0.5);
-  overflow: hidden;
-}
-.cm-editor .cm-tooltip-lint .cm-diagnostic {
-  padding: 0.6rem 0.8rem;
-  margin: 0;
-  border-left: 3px solid var(--mark);
-  color: var(--wick);
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-.cm-editor .cm-tooltip-lint .cm-diagnostic-warning {
-  border-left-color: var(--lamp);
-}
-.cm-editor .cm-tooltip-lint .cm-diagnosticSource {
-  margin-top: 0.15rem;
-  color: var(--text-faint);
-  font-size: 0.75rem;
-  opacity: 1;
-}
-.cm-editor .cm-tooltip-lint .cm-diagnosticAction {
-  margin: 0.45rem 0.35rem 0 0;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid var(--lamp);
-  border-radius: 6px;
-  background: rgb(var(--lamp-rgb) / 0.12);
-  color: var(--lamp);
-  font: inherit;
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-.cm-editor .cm-tooltip-lint .cm-diagnosticAction.cm-grammar-quiet {
-  border-color: var(--rule);
-  background: transparent;
-  color: var(--text-soft);
-}
-.cm-editor .cm-tooltip-lint .cm-diagnosticAction:hover {
-  filter: brightness(1.12);
+/* The problem open in the bar. */
+.cm-editor .cm-current-problem {
+  outline: 1.5px solid var(--lamp);
+  outline-offset: 2px;
+  border-radius: 2px;
 }

@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorView } from "@codemirror/view";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { basicSetup } from "../editorSetup";
 import type { LabelSnapshot } from "../sceneLabels";
 import { useReadAloud } from "./useReadAloud";
+import { useGrammarBar } from "./useGrammarBar";
 import { useChapterNotes } from "./useChapterNotes";
 import { useEditorConfig } from "./useEditorConfig";
 import { useChapterSave } from "./useChapterSave";
@@ -96,6 +97,8 @@ export function ChapterEditor({
   // Read aloud. Its effects (voice subscriptions, stopping when no voice is left, the unmount
   // cleanup) are the first in this component, as they were before it moved into the hook.
   const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => chapterNotes.host.current.add(true) });
+  const grammarBar = useGrammarBar({ view, grammarOn, readOnly });
+  const [leading] = useState(() => [...readAloud.extensions, ...grammarBar.extensions]);
   // Margin notes. Their effects (notes to the editor, then note loading) come after read aloud's
   // and before the editor configuration's, where they were before they moved into the hook.
   const chapterNotes = useChapterNotes({
@@ -130,7 +133,7 @@ export function ChapterEditor({
     plainText,
     typewriter,
     dimming,
-    leading: readAloud.extensions,
+    leading,
     notes: chapterNotes.markers,
     onPlainText: () => draftReview.close(),
   });
@@ -153,6 +156,7 @@ export function ChapterEditor({
       addNote: () => chapterNotes.host.current.add(),
       readAloud: readAloud.start,
       toggleReadAloud: readAloud.toggle,
+      grammarProblems: grammarBar.start,
     };
     return () => {
       controls.current = null;
@@ -238,6 +242,7 @@ export function ChapterEditor({
           onCreateEditor={(v) => {
             // A new editor (restore, the other version, an accepted draft) ends any reading.
             readAloud.stopForNewEditor(v);
+            grammarBar.closeForNewEditor(v);
             view.current = v;
             config.configure(v, chapterNotes.forNewEditor(v));
           }}
@@ -249,7 +254,12 @@ export function ChapterEditor({
     </article>
     {draftReview.splitView && draftReview.panel}
     </div>
-    {readAloud.player}
+    {(grammarBar.bar || readAloud.player) && (
+      <div className="page-foot">
+        {grammarBar.bar}
+        {readAloud.player}
+      </div>
+    )}
     </>
   );
 }
