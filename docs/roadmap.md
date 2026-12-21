@@ -168,7 +168,16 @@ The spec is [`split-novel-desk.md`](design/split-novel-desk.md). It has five ste
 for what has none today, then the markup, the panels and focus mode, chapter and act changes, and
 milestones.
 
-### 2. Prose lens
+### 2. Grammar problems in a bar
+
+**Why:** grammar's popups cover the text, open when the pointer only passes by, and can't be
+reached by touch.
+
+The spec is [`grammar-bar.md`](design/grammar-bar.md), in one step. Choosing an underlined word
+opens the problem in a bar at the foot of the page, with its fixes and **Previous** and **Next**.
+The prose lens uses the same bar.
+
+### 3. Prose lens
 
 **Why:** grammar checking finds mistakes, not habits. Nothing in Lantern shows a word that keeps
 coming back, or a page where every sentence is the same length.
