@@ -114,6 +114,16 @@ When you connect, you choose what it may do:
   changes at a time (up to 100), and continues from `next_cursor`. The log keeps 180 days, and a
   change can be missing from it if logging failed; the change itself is still saved. It can't
   change anything.
+  `list_check_findings` reads the latest stored **Continuity check** of each chapter and the latest
+  whole-book check: each finding's chapter, quote, explanation and suggestion, when the check ran and
+  when the chapter last changed. Findings you marked done are left out unless the client asks for them.
+  It never runs a check and spends nothing from your AI budget. `get_word_lists` reads the novel's
+  English dialect and its dictionary words, so the client leaves your names, invented words and
+  deliberate spellings alone; the problems you chose to ignore aren't shared. `get_publication` reads
+  the front and back matter pages and print settings from **Export**, and which pages are in the
+  export: empty pages are left out, except the title page, which shows the book title and author
+  when it's empty. None of the three can change anything, and the client is told to keep check
+  findings, dictionary words and unpublished pages to its conversation with you.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change the novel's own story guide entries
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
