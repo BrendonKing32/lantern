@@ -158,6 +158,56 @@ every file and keeps them all, since the Worker never deletes. For a novelist
 that's mostly text, plus attachments when they change: a few GB, which costs
 cents a month at Backblaze B2 or AWS S3.
 
+### Read the off-site copy without Lantern
+
+If Lantern can't run at all, `scripts/offsite-download.mjs` downloads one night
+straight from the off-site bucket, with no Cloudflare account. It needs Node
+and a clone of this repository (`npm ci` once), and a key that can read the
+bucket. Leave out `--night` to list the complete nights:
+
+```sh
+OFFSITE_ACCESS_KEY_ID=<key id> OFFSITE_SECRET_ACCESS_KEY=<secret> \
+  node scripts/offsite-download.mjs --endpoint https://s3.us-west-004.backblazeb2.com \
+  --bucket lantern-offsite --region us-west-004 --night <night> --out lantern-night
+```
+
+Every file is checked against its MD5. A damaged or missing file stops the
+download and names it, so you can try another night. Chapters come out as plain
+`.md` files under `lantern-night/r2/projects/<novel id>/chapters/`, readable in
+any editor. `lantern-night/database.sql` holds the novel and chapter titles and
+everything else. To rebuild Lantern from it, deploy as in
+[Deployment](deployment.md), then run
+`npx wrangler d1 execute lantern-db --remote --file lantern-night/database.sql`
+and use [Restore from the off-site copy](#restore-from-the-off-site-copy) for
+the files.
+
+### Prune old off-site nights
+
+The Worker never deletes off-site, so the bucket keeps every night. Now and
+then, prune old nights from your own machine with
+`scripts/offsite-prune.mjs`. It needs a key that can delete, which you keep on
+your machine and never give to the Worker. In B2, make one with
+`b2 key create --bucket lantern-offsite lantern-prune listBuckets,listFiles,readFiles,deleteFiles`;
+in AWS, a user whose policy also allows `s3:DeleteObject`.
+
+```sh
+OFFSITE_ACCESS_KEY_ID=<key id> OFFSITE_SECRET_ACCESS_KEY=<secret> \
+  node scripts/offsite-prune.mjs --endpoint https://s3.us-west-004.backblazeb2.com \
+  --bucket lantern-offsite --region us-west-004 --keep-days 30
+```
+
+It keeps every night from the last `--keep-days` days (30 if you leave it out)
+and always the newest night, however old. It shows which nights it would
+delete and how many files only those nights use, and deletes nothing until you
+run it again with `--yes`. A file that a kept night also uses is kept, and so
+is a file no night names yet, such as one from a push still under way. Each
+night's manifest is deleted first, so a night that's partly deleted never looks
+complete.
+
+With object lock or versioning on, deleted files stay as old versions until the
+lock ends or a lifecycle rule removes them. That's what protects the copy, and
+it means pruning frees space later rather than at once.
+
 ## Restore from a downloaded manuscript
 
 To restore a novel from **Download everything**, choose **Import a manuscript**
@@ -286,3 +336,130 @@ Delete the backup's folder from the local `lantern-backups` (or the whole
 `.wrangler/state` folder, then `npm run db:migrate:local`), and run the script
 with `--url http://127.0.0.1:8787 --offsite`, using `--local` in place of
 `--remote` for the database step.
+
+## Check the off-site copy works
+
+Do this once after setting up the off-site copy, and again after changing
+provider. A copy that has never been read back can't be trusted. The tests
+run the off-site code against a stand-in for S3, so the first real check is
+yours. Part A runs the Worker on your machine against a practice bucket,
+which shows most problems within minutes. Part B checks the deployed Worker
+against the real bucket.
+
+If a step fails, note the step's number and the log line or the script's
+message. Log lines and messages name the provider's error code and status,
+never your key, so they're safe to share. Never share the key itself.
+
+### Part A: on your machine, with a practice bucket
+
+1. **Make a practice bucket and two keys.** Create a second private bucket,
+   e.g. `lantern-offsite-practice`, exactly as in
+   [Set it up with Backblaze B2](#set-it-up-with-backblaze-b2) or
+   [AWS S3](#set-it-up-with-aws-s3). Make the Worker's key, which can't
+   delete, and the prune key, which can (see
+   [Prune old off-site nights](#prune-old-off-site-nights)), both limited to
+   this bucket.
+2. **Point the local Worker at it.** Add to `.dev.vars`, with the Worker's
+   key:
+
+   ```sh
+   OFFSITE_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+   OFFSITE_BUCKET=lantern-offsite-practice
+   OFFSITE_REGION=us-west-004
+   OFFSITE_NAME=Practice bucket
+   OFFSITE_ACCESS_KEY_ID=<worker key id>
+   OFFSITE_SECRET_ACCESS_KEY=<worker secret>
+   ```
+
+3. **Start it and write something.** Run `npm run db:migrate:local`,
+   `mkdir -p dist && npx wrangler dev --test-scheduled` and, in another
+   terminal, `npm run dev`. At `http://localhost:5173`, make a novel with two
+   or three chapters, and attach a picture to one of them so a larger file is
+   pushed too.
+4. **Make a nightly backup.** Open
+   `http://127.0.0.1:8787/cdn-cgi/handler/scheduled`. The `wrangler dev`
+   terminal logs the backup.
+5. **Push it.** Open
+   `http://127.0.0.1:8787/cdn-cgi/handler/scheduled?cron=47+*+*+*+*`.
+   - ✅ The terminal logs `off-site backup done: N files uploaded, 0 to go`.
+   - ❌ `answered 403 …`: the key is wrong or lacks a permission. Check it,
+     restart `wrangler dev`, and push again.
+   - ❌ `answered 400 …` or `301 …`, or `couldn't reach the provider`:
+     the provider refused the request itself (for example its address
+     style or the MD5 header). This is the case only a real provider can
+     show. Note the whole line.
+   - ❌ `has no MD5`: the local backup gave no checksum to upload with.
+     Note the whole line.
+6. **Push again with nothing new.** Open the same address again.
+   - ✅ The terminal logs nothing about the off-site copy: a run with nothing
+     new sends no request.
+7. **Change one chapter and push again.** Edit one chapter, wait for it to
+   save, then repeat steps 4 and 5.
+   - ✅ The log says only a couple of files were uploaded: the changed
+     chapter and the night's database. Unchanged chapters and the picture
+     aren't sent again.
+8. **Check the shelf.** On the shelf at `http://localhost:5173`, the foot
+   shows a second line, "Off-site copy at Practice bucket: the backup from …",
+   naming the backup from step 7.
+9. **Read it back without Lantern.** Run
+    `scripts/offsite-download.mjs` with the Worker's key and no `--night`.
+    - ✅ It lists two nights, newest first. A night is the backup's time, so
+      both are from today.
+
+    Run it again with `--night <newest> --out practice-night`.
+    - ✅ It finishes without a damaged or missing file.
+    - ✅ The chapters under `practice-night/r2/projects/*/chapters/` open in
+      any editor and match what you wrote, including the edit from step 7.
+    - ✅ The picture opens.
+    - ✅ `practice-night/database.sql` mentions the novel's title.
+10. **Restore through Lantern.** Follow
+    [Practise with the off-site copy](#practise-with-the-off-site-copy)
+    from deleting the local backup's folder onwards.
+    - ✅ The novel comes back with its chapters, the step 7 edit and the
+      picture.
+**A day or more later**, pruning can be checked. It only prunes nights older
+than a day, and always keeps the newest.
+
+11. **Push one more night.** Start both again and repeat steps 4 and 5.
+12. **Check the Worker's key can't delete.** Run the prune script with the
+    Worker's key, `--keep-days 1` and `--yes`:
+
+    ```sh
+    OFFSITE_ACCESS_KEY_ID=<worker key id> OFFSITE_SECRET_ACCESS_KEY=<worker secret> \
+      node scripts/offsite-prune.mjs --endpoint https://s3.us-west-004.backblazeb2.com \
+      --bucket lantern-offsite-practice --region us-west-004 --keep-days 1 --yes
+    ```
+
+    - ✅ It lists the two older nights to delete, then stops with a 403 at the
+      first delete. Listing the nights (step 9) still shows all three.
+    - ❌ It deletes anything: the Worker's key can delete. Make a new one
+      without delete permission and put it on the Worker before Part B.
+13. **Prune with the prune key.** Run the same command with the prune key
+    and without `--yes`.
+    - ✅ It says it would delete the two older nights and keep today's, and
+      deletes nothing.
+
+    Run it again with `--yes`, then list the nights.
+    - ✅ Only today's night is left, and downloading it as in step 9 still
+      works, picture included.
+
+When Part A passes, remove the `OFFSITE_` lines from `.dev.vars`, so local
+practice doesn't push to a real bucket by mistake.
+
+### Part B: the deployed Worker and the real bucket
+
+1. **Set it up for real.** Make the real bucket and the Worker's key, fill in
+   [Settings](#settings), set the two secrets and deploy.
+2. **Check the settings are seen.** On the shelf, the second line reads "the
+   first copy starts within an hour of the next complete backup". If it names
+   a missing setting instead, that setting or secret didn't reach the Worker.
+3. **Wait for the first push.** The nightly backup runs at 03:17 UTC and the
+   push at the next :47. Under the Worker's **Logs** in the Cloudflare
+   dashboard, look for `off-site backup done` or, for a large first push,
+   `off-site backup partial: … to go` once an hour until it's done.
+4. **Check the shelf the next day.** The second line names last night's
+   backup and has no warning.
+5. **Read one night back.** Run step 9 of Part A against the real bucket and
+   check that a chapter you know well matches. You don't need to restore it.
+6. **Mark the calendar.** Repeat Part B's step 5 every few months, and
+   whenever the shelf warns.

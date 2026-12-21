@@ -58,6 +58,10 @@ export function fakeS3({ pageSize = 1000 } = {}) {
         objects.set(request.key, { body: request.body, contentType: request.headers.get("content-type") });
         return new Response("", { status: 200 });
       }
+      if (request.method === "DELETE") {
+        objects.delete(request.key);
+        return new Response(null, { status: 204 });
+      }
       if (request.method === "GET") {
         const object = objects.get(request.key);
         return object

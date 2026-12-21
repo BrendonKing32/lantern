@@ -59,8 +59,14 @@ in the README's **Restore** section.
 
 **A copy outside Cloudflare:** downloading every novel and restoring a whole novel from its ZIP
 are shipped. The ZIP contains readable Markdown and `lantern.json`; **Import a manuscript**
-restores it as a new copy. See [`restore.md`](design/restore.md). A second backup provider is
-the next item (see **Next**).
+restores it as a new copy. See [`restore.md`](design/restore.md).
+
+**An off-site copy of the nightly backups** shipped in #338, #339, #341 and #350
+([spec](design/offsite-backup.md)). When an S3-compatible bucket at another
+provider is set up, the Worker copies each complete nightly backup there every hour, uploading
+only what changed, with a key that can't delete. The shelf says when it last caught up.
+`scripts/restore-backup.mjs --offsite` restores from it through Lantern, and two Node scripts
+download a night or prune old ones without Lantern.
 
 **Browser tests for paths that can lose writing** shipped in #220. The browser suite covers
 autosave and reload, offline writing and reconnect, conflicting tabs, AI draft decisions and
@@ -152,20 +158,7 @@ and where a series entry is mentioned. `list_tasks` can leave out completed task
 
 ## Next
 
-### 1. A second backup provider
-
-**Why:** the nightly backup lives in the same Cloudflare account as Lantern, so it doesn't
-survive losing that account. The only copy outside Cloudflare today is **Download everything**,
-which the writer has to remember.
-
-The spec is [`offsite-backup.md`](design/offsite-backup.md). It has four steps:
-
-- The Worker pushes each complete nightly backup to an S3-compatible bucket at another provider,
-  uploading only files that changed, with a key that can't delete.
-- The foot of the shelf says when the off-site copy last caught up, and warns when it falls
-  behind.
-- `scripts/restore-backup.mjs` can restore from an off-site night.
-- Two scripts read the off-site copy without Lantern and prune old nights.
+Nothing is scheduled. Each item gets a spec in `docs/design/` before any code.
 
 ## Not planned
 
