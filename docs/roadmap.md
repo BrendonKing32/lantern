@@ -59,8 +59,8 @@ in the README's **Restore** section.
 
 **A copy outside Cloudflare:** downloading every novel and restoring a whole novel from its ZIP
 are shipped. The ZIP contains readable Markdown and `lantern.json`; **Import a manuscript**
-restores it as a new copy. See [`restore.md`](design/restore.md). A second backup provider remains
-optional and is not scheduled.
+restores it as a new copy. See [`restore.md`](design/restore.md). A second backup provider is
+the next item (see **Next**).
 
 **Browser tests for paths that can lose writing** shipped in #220. The browser suite covers
 autosave and reload, offline writing and reconnect, conflicting tabs, AI draft decisions and
@@ -144,11 +144,20 @@ opening in **Write**.
 
 ## Next
 
-Nothing is scheduled. The next item needs a spec in `docs/design/` before any code.
+### 1. A second backup provider
 
-### Open leads
+**Why:** the nightly backup lives in the same Cloudflare account as Lantern, so it doesn't
+survive losing that account. The only copy outside Cloudflare today is **Download everything**,
+which the writer has to remember.
 
-- **A second backup provider.** Optional; see **A copy outside Cloudflare** above.
+The spec is [`offsite-backup.md`](design/offsite-backup.md). It has four steps:
+
+- The Worker pushes each complete nightly backup to an S3-compatible bucket at another provider,
+  uploading only files that changed, with a key that can't delete.
+- The foot of the shelf says when the off-site copy last caught up, and warns when it falls
+  behind.
+- `scripts/restore-backup.mjs` can restore from an off-site night.
+- Two scripts read the off-site copy without Lantern and prune old nights.
 
 ## Not planned
 
