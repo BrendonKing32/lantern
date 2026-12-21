@@ -296,6 +296,60 @@ test("a series entry lists the chapters across the series that mention it, by bo
   await context.setOffline(false);
 });
 
+test("a series entry opened inside a novel lists its mentions across the series and opens this novel's chapters in Write", async ({ page, request }) => {
+  // docs/design/series-mentions-in-novel.md
+  const stamp = unique();
+  const series = await newSeries(request, `Ash saga ${stamp}`);
+  await seriesEntry(request, series.id, { name: "Ash" });
+  const first = await namedNovel(request, `First ${stamp}`, "[[Ash]] lit the lamp.", series.id);
+  const second = await namedNovel(request, `Second ${stamp}`, "Ash walked the quay, past the ashtray.", series.id);
+  const third = await namedNovel(request, `Third ${stamp}`, "[[Ash]] is someone else here. Ash again.", series.id);
+  expect((await request.post(`${API}/api/projects/${third.projectId}/bible`, { data: { name: "Ash", kind: "character" } })).ok()).toBe(true);
+  const archived = await namedNovel(request, `Archived ${stamp}`, "Ash, years later.", series.id);
+  expect((await request.patch(`${API}/api/projects/${archived.projectId}`, { data: { archived: true } })).ok()).toBe(true);
+
+  const openSeriesAsh = async (chapter: Chapter) => {
+    await openChapter(page, chapter);
+    await chooseView(page, "Story Guide");
+    await page.getByRole("group", { name: `From the series Ash saga ${stamp}` }).locator(".bible-item", { hasText: "Ash" }).click();
+    return page.locator(".series-entry").getByRole("region", { name: "Mentioned in" });
+  };
+
+  // In Book 2: the whole series, with this novel marked.
+  let panel = await openSeriesAsh(second);
+  const book1 = panel.getByRole("group", { name: `Book 1: First ${stamp}` });
+  const book2 = panel.getByRole("group", { name: `Book 2: Second ${stamp}` });
+  await expect(book1.locator(".mention-count")).toHaveText(["1 link"]);
+  await expect(book1.locator(".series-mentions-book")).not.toContainText("(this novel)");
+  await expect(book2.locator(".mention-count")).toHaveText(["1 unlinked"]);
+  await expect(book2.locator(".series-mentions-book")).toContainText("(this novel)");
+  await expect(panel).toContainText(`In Book 3: Third ${stamp}, [[Ash]] links to that novel's own entry “Ash”`);
+
+  // This novel's chapter opens in Write.
+  await book2.locator(".mention").click();
+  await expect(page.locator(".cm-content")).toContainText("Ash walked the quay");
+  await expect(page).toHaveURL(new RegExp(`#/p/${second.projectId}/${second.chapterId}$`));
+
+  // Another novel's chapter opens that novel.
+  panel = await openSeriesAsh(second);
+  await panel.getByRole("group", { name: `Book 1: First ${stamp}` }).locator(".mention").click();
+  await expect(page).toHaveURL(new RegExp(`#/p/${first.projectId}/${first.chapterId}$`));
+  await expect(page.locator(".cm-content")).toContainText("lit the lamp");
+
+  // In Book 3, the card says its own Ash takes over, and the list doesn't say it again.
+  panel = await openSeriesAsh(third);
+  await expect(page.locator(".series-entry")).toContainText("links to this novel's own entry “Ash” instead");
+  await expect(panel.getByRole("group", { name: `Book 1: First ${stamp}` }).locator(".mention-count")).toHaveText(["1 link"]);
+  await expect(panel).not.toContainText("In Book 3");
+
+  // In the archived Book 4, archived novels are included from the start.
+  panel = await openSeriesAsh(archived);
+  await expect(panel.getByLabel("Include archived novels")).toBeChecked();
+  const book4 = panel.getByRole("group", { name: `Book 4: Archived ${stamp}` });
+  await expect(book4.locator(".mention-count")).toHaveText(["1 unlinked"]);
+  await expect(book4.locator(".series-mentions-book")).toContainText("(this novel)");
+});
+
 test("an open novel picks up a series move made in another tab, and its text stays as written", async ({ context, page, request }) => {
   const stamp = unique();
   const withAsh = await newSeries(request, `Embers ${stamp}`);

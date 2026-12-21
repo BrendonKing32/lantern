@@ -5,7 +5,8 @@ import { api, ApiError, describeError } from "../api";
 
 // A series entry's **Mentioned in**: the chapters across the series' novels that link to it or
 // name it. The Worker counts them from saved chapter text a page at a time, the same way a novel
-// entry's list counts, so nothing is downloaded or cached here.
+// entry's list counts, so nothing is downloaded or cached here. It shows on the series guide page
+// and, with `current`, under a series entry opened from a novel's Story Guide.
 
 /** Chapters to gather before showing a page; empty pages are followed on without asking. */
 const PAGE = 50;
@@ -16,8 +17,17 @@ type Results = Omit<Page, "next_cursor"> & { next: string | null };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-export function SeriesEntryMentions({ entry, offline }: { entry: SeriesEntry; offline: boolean }) {
-  const [archived, setArchived] = useState(false);
+/** The novel the list is opened from, when it is shown inside one. */
+export interface CurrentNovel {
+  projectId: string;
+  /** An archived novel's own chapters would be left out, so archived novels start included. */
+  archived: boolean;
+  /** Opens one of this novel's chapters in Write; a plain address change would keep the guide open. */
+  onOpenChapter: (chapterId: string) => void;
+}
+
+export function SeriesEntryMentions({ entry, offline, current }: { entry: SeriesEntry; offline: boolean; current?: CurrentNovel }) {
+  const [archived, setArchived] = useState(current?.archived ?? false);
   const [results, setResults] = useState<Results | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +99,8 @@ export function SeriesEntryMentions({ entry, offline }: { entry: SeriesEntry; of
       {busy && !results && <p className="bible-note">Looking through the series…</p>}
       {results?.hidden.map((h) => {
         const book = books.get(h.project_id);
-        if (!book) return null;
+        // Inside a novel, the entry's card already says which names that novel's entries take over.
+        if (!book || h.project_id === current?.projectId) return null;
         return (
           <p className="bible-note" key={h.project_id}>
             In Book {book.book}: <em>{book.title}</em>,{" "}
@@ -117,16 +128,26 @@ export function SeriesEntryMentions({ entry, offline }: { entry: SeriesEntry; of
           <h4 className="series-mentions-book">
             <span className="series-book-number">Book {book.book}</span> {book.title}
             {book.archived && <span className="series-book-archived"> (archived)</span>}
+            {book.id === current?.projectId && <span className="series-book-current"> (this novel)</span>}
           </h4>
           <ul>
-            {mentions.map((m) => (
-              <li key={m.chapter_id}>
-                <a className="mention" href={`#/p/${m.project_id}/${m.chapter_id}`}>
+            {mentions.map((m) => {
+              const label = (
+                <>
                   <span className="mention-title">Chapter {m.chapter}: {m.chapter_title}</span>
                   <span className="mention-count">{mentionSummary(m)}</span>
-                </a>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={m.chapter_id}>
+                  {current && m.project_id === current.projectId ? (
+                    <button className="mention" onClick={() => current.onOpenChapter(m.chapter_id)}>{label}</button>
+                  ) : (
+                    <a className="mention" href={`#/p/${m.project_id}/${m.chapter_id}`}>{label}</a>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}

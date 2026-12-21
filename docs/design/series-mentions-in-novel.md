@@ -1,6 +1,8 @@
 # Mentioned in for series entries inside a novel: implementation spec
 
-> **Status: Proposed**
+> **Status: Shipped** — [PR #336](https://github.com/BrendonKing32/lantern/pull/336). The novel
+> detail didn't include `archived_at` as decision 7 assumed; the pull request adds it to
+> `GET /api/projects/:id` only.
 
 The [consistency fixes](consistency-fixes.md) gave series Story Guide entries a **Mentioned in**
 list (step 2, [PR #313](https://github.com/BrendonKing32/lantern/pull/313)), but only on the

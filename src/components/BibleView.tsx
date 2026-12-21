@@ -6,6 +6,7 @@ import { mentionCounter, mentionSummary, type MentionCount } from "../../shared/
 import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta, type GuideEntry, type NovelSeriesGuide, type SeriesEntry } from "../../shared/types";
 import { attachmentCounts, deleteConfirm, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
+import { SeriesEntryMentions, type CurrentNovel } from "./SeriesEntryMentions";
 
 export const KIND_LABEL: Record<BibleKind, string> = {
   character: "Characters",
@@ -39,10 +40,12 @@ interface Props {
   series?: NovelSeriesGuide;
   /** Open the series guide, at one of its entries, to edit it there. */
   onOpenSeriesEntry?: (entryId: string) => void;
+  /** Whether this novel is archived, so a series entry's mentions include archived novels. */
+  archived?: boolean;
 }
 
 /** The story guide: characters, places, things and notes for this novel. */
-export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, series, onOpenSeriesEntry }: Props) {
+export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, series, onOpenSeriesEntry, archived = false }: Props) {
   const [query, setQuery] = useState("");
   const counts = useMemo(() => attachmentCounts(attachments), [attachments]);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +146,8 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             local={entries}
             series={seriesEntries}
             onEdit={onOpenSeriesEntry ? () => onOpenSeriesEntry(selectedSeries.id) : undefined}
+            offline={offline}
+            current={{ projectId, archived, onOpenChapter }}
           />
         ) : selected ? (
           <EntryEditor
@@ -235,12 +240,15 @@ export function EntryGroups({ entries, selectedId, onSelect, counts }: {
  * A series entry seen from a novel in the series: read-only here, edited in the series guide.
  * Names the novel's own entries use are pointed out, since those links go to the novel's entry.
  */
-function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit }: {
+function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, current }: {
   entry: SeriesEntry;
   seriesTitle: string;
   local: BibleEntry[];
   series: SeriesEntry[];
   onEdit?: () => void;
+  offline: boolean;
+  /** This novel, for the entry's Mentioned in across the series. */
+  current: CurrentNovel;
 }) {
   const index = guideIndex(local, series);
   const hidden = [entry.name, ...entry.aliases]
@@ -272,6 +280,7 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit }: {
       )}
       <div className="peek-body series-entry-body">{entry.body.trim() || <span className="peek-empty">No notes yet.</span>}</div>
       <p className="entry-hint">This entry belongs to the whole series. Change it from the series guide.</p>
+      <SeriesEntryMentions entry={entry} offline={offline} current={current} />
     </article>
   );
 }

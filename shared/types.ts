@@ -580,7 +580,8 @@ export interface ProjectInfo {
 }
 
 export interface ProjectDetail {
-  project: ProjectInfo;
+  /** `archived_at` is missing from details cached before it was sent. */
+  project: ProjectInfo & { archived_at?: string | null };
   chapters: ChapterMeta[];
   acts: Act[];
 }

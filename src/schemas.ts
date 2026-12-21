@@ -173,6 +173,7 @@ export const projectDetail: Check<ProjectDetail> = object({
     target_words: nullable(number),
     target_date: nullable(string),
     dialect,
+    archived_at: optional(nullable(string)),
   }),
   chapters: array(chapterMeta),
   acts: array(act),

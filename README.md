@@ -726,7 +726,9 @@ app and private API protected.
   archived novels out unless you tick **Include archived novels**. In a novel whose own entry uses
   one of the series entry's names, `[[that name]]` reaches the novel's entry, so that name isn't
   counted there and the list says so. Chapters come 50 at a time, with **Show more chapters** for
-  the rest. Finding mentions needs a connection.
+  the rest. Finding mentions needs a connection. The same list appears under a series entry opened
+  from a novel's **Story Guide**. The novel you're in is marked (this novel), and its chapters
+  open in **Write**. In an archived novel, archived novels are included from the start.
   **Search series** beside a series' name finds a literal word or phrase in the saved chapters of
   every novel in it, in book order. Results are grouped by novel and name each chapter; open one
   to go to that chapter in its novel with that match selected, even if the same line appears more

@@ -168,6 +168,7 @@
 }
 .series-book-number,
 .series-book-archived,
+.series-book-current,
 .series-written {
   color: var(--text-faint);
   font-weight: 400;

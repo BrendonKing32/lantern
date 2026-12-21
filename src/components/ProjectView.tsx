@@ -1474,6 +1474,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
             series={seriesGuide}
             onOpenSeriesEntry={openSeriesEntry}
+            archived={!!detail?.project.archived_at}
           />
         ) : board ? (
           <Corkboard
