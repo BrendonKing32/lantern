@@ -33,6 +33,9 @@ const INFORMAL_SPEECH = new Set(["Gonna", "Gotta", "Wanna", "OkToOkay", "YeaToYe
 /** Most suggestions offered for one problem. */
 const MAX_SUGGESTIONS = 3;
 
+/** How long after the last keystroke the chapter is checked. Harper only rereads what changed, so this is most of the wait. */
+const CHECK_DELAY = 300;
+
 /** Whether grammar checking is on for this device. On unless turned off. */
 export function grammarEnabled(): boolean {
   try {
@@ -191,6 +194,14 @@ function checkedInDialogue(rule: string, kind: string): boolean {
   return category(kind) === "spelling" || kind === "Repetition";
 }
 
+/**
+ * Whether a misspelling ends at the caret, so it may be a word the writer hasn't finished.
+ * It's held back until the caret leaves it, or a short pause would underline half a word.
+ */
+export function stillTyping(problem: { from: number; to: number }, caret: { empty: boolean; head: number }, focused: boolean): boolean {
+  return focused && caret.empty && caret.head === problem.to && problem.from < problem.to;
+}
+
 export interface GrammarHost {
   /** The novel being checked, whose dictionary and ignored problems apply. */
   projectId: () => string;
@@ -202,6 +213,8 @@ export interface GrammarHost {
 
 /** A CodeMirror extension that underlines Harper's findings and offers its fixes. */
 export function grammar(host: GrammarHost) {
+  /** The last check held back a word at the caret, so check again when the caret moves on. */
+  let held = false;
   return linter(
     async (view) => {
       const source = view.state.doc.toString();
@@ -220,6 +233,7 @@ export function grammar(host: GrammarHost) {
       const dialogue = dialogueRanges(source);
 
       const out: Diagnostic[] = [];
+      held = false;
       for (const [rule, lint] of Object.entries(byRule).flatMap(([r, ls]) => ls.map((l) => [r, l] as const))) {
         const { start: from, end: to } = lint.span();
         const kind = lint.lint_kind();
@@ -228,6 +242,10 @@ export function grammar(host: GrammarHost) {
         // Names from the story bible, and [[links]] to it, aren't errors.
         if (cat === "spelling" && names.has(problem.toLowerCase())) continue;
         if (overlapsLink(links, from, to)) continue;
+        if (cat === "spelling" && stillTyping({ from, to }, view.state.selection.main, view.hasFocus)) {
+          held = true;
+          continue;
+        }
         if (inRanges(dialogue, from, to) && !checkedInDialogue(rule, kind)) continue;
 
         const actions: Action[] = lint
@@ -277,8 +295,9 @@ export function grammar(host: GrammarHost) {
       return out;
     },
     {
-      delay: 1000,
-      needsRefresh: (u) => u.transactions.some((t) => t.effects.some((e) => e.is(recheck))),
+      delay: CHECK_DELAY,
+      needsRefresh: (u) =>
+        (held && (u.selectionSet || u.focusChanged)) || u.transactions.some((t) => t.effects.some((e) => e.is(recheck))),
     },
   );
 }

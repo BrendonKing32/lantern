@@ -111,3 +111,25 @@ test("switches grammar checking without losing the text or selection", async ({ 
   await expect(saveState(page)).toHaveText("Saved");
   expect((await serverChapter(request, chapter.chapterId)).content).toBe("The lamp was lit.\n\nShe walked to the river.");
 });
+
+test("marks a misspelling soon after a pause, but not the word being typed", async ({ page, request }) => {
+  const chapter = await newChapter(request, "The lamp was lit.");
+  const editor = await openChapter(page, chapter);
+  const misspelled = editor.locator(".cm-grammar-spelling");
+
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" She recieved a lettr");
+  // The first check downloads Harper, so allow for that. The earlier word being marked shows the
+  // check has run; the word at the caret may not be finished, so it isn't marked.
+  await expect(misspelled).toHaveText(["recieved"], { timeout: 60_000 });
+
+  // Moving past it, by typing or with the arrow keys, marks it.
+  await page.keyboard.type(" ");
+  await expect(misspelled).toHaveText(["recieved", "lettr"], { timeout: 3_000 });
+  await page.keyboard.type("and a parsel");
+  await page.waitForTimeout(1_000);
+  await expect(misspelled).toHaveText(["recieved", "lettr"]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(misspelled).toHaveText(["recieved", "lettr", "parsel"], { timeout: 3_000 });
+});
