@@ -138,9 +138,10 @@ export async function readChapter(env: Env, row: ChapterMeta): Promise<ChapterRe
   return { row: read.row, text: read.text ?? "", textVersion: read.textVersion };
 }
 
-export function projectQuery(env: Env, id: string): D1PreparedStatement {
+/** A novel's details; with `withArchived`, also when it was archived (the novel view uses it). */
+export function projectQuery(env: Env, id: string, withArchived = false): D1PreparedStatement {
   return env.DB.prepare(
-    `SELECT id, title, created_at, updated_at, target_words, target_date, dialect
+    `SELECT id, title, created_at, updated_at, target_words, target_date, dialect${withArchived ? ", archived_at" : ""}
        FROM projects WHERE id = ? AND deleted_at IS NULL`,
   )
     .bind(id);

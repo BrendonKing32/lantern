@@ -46,7 +46,7 @@ describe("project detail", () => {
     expect(await res.json()).toEqual({
       project: {
         id: "p", title: "Preserved", created_at: ts, updated_at: ts,
-        target_words: 80000, target_date: "2027-01-01", dialect: "british",
+        target_words: 80000, target_date: "2027-01-01", dialect: "british", archived_at: ts,
       },
       chapters: [
         {
@@ -75,7 +75,7 @@ describe("project detail", () => {
     expect(await res.json()).toEqual({
       project: {
         id: "p", title: "Preserved", created_at: ts, updated_at: ts,
-        target_words: null, target_date: null, dialect: "american",
+        target_words: null, target_date: null, dialect: "american", archived_at: null,
       },
       chapters: [],
       acts: [],
