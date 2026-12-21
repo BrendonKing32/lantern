@@ -422,6 +422,7 @@ describe("backup run record", () => {
       },
       last_complete: expect.objectContaining({ id: "2026-12-04T03-17-00-000Z" }),
       first_project_at: "2026-11-01T00:00:00.000Z",
+      offsite: null,
     });
   });
 

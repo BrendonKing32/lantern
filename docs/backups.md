@@ -137,7 +137,15 @@ secrets are set. If only some are, each run logs `off-site backup not
 configured` with the name of the missing setting. An endpoint must start with
 `https://`.
 
-To check on it, open the Worker's **Logs** in the Cloudflare dashboard. Each
+To check on it, look at the foot of the shelf. Under the backup line, a second
+line names the last backup copied off-site, or how many files are left while it
+catches up. If no night has been copied for three days, the line turns into a
+warning that says why: Lantern couldn't sign in (check the key), couldn't reach
+the provider, or something else failed. A setup with a missing setting is
+flagged at once, with the setting's name. The `OFFSITE_NAME` setting is what
+the line calls the provider; without it, the line uses the endpoint's host.
+
+For more detail, open the Worker's **Logs** in the Cloudflare dashboard. Each
 push logs how many files it uploaded and how many are left. A failure logs
 `off-site backup failed` with the provider's error code and HTTP status: a 403
 usually means the key is wrong or lacks a permission.

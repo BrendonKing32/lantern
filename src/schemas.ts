@@ -12,6 +12,8 @@ import {
   type AttachmentUsage,
   type BackupRun,
   type BackupStatus,
+  type OffsiteRun,
+  type OffsiteStatus,
   type BibleEntry,
   type NovelSeriesGuide,
   type SeriesEntry,
@@ -370,10 +372,26 @@ export const backupRun: Check<BackupRun> = object({
   object_count: nullable(number),
   chapter_count: nullable(number),
 });
+export const offsiteRun: Check<OffsiteRun> = object({
+  backup_id: nullable(string),
+  started_at: string,
+  finished_at: string,
+  state: literal("done", "partial", "failed"),
+  reason: nullable(literal("not_configured", "refused", "unreachable", "failed")),
+  remaining: nullable(number),
+});
+export const offsiteStatus: Check<OffsiteStatus> = object({
+  name: string,
+  problem: nullable(string),
+  last_done: nullable(offsiteRun),
+  last_run: nullable(offsiteRun),
+  first_run_at: nullable(string),
+});
 export const backupStatus: Check<BackupStatus> = object({
   last_run: nullable(backupRun),
   last_complete: nullable(backupRun),
   first_project_at: nullable(string),
+  offsite: nullable(offsiteStatus),
 });
 export const lockStatus: Check<LockStatus> = object({
   enabled: boolean,

@@ -62,6 +62,17 @@ export function offsiteConfig(env: OffsiteEnv): OffsiteConfig {
   };
 }
 
+/** What the shelf calls the provider: OFFSITE_NAME, else the endpoint's host. */
+export function offsiteName(env: OffsiteEnv): string {
+  const name = env.OFFSITE_NAME?.trim();
+  if (name) return name;
+  try {
+    return new URL(env.OFFSITE_ENDPOINT?.trim() ?? "").host || "the off-site bucket";
+  } catch {
+    return "the off-site bucket";
+  }
+}
+
 type Reason = "not_configured" | "refused" | "unreachable" | "failed";
 
 /** A push that stopped. The message is safe to log: an S3 error code and HTTP status at most. */

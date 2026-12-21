@@ -341,12 +341,39 @@ export interface BackupRun {
   chapter_count: number | null;
 }
 
+/** One push of a nightly backup to the off-site bucket, as recorded when it ended. */
+export interface OffsiteRun {
+  /** The nightly backup it pushed; null when it stopped before choosing one. */
+  backup_id: string | null;
+  started_at: string;
+  finished_at: string;
+  state: "done" | "partial" | "failed";
+  /** Why a failed push stopped. */
+  reason: "not_configured" | "refused" | "unreachable" | "failed" | null;
+  /** Files still to upload after a partial push. */
+  remaining: number | null;
+}
+
+/** For the shelf: how the off-site copy of the backups has gone. */
+export interface OffsiteStatus {
+  /** What the shelf calls the provider: OFFSITE_NAME, or the endpoint's host. */
+  name: string;
+  /** Set while the settings are only partly filled in: which one is missing or wrong, never a value. */
+  problem: string | null;
+  last_done: OffsiteRun | null;
+  last_run: OffsiteRun | null;
+  /** The oldest push on record, so a new setup isn't warned before it has had time to catch up. */
+  first_run_at: string | null;
+}
+
 /** For the shelf: how the backups have gone. */
 export interface BackupStatus {
   last_run: BackupRun | null;
   last_complete: BackupRun | null;
   /** When the first novel was made, so a new install isn't warned before its first night. */
   first_project_at: string | null;
+  /** The off-site copy, or null when none is set up. */
+  offsite: OffsiteStatus | null;
 }
 
 /** The lock as the Worker sees it for this device. */

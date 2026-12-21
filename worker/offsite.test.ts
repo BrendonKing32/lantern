@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 import type { Env } from "./env";
 import { runScheduledBackup } from "./backups";
-import { OFFSITE_CRON, offsiteConfig, runScheduledOffsitePush } from "./offsite";
+import { OFFSITE_CRON, offsiteConfig, offsiteName, runScheduledOffsitePush } from "./offsite";
+import { backupStatus } from "./handlers/backups";
+import type { BackupStatus } from "../shared/types";
 import { memoryR2, sqliteD1 } from "./testing/d1";
 
 const SECRET = "s3cr3t-value-never-logged";
@@ -360,6 +362,70 @@ describe("pushing nightly backups off-site", () => {
       { started_at: "2026-10-01T03:47:00.000Z", state: "done" },
       { started_at: "2026-12-20T03:47:00.000Z", state: "failed" },
     ]);
+  });
+});
+
+describe("off-site status for the shelf", () => {
+  const status = async (env: Env): Promise<BackupStatus> =>
+    (await backupStatus(new Request("http://x/api/backups/status"), env)).json();
+
+  it("is null when no off-site copy is set up", async () => {
+    const { env } = setup({ OFFSITE_REGION: "auto" });
+    expect((await status(env)).offsite).toBeNull();
+  });
+
+  it("names the provider, or the endpoint's host when it has no name", () => {
+    expect(offsiteName({ ...CONFIGURED, OFFSITE_NAME: "Backblaze B2" })).toBe("Backblaze B2");
+    expect(offsiteName(CONFIGURED)).toBe("s3.example.test");
+    expect(offsiteName({ OFFSITE_ENDPOINT: "not a url" })).toBe("the off-site bucket");
+  });
+
+  it("gives the setting that's missing, never a value", async () => {
+    const { env } = setup({ ...CONFIGURED, OFFSITE_BUCKET: "", OFFSITE_NAME: "Backblaze B2" });
+    const offsite = (await status(env)).offsite;
+    expect(offsite).toEqual({
+      name: "Backblaze B2",
+      problem: "OFFSITE_BUCKET is missing",
+      last_done: null,
+      last_run: null,
+      first_run_at: null,
+    });
+    expect(JSON.stringify(offsite)).not.toMatch(new RegExp(`${SECRET}|${KEY_ID}`));
+  });
+
+  it("reports the last done push, the latest run and the first on record", async () => {
+    const { BUCKET, env } = setup({ ...CONFIGURED, OFFSITE_NAME: "Backblaze B2" });
+    for (let i = 0; i < 301; i++) await addChapter(BUCKET, `c${i}`, `Chapter ${i}.`);
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-12-20T04:47:00Z"));
+    await addChapter(BUCKET, "c0", "Chapter zero, revised.");
+    await runScheduledBackup(env, new Date("2026-12-21T03:17:00Z"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    s3.answer = () => new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+    await runScheduledOffsitePush(env, new Date("2026-12-21T03:47:00Z"));
+
+    expect((await status(env)).offsite).toEqual({
+      name: "Backblaze B2",
+      problem: null,
+      last_done: {
+        backup_id: "2026-12-20T03-17-00-000Z",
+        started_at: "2026-12-20T04:47:00.000Z",
+        finished_at: expect.any(String),
+        state: "done",
+        reason: null,
+        remaining: 0,
+      },
+      last_run: {
+        backup_id: "2026-12-21T03-17-00-000Z",
+        started_at: "2026-12-21T03:47:00.000Z",
+        finished_at: expect.any(String),
+        state: "failed",
+        reason: "refused",
+        remaining: null,
+      },
+      first_run_at: "2026-12-20T03:47:00.000Z",
+    });
   });
 });
 

@@ -1,6 +1,7 @@
-import type { BackupRun, BackupStatus } from "../../shared/types";
+import type { BackupRun, BackupStatus, OffsiteRun, OffsiteStatus } from "../../shared/types";
 import type { Env } from "../env";
 import { BackupUnreadableError, readBackup, restoreObjects } from "../backups";
+import { offsiteConfig, offsiteName } from "../offsite";
 import { body, HttpError, json, type Params } from "../http";
 
 // How the nightly backups have gone, for the line at the foot of the shelf.
@@ -37,8 +38,49 @@ export async function backupStatus(_req: Request, env: Env): Promise<Response> {
     last_run: toRun((lastRun.results?.[0] as RunRow | undefined) ?? null),
     last_complete: toRun((lastComplete.results?.[0] as RunRow | undefined) ?? null),
     first_project_at: (firstProject.results?.[0] as { at: string | null } | undefined)?.at ?? null,
+    offsite: await offsiteStatus(env),
   };
   return json(status);
+}
+
+interface OffsiteRow {
+  backup_id: string | null;
+  started_at: string;
+  finished_at: string;
+  state: string;
+  reason: string | null;
+  remaining: number | null;
+}
+
+const OFFSITE_STATES = ["done", "partial", "failed"] as const;
+const OFFSITE_REASONS = ["not_configured", "refused", "unreachable", "failed"] as const;
+
+const toOffsiteRun = (row: OffsiteRow | undefined): OffsiteRun | null =>
+  row ? {
+    backup_id: row.backup_id,
+    started_at: row.started_at,
+    finished_at: row.finished_at,
+    state: OFFSITE_STATES.find((state) => state === row.state) ?? "failed",
+    reason: OFFSITE_REASONS.find((reason) => reason === row.reason) ?? (row.state === "failed" ? "failed" : null),
+    remaining: row.remaining,
+  } : null;
+
+async function offsiteStatus(env: Env): Promise<OffsiteStatus | null> {
+  const config = offsiteConfig(env);
+  if (config.state === "off") return null;
+  const cols = "backup_id, started_at, finished_at, state, reason, remaining";
+  const [lastDone, lastRun, firstRun] = await env.DB.batch([
+    env.DB.prepare(`SELECT ${cols} FROM offsite_runs WHERE state = 'done' ORDER BY started_at DESC LIMIT 1`),
+    env.DB.prepare(`SELECT ${cols} FROM offsite_runs ORDER BY started_at DESC LIMIT 1`),
+    env.DB.prepare("SELECT MIN(started_at) AS at FROM offsite_runs"),
+  ]);
+  return {
+    name: offsiteName(env),
+    problem: config.state === "incomplete" ? config.problem : null,
+    last_done: toOffsiteRun(lastDone.results?.[0] as OffsiteRow | undefined),
+    last_run: toOffsiteRun(lastRun.results?.[0] as OffsiteRow | undefined),
+    first_run_at: (firstRun.results?.[0] as { at: string | null } | undefined)?.at ?? null,
+  };
 }
 
 // ---------- restore ----------
