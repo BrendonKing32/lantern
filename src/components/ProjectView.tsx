@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { ThemePicker } from "./ThemePicker";
 import { api, describeError } from "../api";
 import { navigate, openSeriesGuide, type OpenItem } from "../router";
 import { forgetChapter, loadProject } from "../sync";
-import { ago } from "../when";
-import { RestoreIcon } from "./ProjectList";
-import { LanternMark } from "./LanternMark";
-import { TargetMeter } from "./TargetMeter";
 import { ExportDialog } from "./ExportDialog";
 import { MilestonesDialog } from "./MilestonesDialog";
 import { MilestoneComparison } from "./MilestoneComparison";
@@ -26,11 +21,14 @@ import { TasksView } from "./TasksView";
 import { AnalyticsView, SubmissionsView, TimelineView } from "../deferredViews";
 import { DeferredBoundary } from "../deferred";
 import { LinkPeek } from "./LinkPeek";
+import { ScenePeek } from "./ScenePeek";
+import { NovelSidebar } from "./NovelSidebar";
+import { DeskBar } from "./DeskBar";
+import { DeskStatus, FocusBar } from "./DeskStatus";
 import { followDeskBar } from "../phoneWriting";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
 import { linkKey } from "../../shared/wikilinks";
-import { ChapterList } from "./ChapterList";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { grammarEnabled, setGrammarEnabled } from "../grammar";
@@ -39,18 +37,16 @@ import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
-import { openLockSettings, requestLock } from "../lock";
-import { DIALECTS } from "../../shared/types";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Act, Attachment, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
 import { flushForSceneMove } from "../sceneArrangement";
-import { VIEWS, VIEW_LABELS, type View } from "./views";
+import { VIEWS, type View } from "./views";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
 import { useSceneBoard, useSceneListing } from "./useScenePlans";
 import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
-import { overdueWords, useOverdueReplies } from "./useOverdueReplies";
+import { useOverdueReplies } from "./useOverdueReplies";
 import { useNotesRequest } from "./useNotesRequest";
 
 // The scene-label snapshot moved beside its hook; its tests still import it from here.
@@ -70,18 +66,6 @@ export const openViewKey = (projectId: string) => `lantern:open-view:${projectId
 
 // With no daily goal, session words at which the lamp reaches full brightness.
 const FULL_GLOW_WORDS = 1000;
-
-
-const STATUS_TEXT: Record<SaveState, string> = {
-  loading: "Opening",
-  saved: "Saved",
-  editing: "Writing",
-  saving: "Saving",
-  offline: "Offline, kept on this device",
-  conflict: "Choose a version",
-  signedout: "Signed out, reload to sign in",
-  error: "Not saved",
-};
 
 interface Props {
   projectId: string;
@@ -129,13 +113,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const sidebarRef = useRef<HTMLElement>(null);
   const drawerToggleRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
-  const renameProjectRef = useRef<HTMLButtonElement>(null);
   const moreMenuRef = useRef<HTMLDetailsElement>(null);
   const toolsMenuRef = useRef<HTMLDetailsElement>(null);
   const viewMenuRef = useRef<HTMLDetailsElement>(null);
   // The desk bar's menus: View (tablets), Tools and More. One is open at a time.
   const deskMenus = () => [viewMenuRef.current, toolsMenuRef.current, moreMenuRef.current];
-  const [renamingTitle, setRenamingTitle] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [markdownShortcutsOpen, setMarkdownShortcutsOpen] = useState(false);
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
@@ -601,11 +583,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const { searchText, captureSearchText, onReplaced: onSearchReplaced } = useSearchChapter(onSaved, setLive);
 
   const onStatus = useCallback((state: SaveState, detail?: string) => setSave({ state, detail }), []);
-  const showConflict = () => {
-    const notice = document.querySelector<HTMLElement>(".page .conflict");
-    notice?.querySelector<HTMLElement>(".conflict-actions button")?.focus({ preventScroll: true });
-    notice?.scrollIntoView({ block: "center" });
-  };
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   const select = useCallback((id: string) => {
@@ -977,7 +954,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   };
 
   const renameProject = async (title: string) => {
-    setRenamingTitle(false);
     const t = title.trim();
     if (!detail || !t || t === detail.project.title) return;
     setDetail({ ...detail, project: { ...detail.project, title: t } });
@@ -1010,424 +986,113 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     </button>
   );
 
-  const viewButtons = VIEW_LABELS.map(([v, label]) => (
-    <button
-      key={v}
-      className={`btn btn-quiet${view === v ? " is-on" : ""}`}
-      aria-pressed={view === v}
-      onClick={() => setView(v)}
-    >
-      {label}
-      {v === "submissions" && overdueCount > 0 && (
-        <span className="view-count" aria-label={`, ${overdueWords(overdueCount)}`}>{overdueCount}</span>
-      )}
-    </button>
-  ));
-  // Search has its own button, so while it's open the View menu names no view.
-  const currentViewLabel = VIEW_LABELS.find(([v]) => v === view)?.[1];
-  const searchButton = (
-    <button
-      className={`btn btn-quiet${view === "search" ? " is-on" : ""}`}
-      aria-pressed={view === "search"}
-      onClick={openSearch}
-    >
-      Search
-    </button>
-  );
-
-  const readAloudBlocked = readAloudUnavailable(voiceList);
-  const focusButton = view === "write" && selected && (
-    <button className="btn btn-quiet" title="Hide everything but the page (Ctrl+Alt+F)" onClick={enterFocus}>
-      Focus
-    </button>
-  );
-  // A save problem keeps the foot bar in view: focus mode must never hide that writing isn't safe.
-  const saveTrouble = save.state === "error" || save.state === "conflict" || save.state === "offline" || save.state === "signedout";
-
-  const toolItems = (
-    <>
-        <button
-          className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
-          aria-pressed={historyOpen}
-          onClick={() => {
-            closeDeskMenus();
-            setPeek(null);
-            setScenePeek(null);
-            setCheckOpen(false);
-            setNotesOpen(false);
-            setHistoryOpen((h) => !h);
-          }}
-        >
-          History
-        </button>
-        <button
-          className={`btn btn-quiet${notesOpen ? " is-on" : ""}`}
-          aria-pressed={notesOpen}
-          disabled={!selected}
-          onClick={() => {
-            closeDeskMenus();
-            setPeek(null);
-            setScenePeek(null);
-            setCheckOpen(false);
-            setHistoryOpen(false);
-            setNotesOpen((open) => !open);
-          }}
-        >
-          Notes
-        </button>
-        <button className="btn btn-quiet" disabled={!selected} onClick={() => {
-          closeDeskMenus();
-          editorControls.current?.addNote?.();
-        }}>
-          Add note
-        </button>
-        <button
-          className="btn btn-quiet"
-          disabled={!selected || readAloudBlocked !== null}
-          title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
-          onClick={() => {
-            closeDeskMenus();
-            editorControls.current?.readAloud?.();
-          }}
-        >
-          Read aloud
-        </button>
-        <button className="btn btn-quiet" onClick={() => {
-          closeDeskMenus();
-          setPomodoroOpen(true);
-        }}>
-          Pomodoro timer
-        </button>
-        <button className="btn btn-quiet" onClick={() => {
-          closeDeskMenus();
-          setMarkdownShortcutsOpen(true);
-        }}>
-          Markdown shortcuts
-        </button>
-        <button
-          className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
-          aria-pressed={checkOpen}
-          title="Check this chapter against the story guide"
-          onClick={() => {
-            closeDeskMenus();
-            setPeek(null);
-            setScenePeek(null);
-            setHistoryOpen(false);
-            setNotesOpen(false);
-            setCheckOpen((c) => !c);
-          }}
-        >
-          Check
-        </button>
-        <button
-          className="btn btn-quiet"
-          disabled={!selected || !grammarOn}
-          title={grammarOn ? "Go through this chapter's grammar and spelling problems (F8)" : "Turn on grammar checking to use this"}
-          onClick={() => {
-            closeDeskMenus();
-            editorControls.current?.grammarProblems?.();
-          }}
-        >
-          Grammar problems
-        </button>
-        <span className="desk-more-divider" />
-        <button
-          className={`btn btn-quiet${sceneLabelsOn ? " is-on" : ""}`}
-          aria-pressed={sceneLabelsOn}
-          onClick={() => {
-            closeDeskMenus();
-            setSceneLabelsOn((on) => !on);
-          }}
-        >
-          Scene labels
-        </button>
-        <select
-          className={`theme-picker grammar-picker desk-more-select${grammarOn ? " is-on" : ""}`}
-          aria-label="Grammar checking"
-          title="Underline grammar and spelling problems (checked on this device by Harper)"
-          value={grammarOn ? dialect : "off"}
-          onChange={(e) => {
-            closeDeskMenus();
-            const v = e.target.value;
-            if (v === "off") return setGrammarOn(false);
-            void changeDialect(v as Dialect);
-            setGrammarOn(true);
-          }}
-        >
-          <option value="off">Grammar off</option>
-          {DIALECTS.map((d) => (
-            <option key={d.id} value={d.id}>
-              Grammar: {d.name}
-            </option>
-          ))}
-        </select>
-    </>
-  );
+  const toggleHistory = () => {
+    setPeek(null);
+    setScenePeek(null);
+    setCheckOpen(false);
+    setNotesOpen(false);
+    setHistoryOpen((h) => !h);
+  };
+  const toggleNotes = () => {
+    setPeek(null);
+    setScenePeek(null);
+    setCheckOpen(false);
+    setHistoryOpen(false);
+    setNotesOpen((open) => !open);
+  };
+  const toggleCheck = () => {
+    setPeek(null);
+    setScenePeek(null);
+    setHistoryOpen(false);
+    setNotesOpen(false);
+    setCheckOpen((c) => !c);
+  };
+  const changeGrammar = (next: Dialect | "off") => {
+    if (next === "off") return setGrammarOn(false);
+    void changeDialect(next);
+    setGrammarOn(true);
+  };
 
   return (
     <div className={`workspace${drawerOpen ? " drawer-open" : ""}${focus ? " focus-mode" : ""}${focus && typewriterOn ? " typewriter" : ""}${focus && !stirred ? " focus-calm" : ""}`}>
-      <aside id="novel-sidebar" ref={sidebarRef} className="sidebar" aria-label="Novel" role={drawerOpen ? "dialog" : undefined} aria-modal={drawerOpen || undefined}>
-        <div className="sidebar-head">
-          <button className="home-link" onClick={() => navigate()}>
-            <LanternMark /> Lantern
-          </button>
-          <button ref={drawerCloseRef} className="btn btn-quiet drawer-close" onClick={closeDrawer}>
-            Close
-          </button>
-        </div>
-
-        {renamingTitle ? (
-          <input
-            className="book-title-input"
-            defaultValue={detail.project.title}
-            autoFocus
-            aria-label="Novel title"
-            onBlur={(e) => renameProject(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                renameProject(e.currentTarget.value);
-                requestAnimationFrame(() => renameProjectRef.current?.focus());
-              }
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                setRenamingTitle(false);
-                requestAnimationFrame(() => renameProjectRef.current?.focus());
-              }
-            }}
-          />
-        ) : (
-          <div className="book-title-row">
-            <h2 className="book-title" onDoubleClick={() => setRenamingTitle(true)} title="Double-click to rename">
-              {detail.project.title}
-            </h2>
-            <button ref={renameProjectRef} className="icon-btn book-title-edit" aria-label="Rename novel" onClick={() => setRenamingTitle(true)}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12l-3 1 1-3z" /></svg>
-            </button>
-          </div>
-        )}
-        {offline && <p className="offline-note">Offline. Writing is kept on this device and saves when you reconnect.</p>}
-        <details className="book-progress">
-          <summary className="book-count">
-            {bookWords.toLocaleString()} words in {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}
-          </summary>
-          <TargetMeter
-            project={detail.project}
-            words={bookWords}
-            onChange={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
-          />
-          {milestones[0] && <p className="book-count">
-            Since {milestones[0].name}: {bookWords - milestones[0].word_count >= 0 ? "+" : ""}
-            {(bookWords - milestones[0].word_count).toLocaleString()} words
-          </p>}
-        </details>
-
-        <ChapterList
-          chapters={chapters}
-          acts={acts}
-          wordsFor={wordsFor}
-          selectedId={selected?.id}
-          onSelect={select}
-          onArrange={(ids, chapterActs) => void arrange(ids, chapterActs)}
-          onRename={rename}
-          onDelete={remove}
-          onStartAct={onStartAct}
-          onStatus={(id, value) => void setChapterStatus(id, value)}
-          offline={offline || disconnected}
-          onRenameAct={(id, title) => void renameAct(id, title)}
-          onMoveAct={moveAct}
-          onDeleteAct={(act) => void removeAct(act)}
-          renamingActId={renamingActId}
-          onRenamingActDone={() => setRenamingActId(null)}
-        />
-
-        <div className="add-row">
-          <button className="add-chapter" onClick={addChapter}>
-            Add chapter
-          </button>
-          <button
-            className="add-chapter"
-            onClick={addAct}
-            disabled={offline}
-            title={acts.length ? "Add an empty act at the end" : "Group the chapters into acts"}
-          >
-            Add act
-          </button>
-        </div>
-
-        {trash.length > 0 && (
-          <details className="trash">
-            <summary>Recently deleted ({trash.length})</summary>
-            <ul className="trash-list">
-              {trash.map((c) => (
-                <li key={c.id} className="trash-item">
-                  <span className="trash-text">
-                    <span className="trash-title">{c.title}</span>
-                    <span className="trash-meta">
-                      {c.word_count.toLocaleString()} words · {ago("deleted", c.deleted_at)}
-                    </span>
-                  </span>
-                  <button
-                    className="icon-btn"
-                    aria-label={`Restore ${c.title}`}
-                    title="Restore to the end of the book"
-                    onClick={() => restoreChapter(c)}
-                  >
-                    <RestoreIcon />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </aside>
+      <NovelSidebar
+        sidebarRef={sidebarRef}
+        closeRef={drawerCloseRef}
+        drawerOpen={drawerOpen}
+        onCloseDrawer={closeDrawer}
+        project={detail.project}
+        onRename={(title) => void renameProject(title)}
+        onTarget={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
+        bookWords={bookWords}
+        milestone={milestones[0]}
+        offline={offline}
+        chapterList={{
+          chapters,
+          acts,
+          wordsFor,
+          selectedId: selected?.id,
+          onSelect: select,
+          onArrange: (ids, chapterActs) => void arrange(ids, chapterActs),
+          onRename: rename,
+          onDelete: remove,
+          onStartAct,
+          onStatus: (id, value) => void setChapterStatus(id, value),
+          offline: offline || disconnected,
+          onRenameAct: (id, title) => void renameAct(id, title),
+          onMoveAct: moveAct,
+          onDeleteAct: (act) => void removeAct(act),
+          renamingActId,
+          onRenamingActDone: () => setRenamingActId(null),
+        }}
+        onAddChapter={() => void addChapter()}
+        onAddAct={addAct}
+        trash={trash}
+        onRestore={(c) => void restoreChapter(c)}
+      />
 
       <button className="scrim" aria-label="Close chapters" onClick={closeDrawer} tabIndex={-1} />
 
       <main className="desk" inert={drawerOpen}>
         <Pomodoro open={pomodoroOpen} beside={historyOpen} onOpen={openPomodoro} onClose={closePomodoro} />
-        <header ref={setDeskBar} className={`desk-bar${quietBar ? " is-quiet" : ""}`}>
-          <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
-            Chapters
-          </button>
-          {!phone && viewMenu && (
-            <details className="desk-more view-menu" ref={viewMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-              <summary className={`btn btn-quiet${overdueCount > 0 ? " has-news" : ""}`}>
-                {currentViewLabel ? <><span className="visually-hidden">View: </span>{currentViewLabel}</> : "View"}
-                {overdueCount > 0 && <span className="visually-hidden"> ({overdueWords(overdueCount)})</span>}
-              </summary>
-              <div className="desk-more-menu" role="group" aria-label="View">{viewButtons}</div>
-            </details>
-          )}
-          {!phone && !viewMenu && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
-          {phone && view === "write" && selected && (
-            <button
-              className={`btn${readOnly ? " btn-quiet" : " btn-lamp"}`}
-              disabled={save.state === "loading"}
-              title={readOnly ? "Write in this chapter" : "Back to reading"}
-              onClick={() => setEditingChapter(readOnly ? selected.id : null)}
-            >
-              {readOnly ? "Edit" : "Done"}
-            </button>
-          )}
-          <span className="desk-spacer" />
-          <div className="desk-actions">
-            {!phone && searchButton}
-            {!phone && focusButton}
-            {view === "write" && !phone && (
-              <details className="desk-more" ref={toolsMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-                <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammarOn ? " is-on" : ""}`}>
-                  Tools
-                </summary>
-                <div className="desk-more-menu">{toolItems}</div>
-              </details>
-            )}
-            <details className="desk-more" ref={moreMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-              <summary className={`btn btn-quiet${unseenChanges > 0 ? " has-news" : ""}`}>
-                More
-                {unseenChanges > 0 && <span className="visually-hidden"> ({unseenChanges} new AI changes)</span>}
-              </summary>
-              <div className="desk-more-menu">
-                {phone && (
-                  <>
-                    <div role="group" aria-label="View">{viewButtons}</div>
-                    {searchButton}
-                    {focusButton}
-                    <ThemePicker />
-                    <span className="desk-more-divider" />
-                  </>
-                )}
-                {themeInMore && !phone && (
-                  <>
-                    <ThemePicker />
-                    <span className="desk-more-divider" />
-                  </>
-                )}
-                <button
-                  className="btn btn-quiet"
-                  disabled={offline}
-                  title={offline ? "Importing needs a connection" : undefined}
-                  onClick={() => {
-                    closeDeskMenus();
-                    setImportOpen(true);
-                  }}
-                >
-                  Import chapters
-                </button>
-                <button
-                  className="btn btn-quiet"
-                  onClick={() => {
-                    closeDeskMenus();
-                    setMilestonesOpen(true);
-                    void refreshMilestones().catch(() => {});
-                  }}
-                >
-                  Milestones
-                </button>
-                <button
-                  className="btn btn-quiet"
-                  onClick={() => {
-                    closeDeskMenus();
-                    setExportOpen(true);
-                  }}
-                >
-                  Export
-                </button>
-                {!offline && (
-                  <button
-                    className="btn btn-quiet"
-                    onClick={() => {
-                      closeDeskMenus();
-                      setShareOpen(true);
-                    }}
-                  >
-                    Share
-                  </button>
-                )}
-                {!offline && (
-                  <button
-                    className="btn btn-quiet"
-                    onClick={() => {
-                      closeDeskMenus();
-                      setChangesOpen(true);
-                    }}
-                  >
-                    AI changes
-                    {unseenChanges > 0 && (
-                      <span className="news-count" aria-label={`${unseenChanges} new`}>{unseenChanges}</span>
-                    )}
-                  </button>
-                )}
-                {view === "write" && phone && (
-                  <>
-                    <span className="desk-more-divider" />
-                    {toolItems}
-                  </>
-                )}
-                <span className="desk-more-divider" />
-                <button
-                  className="btn btn-quiet"
-                  title="Cover Lantern until you type your passcode (Ctrl+Alt+L)"
-                  onClick={() => {
-                    closeDeskMenus();
-                    requestLock();
-                  }}
-                >
-                  Lock
-                </button>
-                <button
-                  className="btn btn-quiet"
-                  onClick={() => {
-                    closeDeskMenus();
-                    openLockSettings();
-                  }}
-                >
-                  Lock settings
-                </button>
-              </div>
-            </details>
-            {!themeInMore && <ThemePicker />}
-          </div>
-        </header>
+        <DeskBar
+          barRef={setDeskBar}
+          drawerToggleRef={drawerToggleRef}
+          menuRefs={{ view: viewMenuRef, tools: toolsMenuRef, more: moreMenuRef }}
+          closeMenus={closeDeskMenus}
+          closeSiblingMenus={closeSiblingMenus}
+          layout={{ phone, viewMenu, themeInMore }}
+          quiet={quietBar}
+          drawerOpen={drawerOpen}
+          onOpenDrawer={() => setDrawerOpen(true)}
+          view={view}
+          onView={setView}
+          onSearch={openSearch}
+          onFocus={enterFocus}
+          overdueCount={overdueCount}
+          unseenChanges={unseenChanges}
+          offline={offline}
+          hasChapter={Boolean(selected)}
+          phoneEditing={{
+            readOnly,
+            opening: save.state === "loading",
+            onToggle: () => setEditingChapter(readOnly && selected ? selected.id : null),
+          }}
+          controls={editorControls}
+          readAloudBlocked={readAloudUnavailable(voiceList)}
+          panels={{ historyOpen, notesOpen, checkOpen, toggleHistory, toggleNotes, toggleCheck }}
+          grammar={{ on: grammarOn, dialect, onChange: changeGrammar }}
+          sceneLabels={{ on: sceneLabelsOn, onToggle: () => setSceneLabelsOn((on) => !on) }}
+          onPomodoro={openPomodoro}
+          onMarkdownShortcuts={() => setMarkdownShortcutsOpen(true)}
+          onImport={() => setImportOpen(true)}
+          onMilestones={() => {
+            setMilestonesOpen(true);
+            void refreshMilestones().catch(() => {});
+          }}
+          onExport={() => setExportOpen(true)}
+          onShare={() => setShareOpen(true)}
+          onChanges={() => setChangesOpen(true)}
+        />
 
         {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
         <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
@@ -1630,27 +1295,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           />
         )}
 
-        {view === "write" && scenePeek !== null && (() => {
-          const scene = peekScene(labelSnapshot, selected?.id, scenePeek);
-          if (!scene) return null;
-          return (
-            <aside className="history peek" aria-label={`Scene: ${scene.title}`}>
-              <header className="history-head">
-                <h2 className="history-title">Scene</h2>
-                <span className="desk-spacer" />
-                <button className="icon-btn" aria-label="Close" title="Close" onClick={() => setScenePeek(null)}>
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-                </button>
-              </header>
-              <div className="history-body">
-                <h3 className="peek-name">{scene.title}</h3>
-                {(scene.pov || scene.location) && <p className="peek-aka">{[scene.pov, scene.location].filter(Boolean).join(" · ")}</p>}
-                <div className="peek-body">{scene.summary.trim() || <span className="peek-empty">No notes yet.</span>}</div>
-                <button className="btn btn-lamp" onClick={() => setView("scenes")}>Open Scenes</button>
-              </div>
-            </aside>
-          );
-        })()}
+        {view === "write" && scenePeek !== null && (
+          <ScenePeek
+            scene={peekScene(labelSnapshot, selected?.id, scenePeek)}
+            onClose={() => setScenePeek(null)}
+            onOpenScenes={() => setView("scenes")}
+          />
+        )}
 
         {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} />}
         {markdownShortcutsOpen && <MarkdownShortcutsDialog onClose={() => setMarkdownShortcutsOpen(false)} />}
@@ -1769,66 +1420,25 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         )}
 
         {focus && selected && (
-          <footer className={`focus-bar${stirred || saveTrouble ? " is-shown" : ""}`} aria-label="Focus mode">
-            <span className={`save-state save-${save.state}`} title={save.detail} aria-live="polite">
-              {save.state === "error" && save.detail ? `Not saved: ${save.detail}` : STATUS_TEXT[save.state]}
-            </span>
-            <span className="focus-count">
-              {wordsFor(selected).toLocaleString()} words
-              {sessionWords > 0 && <span className="session"> · +{sessionWords.toLocaleString()} this session</span>}
-              {today?.goal && <> · {Math.max(0, today.words).toLocaleString()} / {today.goal.toLocaleString()} today</>}
-            </span>
-            <span className="desk-spacer" />
-            <button className="btn btn-quiet" onClick={() => setPomodoroOpen(true)}>Pomodoro timer</button>
-            <button
-              className={`btn btn-quiet${dimmingOn ? " is-on" : ""}`}
-              aria-pressed={dimmingOn}
-              title="Dim every paragraph but the one you're writing"
-              onClick={() => setDimmingOn((on) => !on)}
-            >
-              Dim
-            </button>
-            <button
-              className={`btn btn-quiet${typewriterOn ? " is-on" : ""}`}
-              aria-pressed={typewriterOn}
-              title="Keep the line you're writing in the middle of the screen"
-              onClick={() => setTypewriterOn((on) => !on)}
-            >
-              Typewriter
-            </button>
-            <button className="btn btn-quiet" title="Leave focus mode (Esc)" onClick={leaveFocus}>
-              Leave focus
-            </button>
-          </footer>
+          <FocusBar
+            save={save}
+            words={{ chapter: wordsFor(selected), session: sessionWords, today }}
+            stirred={stirred}
+            dimmingOn={dimmingOn}
+            onDimming={() => setDimmingOn((on) => !on)}
+            typewriterOn={typewriterOn}
+            onTypewriter={() => setTypewriterOn((on) => !on)}
+            onPomodoro={openPomodoro}
+            onLeave={leaveFocus}
+          />
         )}
 
-        <footer className="desk-status" aria-live="polite">
-          {/* Only the chapter editor reports here; other views show their own save state. */}
-          {view === "write" && selected && (phone && save.state === "conflict" ? (
-            // The notice may be far up the page with the keyboard open: take the writer to it.
-            <button type="button" className={`btn btn-quiet save-state save-${save.state}`} onClick={showConflict}>
-              {STATUS_TEXT.conflict}
-            </button>
-          ) : (
-            <span className={`save-state save-${save.state}`} title={save.detail}>
-              {save.state === "error" && save.detail ? `Not saved: ${save.detail}` : STATUS_TEXT[save.state]}
-            </span>
-          ))}
-          {view !== "write" ? (
-            <span>{bookWords.toLocaleString()} words in the book</span>
-          ) : (
-            selected && <span>{wordsFor(selected).toLocaleString()} words</span>
-          )}
-          {/* Today's goal when there is one, otherwise this session; the other is in the tooltip. */}
-          {!phone && today?.goal ? (
-            <span
-              className={Math.max(0, today.words) >= today.goal ? "session" : undefined}
-              title={sessionWords > 0 ? `+${sessionWords.toLocaleString()} this session` : undefined}
-            >
-              {Math.max(0, today.words).toLocaleString()} / {today.goal.toLocaleString()} today
-            </span>
-          ) : !phone && sessionWords > 0 && <span className="session">+{sessionWords.toLocaleString()} this session</span>}
-        </footer>
+        <DeskStatus
+          writing={view === "write"}
+          phone={phone}
+          save={save}
+          words={{ chapter: selected ? wordsFor(selected) : null, book: bookWords, session: sessionWords, today }}
+        />
       </main>
     </div>
   );
