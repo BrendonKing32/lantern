@@ -5,6 +5,7 @@ import type { EditorControls } from "./ChapterEditor";
 import { ThemePicker } from "./ThemePicker";
 import { overdueWords } from "./useOverdueReplies";
 import { VIEW_LABELS, type View } from "./views";
+import type { DeskPanel, ToolPanel } from "./useDeskPanel";
 
 type MenuRef = RefObject<HTMLDetailsElement | null>;
 
@@ -38,12 +39,9 @@ interface Props {
   /** Why Read aloud can't run here, or null when it can. */
   readAloudBlocked: string | null;
   panels: {
-    historyOpen: boolean;
-    notesOpen: boolean;
-    checkOpen: boolean;
-    toggleHistory: () => void;
-    toggleNotes: () => void;
-    toggleCheck: () => void;
+    /** The panel beside the page, if any. */
+    open: NonNullable<DeskPanel>["kind"] | undefined;
+    onToggle: (kind: ToolPanel) => void;
   };
   grammar: { on: boolean; dialect: Dialect; onChange: (next: Dialect | "off") => void };
   sceneLabels: { on: boolean; onToggle: () => void };
@@ -64,6 +62,9 @@ export function DeskBar({
   onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
 }: Props) {
   const { phone, viewMenu, themeInMore } = layout;
+  const historyOpen = panels.open === "history";
+  const notesOpen = panels.open === "notes";
+  const checkOpen = panels.open === "check";
   const viewButtons = VIEW_LABELS.map(([v, label]) => (
     <button
       key={v}
@@ -98,22 +99,22 @@ export function DeskBar({
   const toolItems = (
     <>
       <button
-        className={`btn btn-quiet history-toggle${panels.historyOpen ? " is-on" : ""}`}
-        aria-pressed={panels.historyOpen}
+        className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
+        aria-pressed={historyOpen}
         onClick={() => {
           closeMenus();
-          panels.toggleHistory();
+          panels.onToggle("history");
         }}
       >
         History
       </button>
       <button
-        className={`btn btn-quiet${panels.notesOpen ? " is-on" : ""}`}
-        aria-pressed={panels.notesOpen}
+        className={`btn btn-quiet${notesOpen ? " is-on" : ""}`}
+        aria-pressed={notesOpen}
         disabled={!hasChapter}
         onClick={() => {
           closeMenus();
-          panels.toggleNotes();
+          panels.onToggle("notes");
         }}
       >
         Notes
@@ -148,12 +149,12 @@ export function DeskBar({
         Markdown shortcuts
       </button>
       <button
-        className={`btn btn-quiet${panels.checkOpen ? " is-on" : ""}`}
-        aria-pressed={panels.checkOpen}
+        className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
+        aria-pressed={checkOpen}
         title="Check this chapter against the story guide"
         onClick={() => {
           closeMenus();
-          panels.toggleCheck();
+          panels.onToggle("check");
         }}
       >
         Check
@@ -231,7 +232,7 @@ export function DeskBar({
         {!phone && focusButton}
         {view === "write" && !phone && (
           <details className="desk-more" ref={menuRefs.tools} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-            <summary className={`btn btn-quiet${panels.historyOpen || panels.checkOpen || panels.notesOpen || grammar.on ? " is-on" : ""}`}>
+            <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammar.on ? " is-on" : ""}`}>
               Tools
             </summary>
             <div className="desk-more-menu">{toolItems}</div>
