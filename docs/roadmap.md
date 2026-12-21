@@ -158,7 +158,15 @@ and where a series entry is mentioned. `list_tasks` can leave out completed task
 
 ## Next
 
-Nothing is scheduled. Each item gets a spec in `docs/design/` before any code.
+### 1. Split the novel desk
+
+**Why:** `ProjectView.tsx` is 1,822 lines, the largest file in the app, and most changes to a novel
+touch it. The first split moved each view's state out. The sidebar, desk bar, focus mode, side
+panels, chapter and act changes, and milestones are still in it. The writer sees no change.
+
+The spec is [`split-novel-desk.md`](design/split-novel-desk.md). It has five steps: browser tests
+for what has none today, then the markup, the panels and focus mode, chapter and act changes, and
+milestones.
 
 ### 2. Prose lens
 
