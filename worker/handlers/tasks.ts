@@ -41,15 +41,29 @@ export async function projectTasks(env: Env, projectId: string): Promise<Project
 }
 
 export const listTasks: Handler = async (_req, env, p) => json(await projectTasks(env, p.id));
-export const createTask: Handler = async (req, env, p) => {
-  await requireProject(env, p.id);
-  const task = parse(await body<unknown>(req));
-  await validateLink(env, p.id, task.chapter_id, task.scene_id);
+/**
+ * A new task in a novel. With a receipt (a connector operation_id, worker/mcp/operations.ts), the
+ * receipt is written in the same batch as the task, so it lands only with it.
+ */
+export async function insertTask(
+  env: Env, projectId: string, input: unknown, receipt?: (task: ProjectTask) => D1PreparedStatement,
+): Promise<ProjectTask> {
+  await requireProject(env, projectId);
+  const task = parse(input);
+  await validateLink(env, projectId, task.chapter_id, task.scene_id);
   const ts = now();
-  const result = await env.DB.prepare(`INSERT INTO project_tasks (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLS}`)
-    .bind(newId(), p.id, task.title, task.notes, task.due_date, task.priority, task.chapter_id, task.scene_id, task.completed ? ts : null, ts, ts).first<ProjectTask>();
-  return json(result, 201);
-};
+  const row: ProjectTask = {
+    id: newId(), project_id: projectId, title: task.title, notes: task.notes, due_date: task.due_date, priority: task.priority,
+    chapter_id: task.chapter_id, scene_id: task.scene_id, completed_at: task.completed ? ts : null, created_at: ts, updated_at: ts,
+  };
+  const insert = env.DB.prepare(`INSERT INTO project_tasks (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLS}`)
+    .bind(row.id, row.project_id, row.title, row.notes, row.due_date, row.priority, row.chapter_id, row.scene_id, row.completed_at, row.created_at, row.updated_at);
+  if (!receipt) return (await insert.first<ProjectTask>())!;
+  await env.DB.batch([insert, receipt(row)]);
+  return row;
+}
+
+export const createTask: Handler = async (req, env, p) => json(await insertTask(env, p.id, await body<unknown>(req)), 201);
 export const updateTask: Handler = async (req, env, p) => {
   const old = await requireTask(env, p.id);
   const task = parse(await body<unknown>(req), old);

@@ -3,7 +3,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { splitScenes } from "../../shared/scenes";
-import type { BibleEntry, ChapterMeta, GuideEntry, SeriesEntry, Snapshot } from "../../shared/types";
+import type { BibleEntry, BookCheckResult, ChapterMeta, CheckResult, ClaudeChange, GuideEntry, Publication, SeriesEntry, Snapshot } from "../../shared/types";
+import { MATTER_PAGES, PRINT_TRIMS } from "../../shared/types";
+import type { GrammarLists } from "../../shared/grammarLists";
 import { guideIndex, isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS } from "../../shared/types";
 import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
@@ -14,6 +16,10 @@ import { draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { sceneListing } from "../handlers/scenes";
 import { seriesGuideOf } from "../handlers/seriesGuide";
 import { bookStructure, trimStructure } from "../handlers/structure";
+import { lastBookCheck } from "../handlers/claude";
+import { getGrammarLists } from "../handlers/grammar";
+import { getPublication } from "../handlers/publication";
+import { lastChapterCheck } from "../handlers/revisionPass";
 import { letterText, liveLetters, requireLetter } from "../handlers/letters";
 import { listRows as liveRecipients } from "../handlers/recipients";
 import { liveSubmissions } from "../handlers/submissions";
@@ -133,7 +139,37 @@ function decodeSearchCursor(value: string, searchId: string): SearchCursor {
   return cursor;
 }
 
+type StoredCheck<T> = T & { check_id: string; done_findings: number[] };
+
+/** A stored check's findings with their index and done flag, leaving done ones out unless asked for. */
+function checkFindings<F extends object>(findings: F[], done: number[], includeDone: boolean) {
+  const doneSet = new Set(done);
+  return findings
+    .map((finding, index) => ({ index, ...finding, done: doneSet.has(index) }))
+    .filter((finding) => includeDone || !finding.done);
+}
+
 const HISTORY_LIMIT = 100;
+
+/** How long the log of Claude's changes is kept, as `logClaudeChange` prunes it. */
+const CHANGES_KEEP_DAYS = 180;
+const CHANGES_LIMIT = 100;
+
+/** The last change a page of list_claude_changes returned, for the next page to start after. */
+interface ChangesCursor { n: string; ch: string | null; t: string; id: string }
+
+function decodeChangesCursor(value: string, novelId: string, chapterId: string | null): ChangesCursor {
+  const cursor = decodeCursor(value) as ChangesCursor | null;
+  if (!cursor || typeof cursor.t !== "string" || typeof cursor.id !== "string" || typeof cursor.n !== "string" ||
+    (cursor.ch !== null && typeof cursor.ch !== "string")) {
+    throw new HttpError(400, "That cursor isn't one list_claude_changes gave. List again without a cursor.");
+  }
+  if (cursor.n !== novelId || cursor.ch !== chapterId) {
+    throw new HttpError(400, "That cursor is from a different list. Use the same novel_id and chapter_id as the call " +
+      "that returned it, or list again without a cursor.");
+  }
+  return cursor;
+}
 
 /** The last History entry a page returned, for the next page to start after. */
 interface HistoryCursor { ch: string; t: string; id: string }
@@ -332,6 +368,68 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
 
   registerConnectorTool(
     server,
+    "list_claude_changes",
+    {
+      title: "List what the connector changed",
+      description:
+        "Changes made to a novel through this connector, newest first, as Lantern lists them for the author: " +
+        "when, the tool used (action), what it changed (target_kind and target_id: a chapter, scene card, Story " +
+        "Guide entry or act; margin notes are logged against their chapter), the chapter, a summary and the detail. " +
+        `Lantern keeps this log for ${CHANGES_KEEP_DAYS} days. Logging never blocks a change, so a change can be ` +
+        "missing from it. AI drafts waiting for the author are listed by list_pending_drafts. Returns up to " +
+        `${CHANGES_LIMIT} per call (limit sets fewer, default 50); when next_cursor is returned, pass it back with the ` +
+        "same novel_id and chapter_id to list older changes, none repeated or skipped.",
+      inputSchema: {
+        novel_id: z.string().describe("From list_novels"),
+        chapter_id: z.string().optional().describe("Only changes to this chapter and its scene cards and notes (from get_outline)"),
+        limit: z.number().int().min(1).max(CHANGES_LIMIT).optional().describe(`Changes per page (default 50, at most ${CHANGES_LIMIT})`),
+        cursor: z.string().max(1000).optional().describe("next_cursor from the previous page"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id, chapter_id, limit = 50, cursor }) => {
+      await requireProject(env, novel_id);
+      if (chapter_id !== undefined) {
+        const chapter = await getChapterRow(env, chapter_id);
+        if (chapter.project_id !== novel_id) throw new HttpError(400, "That chapter isn't in that novel.");
+      }
+      const after = cursor ? decodeChangesCursor(cursor, novel_id, chapter_id ?? null) : null;
+      const where = ["ch.project_id = ?"];
+      const binds: unknown[] = [novel_id];
+      if (chapter_id !== undefined) {
+        where.push("ch.chapter_id = ?");
+        binds.push(chapter_id);
+      }
+      if (after) {
+        // created_at alone can tie; id breaks the tie the same way on every page.
+        where.push("(ch.created_at < ? OR (ch.created_at = ? AND ch.id < ?))");
+        binds.push(after.t, after.t, after.id);
+      }
+      const { results } = await env.DB.prepare(
+        `SELECT ch.id, ch.created_at, ch.action, ch.target_kind, ch.target_id, ch.chapter_id,
+                c.title AS chapter_title, ch.summary, ch.detail
+           FROM claude_changes ch
+           LEFT JOIN chapters c ON c.id = ch.chapter_id AND c.deleted_at IS NULL
+          WHERE ${where.join(" AND ")}
+          ORDER BY ch.created_at DESC, ch.id DESC LIMIT ?`,
+      )
+        .bind(...binds, limit + 1)
+        .all<ClaudeChange & { chapter_title: string | null }>();
+      const page = results.slice(0, limit);
+      const last = page.at(-1);
+      return data({
+        changes: page,
+        limit,
+        next_cursor: results.length > limit && last
+          ? encodeCursor({ n: novel_id, ch: chapter_id ?? null, t: last.created_at, id: last.id })
+          : null,
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
     "list_reader_feedback",
     {
       title: "List reader feedback on chapters",
@@ -381,6 +479,140 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         limit,
         offset,
         next_offset: results.length > limit ? offset + limit : null,
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "list_check_findings",
+    {
+      title: "List continuity check findings",
+      description:
+        "The findings of the latest stored Continuity check of each chapter and the latest whole-book check, as " +
+        "Lantern shows them: each finding's kind, chapter, quote, explanation, suggestion and whether the writer marked " +
+        "it done. Each check says when it ran (checked_at) and each chapter when it last changed (chapter_updated_at), " +
+        "so you can tell whether the text may have moved on since. Chapters never checked are left out. This only reads " +
+        "stored results: it never runs a check and spends nothing. Private to the writer: don't quote it outside your " +
+        "conversation with them. Read-only.",
+      inputSchema: {
+        novel_id: z.string().describe("From list_novels"),
+        chapter_id: z.string().optional().describe("Only this chapter's check and its book-check findings (from get_outline)"),
+        include_done: z.boolean().optional().describe("Include findings the writer marked done (default false)"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id, chapter_id, include_done = false }) => {
+      await requireProject(env, novel_id);
+      let list = await chapters(env, novel_id);
+      if (chapter_id) {
+        const chapter = await getChapterRow(env, chapter_id);
+        if (chapter.project_id !== novel_id) throw new HttpError(400, "That chapter isn't in that novel.");
+        list = list.filter((c) => c.id === chapter_id);
+      }
+      const [checks, book] = await Promise.all([
+        Promise.all(list.map((c) => readViaApp<StoredCheck<CheckResult> | null>(lastChapterCheck, { id: c.id }, env))),
+        readViaApp<StoredCheck<BookCheckResult> | null>(lastBookCheck, { id: novel_id }, env),
+      ]);
+      const chapterChecks = list.flatMap((c, i) => {
+        const check = checks[i];
+        if (!check) return [];
+        const findings = checkFindings(check.findings, check.done_findings, include_done);
+        return [{
+          chapter_id: c.id,
+          chapter_title: c.title,
+          chapter_updated_at: c.updated_at,
+          check_id: check.check_id,
+          checked_at: check.checked_at,
+          summary: check.summary,
+          entries_checked: check.entries_checked,
+          findings: findings.map(({ index, kind, quote, entry, explanation, suggestion, done }) => ({
+            index, kind, chapter_id: c.id, chapter_title: c.title, quote, entry, explanation, suggestion, done,
+          })),
+          done_count: check.done_findings.length,
+        }];
+      });
+      const bookFindings = book
+        ? checkFindings(book.findings, book.done_findings, include_done).filter((f) => !chapter_id || f.chapter_id === chapter_id)
+        : [];
+      return data({
+        chapter_checks: chapterChecks,
+        book_check: book
+          ? {
+            check_id: book.check_id,
+            checked_at: book.checked_at,
+            summary: book.summary,
+            chapters_checked: book.chapters_checked,
+            findings: bookFindings.map(({ index, kind, chapter_id: id, chapter_title, quote, conflicts_with, explanation, suggestion, done }) => ({
+              index, kind, chapter_id: id, chapter_title, quote, conflicts_with, explanation, suggestion, done,
+            })),
+            done_count: book.done_findings.length,
+          }
+          : null,
+        include_done,
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "get_word_lists",
+    {
+      title: "Get the novel's dictionary words",
+      description:
+        "The novel's English dialect and its dictionary words: names, invented words and deliberate spellings the " +
+        "writer added so Lantern's spelling check accepts them. Respect them; don't correct them. Problems the writer " +
+        "chose to ignore aren't included. Private to the writer: don't share the list outside your conversation with them. Read-only.",
+      inputSchema: { novel_id: z.string().describe("From list_novels") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => {
+      const project = await requireProject(env, novel_id);
+      const { words } = await readViaApp<GrammarLists>(getGrammarLists, { id: novel_id }, env);
+      return data({ dialect: project.dialect, dictionary_words: words });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "get_publication",
+    {
+      title: "Get front and back matter",
+      description:
+        "The novel's front and back matter pages from Export (title page, copyright, dedication, epigraph, " +
+        "acknowledgements, about the author) as markdown, whether each is in the export, and the print settings: " +
+        "author, series line, language tag, print trim size and EPUB cover image. An empty page is left out of the " +
+        "export, except the title page, which is always in it: when it's empty, Lantern prints the book title and author. Private to the writer until they " +
+        "publish: don't quote it outside your conversation with them. Read-only.",
+      inputSchema: { novel_id: z.string().describe("From list_novels") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => {
+      await requireProject(env, novel_id);
+      const publication = await readViaApp<Publication>(getPublication, { id: novel_id }, env);
+      const placement = (id: string) =>
+        id === "title_page" ? "title" : id === "acknowledgements" || id === "about_author" ? "back" : "front";
+      return data({
+        pages: MATTER_PAGES.map(({ id, label }) => ({
+          id,
+          label,
+          placement: placement(id),
+          text: publication[id],
+          // Export always prints a title page: the writer's, or the book title and author when it's empty.
+          in_export: id === "title_page" || publication[id].trim() !== "",
+        })),
+        print: {
+          author: publication.author,
+          series: publication.series,
+          language: publication.language,
+          trim: publication.trim,
+          trim_label: PRINT_TRIMS.find((t) => t.id === publication.trim)?.label ?? publication.trim,
+          cover_id: publication.cover_id,
+        },
+        version: publication.version,
       });
     },
   );

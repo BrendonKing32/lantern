@@ -119,6 +119,22 @@ When you connect, you choose what it may do:
   readers left through your review links, with each link's label, the reader's name, the date and
   whether you resolved it; it only shows links you created, never a link's address. Passage
   comments stay in margin notes. Neither can change anything.
+  `list_claude_changes` lists what was changed through the connector in a novel, newest first, the
+  same log as **More → AI changes**: when, what changed (a chapter, scene card, **Story Guide** entry
+  or margin note), the chapter, a summary and the detail. It can narrow to one chapter, comes 50
+  changes at a time (up to 100), and continues from `next_cursor`. The log keeps 180 days, and a
+  change can be missing from it if logging failed; the change itself is still saved. It can't
+  change anything.
+  `list_check_findings` reads the latest stored **Continuity check** of each chapter and the latest
+  whole-book check: each finding's chapter, quote, explanation and suggestion, when the check ran and
+  when the chapter last changed. Findings you marked done are left out unless the client asks for them.
+  It never runs a check and spends nothing from your AI budget. `get_word_lists` reads the novel's
+  English dialect and its dictionary words, so the client leaves your names, invented words and
+  deliberate spellings alone; the problems you chose to ignore aren't shared. `get_publication` reads
+  the front and back matter pages and print settings from **Export**, and which pages are in the
+  export: empty pages are left out, except the title page, which shows the book title and author
+  when it's empty. None of the three can change anything, and the client is told to keep check
+  findings, dictionary words and unpublished pages to its conversation with you.
 - **Read and edit:** also draft changes to chapter text (exact passages, or adding to the
   end), add chapters, rename chapters and change synopses, and add or change the novel's own story guide entries
   and scene cards, and add margin notes to passages in the saved chapter. The client can also
@@ -126,10 +142,20 @@ When you connect, you choose what it may do:
   **History**, and `link_scene` to tie a planned scene card to an uncarded passage in its own
   chapter, as **Scenes** does when you choose a passage for a card. Series entries can't be changed through the
   connector; you edit them in the series' **Story Guide**. Linking needs the chapter
-  version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
-  through the connector.
+  version the client read, never changes the text, and never moves a card to another chapter.
+  `update_margin_note` changes the text of a margin note the client added, or resolves or
+  reopens it, and shows up under **More → AI changes**. Your own notes and readers' comments are
+  refused: only you can change those. The client can't delete margin notes or add readers'
+  comments, and nothing can be deleted through the connector.
   `create_task` and `update_task` add, edit, complete or reopen **To-do** tasks; deleting a
   task remains in Lantern.
+  `move_chapter` moves a chapter to another place in the book or into another act, and
+  `create_act` and `rename_act` start and rename acts, as the chapter list does. Left without an
+  act, a moved chapter joins the act of the chapter it now follows, as when you drag it.
+  `create_act` with a starting chapter takes that chapter and the rest of its act, like
+  **Start an act here**. These change only the order and acts: never a chapter's text, its
+  **History** or your daily words. Acts can't be removed through the connector. If chapters are
+  added or removed while a move runs, the move is refused and changes nothing.
 
 Clients that support MCP prompts also list four ready-made jobs, each filled in with the novel
 or chapter you choose: **continuity_pass** (check a chapter against the **Story Guide** and the
@@ -143,6 +169,13 @@ submissions out of the story and leave reader feedback alone unless you ask for 
 
 If adding a chapter reports that its creation is still in progress, retry with the same
 `operation_id`; using a different one starts a separate chapter creation.
+
+Adding a scene card, margin note, task or **Story Guide** entry can also take an `operation_id`.
+When a client sends one and retries after losing the answer, Lantern returns the card, note, task
+or entry it already made instead of adding a second copy, and logs the change once. If the same
+`operation_id` comes with different details, or with another kind of change, Lantern refuses it
+and changes nothing: the client should use a new ID. Clients that don't send one work as before.
+Lantern forgets these IDs after 30 days.
 
 Connector calls use your AI client's plan or billing, not Lantern's Anthropic API key
 or the limits above. The built-in **Claude** panel and **Continuity check** still use
@@ -182,7 +215,7 @@ Anthropic; this connector doesn't change them.
   once you accept them.
 - **An open chapter notices a new draft** within about 30 seconds, or at once when you
   come back to the window.
-- Story guide, scene and chapter-detail changes follow the same rules as edits in the app.
+- Story guide, scene, chapter-detail, chapter-order and act changes follow the same rules as edits in the app.
 - **See every AI change** under **More → AI changes**: one line per change,
   newest first, with links to the chapter (where its draft waits) or its History, the story guide entry or the
   scenes. A dot on **More** and a count show changes this device hasn't shown you yet.
