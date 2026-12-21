@@ -133,6 +133,13 @@ submissions out of the story and leave reader feedback alone unless you ask for 
 If adding a chapter reports that its creation is still in progress, retry with the same
 `operation_id`; using a different one starts a separate chapter creation.
 
+Adding a scene card, margin note, task or **Story Guide** entry can also take an `operation_id`.
+When a client sends one and retries after losing the answer, Lantern returns the card, note, task
+or entry it already made instead of adding a second copy, and logs the change once. If the same
+`operation_id` comes with different details, or with another kind of change, Lantern refuses it
+and changes nothing: the client should use a new ID. Clients that don't send one work as before.
+Lantern forgets these IDs after 30 days.
+
 Connector calls use your AI client's plan or billing, not Lantern's Anthropic API key
 or the limits above. The built-in **Claude** panel and **Continuity check** still use
 Anthropic; this connector doesn't change them.
