@@ -77,6 +77,7 @@ export async function createChapterNote(
   env: Env, chapterId: string, input: unknown, author: "writer" | "claude" | "reader",
   captured?: Awaited<ReturnType<typeof captureNoteChapter>>,
   reader?: ReaderNote,
+  receipt?: (note: MarginNote) => D1PreparedStatement,
 ): Promise<MarginNote> {
   if ((author === "reader") !== !!reader) throw new Error("Reader notes need their review link");
   const b = object(input);
@@ -87,13 +88,27 @@ export async function createChapterNote(
   const { chapter, token } = captured ?? await captureNoteChapter(env, chapterId);
   if (chapter.id !== chapterId) throw new HttpError(400, "Chapter does not match the note");
   const ts = now();
-  const note = await env.DB.prepare(
+  const id = newId();
+  const insert = env.DB.prepare(
     `INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, author, resolved_at, created_at, updated_at,
        share_id, reader_name)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ? WHERE ${GUARD}
      RETURNING ${NOTE_COLS}`,
-  ).bind(newId(), chapter.project_id, chapter.id, quote, prefix, suffix, noteBody, author, ts, ts,
-    reader?.shareId ?? null, reader?.readerName ?? "", chapter.id, chapter.project_id, chapter.version, token, ts).first<MarginNote>();
+  ).bind(id, chapter.project_id, chapter.id, quote, prefix, suffix, noteBody, author, ts, ts,
+    reader?.shareId ?? null, reader?.readerName ?? "", chapter.id, chapter.project_id, chapter.version, token, ts);
+  let note: MarginNote | null;
+  if (receipt) {
+    // A connector receipt goes in the same batch, and lands only if the note does.
+    if (reader) throw new Error("Reader notes don't take receipts");
+    const expected: MarginNote = {
+      id, project_id: chapter.project_id, chapter_id: chapter.id, quote, prefix, suffix, body: noteBody, author,
+      resolved_at: null, created_at: ts, updated_at: ts, share_id: null, reader_name: "", share_label: null,
+    };
+    const [inserted] = await env.DB.batch([insert, receipt(expected)]);
+    note = inserted.meta.changes ? expected : null;
+  } else {
+    note = await insert.first<MarginNote>();
+  }
   if (!note) return failedWrite(env, chapter.id);
   return note;
 }

@@ -4,6 +4,7 @@ import { AiError } from "./ai";
 import { getPublication, savePublication } from "./handlers/publication";
 import { accessIdentity } from "./auth";
 import { runScheduledBackup } from "./backups";
+import { cleanupMcpOperations } from "./mcp/operations";
 import { OFFSITE_CRON, runScheduledOffsitePush } from "./offsite";
 import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
 import { downloadEverything } from "./handlers/download";
@@ -318,7 +319,9 @@ export default {
     ctx.waitUntil(
       cleanupIncompleteMilestones(env).catch((e) => {
         console.error("scheduled milestone cleanup failed", e);
-      }).then(() => sweepAttachmentObjects(env).catch((e) => {
+      }).then(() => cleanupMcpOperations(env).catch((e) => {
+        console.error("scheduled connector receipt cleanup failed", e);
+      })).then(() => sweepAttachmentObjects(env).catch((e) => {
         console.error("scheduled attachment cleanup failed", e);
       })).then(() => runScheduledBackup(env)).catch((e) => {
         console.error("scheduled backup failed", e);

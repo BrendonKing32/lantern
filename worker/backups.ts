@@ -42,6 +42,8 @@ export const TABLES = [
   "submission_replies",
   // Rows point at chapters, so they have to be cleared and restored with them.
   "mcp_chapter_creations",
+  // Connector retry receipts, so a retry after a restore still returns its first result.
+  "mcp_operations",
   "series",
   "series_books",
   "series_entries",
@@ -122,6 +124,7 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
     "DELETE FROM \"series_entries\";",
     "DELETE FROM \"series_books\";",
     "DELETE FROM \"series\";",
+    "DELETE FROM \"mcp_operations\";",
     "DELETE FROM \"mcp_chapter_creations\";",
     "DELETE FROM \"submission_replies\";",
     "DELETE FROM \"submissions\";",
