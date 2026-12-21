@@ -142,6 +142,14 @@ not the first.
 **Story Guide** lists its mentions across the series, with the open novel marked and its chapters
 opening in **Write**.
 
+**Connector gaps** shipped in #348, #344, #343, #346, #345, #347 and #342
+([spec](design/connector-gaps.md)). Retrying a connector call that adds a scene card, margin note,
+task or **Story Guide** entry no longer makes a second copy when the client sends an
+`operation_id`. Claude can change, resolve and reopen its own margin notes, move chapters, and
+start and rename acts. It can list what the connector changed, and read check findings, the
+novel's dictionary words, front and back matter, writing progress, research attachment details
+and where a series entry is mentioned. `list_tasks` can leave out completed tasks.
+
 ## Next
 
 ### 1. A second backup provider
@@ -158,17 +166,6 @@ The spec is [`offsite-backup.md`](design/offsite-backup.md). It has four steps:
   behind.
 - `scripts/restore-backup.mjs` can restore from an off-site night.
 - Two scripts read the off-site copy without Lantern and prune old nights.
-
-### 2. Close the connector's gaps
-
-**Why:** retrying a connector call can make a second scene card, note or task, which the writer
-then removes by hand. Claude can't resolve its own margin notes, move chapters or see what it
-changed before. Check findings, dictionary words, front and back matter and writing progress
-can't be read through the connector at all.
-
-The spec is [`connector-gaps.md`](design/connector-gaps.md). It has seven steps: safe retries,
-Claude's own notes, a log of connector changes, chapter order and acts, then read tools for check
-findings, word lists, matter, progress, attachments and series mentions.
 
 ## Not planned
 
