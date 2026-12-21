@@ -100,6 +100,11 @@ The values in `wrangler.toml` (database ID, Access team domain, and AUD tag)
 are identifiers, not secrets, so they're fine to commit. Real secrets go in
 GitHub secrets or `wrangler secret put`, never in the repo.
 
+If you set up the [off-site copy](backups.md#off-site-copy) of the nightly
+backups, its key is two more secrets, `OFFSITE_ACCESS_KEY_ID` and
+`OFFSITE_SECRET_ACCESS_KEY`, set with `npx wrangler secret put`. The endpoint,
+bucket and region go in `[vars]`.
+
 ## Changelog
 
 The shelf's **Changelog** lists pull requests merged into `main`, newest
