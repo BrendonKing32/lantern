@@ -1,6 +1,6 @@
 # A second backup provider: implementation spec
 
-> **Status: Shipped** — step 1 in [PR #338](https://github.com/BrendonKing32/lantern/pull/338), step 2 in [PR #339](https://github.com/BrendonKing32/lantern/pull/339), step 3 in [PR #341](https://github.com/BrendonKing32/lantern/pull/341), and step 4 (the off-site scripts) after it.
+> **Status: Shipped** — step 1 in [PR #338](https://github.com/BrendonKing32/lantern/pull/338), step 2 in [PR #339](https://github.com/BrendonKing32/lantern/pull/339), step 3 in [PR #341](https://github.com/BrendonKing32/lantern/pull/341), and step 4 in [PR #350](https://github.com/BrendonKing32/lantern/pull/350).
 
 Lantern's nightly backup ([`docs/backups.md`](../backups.md), `worker/backups.ts`) writes a
 consistent copy of D1 and every manuscript object to the `lantern-backups` R2 bucket. That bucket

@@ -1,6 +1,14 @@
 # Connector: safe retries, Claude's own notes, chapter order and more of the novel
 
-> **Status: Proposed.** Not started. Each step below is one pull request.
+> **Status: Shipped** — Step 1 [#348](https://github.com/BrendonKing32/lantern/pull/348), Step 2
+> [#344](https://github.com/BrendonKing32/lantern/pull/344), Step 3
+> [#343](https://github.com/BrendonKing32/lantern/pull/343), Step 4
+> [#346](https://github.com/BrendonKing32/lantern/pull/346), Step 5
+> [#345](https://github.com/BrendonKing32/lantern/pull/345), Step 6
+> [#347](https://github.com/BrendonKing32/lantern/pull/347) and Step 7
+> [#342](https://github.com/BrendonKing32/lantern/pull/342). This is the original spec; each pull
+> request's description lists where the code differs from it. Use the current code and README for
+> shipped behavior.
 
 The connector now has 31 tools and 4 prompts ([`mcp-tools.md`](mcp-tools.md),
 [`connector-series.md`](connector-series.md)). A review of the tools against the Worker's routes
