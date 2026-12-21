@@ -205,7 +205,7 @@ describe("get_publication", () => {
     const stored = await app(getPublication, "n1") as Record<string, unknown>;
     for (const page of r.pages) expect(page.text).toBe(stored[page.id]);
     expect(r.pages.map((p: { id: string; placement: string; in_export: boolean }) => [p.id, p.placement, p.in_export])).toEqual([
-      ["title_page", "title", false],
+      ["title_page", "title", true],
       ["copyright", "front", true],
       ["dedication", "front", true],
       ["epigraph", "front", false],
@@ -221,7 +221,9 @@ describe("get_publication", () => {
 
   it("gives the defaults for a novel with no publication settings", async () => {
     const r = await call("get_publication", { novel_id: "n2" });
-    expect(r.pages.every((p: { text: string; in_export: boolean }) => p.text === "" && !p.in_export)).toBe(true);
+    expect(r.pages.every((p: { text: string }) => p.text === "")).toBe(true);
+    // An empty title page is still exported, with the book title and author; other empty pages aren't.
+    expect(r.pages.filter((p: { in_export: boolean }) => p.in_export).map((p: { id: string }) => p.id)).toEqual(["title_page"]);
     expect(r.print).toMatchObject({ language: "en", trim: "6x9" });
     expect(r.version).toBe(0);
   });

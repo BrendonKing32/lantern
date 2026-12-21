@@ -504,7 +504,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         "The novel's front and back matter pages from Export (title page, copyright, dedication, epigraph, " +
         "acknowledgements, about the author) as markdown, whether each is in the export, and the print settings: " +
         "author, series line, language tag, print trim size and EPUB cover image. An empty page is left out of the " +
-        "export; an empty title page means Lantern prints the book title and author. Private to the writer until they " +
+        "export, except the title page, which is always in it: when it's empty, Lantern prints the book title and author. Private to the writer until they " +
         "publish: don't quote it outside your conversation with them. Read-only.",
       inputSchema: { novel_id: z.string().describe("From list_novels") },
       outputSchema: DATA_OUTPUT_SCHEMA,
@@ -521,7 +521,8 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
           label,
           placement: placement(id),
           text: publication[id],
-          in_export: publication[id].trim() !== "",
+          // Export always prints a title page: the writer's, or the book title and author when it's empty.
+          in_export: id === "title_page" || publication[id].trim() !== "",
         })),
         print: {
           author: publication.author,
