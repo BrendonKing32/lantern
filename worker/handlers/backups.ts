@@ -1,7 +1,7 @@
 import type { BackupRun, BackupStatus, OffsiteRun, OffsiteStatus } from "../../shared/types";
 import type { Env } from "../env";
 import { BackupUnreadableError, readBackup, restoreObjects } from "../backups";
-import { offsiteConfig, offsiteName } from "../offsite";
+import { fetchOffsiteNight, listOffsiteNights, offsiteConfig, offsiteName, OffsiteError, OffsiteNightError } from "../offsite";
 import { body, HttpError, json, type Params } from "../http";
 
 // How the nightly backups have gone, for the line at the foot of the shelf.
@@ -105,22 +105,59 @@ export async function getBackup(_req: Request, env: Env, p: Params): Promise<Res
   return json({ ...summary, object_count: keys.length });
 }
 
-export async function restoreBackupFiles(req: Request, env: Env, p: Params): Promise<Response> {
-  const input = await body<{ confirm?: unknown; offset?: unknown; limit?: unknown }>(req);
-  if (input.confirm !== p.id) throw new HttpError(400, "Send the backup's id as confirm to restore its files.");
+function batchOf(input: { offset?: unknown; limit?: unknown }): { offset: number; limit: number } {
   const offset = input.offset ?? 0;
   const limit = input.limit ?? 100;
   if (!Number.isSafeInteger(offset) || (offset as number) < 0 || !Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > MAX_BATCH) {
     throw new HttpError(400, `offset must be 0 or more, and limit between 1 and ${MAX_BATCH}.`);
   }
+  return { offset: offset as number, limit: limit as number };
+}
+
+export async function restoreBackupFiles(req: Request, env: Env, p: Params): Promise<Response> {
+  const input = await body<{ confirm?: unknown; offset?: unknown; limit?: unknown }>(req);
+  if (input.confirm !== p.id) throw new HttpError(400, "Send the backup's id as confirm to restore its files.");
+  const { offset, limit } = batchOf(input);
   const backup = await backupFor(env, p.id);
-  const start = offset as number;
+  const start = offset;
   try {
-    const restored = await restoreObjects(env, backup, start, limit as number);
+    const restored = await restoreObjects(env, backup, start, limit);
     const next = start + restored < backup.keys.length ? start + restored : null;
     return json({ restored, total: backup.keys.length, next });
   } catch (e) {
     if (e instanceof BackupUnreadableError) throw new HttpError(422, `${e.message} Nothing after it was restored; choose another backup.`);
     throw e;
   }
+}
+
+// ---------- off-site nights ----------
+// Used by scripts/restore-backup.mjs --offsite: copy a night from the off-site bucket back into
+// lantern-backups, in batches, and then restore it like any other backup.
+
+async function offsiteCall<T>(env: Env, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (e instanceof OffsiteNightError) throw new HttpError(e.status, e.message, e.code && { code: e.code });
+    if (e instanceof OffsiteError) {
+      const name = offsiteName(env);
+      if (e.reason === "not_configured") throw new HttpError(409, e.message);
+      if (e.reason === "refused") throw new HttpError(502, `Lantern couldn't sign in to ${name}. Check the off-site key.`);
+      if (e.reason === "unreachable") throw new HttpError(502, `Lantern couldn't reach ${name}. Try again shortly.`);
+      console.error(e.message);
+      throw new HttpError(502, `${name} refused the request. Look for “off-site backup failed” in the Worker's logs.`);
+    }
+    throw e;
+  }
+}
+
+export async function offsiteNights(_req: Request, env: Env): Promise<Response> {
+  return json({ nights: await offsiteCall(env, () => listOffsiteNights(env)) });
+}
+
+export async function fetchOffsiteNightFiles(req: Request, env: Env, p: Params): Promise<Response> {
+  const input = await body<{ confirm?: unknown; offset?: unknown; limit?: unknown }>(req);
+  if (input.confirm !== p.id) throw new HttpError(400, "Send the night's id as confirm to copy it into lantern-backups.");
+  const { offset, limit } = batchOf(input);
+  return json(await offsiteCall(env, () => fetchOffsiteNight(env, p.id, offset, limit)));
 }

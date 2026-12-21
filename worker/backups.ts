@@ -287,7 +287,7 @@ export class BackupUnreadableError extends Error {}
 
 // Keys come from the backup's own list, but a restore writes to the live bucket, so only
 // keys shaped like Lantern's own (under projects/, no empty or dot segments) are accepted.
-function restorableKey(key: unknown): key is string {
+export function restorableKey(key: unknown): key is string {
   return typeof key === "string" && key.startsWith("projects/") &&
     key.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 }

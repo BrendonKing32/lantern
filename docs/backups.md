@@ -233,3 +233,56 @@ The same steps work locally, with no token: start the Worker with
 `http://127.0.0.1:8787/cdn-cgi/handler/scheduled` to make a backup, change the
 chapter, then run the script with `--url http://127.0.0.1:8787` and use
 `--local` in place of `--remote` for the database step.
+
+## Restore from the off-site copy
+
+Use this when `lantern-backups` has lost the night you need, or the whole
+Cloudflare account is gone. The restore script asks the Worker to copy a night
+from the [off-site copy](#off-site-copy) back into `lantern-backups`, checking
+every file's MD5, and then restores it exactly as above. A damaged or missing
+file stops the copy, names the file, and leaves no complete backup behind, so
+you can choose another night.
+
+**In the same Cloudflare account**, nothing needs setting up: the Worker
+already has the off-site settings and key.
+
+**In a new Cloudflare account**, deploy Lantern again first:
+
+1. Follow [Deployment](deployment.md): create `lantern-db`, `lantern-manuscripts`
+   and `lantern-backups`, set up Cloudflare Access, and deploy, which applies
+   the migrations.
+2. Fill in the same `OFFSITE_` settings in `wrangler.toml` and set the two
+   secrets again. A key that can only read is enough for restoring.
+3. Create the Access service token and policy described in
+   [Restore the files](#2-restore-the-files).
+
+Then run the script with `--offsite`. Leave out the night to list the complete
+ones and choose:
+
+```sh
+LANTERN_ACCESS_CLIENT_ID=<client-id> LANTERN_ACCESS_CLIENT_SECRET=<client-secret> \
+  node scripts/restore-backup.mjs --url https://lantern.bkbuilds.dev --offsite
+```
+
+The script copies the night into `lantern-backups/backups/<night>/`, then
+prints the two `wrangler` commands that restore the database from it. Run them
+in another terminal, then come back and type the night's id to restore the
+files. Don't use `--yes` here, or the files are restored before you've had the
+chance to restore the database. If the script stops partway, run it again: a
+night already copied in full is used as it is.
+
+A night older than 30 days counts as expired in `lantern-backups`, and the next
+nightly backup deletes it. Restore it the same day you copy it, or copy it
+again.
+
+### Practise with the off-site copy
+
+Use a separate practice bucket, so test nights don't mix with real ones. Put
+its `OFFSITE_` settings and key in `.dev.vars`, start the local Worker with
+`mkdir -p dist && npx wrangler dev --test-scheduled`, write a little, and open
+`http://127.0.0.1:8787/cdn-cgi/handler/scheduled` to make a backup. Then open
+`http://127.0.0.1:8787/cdn-cgi/handler/scheduled?cron=47+*+*+*+*` to push it.
+Delete the backup's folder from the local `lantern-backups` (or the whole
+`.wrangler/state` folder, then `npm run db:migrate:local`), and run the script
+with `--url http://127.0.0.1:8787 --offsite`, using `--local` in place of
+`--remote` for the database step.

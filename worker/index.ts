@@ -5,7 +5,7 @@ import { getPublication, savePublication } from "./handlers/publication";
 import { accessIdentity } from "./auth";
 import { runScheduledBackup } from "./backups";
 import { OFFSITE_CRON, runScheduledOffsitePush } from "./offsite";
-import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
+import { backupStatus, fetchOffsiteNightFiles, getBackup, offsiteNights, restoreBackupFiles } from "./handlers/backups";
 import { downloadEverything } from "./handlers/download";
 import { ChangelogError } from "./changelog";
 import {
@@ -99,9 +99,9 @@ export type { Env } from "./env";
 const openWhileLocked = new Set(["GET /api/lock", "POST /api/lock/unlock", "POST /api/lock/lock"]);
 
 // The backup restore script signs in with an Access service token, which can never hold an
-// unlocked session. It may reach these three routes, and only these, while Lantern is locked;
+// unlocked session. It may reach these backup routes, and only these, while Lantern is locked;
 // a browser can't, and the token gets no session. See docs/design/restore-while-locked.md.
-const restoreWhileLocked = new Set<Handler>([backupStatus, getBackup, restoreBackupFiles]);
+const restoreWhileLocked = new Set<Handler>([backupStatus, getBackup, restoreBackupFiles, offsiteNights, fetchOffsiteNightFiles]);
 
 const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/lock", getLock],
@@ -170,6 +170,9 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/submissions/due", submissionsDue],
   ["GET", "/api/backups/status", backupStatus],
   ["GET", "/api/download", downloadEverything],
+  // Before /api/backups/:id, which would otherwise take "offsite" as a backup id.
+  ["GET", "/api/backups/offsite", offsiteNights],
+  ["POST", "/api/backups/offsite/:id/fetch", fetchOffsiteNightFiles],
   ["GET", "/api/backups/:id", getBackup],
   ["POST", "/api/backups/:id/restore-files", restoreBackupFiles],
   ["PATCH", "/api/submissions/:id", updateSubmission],
