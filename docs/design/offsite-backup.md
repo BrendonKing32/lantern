@@ -1,6 +1,6 @@
 # A second backup provider: implementation spec
 
-> **Status: In progress** — step 1 (pushing complete backups off-site) is built; steps 2–4 remain.
+> **Status: In progress** — step 1 (pushing complete backups off-site) is in [PR #338](https://github.com/BrendonKing32/lantern/pull/338) and step 2 (the shelf line) is built; steps 3 and 4 remain.
 
 Lantern's nightly backup ([`docs/backups.md`](../backups.md), `worker/backups.ts`) writes a
 consistent copy of D1 and every manuscript object to the `lantern-backups` R2 bucket. That bucket

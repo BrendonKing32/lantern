@@ -750,3 +750,6 @@ app and private API protected.
   offline once opened, and never changes a card.
 - **Backups:** the last line on the shelf says when Lantern last made a complete backup. If
   two days pass without one, the line is outlined and says what went wrong and where to look.
+  If an off-site copy is set up, a second line says which backup it last copied, or how many
+  files it has left while it catches up. It's outlined if three days pass without a copy, or
+  straight away if a setting is missing.

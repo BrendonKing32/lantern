@@ -5,6 +5,9 @@
   color: var(--text-faint);
   font: 400 0.8125rem var(--font-ui);
 }
+.backup-offsite {
+  margin-top: 0.5rem;
+}
 .backup-warn {
   padding: 0.6rem 0.8rem;
   border: 1px solid var(--rose);

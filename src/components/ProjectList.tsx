@@ -13,7 +13,7 @@ import { ClaudePanel } from "./ClaudePanel";
 import { LanternMark } from "./LanternMark";
 import { ago } from "../when";
 import type { BackupStatus, DeletedProject, ProjectSummary, Series, SubmissionsDue } from "../../shared/types";
-import { backupNotice } from "../backupStatus";
+import { backupNotice, offsiteNotice } from "../backupStatus";
 import { localDay } from "../when";
 import { openLockSettings, requestLock } from "../lock";
 
@@ -316,7 +316,13 @@ export function ProjectList() {
 
 export function BackupLine({ status }: { status: BackupStatus }) {
   const { warn, text } = backupNotice(status);
-  return <p className={warn ? "backup-line backup-warn" : "backup-line"}>{text}</p>;
+  const offsite = offsiteNotice(status);
+  return (
+    <>
+      <p className={warn ? "backup-line backup-warn" : "backup-line"}>{text}</p>
+      {offsite && <p className={offsite.warn ? "backup-line backup-offsite backup-warn" : "backup-line backup-offsite"}>{offsite.text}</p>}
+    </>
+  );
 }
 
 interface BookProps {
