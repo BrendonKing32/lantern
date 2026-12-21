@@ -1,18 +1,22 @@
-// Read-only connector tools across a series: search_series and get_series_timeline. They cover the
+// Read-only connector tools across a series: search_series, get_series_timeline and
+// list_series_mentions. They cover the
 // same novels, chapters and cards as the app's Search series and Timeline pages, with the same
 // search engine (worker/search.ts) and the same timeline arranging (shared/seriesTimeline.ts).
-// Spec: docs/design/connector-series.md.
+// Spec: docs/design/connector-series.md; list_series_mentions is docs/design/connector-gaps.md §7.3.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { arrangeSeriesTimeline, type SeriesEvent } from "../../shared/seriesTimeline";
-import type { SeriesBook } from "../../shared/types";
+import type { SeriesBook, SeriesEntryMentions } from "../../shared/types";
 import { requireProject } from "../db";
 import type { Env } from "../env";
+import { requireSeriesEntry } from "../handlers/seriesGuide";
+import { seriesEntryMentions } from "../handlers/seriesMentions";
 import { seriesBooks, seriesChapters, seriesTimelineData } from "../handlers/seriesViews";
 import { HttpError } from "../http";
 import {
   asSearchCursor, encodeCursor, lineExcerpt, searchFingerprint, searchPage, SEARCH_CHAPTER_LIMIT, SEARCH_LIMIT,
 } from "../search";
+import { readViaApp } from "./appRead";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
@@ -187,6 +191,66 @@ export function registerSeriesTools(server: McpServer, env: Env) {
           events: group.events.map(event),
         })),
         no_story_time: unknown.map(event),
+      });
+    },
+  );
+  registerConnectorTool(
+    server,
+    "list_series_mentions",
+    {
+      title: "List where a series entry is mentioned",
+      description:
+        "For a series Story Guide entry (an id from get_story_guide with source \"series\"), the chapters across " +
+        "the series' novels whose saved text links to it or names it, in book order and then reading order, as its " +
+        `Mentioned in list shows in Lantern. Up to ${SEARCH_LIMIT} chapters with mentions per call; each gives its ` +
+        "novel, book number, chapter (numbered within its own novel), how many [[links]] reach the entry and how " +
+        "many times a name appears unlinked. In a novel whose own Story Guide entry takes one of the names, that " +
+        "name reaches the novel's entry there, so it isn't counted; hidden says which names and where. Archived " +
+        "novels are left out unless include_archived is true; archived_left_out says how many. When next_cursor is " +
+        "returned, call again with the same arguments and that cursor; nothing is skipped or repeated.",
+      inputSchema: {
+        entry_id: z.string().max(200).describe("A series entry id, from get_story_guide"),
+        include_archived: z.boolean().optional().describe("Include the series' archived novels (default false)"),
+        cursor: z.string().max(1000).optional().describe("next_cursor from the previous call for this entry"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ entry_id, include_archived = false, cursor }) => {
+      const entry = await requireSeriesEntry(env, entry_id);
+      // The app's own route, so the limits, counting and cursor are the ones Mentioned in uses.
+      const page = await readViaApp<SeriesEntryMentions>(seriesEntryMentions, { id: entry.id }, env, {
+        archived: include_archived ? "1" : undefined,
+        cursor,
+      });
+      const series = await env.DB.prepare("SELECT id, title FROM series WHERE id = ?").bind(entry.series_id)
+        .first<{ id: string; title: string }>();
+      const byId = new Map(page.books.map((b) => [b.id, b]));
+      const titleOf = (id: string) => byId.get(id)?.title ?? "";
+      return dataResult({
+        entry: { id: entry.id, name: entry.name, aliases: entry.aliases, kind: entry.kind },
+        series: series ? { id: series.id, title: series.title } : { id: entry.series_id, title: "" },
+        novels: page.books.map(novelOf),
+        archived_left_out: page.archived_left_out,
+        hidden: page.hidden.map((h) => ({
+          novel_id: h.project_id,
+          novel_title: titleOf(h.project_id),
+          names: h.names.map((n) => ({ name: n.name, taken_by_novel_entry: n.by })),
+        })),
+        mentions: page.mentions.map((m) => ({
+          novel_id: m.project_id,
+          novel_title: titleOf(m.project_id),
+          book: byId.get(m.project_id)?.book ?? null,
+          chapter_id: m.chapter_id,
+          chapter: m.chapter,
+          chapter_title: m.chapter_title,
+          links: m.links,
+          plain: m.plain,
+        })),
+        complete: page.next_cursor === null,
+        chapters: page.chapters,
+        chapters_searched: page.searched,
+        next_cursor: page.next_cursor,
       });
     },
   );

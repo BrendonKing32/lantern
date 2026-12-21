@@ -95,11 +95,22 @@ When you connect, you choose what it may do:
   search; each match names its novel, book number and chapter. `get_series_timeline` lines up the
   series' scene cards as **Timeline** does: calendar dates in one list across the books, day numbers
   in a list per novel (never compared between novels), and cards with no story time apart, each with
-  your story time as written beside Lantern's reading of it. Both leave archived novels out unless
-  the client asks for them, and neither can change anything.
+  your story time as written beside Lantern's reading of it. `list_series_mentions` gives a series
+  **Story Guide** entry's **Mentioned in** list: the chapters across the series that link to it or
+  name it, with the same limits and continuation as series search, and the names a novel's own entry
+  takes there. All three leave archived novels out unless the client asks for them, and none can
+  change anything.
   `get_book_structure` gives the client the measurements from **Analytics → Book** (chapter and
   scene lengths, revision status, point-of-view and location shares, dialogue per chapter)
   without sending any chapter text.
+  `get_writing_progress` reads a novel's numbers from **Analytics**: net words and words revised on
+  each of the last 30 or 90 days, your word target, deadline and the pace needed to meet it, with
+  your daily goal and streak (which cover all your novels, as in Lantern). Only your own writing
+  counts: imports, restores, moves and AI edits add nothing, even once you accept them. The client
+  is told to keep these numbers to your conversation. `list_attachments` lists the images and PDFs
+  attached to **Story Guide** entries and scene cards (name, caption, type, size, image dimensions
+  and what each belongs to), leaving out those of deleted entries, cards and chapters. It never sends
+  the files themselves. Neither can change anything.
   `list_submissions` reads the **Submissions** record: the **Where to submit** list, the letters, and
   every submission with its replies and what was sent. `read_letter` reads a query letter or
   synopsis, now or as it was sent. Neither can change anything.
