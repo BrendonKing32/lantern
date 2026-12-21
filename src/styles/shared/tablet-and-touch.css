@@ -115,4 +115,8 @@
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
   }
+  /* Even a moment's transition leaves the drawer's buttons hidden as it opens, when Close takes focus. */
+  .sidebar * {
+    transition-duration: 0s !important;
+  }
 }

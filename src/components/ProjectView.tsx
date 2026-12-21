@@ -167,7 +167,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       if (e.key === "Tab") {
         const focusable = Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])',
-        ) ?? []).filter((element) => element.getClientRects().length > 0);
+        ) ?? []).filter((element) => element.getClientRects().length > 0
+          // What's in a closed section, such as Recently deleted, has a box but can't take focus.
+          && (element.checkVisibility?.() ?? true));
         if (!focusable.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
