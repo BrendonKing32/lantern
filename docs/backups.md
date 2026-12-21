@@ -158,6 +158,56 @@ every file and keeps them all, since the Worker never deletes. For a novelist
 that's mostly text, plus attachments when they change: a few GB, which costs
 cents a month at Backblaze B2 or AWS S3.
 
+### Read the off-site copy without Lantern
+
+If Lantern can't run at all, `scripts/offsite-download.mjs` downloads one night
+straight from the off-site bucket, with no Cloudflare account. It needs Node
+and a clone of this repository (`npm ci` once), and a key that can read the
+bucket. Leave out `--night` to list the complete nights:
+
+```sh
+OFFSITE_ACCESS_KEY_ID=<key id> OFFSITE_SECRET_ACCESS_KEY=<secret> \
+  node scripts/offsite-download.mjs --endpoint https://s3.us-west-004.backblazeb2.com \
+  --bucket lantern-offsite --region us-west-004 --night <night> --out lantern-night
+```
+
+Every file is checked against its MD5. A damaged or missing file stops the
+download and names it, so you can try another night. Chapters come out as plain
+`.md` files under `lantern-night/r2/projects/<novel id>/chapters/`, readable in
+any editor. `lantern-night/database.sql` holds the novel and chapter titles and
+everything else. To rebuild Lantern from it, deploy as in
+[Deployment](deployment.md), then run
+`npx wrangler d1 execute lantern-db --remote --file lantern-night/database.sql`
+and use [Restore from the off-site copy](#restore-from-the-off-site-copy) for
+the files.
+
+### Prune old off-site nights
+
+The Worker never deletes off-site, so the bucket keeps every night. Now and
+then, prune old nights from your own machine with
+`scripts/offsite-prune.mjs`. It needs a key that can delete, which you keep on
+your machine and never give to the Worker. In B2, make one with
+`b2 key create --bucket lantern-offsite lantern-prune listBuckets,listFiles,readFiles,deleteFiles`;
+in AWS, a user whose policy also allows `s3:DeleteObject`.
+
+```sh
+OFFSITE_ACCESS_KEY_ID=<key id> OFFSITE_SECRET_ACCESS_KEY=<secret> \
+  node scripts/offsite-prune.mjs --endpoint https://s3.us-west-004.backblazeb2.com \
+  --bucket lantern-offsite --region us-west-004 --keep-days 30
+```
+
+It keeps every night from the last `--keep-days` days (30 if you leave it out)
+and always the newest night, however old. It shows which nights it would
+delete and how many files only those nights use, and deletes nothing until you
+run it again with `--yes`. A file that a kept night also uses is kept, and so
+is a file no night names yet, such as one from a push still under way. Each
+night's manifest is deleted first, so a night that's partly deleted never looks
+complete.
+
+With object lock or versioning on, deleted files stay as old versions until the
+lock ends or a lifecycle rule removes them. That's what protects the copy, and
+it means pruning frees space later rather than at once.
+
 ## Restore from a downloaded manuscript
 
 To restore a novel from **Download everything**, choose **Import a manuscript**
