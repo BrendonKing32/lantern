@@ -150,9 +150,7 @@ opening in **Write**.
 
 ## Next
 
-Nothing is scheduled. Each item gets a spec in `docs/design/` before any code.
-
-### 2. Close the connector's gaps
+### 1. Close the connector's gaps
 
 **Why:** retrying a connector call can make a second scene card, note or task, which the writer
 then removes by hand. Claude can't resolve its own margin notes, move chapters or see what it
