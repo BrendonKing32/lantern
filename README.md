@@ -83,7 +83,8 @@ When you connect, you choose what it may do:
   says whether the search reached the end of the novel and what its match count covers. If a
   chapter is saved again or the chapters are reordered while a search is paged, the client is
   told to start the search again.
-  `list_tasks` reads the novel's **To-do** list, including completed tasks, in pages using `next_offset`.
+  `list_tasks` reads the novel's **To-do** list in pages using `next_offset`. Completed tasks are
+  included unless the client asks for open tasks only.
   **History** lists come 100 versions at a time, newest first; the client continues from
   `next_cursor`. If a version's saved text is missing from storage, the client is told so rather
   than shown an empty version.

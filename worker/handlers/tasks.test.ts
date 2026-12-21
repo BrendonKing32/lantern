@@ -83,4 +83,43 @@ describe("project tasks", () => {
     expect(last).toMatchObject({ tasks: [expect.any(Object)], next_offset: null });
     expect(last.tasks[0].id).not.toBe(page.tasks[0].id);
   });
+
+  it("lists open tasks only when asked, paging over the open tasks with no gaps or repeats", async () => {
+    const insert = db.raw.prepare("INSERT INTO project_tasks (id, project_id, title, completed_at, created_at, updated_at) VALUES (?, 'p', ?, ?, ?, ?)");
+    // Completed tasks sit between the open ones, so an offset counted over every task would skip or repeat.
+    const rows: [string, boolean][] = [["t1", false], ["t2", true], ["t3", false], ["t4", true], ["t5", true], ["t6", false], ["t7", false], ["t8", true]];
+    rows.forEach(([id, done], i) => {
+      const at = `2026-01-0${i + 1}T00:00:00.000Z`;
+      insert.run(id, id, done ? at : null, at, at);
+    });
+    const read = await connect(false);
+    const list = async (args: Record<string, unknown>) => {
+      const result = await read.callTool({ name: "list_tasks", arguments: { novel_id: "p", ...args } });
+      expect(result.isError).not.toBe(true);
+      return JSON.parse((result.content as { text: string }[])[0].text) as { tasks: ProjectTask[]; next_offset: number | null };
+    };
+    const ids = (page: { tasks: ProjectTask[] }) => page.tasks.map((t) => t.id);
+
+    expect(ids(await list({}))).toEqual(rows.map(([id]) => id));
+    expect(ids(await list({ include_completed: true }))).toEqual(rows.map(([id]) => id));
+    const open = await list({ include_completed: false });
+    expect(open).toMatchObject({ next_offset: null });
+    expect(ids(open)).toEqual(["t1", "t3", "t6", "t7"]);
+    expect(open.tasks.every((t) => t.completed_at === null)).toBe(true);
+
+    const seen: string[] = [];
+    let offset: number | null = 0;
+    const offsets: number[] = [];
+    while (offset !== null) {
+      offsets.push(offset);
+      const page = await list({ include_completed: false, limit: 3, offset });
+      seen.push(...ids(page));
+      offset = page.next_offset;
+    }
+    expect(offsets).toEqual([0, 3]);
+    expect(seen).toEqual(["t1", "t3", "t6", "t7"]);
+    expect(await list({ include_completed: false, limit: 2, offset: 2 })).toMatchObject({ next_offset: null });
+    expect(ids(await list({ include_completed: false, limit: 2, offset: 2 }))).toEqual(["t6", "t7"]);
+    expect(ids(await list({ include_completed: false, offset: 4 }))).toEqual([]);
+  });
 });

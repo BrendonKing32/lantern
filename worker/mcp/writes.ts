@@ -397,7 +397,9 @@ export function registerWriteTools(server: McpServer, env: Env) {
     "add_margin_note",
     {
       title: "Add a margin note",
-      description: "Add a private suggestion on a passage in the saved chapter. Copy a quote that appears exactly once. " +
+      description:
+        "Add a private suggestion on a passage in the saved chapter. Copy a quote that appears exactly once in the " +
+        "chapter as read_chapter gives it, not from a pending AI draft: text that is only in a draft can't be noted. " +
         "Send an operation_id so a retry doesn't add the note twice.",
       inputSchema: {
         chapter_id: z.string(),
