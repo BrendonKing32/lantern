@@ -119,6 +119,13 @@ When you connect, you choose what it may do:
   through the connector.
   `create_task` and `update_task` add, edit, complete or reopen **To-do** tasks; deleting a
   task remains in Lantern.
+  `move_chapter` moves a chapter to another place in the book or into another act, and
+  `create_act` and `rename_act` start and rename acts, as the chapter list does. Left without an
+  act, a moved chapter joins the act of the chapter it now follows, as when you drag it.
+  `create_act` with a starting chapter takes that chapter and the rest of its act, like
+  **Start an act here**. These change only the order and acts: never a chapter's text, its
+  **History** or your daily words. Acts can't be removed through the connector. If chapters are
+  added or removed while a move runs, the move is refused and changes nothing.
 
 Clients that support MCP prompts also list four ready-made jobs, each filled in with the novel
 or chapter you choose: **continuity_pass** (check a chapter against the **Story Guide** and the
@@ -171,7 +178,7 @@ Anthropic; this connector doesn't change them.
   once you accept them.
 - **An open chapter notices a new draft** within about 30 seconds, or at once when you
   come back to the window.
-- Story guide, scene and chapter-detail changes follow the same rules as edits in the app.
+- Story guide, scene, chapter-detail, chapter-order and act changes follow the same rules as edits in the app.
 - **See every AI change** under **More → AI changes**: one line per change,
   newest first, with links to the chapter (where its draft waits) or its History, the story guide entry or the
   scenes. A dot on **More** and a count show changes this device hasn't shown you yet.

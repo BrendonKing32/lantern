@@ -7,18 +7,19 @@
 // chapter's, or the draft's once there is one), so nothing changes unseen.
 // AI words don't count toward the author's daily words.
 //
-// Story guide, scenes and chapter details go through the app's own handlers,
+// Story guide, scenes, chapter details, chapter order and acts go through the app's own handlers,
 // so they follow exactly the same rules as edits made in the app.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { makeAnchor } from "../../shared/anchors";
 import { countWords } from "../../shared/wordcount";
-import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
+import type { Act, BibleEntry, ChapterMeta, DraftOp, Outline, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
 import { linkKey } from "../../shared/wikilinks";
 import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftBaseKey, claudeDraftVersionKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
+import { createAct, getOutline, reorderChapters, updateAct } from "../handlers/acts";
 import { createEntry, updateEntry } from "../handlers/bible";
 import { seriesGuideOf, seriesOfEntry } from "../handlers/seriesGuide";
 import { logClaudeChange } from "../handlers/claudeChanges";
@@ -527,6 +528,8 @@ export function registerWriteTools(server: McpServer, env: Env) {
       }),
   );
 
+  registerChapterOrderTools(server, env);
+
   registerConnectorTool(
     server,
     "create_story_entry",
@@ -864,6 +867,177 @@ export function registerWriteTools(server: McpServer, env: Env) {
         });
         const { project_id: _p, created_at: _c, updated_at: _u, ...rest } = s;
         return data(rest);
+      }),
+  );
+}
+
+// ---------- chapter order and acts ----------
+// Order and acts are not chapter text: these tools never touch a chapter's
+// text, version, History or daily words, and take no move lock, like the
+// app's own reordering.
+
+const ORDER_CHANGED =
+  "The chapters changed while moving this one. Read the outline again with get_outline and try again.";
+
+const actName = (acts: Act[], id: string | null) =>
+  id === null ? "no act" : `“${acts.find((a) => a.id === id)?.title ?? "an act"}”`;
+
+/**
+ * The whole book's chapter ids with `chapterId` moved, and the act it ends up
+ * in. With `actId` left out, the chapter joins the act of the chapter it now
+ * follows (or, at the very front, the act of the chapter after it), as a drag
+ * in the app does. With `actId` given, `beforeId` must be in that act, or null
+ * for the end of that act.
+ */
+export function placeChapter(
+  outline: Outline,
+  chapterId: string,
+  beforeId: string | null,
+  actId: string | null | undefined,
+): { chapterIds: string[]; actId: string | null } {
+  const rest = outline.chapters.filter((c) => c.id !== chapterId);
+  let at = rest.length;
+  if (beforeId !== null) {
+    at = rest.findIndex((c) => c.id === beforeId);
+    if (at < 0) throw new HttpError(404, "before_chapter_id isn't a chapter in this novel. Read get_outline for its chapter ids.");
+  }
+  let target: string | null;
+  if (actId !== undefined) {
+    if (actId !== null && !outline.acts.some((a) => a.id === actId)) {
+      throw new HttpError(404, "act_id isn't an act in this novel. Read get_outline for its acts.");
+    }
+    if (beforeId !== null && (rest[at].act_id ?? null) !== actId) {
+      throw new EditError(
+        `before_chapter_id is in ${actName(outline.acts, rest[at].act_id)}, not ${actName(outline.acts, actId)}. ` +
+          "Nothing was changed. Choose a chapter in that act, or null for the end of the act.",
+      );
+    }
+    target = actId;
+  } else {
+    const neighbour = at > 0 ? rest[at - 1] : rest[at];
+    target = neighbour?.act_id ?? null;
+  }
+  const ids = rest.map((c) => c.id);
+  ids.splice(at, 0, chapterId);
+  return { chapterIds: ids, actId: target };
+}
+
+function registerChapterOrderTools(server: McpServer, env: Env) {
+  registerConnectorTool(
+    server,
+    "move_chapter",
+    {
+      title: "Move a chapter",
+      description:
+        "Move a chapter to another place in the book, or into another act. Only the order and acts change: the " +
+        "chapter's text, version and History stay as they are. Chapters with no act always come first, then each " +
+        "act's chapters in act order. With act_id left out, the chapter joins the act of the chapter it now follows, " +
+        "as dragging it in Lantern does. With act_id, before_chapter_id must be a chapter in that act (or null for " +
+        "the end of that act).",
+      inputSchema: {
+        chapter_id: z.string().describe("The chapter to move, from get_outline"),
+        before_chapter_id: z.string().nullable()
+          .describe("The chapter it goes in front of, or null for the end (of the book, or of act_id's act)"),
+        act_id: z.string().nullable().optional()
+          .describe("The act it ends up in, from get_outline, or null for no act. Leave out to use the act of the chapter it follows"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: EDITS,
+    },
+    async ({ chapter_id, before_chapter_id, act_id }) =>
+      guarded(async () => {
+        const chapter = await getChapterRow(env, chapter_id);
+        if (before_chapter_id === chapter_id) throw new EditError("A chapter can't go in front of itself. Nothing was changed.");
+        const outline = await getOutline(env, chapter.project_id);
+        const from = outline.chapters.findIndex((c) => c.id === chapter.id);
+        const { chapterIds, actId } = placeChapter(outline, chapter.id, before_chapter_id, act_id);
+        try {
+          await viaApp(reorderChapters, { id: chapter.project_id }, "PUT", {
+            chapterIds,
+            actIds: outline.acts.map((a) => a.id),
+            chapterActs: { [chapter.id]: actId },
+          }, env);
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 409) throw new EditError(ORDER_CHANGED);
+          throw e;
+        }
+        const after = await getOutline(env, chapter.project_id);
+        const to = after.chapters.findIndex((c) => c.id === chapter.id);
+        await logClaudeChange(env, {
+          project_id: chapter.project_id, action: "move_chapter", target_kind: "chapter", target_id: chapter.id,
+          chapter_id: chapter.id, summary: `Moved “${chapter.title}”`,
+          detail: `From chapter ${from + 1} to chapter ${to + 1}` +
+            ((chapter.act_id ?? null) !== actId ? `, into ${actName(after.acts, actId)}` : ""),
+        });
+        return data({
+          chapter_id: chapter.id, number: to + 1, act_id: actId,
+          order: after.chapters.map((c) => ({ id: c.id, title: c.title, act_id: c.act_id })),
+        });
+      }),
+  );
+
+  registerConnectorTool(
+    server,
+    "create_act",
+    {
+      title: "Start an act",
+      description:
+        "Add an act to group chapters, as Lantern's Start an act here does. With start_chapter_id, the new act " +
+        "begins at that chapter and takes it and the chapters after it in the same act. Without it, the new act is " +
+        "empty and goes at the end. Doesn't touch any chapter's text. Acts can't be removed through this connection.",
+      inputSchema: {
+        novel_id: z.string().describe("From list_novels"),
+        title: z.string().min(1).max(200).optional().describe("Defaults to “Act N”"),
+        start_chapter_id: z.string().optional().describe("The chapter the act begins at, from get_outline"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: ADDS,
+    },
+    async ({ novel_id, title, start_chapter_id }) =>
+      guarded(async () => {
+        const before = new Set((await getOutline(env, novel_id)).acts.map((a) => a.id));
+        const outline = await viaApp<Outline>(createAct, { id: novel_id }, "POST", { title, startChapterId: start_chapter_id ?? null }, env);
+        const act = outline.acts.find((a) => !before.has(a.id))!;
+        const chapters = outline.chapters.filter((c) => c.act_id === act.id);
+        await logClaudeChange(env, {
+          project_id: novel_id, action: "create_act", target_kind: "act", target_id: act.id,
+          chapter_id: chapters[0]?.id ?? null, summary: `Started the act “${act.title}”`,
+          detail: chapters.length ? `From “${chapters[0].title}”, ${plural(chapters.length, "chapter")}` : "No chapters yet",
+        });
+        return data({
+          act: { id: act.id, title: act.title, position: act.position },
+          chapters: chapters.map((c) => ({ id: c.id, title: c.title })),
+          acts: outline.acts.map((a) => ({ id: a.id, title: a.title, position: a.position })),
+        });
+      }),
+  );
+
+  registerConnectorTool(
+    server,
+    "rename_act",
+    {
+      title: "Rename an act",
+      description: "Change an act's title. Doesn't touch its chapters.",
+      inputSchema: {
+        act_id: z.string().describe("From get_outline"),
+        title: z.string().min(1).max(200),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: EDITS,
+    },
+    async ({ act_id, title }) =>
+      guarded(async () => {
+        if (!title.trim()) throw new EditError("Give the act a title.");
+        const old = await env.DB.prepare(
+          "SELECT title FROM acts WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)",
+        ).bind(act_id).first<{ title: string }>();
+        if (!old) throw new HttpError(404, "Act not found");
+        const act = await viaApp<Act>(updateAct, { id: act_id }, "PATCH", { title }, env);
+        await logClaudeChange(env, {
+          project_id: act.project_id, action: "rename_act", target_kind: "act", target_id: act.id,
+          chapter_id: null, summary: `Renamed the act “${old.title}”`, detail: `Now “${act.title}”`,
+        });
+        return data({ id: act.id, title: act.title, position: act.position });
       }),
   );
 }
