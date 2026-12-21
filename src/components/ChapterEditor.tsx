@@ -6,6 +6,8 @@ import { basicSetup } from "../editorSetup";
 import type { LabelSnapshot } from "../sceneLabels";
 import { useReadAloud } from "./useReadAloud";
 import { useGrammarBar } from "./useGrammarBar";
+import { useProseLens } from "./useProseLens";
+import type { LensId } from "../proseLens";
 import { useChapterNotes } from "./useChapterNotes";
 import { useEditorConfig } from "./useEditorConfig";
 import { useChapterSave } from "./useChapterSave";
@@ -58,6 +60,10 @@ interface Props {
   typewriter?: boolean;
   /** Dim every paragraph but the one being written (focus mode). */
   dimming?: boolean;
+  /** The prose lens to show, or null. */
+  lens?: LensId | null;
+  /** The lens's bar was closed: turn the lens off. */
+  onLensOff?: () => void;
   onCloseHistory: () => void;
   /** Filled in by the editor so other panels can read the text and point into it. */
   controls?: { current: EditorControls | null };
@@ -89,6 +95,8 @@ export function ChapterEditor({
   plainText = false,
   typewriter = false,
   dimming = false,
+  lens = null,
+  onLensOff = () => {},
   controls,
 }: Props) {
   const view = useRef<EditorView | null>(null);
@@ -98,7 +106,10 @@ export function ChapterEditor({
   // cleanup) are the first in this component, as they were before it moved into the hook.
   const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => chapterNotes.host.current.add(true) });
   const grammarBar = useGrammarBar({ view, grammarOn, readOnly });
-  const [leading] = useState(() => [...readAloud.extensions, ...grammarBar.extensions]);
+  const proseLens = useProseLens({ view, lens, entries, onOff: onLensOff, readOnly });
+  const [leading] = useState(() => [...readAloud.extensions, ...grammarBar.extensions, ...proseLens.extensions]);
+  // One review bar at a time: a grammar problem has it until it's closed.
+  const reviewBar = grammarBar.bar || proseLens.bar;
   // Margin notes. Their effects (notes to the editor, then note loading) come after read aloud's
   // and before the editor configuration's, where they were before they moved into the hook.
   const chapterNotes = useChapterNotes({
@@ -133,6 +144,7 @@ export function ChapterEditor({
     plainText,
     typewriter,
     dimming,
+    lens: proseLens.config,
     leading,
     notes: chapterNotes.markers,
     onPlainText: () => draftReview.close(),
@@ -254,9 +266,9 @@ export function ChapterEditor({
     </article>
     {draftReview.splitView && draftReview.panel}
     </div>
-    {(grammarBar.bar || readAloud.player) && (
+    {(reviewBar || readAloud.player) && (
       <div className="page-foot">
-        {grammarBar.bar}
+        {reviewBar}
         {readAloud.player}
       </div>
     )}

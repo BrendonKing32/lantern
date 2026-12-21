@@ -311,7 +311,7 @@ app and private API protected.
   capturing it again.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
-  **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels** and grammar checking); **More**
+  **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar checking and the **Prose lens**); **More**
   keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
@@ -582,6 +582,15 @@ app and private API protected.
   sent when you reconnect. Each device keeps its own on/off setting. Words added on a device
   before dictionaries belonged to novels are copied into that device's existing novels the
   first time each is opened. With Grammar off, the browser's own spellcheck is used instead.
+- **Prose lens:** choose a lens in **Tools** to mark one habit of style in the chapter while you
+  revise. **Lens: Filter words** marks verbs that put a character between the reader and the scene
+  (*saw*, *felt*, *noticed*, *seemed*). A mark means "look here", not "this is wrong". A bar at the
+  foot of the page counts them; **Previous** and **Next** select each in turn, so **Add note** goes
+  on it, and clicking a mark goes to it. **Options → Skip dialogue** leaves out what characters say;
+  it's on to begin with, and each device remembers it. Story guide names aren't marked. **Close**, or
+  Escape in the bar, turns the lens off. The marks never change your text, and are put away in Focus
+  mode and, on a phone, while you're editing. Everything runs on your device and works offline. The
+  lens stays on through a reload, but only in that tab.
 - **Continue writing:** open a novel from the shelf to return to its last-used chapter on this device. If that chapter is no longer available, Lantern opens the first chapter instead.
 - **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **GitHub Light**, **Clay**
   (warm greys and terracotta, like the Claude desktop app), **Halloween** (pumpkin orange on

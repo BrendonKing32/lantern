@@ -38,6 +38,8 @@ import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { isReadAloudShortcut } from "../readAloudEditor";
+import { LENSES, lensById, type LensId } from "../proseLens";
+import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { openLockSettings, requestLock } from "../lock";
 import { DIALECTS } from "../../shared/types";
@@ -327,6 +329,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   useEffect(() => setGrammarEnabled(grammarOn), [grammarOn]);
   const [sceneLabelsOn, setSceneLabelsOn] = useState(sceneLabelsEnabled);
   useEffect(() => setSceneLabelsEnabled(sceneLabelsOn), [sceneLabelsOn]);
+  const [lens, setLens] = useState<LensId | null>(rememberedLens);
+  useEffect(() => rememberLens(lens), [lens]);
 
   const [checkTab, setCheckTab] = useState<CheckTab>("chapter");
   const editorControls = useRef<EditorControls | null>(null);
@@ -1161,6 +1165,24 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             </option>
           ))}
         </select>
+        <select
+          className={`theme-picker grammar-picker desk-more-select${lens ? " is-on" : ""}`}
+          aria-label="Prose lens"
+          title="Mark one habit of style at a time, to look at while revising"
+          disabled={!selected}
+          value={lens ?? "off"}
+          onChange={(e) => {
+            closeDeskMenus();
+            setLens(lensById(e.target.value)?.id ?? null);
+          }}
+        >
+          <option value="off">Lens off</option>
+          {LENSES.map((l) => (
+            <option key={l.id} value={l.id}>
+              Lens: {l.label}
+            </option>
+          ))}
+        </select>
     </>
   );
 
@@ -1315,7 +1337,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             {!phone && focusButton}
             {view === "write" && !phone && (
               <details className="desk-more" ref={toolsMenuRef} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-                <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammarOn ? " is-on" : ""}`}>
+                <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammarOn || lens ? " is-on" : ""}`}>
                   Tools
                 </summary>
                 <div className="desk-more-menu">{toolItems}</div>
@@ -1588,6 +1610,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             plainText={phone && !(readOnly && !focus)}
             typewriter={focus && typewriterOn}
             dimming={focus && dimmingOn}
+            // For revising, so out of the way in Focus mode and while writing on a phone.
+            lens={focus || (phone && !readOnly) ? null : lens}
+            onLensOff={() => setLens(null)}
             controls={editorControls}
           />
         )}

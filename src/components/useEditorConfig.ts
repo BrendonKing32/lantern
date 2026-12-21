@@ -9,6 +9,7 @@ import { createSceneLabelCache, sceneBreakKeymap, sceneLabels, type LabelSnapsho
 import { noteExtensions } from "../noteDecorations";
 import { followVisibleViewport, keyboardScrollMargin, plainTextPresentation } from "../phoneWriting";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
+import { lensExtensions, type LensConfig } from "../proseLensEditor";
 import type { GuideEntry, Dialect, MarginNote, SceneMeta } from "../../shared/types";
 
 /** The margin notes the note markers show, and what choosing one does. Read when needed. */
@@ -37,6 +38,8 @@ interface Options {
   plainText: boolean;
   typewriter: boolean;
   dimming: boolean;
+  /** The prose lens to mark the text with, or null. */
+  lens: LensConfig | null;
   /** Extensions that go first in the list (read aloud's reading field and change mapping). */
   leading: readonly Extension[];
   notes: NoteMarkerHost;
@@ -65,6 +68,7 @@ export function useEditorConfig({
   plainText,
   typewriter,
   dimming,
+  lens,
   leading,
   notes: noteFns,
   onPlainText,
@@ -128,6 +132,9 @@ export function useEditorConfig({
   const dimmingRef = useRef(dimming);
   dimmingRef.current = dimming;
   const dimExt = (on: boolean) => (on ? paragraphDimming() : []);
+  const lensSlot = useRef(new Compartment());
+  const lensRef = useRef(lens);
+  lensRef.current = lens;
   // How the text is shown: styled markdown, link marks and note markers, or (writing on a
   // phone) the plain characters. One set of extension objects, so switching keeps their state.
   const presentationSlot = useRef(new Compartment());
@@ -159,6 +166,7 @@ export function useEditorConfig({
     readingSlot.current.of(readingMode(readOnlyRef.current)),
     typewriterSlot.current.of(typewriterExt(typewriterRef.current)),
     dimSlot.current.of(dimExt(dimmingRef.current)),
+    lensSlot.current.of(lensExtensions(lensRef.current)),
   ]);
   useEffect(() => {
     const editor = view.current;
@@ -208,6 +216,9 @@ export function useEditorConfig({
     view.current?.dispatch({ effects: dimSlot.current.reconfigure(dimExt(dimming)) });
   }, [dimming]);
   useEffect(() => {
+    view.current?.dispatch({ effects: lensSlot.current.reconfigure(lensExtensions(lens)) });
+  }, [lens]);
+  useEffect(() => {
     view.current?.dispatch({ effects: grammarSlot.current.reconfigure(proofing(grammarOn)) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grammarOn]);
@@ -239,6 +250,7 @@ export function useEditorConfig({
       sceneSlot.current.reconfigure(labelExtensions()),
       typewriterSlot.current.reconfigure(typewriterExt(typewriterRef.current)),
       dimSlot.current.reconfigure(dimExt(dimmingRef.current)),
+      lensSlot.current.reconfigure(lensExtensions(lensRef.current)),
     ] });
   };
 

@@ -34,5 +34,6 @@ describe("review bar", () => {
     const key = (k: string, over = {}) => reviewKey({ key: k, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...over });
     expect([key("F8"), key("F8", { shiftKey: true }), key("Escape"), key("a"), key("F8", { ctrlKey: true })])
       .toEqual(["next", "previous", "close", null, null]);
+    expect(reviewKey({ key: "Escape", shiftKey: false, altKey: false, ctrlKey: false, metaKey: false }, true)).toBe("close-options");
   });
 });

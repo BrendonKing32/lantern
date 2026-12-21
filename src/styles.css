@@ -40,6 +40,7 @@
 @import "./styles/shared/import-dialog.css";
 @import "./styles/shared/quick-capture.css";
 @import "./styles/shared/read-aloud.css";
+@import "./styles/shared/prose-lens.css";
 @import "./styles/shared/attachments.css";
 @import "./styles/views/submissions.css";
 @import "./styles/views/analytics-book.css";

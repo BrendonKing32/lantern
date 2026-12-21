@@ -27,10 +27,13 @@ export interface ReviewBarProps {
   bar?: RefObject<HTMLDivElement | null>;
 }
 
-/** What a key does while focus is in the bar: F8 and Shift+F8 step, Escape closes. */
-export function reviewKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">): "next" | "previous" | "close" | null {
+/** What a key does while focus is in the bar: F8 and Shift+F8 step, Escape closes it (or first the Options menu). */
+export function reviewKey(
+  e: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">,
+  optionsOpen = false,
+): "next" | "previous" | "close" | "close-options" | null {
   if (e.altKey || e.ctrlKey || e.metaKey) return null;
-  if (e.key === "Escape") return "close";
+  if (e.key === "Escape") return optionsOpen ? "close-options" : "close";
   if (e.key === "F8") return e.shiftKey ? "previous" : "next";
   return null;
 }
@@ -40,27 +43,31 @@ export function ReviewBar({
   label, current, count, empty, children, actions = [], options, onPrevious, onNext, onClose, bar,
 }: ReviewBarProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const key = reviewKey(e);
+    const menu = e.currentTarget.querySelector<HTMLDetailsElement>(".review-bar-options");
+    const key = reviewKey(e, Boolean(menu?.open));
     if (!key) return;
     // Handled here, so Escape doesn't also leave focus mode.
     e.preventDefault();
-    if (key === "close") onClose();
+    if (key === "close-options") {
+      menu!.open = false;
+      menu!.querySelector("summary")?.focus();
+    } else if (key === "close") onClose();
     else if (key === "next") onNext();
     else onPrevious();
   };
   return (
     <div ref={bar} className="review-bar" role="region" aria-label={label} onKeyDown={onKeyDown}>
       <strong>{label}</strong>
-      <span className="review-bar-count">
+      <span className="review-bar-count" aria-live="polite">
         {count === 0 ? "" : current === null ? `${count} marked` : `${current + 1} of ${count}`}
       </span>
       <div className="review-bar-steps">
         <button className="btn btn-quiet" disabled={count === 0} onClick={onPrevious}>Previous</button>
         <button className="btn btn-quiet" disabled={count === 0} onClick={onNext}>Next</button>
         {options && (
-          <details>
+          <details className="review-bar-options">
             <summary className="btn btn-quiet">Options</summary>
-            {options}
+            <div className="review-bar-options-menu">{options}</div>
           </details>
         )}
         <button className="btn btn-quiet review-bar-close" onClick={onClose}>Close</button>
