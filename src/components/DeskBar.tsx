@@ -1,0 +1,347 @@
+import type { Ref, RefObject } from "react";
+import { openLockSettings, requestLock } from "../lock";
+import { DIALECTS, type Dialect } from "../../shared/types";
+import type { EditorControls } from "./ChapterEditor";
+import { ThemePicker } from "./ThemePicker";
+import { overdueWords } from "./useOverdueReplies";
+import { VIEW_LABELS, type View } from "./views";
+
+type MenuRef = RefObject<HTMLDetailsElement | null>;
+
+interface Props {
+  /** A callback ref: on a phone the bar is positioned from this element (followDeskBar). */
+  barRef: Ref<HTMLElement>;
+  drawerToggleRef: RefObject<HTMLButtonElement | null>;
+  /** The novel view closes these too, on Escape, a click outside, changing view and entering focus mode. */
+  menuRefs: { view: MenuRef; tools: MenuRef; more: MenuRef };
+  closeMenus: () => void;
+  /** Opening one menu closes the others. */
+  closeSiblingMenus: (self: HTMLDetailsElement) => void;
+  /** Which controls fit in the bar at this window size. */
+  layout: { phone: boolean; viewMenu: boolean; themeInMore: boolean };
+  /** Faded while the writer types. */
+  quiet: boolean;
+  drawerOpen: boolean;
+  onOpenDrawer: () => void;
+  view: View;
+  onView: (v: View) => void;
+  onSearch: () => void;
+  onFocus: () => void;
+  overdueCount: number;
+  unseenChanges: number;
+  offline: boolean;
+  /** Whether there's a chapter for the tools to work on. */
+  hasChapter: boolean;
+  /** Edit and Done, on a phone. */
+  phoneEditing: { readOnly: boolean; opening: boolean; onToggle: () => void };
+  controls: { current: EditorControls | null };
+  /** Why Read aloud can't run here, or null when it can. */
+  readAloudBlocked: string | null;
+  panels: {
+    historyOpen: boolean;
+    notesOpen: boolean;
+    checkOpen: boolean;
+    toggleHistory: () => void;
+    toggleNotes: () => void;
+    toggleCheck: () => void;
+  };
+  grammar: { on: boolean; dialect: Dialect; onChange: (next: Dialect | "off") => void };
+  sceneLabels: { on: boolean; onToggle: () => void };
+  onPomodoro: () => void;
+  onMarkdownShortcuts: () => void;
+  onImport: () => void;
+  onMilestones: () => void;
+  onExport: () => void;
+  onShare: () => void;
+  onChanges: () => void;
+}
+
+/** The bar over the desk: the views, and the View, Tools and More menus. */
+export function DeskBar({
+  barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
+  view, onView, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
+  controls, readAloudBlocked, panels, grammar, sceneLabels,
+  onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
+}: Props) {
+  const { phone, viewMenu, themeInMore } = layout;
+  const viewButtons = VIEW_LABELS.map(([v, label]) => (
+    <button
+      key={v}
+      className={`btn btn-quiet${view === v ? " is-on" : ""}`}
+      aria-pressed={view === v}
+      onClick={() => onView(v)}
+    >
+      {label}
+      {v === "submissions" && overdueCount > 0 && (
+        <span className="view-count" aria-label={`, ${overdueWords(overdueCount)}`}>{overdueCount}</span>
+      )}
+    </button>
+  ));
+  // Search has its own button, so while it's open the View menu names no view.
+  const currentViewLabel = VIEW_LABELS.find(([v]) => v === view)?.[1];
+  const searchButton = (
+    <button
+      className={`btn btn-quiet${view === "search" ? " is-on" : ""}`}
+      aria-pressed={view === "search"}
+      onClick={onSearch}
+    >
+      Search
+    </button>
+  );
+
+  const focusButton = view === "write" && hasChapter && (
+    <button className="btn btn-quiet" title="Hide everything but the page (Ctrl+Alt+F)" onClick={onFocus}>
+      Focus
+    </button>
+  );
+
+  const toolItems = (
+    <>
+      <button
+        className={`btn btn-quiet history-toggle${panels.historyOpen ? " is-on" : ""}`}
+        aria-pressed={panels.historyOpen}
+        onClick={() => {
+          closeMenus();
+          panels.toggleHistory();
+        }}
+      >
+        History
+      </button>
+      <button
+        className={`btn btn-quiet${panels.notesOpen ? " is-on" : ""}`}
+        aria-pressed={panels.notesOpen}
+        disabled={!hasChapter}
+        onClick={() => {
+          closeMenus();
+          panels.toggleNotes();
+        }}
+      >
+        Notes
+      </button>
+      <button className="btn btn-quiet" disabled={!hasChapter} onClick={() => {
+        closeMenus();
+        controls.current?.addNote?.();
+      }}>
+        Add note
+      </button>
+      <button
+        className="btn btn-quiet"
+        disabled={!hasChapter || readAloudBlocked !== null}
+        title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
+        onClick={() => {
+          closeMenus();
+          controls.current?.readAloud?.();
+        }}
+      >
+        Read aloud
+      </button>
+      <button className="btn btn-quiet" onClick={() => {
+        closeMenus();
+        onPomodoro();
+      }}>
+        Pomodoro timer
+      </button>
+      <button className="btn btn-quiet" onClick={() => {
+        closeMenus();
+        onMarkdownShortcuts();
+      }}>
+        Markdown shortcuts
+      </button>
+      <button
+        className={`btn btn-quiet${panels.checkOpen ? " is-on" : ""}`}
+        aria-pressed={panels.checkOpen}
+        title="Check this chapter against the story guide"
+        onClick={() => {
+          closeMenus();
+          panels.toggleCheck();
+        }}
+      >
+        Check
+      </button>
+      <button
+        className="btn btn-quiet"
+        disabled={!hasChapter || !grammar.on}
+        title={grammar.on ? "Go through this chapter's grammar and spelling problems (F8)" : "Turn on grammar checking to use this"}
+        onClick={() => {
+          closeMenus();
+          controls.current?.grammarProblems?.();
+        }}
+      >
+        Grammar problems
+      </button>
+      <span className="desk-more-divider" />
+      <button
+        className={`btn btn-quiet${sceneLabels.on ? " is-on" : ""}`}
+        aria-pressed={sceneLabels.on}
+        onClick={() => {
+          closeMenus();
+          sceneLabels.onToggle();
+        }}
+      >
+        Scene labels
+      </button>
+      <select
+        className={`theme-picker grammar-picker desk-more-select${grammar.on ? " is-on" : ""}`}
+        aria-label="Grammar checking"
+        title="Underline grammar and spelling problems (checked on this device by Harper)"
+        value={grammar.on ? grammar.dialect : "off"}
+        onChange={(e) => {
+          closeMenus();
+          grammar.onChange(e.target.value as Dialect | "off");
+        }}
+      >
+        <option value="off">Grammar off</option>
+        {DIALECTS.map((d) => (
+          <option key={d.id} value={d.id}>
+            Grammar: {d.name}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+
+  return (
+    <header ref={barRef} className={`desk-bar${quiet ? " is-quiet" : ""}`}>
+      <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={onOpenDrawer}>
+        Chapters
+      </button>
+      {!phone && viewMenu && (
+        <details className="desk-more view-menu" ref={menuRefs.view} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
+          <summary className={`btn btn-quiet${overdueCount > 0 ? " has-news" : ""}`}>
+            {currentViewLabel ? <><span className="visually-hidden">View: </span>{currentViewLabel}</> : "View"}
+            {overdueCount > 0 && <span className="visually-hidden"> ({overdueWords(overdueCount)})</span>}
+          </summary>
+          <div className="desk-more-menu" role="group" aria-label="View">{viewButtons}</div>
+        </details>
+      )}
+      {!phone && !viewMenu && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
+      {phone && view === "write" && hasChapter && (
+        <button
+          className={`btn${phoneEditing.readOnly ? " btn-quiet" : " btn-lamp"}`}
+          disabled={phoneEditing.opening}
+          title={phoneEditing.readOnly ? "Write in this chapter" : "Back to reading"}
+          onClick={phoneEditing.onToggle}
+        >
+          {phoneEditing.readOnly ? "Edit" : "Done"}
+        </button>
+      )}
+      <span className="desk-spacer" />
+      <div className="desk-actions">
+        {!phone && searchButton}
+        {!phone && focusButton}
+        {view === "write" && !phone && (
+          <details className="desk-more" ref={menuRefs.tools} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
+            <summary className={`btn btn-quiet${panels.historyOpen || panels.checkOpen || panels.notesOpen || grammar.on ? " is-on" : ""}`}>
+              Tools
+            </summary>
+            <div className="desk-more-menu">{toolItems}</div>
+          </details>
+        )}
+        <details className="desk-more" ref={menuRefs.more} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
+          <summary className={`btn btn-quiet${unseenChanges > 0 ? " has-news" : ""}`}>
+            More
+            {unseenChanges > 0 && <span className="visually-hidden"> ({unseenChanges} new AI changes)</span>}
+          </summary>
+          <div className="desk-more-menu">
+            {phone && (
+              <>
+                <div role="group" aria-label="View">{viewButtons}</div>
+                {searchButton}
+                {focusButton}
+                <ThemePicker />
+                <span className="desk-more-divider" />
+              </>
+            )}
+            {themeInMore && !phone && (
+              <>
+                <ThemePicker />
+                <span className="desk-more-divider" />
+              </>
+            )}
+            <button
+              className="btn btn-quiet"
+              disabled={offline}
+              title={offline ? "Importing needs a connection" : undefined}
+              onClick={() => {
+                closeMenus();
+                onImport();
+              }}
+            >
+              Import chapters
+            </button>
+            <button
+              className="btn btn-quiet"
+              onClick={() => {
+                closeMenus();
+                onMilestones();
+              }}
+            >
+              Milestones
+            </button>
+            <button
+              className="btn btn-quiet"
+              onClick={() => {
+                closeMenus();
+                onExport();
+              }}
+            >
+              Export
+            </button>
+            {!offline && (
+              <button
+                className="btn btn-quiet"
+                onClick={() => {
+                  closeMenus();
+                  onShare();
+                }}
+              >
+                Share
+              </button>
+            )}
+            {!offline && (
+              <button
+                className="btn btn-quiet"
+                onClick={() => {
+                  closeMenus();
+                  onChanges();
+                }}
+              >
+                AI changes
+                {unseenChanges > 0 && (
+                  <span className="news-count" aria-label={`${unseenChanges} new`}>{unseenChanges}</span>
+                )}
+              </button>
+            )}
+            {view === "write" && phone && (
+              <>
+                <span className="desk-more-divider" />
+                {toolItems}
+              </>
+            )}
+            <span className="desk-more-divider" />
+            <button
+              className="btn btn-quiet"
+              title="Cover Lantern until you type your passcode (Ctrl+Alt+L)"
+              onClick={() => {
+                closeMenus();
+                requestLock();
+              }}
+            >
+              Lock
+            </button>
+            <button
+              className="btn btn-quiet"
+              onClick={() => {
+                closeMenus();
+                openLockSettings();
+              }}
+            >
+              Lock settings
+            </button>
+          </div>
+        </details>
+        {!themeInMore && <ThemePicker />}
+      </div>
+    </header>
+  );
+}
