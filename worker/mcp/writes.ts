@@ -7,27 +7,29 @@
 // chapter's, or the draft's once there is one), so nothing changes unseen.
 // AI words don't count toward the author's daily words.
 //
-// Story guide, scenes and chapter details go through the app's own handlers,
+// Story guide, scenes, chapter details, chapter order and acts go through the app's own handlers,
 // so they follow exactly the same rules as edits made in the app.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { makeAnchor } from "../../shared/anchors";
 import { countWords } from "../../shared/wordcount";
-import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
+import type { Act, BibleEntry, ChapterMeta, DraftOp, MarginNote, Outline, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
 import { linkKey } from "../../shared/wikilinks";
 import { assertChapterUnlocked, chapterKey, chapterTextVersion, claudeDraftBaseKey, claudeDraftVersionKey, getChapterRow, insertChapter, MARKDOWN, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
-import { createEntry, updateEntry } from "../handlers/bible";
+import { createAct, getOutline, reorderChapters, updateAct } from "../handlers/acts";
+import { insertEntry, updateEntry } from "../handlers/bible";
 import { seriesGuideOf, seriesOfEntry } from "../handlers/seriesGuide";
 import { logClaudeChange } from "../handlers/claudeChanges";
 import { updateChapter } from "../handlers/chapters";
 import { commitDraftVersion, draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
-import { captureNoteChapter, createChapterNote } from "../handlers/notes";
-import { arrangeScenes, createProjectScene, moveScene, sceneListing, updateScene } from "../handlers/scenes";
-import { createTask, updateTask } from "../handlers/tasks";
+import { captureNoteChapter, createChapterNote, updateNote } from "../handlers/notes";
+import { arrangeScenes, createSceneCard, moveScene, sceneListing, updateScene } from "../handlers/scenes";
+import { insertTask, updateTask } from "../handlers/tasks";
 import { cleanTitle, HttpError, newId, now, type Handler, type Params } from "../http";
+import { once, operationFor, receiptStatement } from "./operations";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 const EDITS = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
@@ -228,6 +230,18 @@ const baseVersion = z
   .min(0)
   .describe("The chapter's version from read_chapter or, once an AI draft exists, the draft version from read_draft or your last edit");
 
+/** The optional operation_id of create_scene, add_margin_note, create_task and create_story_entry. */
+const operationId = (what: string) => z.string().uuid().optional().describe(
+  `A new UUID for this call. Send one, and reuse it only to retry this same call after a lost response: ` +
+    `the retry then returns the first result instead of adding a second ${what}. Never reuse it for a different call.`,
+);
+
+/** The novel a chapter belongs to, even if it has since been deleted, so a retry still finds its receipt. */
+async function chapterProject(env: Env, chapterId: string): Promise<string | null> {
+  const row = await env.DB.prepare("SELECT project_id FROM chapters WHERE id = ?").bind(chapterId).first<{ project_id: string }>();
+  return row?.project_id ?? null;
+}
+
 async function createChapterWithOperation(
   env: Env,
   input: { novel_id: string; operation_id: string; title: string; synopsis?: string; opening?: string },
@@ -361,10 +375,17 @@ export function registerWriteTools(server: McpServer, env: Env) {
   };
   registerConnectorTool(server, "create_task", {
     title: "Add a project task",
-    description: "Add a task to the novel's to-do list. This does not change manuscript text.",
-    inputSchema: { novel_id: z.string(), title: z.string().min(1).max(200), ...taskFields },
+    description: "Add a task to the novel's to-do list. This does not change manuscript text. " +
+      "Send an operation_id so a retry doesn't add the task twice.",
+    inputSchema: { novel_id: z.string(), operation_id: operationId("task"), title: z.string().min(1).max(200), ...taskFields },
     outputSchema: DATA_OUTPUT_SCHEMA, annotations: ADDS,
-  }, async ({ novel_id, ...fields }) => guarded(async () => data(await viaApp(createTask, { id: novel_id }, "POST", fields, env))));
+  }, async (args) => guarded(async () => {
+    const { novel_id, operation_id: _o, ...fields } = args;
+    const op = await operationFor("create_task", novel_id, args);
+    const { result } = await once(env, op, () => insertTask(env, novel_id, fields,
+      op ? (task) => receiptStatement(env, op, "project_tasks", task.id, task) : undefined));
+    return data(result);
+  }));
   registerConnectorTool(server, "update_task", {
     title: "Change a project task",
     description: "Edit, complete or reopen a task. When switching between chapter and scene, clear the old link with null.",
@@ -378,35 +399,88 @@ export function registerWriteTools(server: McpServer, env: Env) {
       title: "Add a margin note",
       description:
         "Add a private suggestion on a passage in the saved chapter. Copy a quote that appears exactly once in the " +
-        "chapter as read_chapter gives it, not from a pending AI draft: text that is only in a draft can't be noted.",
+        "chapter as read_chapter gives it, not from a pending AI draft: text that is only in a draft can't be noted. " +
+        "Send an operation_id so a retry doesn't add the note twice.",
       inputSchema: {
         chapter_id: z.string(),
+        operation_id: operationId("note"),
         quote: z.string().min(1).max(2000),
         body: z.string().max(4000),
       },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: ADDS,
     },
-    async ({ chapter_id, quote, body }) =>
+    async (args) =>
       guarded(async () => {
-        const guard = await captureNoteChapter(env, chapter_id);
-        const { chapter } = guard;
-        const obj = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
-        if (chapterTextVersion(obj, chapter.version) !== chapter.version) {
-          throw new EditError("The chapter changed while adding the note. Read it again and try again.");
+        const { chapter_id, quote, body } = args;
+        const owner = args.operation_id === undefined ? null : await chapterProject(env, chapter_id);
+        const op = owner ? await operationFor("add_margin_note", owner, args) : null;
+        const { result } = await once(env, op, async () => {
+          const guard = await captureNoteChapter(env, chapter_id);
+          const { chapter } = guard;
+          const obj = await env.BUCKET.get(chapterKey(chapter.project_id, chapter.id));
+          if (chapterTextVersion(obj, chapter.version) !== chapter.version) {
+            throw new EditError("The chapter changed while adding the note. Read it again and try again.");
+          }
+          const content = obj ? await obj.text() : "";
+          const found = occurrences(content, quote);
+          if (found.length !== 1) {
+            throw new EditError(found.length
+              ? `The quote appears ${found.length} times in the chapter. Include more surrounding text so it matches exactly once.`
+              : "The quote wasn't found in the chapter. Read it again and copy the passage exactly.");
+          }
+          const anchor = makeAnchor(content, found[0], found[0] + quote.length);
+          const note = await createChapterNote(env, chapter_id, { ...anchor, body }, "claude", guard, undefined,
+            op ? (expected) => receiptStatement(env, op, "margin_notes", expected.id, expected) : undefined);
+          await logClaudeChange(env, {
+            project_id: chapter.project_id, action: "add_margin_note", target_kind: "chapter", target_id: chapter.id,
+            chapter_id: chapter.id, summary: `Added a margin note to “${chapter.title}”`, detail: "",
+          });
+          return note;
+        });
+        return data(result);
+      }),
+  );
+
+  registerConnectorTool(
+    server,
+    "update_margin_note",
+    {
+      title: "Change an AI margin note",
+      description:
+        "Change the text of a margin note added through this connection, or resolve or reopen it. Only notes with " +
+        "author \"claude\" in list_margin_notes can be changed; the writer's notes and readers' comments are refused. " +
+        "This does not change manuscript text.",
+      inputSchema: {
+        note_id: z.string().describe("From list_margin_notes"),
+        body: z.string().max(4000).optional().describe("New note text, up to 4,000 characters"),
+        resolved: z.boolean().optional().describe("true resolves the note, false reopens it"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: EDITS,
+    },
+    async ({ note_id, body, resolved }) =>
+      guarded(async () => {
+        if (body === undefined && resolved === undefined) {
+          throw new EditError("Give body, resolved or both.");
         }
-        const content = obj ? await obj.text() : "";
-        const found = occurrences(content, quote);
-        if (found.length !== 1) {
-          throw new EditError(found.length
-            ? `The quote appears ${found.length} times in the chapter. Include more surrounding text so it matches exactly once.`
-            : "The quote wasn't found in the chapter. Read it again and copy the passage exactly.");
+        const existing = await env.DB.prepare(
+          `SELECT n.author FROM margin_notes n
+             JOIN chapters c ON c.id = n.chapter_id JOIN projects p ON p.id = n.project_id
+            WHERE n.id = ? AND c.deleted_at IS NULL AND p.deleted_at IS NULL`,
+        ).bind(note_id).first<{ author: string }>();
+        if (!existing) throw new HttpError(404, "That note wasn't found. List the notes again with list_margin_notes.");
+        if (existing.author !== "claude") {
+          throw new EditError("Only notes Claude added can be changed through this connection. " +
+            (existing.author === "reader" ? "This one is a reader's." : "This one is the writer's."));
         }
-        const anchor = makeAnchor(content, found[0], found[0] + quote.length);
-        const note = await createChapterNote(env, chapter_id, { ...anchor, body }, "claude", guard);
+        const note = await viaApp<MarginNote>(updateNote, { id: note_id }, "PATCH", { body, resolved }, env);
+        const chapter = await getChapterRow(env, note.chapter_id);
+        const state = resolved === undefined ? "" : resolved ? "resolved" : "reopened";
+        const verb = body === undefined ? state.charAt(0).toUpperCase() + state.slice(1) : state ? `Changed and ${state}` : "Changed";
         await logClaudeChange(env, {
-          project_id: chapter.project_id, action: "add_margin_note", target_kind: "chapter", target_id: chapter.id,
-          chapter_id: chapter.id, summary: `Added a margin note to “${chapter.title}”`, detail: "",
+          project_id: note.project_id, action: "update_margin_note", target_kind: "chapter", target_id: chapter.id,
+          chapter_id: chapter.id, summary: `${verb} a margin note in “${chapter.title}”`, detail: "",
         });
         return data(note);
       }),
@@ -529,6 +603,8 @@ export function registerWriteTools(server: McpServer, env: Env) {
       }),
   );
 
+  registerChapterOrderTools(server, env);
+
   registerConnectorTool(
     server,
     "create_story_entry",
@@ -537,9 +613,11 @@ export function registerWriteTools(server: McpServer, env: Env) {
       description:
         "Add a character, place, thing or note to the novel's own story guide. Names and other names must not already " +
         "be used by another of the novel's entries. Chapters can then link to it with [[Name]]. It never goes into a " +
-        "series' guide; a novel entry that shares a name with a series entry hides that series entry from this novel's links.",
+        "series' guide; a novel entry that shares a name with a series entry hides that series entry from this novel's links. " +
+        "Send an operation_id so a retry returns the entry instead of failing on its own name.",
       inputSchema: {
         novel_id: z.string(),
+        operation_id: operationId("entry"),
         kind: z.enum(BIBLE_KINDS as [string, ...string[]]),
         name: z.string().min(1).max(120),
         aliases: z.array(z.string()).max(30).optional().describe("Other names it goes by"),
@@ -548,23 +626,32 @@ export function registerWriteTools(server: McpServer, env: Env) {
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: ADDS,
     },
-    async ({ novel_id, kind, name, aliases, notes }) =>
+    async (args) =>
       guarded(async () => {
-        const e = await viaApp<BibleEntry>(createEntry, { id: novel_id }, "POST", { kind, name, aliases: aliases ?? [], body: notes ?? "" }, env);
-        await logClaudeChange(env, {
-          project_id: e.project_id, action: "create_story_entry", target_kind: "entry", target_id: e.id,
-          chapter_id: null, summary: `Added “${e.name}” to the story guide`,
-          detail: listed([e.kind, ...(e.aliases.length ? [`also ${e.aliases.join(", ")}`] : [])]),
+        const { novel_id, kind, name, aliases, notes } = args;
+        const op = await operationFor("create_story_entry", novel_id, args);
+        const { result } = await once(env, op, async () => {
+          const { series, entries } = await seriesGuideOf(env, novel_id);
+          const shown = (e: BibleEntry) => {
+            const names = new Set([e.name, ...e.aliases].map(linkKey));
+            const hidden = entries.filter((s) => [s.name, ...s.aliases].some((n) => names.has(linkKey(n))));
+            return {
+              id: e.id, kind: e.kind, name: e.name, aliases: e.aliases,
+              ...(hidden.length
+                ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series!.title })) }
+                : {}),
+            };
+          };
+          const e = await insertEntry(env, novel_id, { kind, name, aliases: aliases ?? [], body: notes ?? "" },
+            op ? (entry) => receiptStatement(env, op, "bible_entries", entry.id, shown(entry)) : undefined);
+          await logClaudeChange(env, {
+            project_id: e.project_id, action: "create_story_entry", target_kind: "entry", target_id: e.id,
+            chapter_id: null, summary: `Added “${e.name}” to the story guide`,
+            detail: listed([e.kind, ...(e.aliases.length ? [`also ${e.aliases.join(", ")}`] : [])]),
+          });
+          return shown(e);
         });
-        const { series, entries } = await seriesGuideOf(env, e.project_id);
-        const names = new Set([e.name, ...e.aliases].map(linkKey));
-        const hidden = entries.filter((s) => [s.name, ...s.aliases].some((n) => names.has(linkKey(n))));
-        return data({
-          id: e.id, kind: e.kind, name: e.name, aliases: e.aliases,
-          ...(hidden.length
-            ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series!.title })) }
-            : {}),
-        });
+        return data(result);
       }),
   );
 
@@ -646,8 +733,10 @@ export function registerWriteTools(server: McpServer, env: Env) {
       description:
         "Add a scene planning card. Scenes stand on their own: give chapter_id to put it at the end of " +
         "that chapter's scenes, or leave it out to add an unassigned scene the author can place later. " +
-        "Cards can be tied to passages between scene breaks. move_scene moves their text with them, keeping a History copy.",
+        "Cards can be tied to passages between scene breaks. move_scene moves their text with them, keeping a History copy. " +
+        "Send an operation_id so a retry doesn't add the card twice.",
       inputSchema: {
+        operation_id: operationId("scene card"),
         novel_id: z.string().optional().describe("From list_novels. Needed when chapter_id is left out"),
         chapter_id: z.string().optional().describe("From get_outline. Leave out for an unassigned scene"),
         ...sceneFields,
@@ -655,23 +744,28 @@ export function registerWriteTools(server: McpServer, env: Env) {
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: ADDS,
     },
-    async ({ novel_id, chapter_id, ...fields }) =>
+    async (args) =>
       guarded(async () => {
-        const projectId = chapter_id ? (await getChapterRow(env, chapter_id)).project_id : novel_id;
+        const { novel_id, chapter_id, operation_id, ...fields } = args;
+        const projectId = chapter_id
+          ? (operation_id === undefined ? null : await chapterProject(env, chapter_id)) ?? (await getChapterRow(env, chapter_id)).project_id
+          : novel_id;
         if (!projectId) throw new HttpError(400, "Give novel_id, or chapter_id to add the scene to a chapter");
         if (novel_id && novel_id !== projectId) throw new HttpError(400, "That chapter isn't in that novel");
-        const scene = await viaApp<SceneMeta>(createProjectScene, { id: projectId }, "POST", { chapterId: chapter_id ?? null }, env);
-        const filled = Object.values(fields).some((v) => v !== undefined)
-          ? await viaApp<SceneMeta>(updateScene, { id: scene.id }, "PATCH", fields, env)
-          : scene;
-        const chapter = filled.chapter_id ? await getChapterRow(env, filled.chapter_id) : null;
-        await logClaudeChange(env, {
-          project_id: filled.project_id, action: "create_scene", target_kind: "scene", target_id: filled.id,
-          chapter_id: filled.chapter_id, summary: `Added the scene “${filled.title}”`,
-          detail: chapter ? `In “${chapter.title}”` : "Not in a chapter yet",
+        const op = await operationFor("create_scene", projectId, args);
+        const shown = ({ project_id: _p, created_at: _c, updated_at: _u, ...rest }: SceneMeta) => rest;
+        const { result } = await once(env, op, async () => {
+          const scene = await createSceneCard(env, projectId, chapter_id ?? null, fields,
+            op ? (created) => receiptStatement(env, op, "scenes", created.id, shown(created)) : undefined);
+          const chapter = scene.chapter_id ? await getChapterRow(env, scene.chapter_id) : null;
+          await logClaudeChange(env, {
+            project_id: scene.project_id, action: "create_scene", target_kind: "scene", target_id: scene.id,
+            chapter_id: scene.chapter_id, summary: `Added the scene “${scene.title}”`,
+            detail: chapter ? `In “${chapter.title}”` : "Not in a chapter yet",
+          });
+          return shown(scene);
         });
-        const { project_id: _p, created_at: _c, updated_at: _u, ...rest } = filled;
-        return data(rest);
+        return data(result);
       }),
   );
 
@@ -866,6 +960,177 @@ export function registerWriteTools(server: McpServer, env: Env) {
         });
         const { project_id: _p, created_at: _c, updated_at: _u, ...rest } = s;
         return data(rest);
+      }),
+  );
+}
+
+// ---------- chapter order and acts ----------
+// Order and acts are not chapter text: these tools never touch a chapter's
+// text, version, History or daily words, and take no move lock, like the
+// app's own reordering.
+
+const ORDER_CHANGED =
+  "The chapters changed while moving this one. Read the outline again with get_outline and try again.";
+
+const actName = (acts: Act[], id: string | null) =>
+  id === null ? "no act" : `“${acts.find((a) => a.id === id)?.title ?? "an act"}”`;
+
+/**
+ * The whole book's chapter ids with `chapterId` moved, and the act it ends up
+ * in. With `actId` left out, the chapter joins the act of the chapter it now
+ * follows (or, at the very front, the act of the chapter after it), as a drag
+ * in the app does. With `actId` given, `beforeId` must be in that act, or null
+ * for the end of that act.
+ */
+export function placeChapter(
+  outline: Outline,
+  chapterId: string,
+  beforeId: string | null,
+  actId: string | null | undefined,
+): { chapterIds: string[]; actId: string | null } {
+  const rest = outline.chapters.filter((c) => c.id !== chapterId);
+  let at = rest.length;
+  if (beforeId !== null) {
+    at = rest.findIndex((c) => c.id === beforeId);
+    if (at < 0) throw new HttpError(404, "before_chapter_id isn't a chapter in this novel. Read get_outline for its chapter ids.");
+  }
+  let target: string | null;
+  if (actId !== undefined) {
+    if (actId !== null && !outline.acts.some((a) => a.id === actId)) {
+      throw new HttpError(404, "act_id isn't an act in this novel. Read get_outline for its acts.");
+    }
+    if (beforeId !== null && (rest[at].act_id ?? null) !== actId) {
+      throw new EditError(
+        `before_chapter_id is in ${actName(outline.acts, rest[at].act_id)}, not ${actName(outline.acts, actId)}. ` +
+          "Nothing was changed. Choose a chapter in that act, or null for the end of the act.",
+      );
+    }
+    target = actId;
+  } else {
+    const neighbour = at > 0 ? rest[at - 1] : rest[at];
+    target = neighbour?.act_id ?? null;
+  }
+  const ids = rest.map((c) => c.id);
+  ids.splice(at, 0, chapterId);
+  return { chapterIds: ids, actId: target };
+}
+
+function registerChapterOrderTools(server: McpServer, env: Env) {
+  registerConnectorTool(
+    server,
+    "move_chapter",
+    {
+      title: "Move a chapter",
+      description:
+        "Move a chapter to another place in the book, or into another act. Only the order and acts change: the " +
+        "chapter's text, version and History stay as they are. Chapters with no act always come first, then each " +
+        "act's chapters in act order. With act_id left out, the chapter joins the act of the chapter it now follows, " +
+        "as dragging it in Lantern does. With act_id, before_chapter_id must be a chapter in that act (or null for " +
+        "the end of that act).",
+      inputSchema: {
+        chapter_id: z.string().describe("The chapter to move, from get_outline"),
+        before_chapter_id: z.string().nullable()
+          .describe("The chapter it goes in front of, or null for the end (of the book, or of act_id's act)"),
+        act_id: z.string().nullable().optional()
+          .describe("The act it ends up in, from get_outline, or null for no act. Leave out to use the act of the chapter it follows"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: EDITS,
+    },
+    async ({ chapter_id, before_chapter_id, act_id }) =>
+      guarded(async () => {
+        const chapter = await getChapterRow(env, chapter_id);
+        if (before_chapter_id === chapter_id) throw new EditError("A chapter can't go in front of itself. Nothing was changed.");
+        const outline = await getOutline(env, chapter.project_id);
+        const from = outline.chapters.findIndex((c) => c.id === chapter.id);
+        const { chapterIds, actId } = placeChapter(outline, chapter.id, before_chapter_id, act_id);
+        try {
+          await viaApp(reorderChapters, { id: chapter.project_id }, "PUT", {
+            chapterIds,
+            actIds: outline.acts.map((a) => a.id),
+            chapterActs: { [chapter.id]: actId },
+          }, env);
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 409) throw new EditError(ORDER_CHANGED);
+          throw e;
+        }
+        const after = await getOutline(env, chapter.project_id);
+        const to = after.chapters.findIndex((c) => c.id === chapter.id);
+        await logClaudeChange(env, {
+          project_id: chapter.project_id, action: "move_chapter", target_kind: "chapter", target_id: chapter.id,
+          chapter_id: chapter.id, summary: `Moved “${chapter.title}”`,
+          detail: `From chapter ${from + 1} to chapter ${to + 1}` +
+            ((chapter.act_id ?? null) !== actId ? `, into ${actName(after.acts, actId)}` : ""),
+        });
+        return data({
+          chapter_id: chapter.id, number: to + 1, act_id: actId,
+          order: after.chapters.map((c) => ({ id: c.id, title: c.title, act_id: c.act_id })),
+        });
+      }),
+  );
+
+  registerConnectorTool(
+    server,
+    "create_act",
+    {
+      title: "Start an act",
+      description:
+        "Add an act to group chapters, as Lantern's Start an act here does. With start_chapter_id, the new act " +
+        "begins at that chapter and takes it and the chapters after it in the same act. Without it, the new act is " +
+        "empty and goes at the end. Doesn't touch any chapter's text. Acts can't be removed through this connection.",
+      inputSchema: {
+        novel_id: z.string().describe("From list_novels"),
+        title: z.string().min(1).max(200).optional().describe("Defaults to “Act N”"),
+        start_chapter_id: z.string().optional().describe("The chapter the act begins at, from get_outline"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: ADDS,
+    },
+    async ({ novel_id, title, start_chapter_id }) =>
+      guarded(async () => {
+        const before = new Set((await getOutline(env, novel_id)).acts.map((a) => a.id));
+        const outline = await viaApp<Outline>(createAct, { id: novel_id }, "POST", { title, startChapterId: start_chapter_id ?? null }, env);
+        const act = outline.acts.find((a) => !before.has(a.id))!;
+        const chapters = outline.chapters.filter((c) => c.act_id === act.id);
+        await logClaudeChange(env, {
+          project_id: novel_id, action: "create_act", target_kind: "act", target_id: act.id,
+          chapter_id: chapters[0]?.id ?? null, summary: `Started the act “${act.title}”`,
+          detail: chapters.length ? `From “${chapters[0].title}”, ${plural(chapters.length, "chapter")}` : "No chapters yet",
+        });
+        return data({
+          act: { id: act.id, title: act.title, position: act.position },
+          chapters: chapters.map((c) => ({ id: c.id, title: c.title })),
+          acts: outline.acts.map((a) => ({ id: a.id, title: a.title, position: a.position })),
+        });
+      }),
+  );
+
+  registerConnectorTool(
+    server,
+    "rename_act",
+    {
+      title: "Rename an act",
+      description: "Change an act's title. Doesn't touch its chapters.",
+      inputSchema: {
+        act_id: z.string().describe("From get_outline"),
+        title: z.string().min(1).max(200),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: EDITS,
+    },
+    async ({ act_id, title }) =>
+      guarded(async () => {
+        if (!title.trim()) throw new EditError("Give the act a title.");
+        const old = await env.DB.prepare(
+          "SELECT title FROM acts WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)",
+        ).bind(act_id).first<{ title: string }>();
+        if (!old) throw new HttpError(404, "Act not found");
+        const act = await viaApp<Act>(updateAct, { id: act_id }, "PATCH", { title }, env);
+        await logClaudeChange(env, {
+          project_id: act.project_id, action: "rename_act", target_kind: "act", target_id: act.id,
+          chapter_id: null, summary: `Renamed the act “${old.title}”`, detail: `Now “${act.title}”`,
+        });
+        return data({ id: act.id, title: act.title, position: act.position });
       }),
   );
 }

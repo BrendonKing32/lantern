@@ -79,6 +79,8 @@ export function ClaudeChangesDialog({
         </button>
       );
     }
+    // Acts have no page of their own; the chapter list shows them.
+    if (c.target_kind === "act") return null;
     if (c.target_kind === "scene") {
       return (
         <button className="btn btn-quiet" onClick={onOpenScenes}>
