@@ -287,5 +287,7 @@ export const basicSetup = {
   indentOnInput: false,
   syntaxHighlighting: false,
   searchKeymap: true,
+  // F8 is Lantern's own (useGrammarBar), and CodeMirror's problem list isn't used.
+  lintKeymap: false,
   history: true,
 };

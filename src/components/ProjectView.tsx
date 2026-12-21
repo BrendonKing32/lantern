@@ -1117,6 +1117,17 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         >
           Check
         </button>
+        <button
+          className="btn btn-quiet"
+          disabled={!selected || !grammarOn}
+          title={grammarOn ? "Go through this chapter's grammar and spelling problems (F8)" : "Turn on grammar checking to use this"}
+          onClick={() => {
+            closeDeskMenus();
+            editorControls.current?.grammarProblems?.();
+          }}
+        >
+          Grammar problems
+        </button>
         <span className="desk-more-divider" />
         <button
           className={`btn btn-quiet${sceneLabelsOn ? " is-on" : ""}`}

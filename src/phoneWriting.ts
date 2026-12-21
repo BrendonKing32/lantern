@@ -35,6 +35,12 @@ export const keyboardScrollMargin = EditorView.scrollMargins.of(() => {
   return { bottom: inset + (status?.getBoundingClientRect().height ?? 0) };
 });
 
+/** Keep the text being shown clear of the grammar bar at the foot of the page. */
+export const reviewBarScrollMargin = EditorView.scrollMargins.of(() => {
+  const bar = document.querySelector(".review-bar");
+  return bar ? { bottom: Math.max(0, window.innerHeight - bar.getBoundingClientRect().top + 12) } : null;
+});
+
 /**
  * Follow the visible viewport: `--keyboard-inset` on the root says how much of the window the
  * keyboard covers, and `changed` runs after each change. Returns a function that stops it.

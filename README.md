@@ -311,7 +311,7 @@ app and private API protected.
   capturing it again.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
-  **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Scene labels** and grammar checking); **More**
+  **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels** and grammar checking); **More**
   keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
@@ -567,8 +567,11 @@ app and private API protected.
 - **Grammar and spelling:** pick **Grammar: US English** or **Grammar: UK English** in the desk
   bar (or **Grammar off**), and [Harper](https://writewithharper.com) checks the chapter as you write and underlines problems: rose for spelling, amber for
   grammar, dotted for style. It checks when you pause for a moment, and leaves a word you're still
-  typing alone until you move past it. Hover an underline for the suggested fix, **Add to dictionary**,
-  or **Ignore**. Harper runs entirely in the browser, so chapter text never leaves the device
+  typing alone until you move past it. Click or tap an underlined word to see
+  the problem in a bar at the foot of the page, with its fixes, **Add to dictionary** and
+  **Ignore**. Choosing one goes on to the next problem. **Previous** and **Next** (or Shift+F8 and
+  F8) go through them without changing anything, **Tools → Grammar problems** starts from the
+  caret, and Escape closes the bar. Harper runs entirely in the browser, so chapter text never leaves the device
   for these checks. Story guide names and aliases, and `[[links]]`, are never flagged as
   misspellings. The checks are tuned for fiction: long sentences and quotes left open across
   the paragraphs of a long speech aren't flagged, and inside dialogue only misspellings and
