@@ -353,8 +353,8 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       title: "List what the connector changed",
       description:
         "Changes made to a novel through this connector, newest first, as Lantern lists them for the author: " +
-        "when, the tool used (action), what it changed (target_kind and target_id: a chapter, scene card or Story " +
-        "Guide entry; margin notes are logged against their chapter), the chapter, a summary and the detail. " +
+        "when, the tool used (action), what it changed (target_kind and target_id: a chapter, scene card, Story " +
+        "Guide entry or act; margin notes are logged against their chapter), the chapter, a summary and the detail. " +
         `Lantern keeps this log for ${CHANGES_KEEP_DAYS} days. Logging never blocks a change, so a change can be ` +
         "missing from it. AI drafts waiting for the author are listed by list_pending_drafts. Returns up to " +
         `${CHANGES_LIMIT} per call (limit sets fewer, default 50); when next_cursor is returned, pass it back with the ` +

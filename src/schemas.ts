@@ -733,7 +733,7 @@ export const claudeChange: Check<ClaudeChange> = object({
   id: string,
   created_at: string,
   action: string,
-  target_kind: literal("chapter", "entry", "scene"),
+  target_kind: literal("chapter", "entry", "scene", "act"),
   target_id: string,
   chapter_id: nullable(string),
   summary: string,

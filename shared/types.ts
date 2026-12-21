@@ -837,7 +837,7 @@ export interface ClaudeChange {
   id: string;
   created_at: string;
   action: string;
-  target_kind: "chapter" | "entry" | "scene";
+  target_kind: "chapter" | "entry" | "scene" | "act";
   target_id: string;
   chapter_id: string | null;
   summary: string;

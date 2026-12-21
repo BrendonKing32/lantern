@@ -39,6 +39,8 @@ changes, resolves or reopens notes you added (author "claude") only; the author'
 are theirs to change in Lantern.
 - move_scene moves an in-text card with its passage and keeps a History copy. link_scene ties a planned card \
 to an uncarded passage in its own chapter without changing the text.
+- move_chapter, create_act and rename_act change the book's order and acts only. They never touch a chapter's \
+text or History. Acts can't be removed through this connection.
 - Nothing can be deleted through this connection.`;
 
 export interface McpProps {
