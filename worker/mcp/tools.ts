@@ -24,7 +24,11 @@ import { letterText, liveLetters, requireLetter } from "../handlers/letters";
 import { listRows as liveRecipients } from "../handlers/recipients";
 import { liveSubmissions } from "../handlers/submissions";
 import { describeSample } from "../../shared/submissions";
-import { HttpError, type Handler } from "../http";
+import { listAttachments } from "../handlers/attachments";
+import { getProjectAnalytics, getStats } from "../handlers/stats";
+import type { Attachment, ProjectAnalytics, Stats } from "../../shared/types";
+import { HttpError, isDay } from "../http";
+import { readViaApp } from "./appRead";
 import { asSearchCursor, decodeCursor, encodeCursor, findMatches, lineExcerpt, searchFingerprint, searchPage, SEARCH_CHAPTER_LIMIT, SEARCH_LIMIT, type SearchCursor } from "../search";
 import { registerSeriesTools } from "./seriesTools";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
@@ -133,12 +137,6 @@ function decodeSearchCursor(value: string, searchId: string): SearchCursor {
       "as the call that returned it, or start again without a cursor.");
   }
   return cursor;
-}
-
-/** What one of the app's own GET handlers returns, so a read tool shows exactly what the app shows. */
-async function fromApp<T>(handler: Handler, env: Env, id: string): Promise<T> {
-  const res = await handler(new Request("https://lantern.internal/"), env, { id });
-  return (await res.json()) as T;
 }
 
 type StoredCheck<T> = T & { check_id: string; done_findings: number[] };
@@ -514,8 +512,8 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         list = list.filter((c) => c.id === chapter_id);
       }
       const [checks, book] = await Promise.all([
-        Promise.all(list.map((c) => fromApp<StoredCheck<CheckResult> | null>(lastChapterCheck, env, c.id))),
-        fromApp<StoredCheck<BookCheckResult> | null>(lastBookCheck, env, novel_id),
+        Promise.all(list.map((c) => readViaApp<StoredCheck<CheckResult> | null>(lastChapterCheck, { id: c.id }, env))),
+        readViaApp<StoredCheck<BookCheckResult> | null>(lastBookCheck, { id: novel_id }, env),
       ]);
       const chapterChecks = list.flatMap((c, i) => {
         const check = checks[i];
@@ -572,7 +570,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
     },
     async ({ novel_id }) => {
       const project = await requireProject(env, novel_id);
-      const { words } = await fromApp<GrammarLists>(getGrammarLists, env, novel_id);
+      const { words } = await readViaApp<GrammarLists>(getGrammarLists, { id: novel_id }, env);
       return data({ dialect: project.dialect, dictionary_words: words });
     },
   );
@@ -594,7 +592,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
     },
     async ({ novel_id }) => {
       await requireProject(env, novel_id);
-      const publication = await fromApp<Publication>(getPublication, env, novel_id);
+      const publication = await readViaApp<Publication>(getPublication, { id: novel_id }, env);
       const placement = (id: string) =>
         id === "title_page" ? "title" : id === "acknowledgements" || id === "about_author" ? "back" : "front";
       return data({
@@ -1161,6 +1159,127 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         `# ${row.title} (version from ${snap.created_at}, ${snap.word_count} words, ${snap.reason})` +
           `${range ? ` · ${range}` : ""}\n\n---\n\n${slice || (content ? "(nothing past this offset)" : "(this version is empty)")}`,
       );
+    },
+  );
+  registerConnectorTool(
+    server,
+    "get_writing_progress",
+    {
+      title: "Get writing progress",
+      description:
+        "One novel's writing progress, as Lantern's Analytics and Today panel show it: net words written and words " +
+        "revised on each of the last 30 days (or 90), the daily goal, the current and best streak, the novel's word " +
+        "target and deadline, and the pace needed to meet them. Daily words count only the writer's own writing: " +
+        "imports, restores, moves and AI edits (even accepted ones) add nothing. The daily goal and streak cover all " +
+        "the writer's novels, as in Lantern. Pace looks at the last 30 days whatever the range. This is the writer's " +
+        "private record: use it in this conversation, and don't quote it anywhere else.",
+      inputSchema: {
+        novel_id: z.string().describe("From list_novels"),
+        days: z.union([z.literal(30), z.literal(90)]).optional().describe("How many days to list, 30 (default) or 90"),
+        today: z.string().optional().describe("The writer's date today, YYYY-MM-DD, if known. Default: Lantern's date (UTC)"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id, days = 30, today }) => {
+      if (today !== undefined && !isDay(today)) throw new HttpError(400, "today must be a date like 2026-03-14.");
+      const project = await requireProject(env, novel_id);
+      // The app's own routes, so the numbers and streak rules can't drift from Analytics.
+      const [analytics, stats] = await Promise.all([
+        readViaApp<ProjectAnalytics>(getProjectAnalytics, { id: project.id }, env, { range: String(days), today }),
+        readViaApp<Stats>(getStats, {}, env, { today }),
+      ]);
+      const pace = analytics.deadline_pace;
+      return data({
+        novel: { id: project.id, title: project.title },
+        today: analytics.days.at(-1)?.day ?? today ?? null,
+        range_days: days,
+        since: analytics.since,
+        days: analytics.days.map(({ day, words, revised }) => ({ day, words, revised })),
+        period_words: analytics.period_words,
+        period_revised: analytics.period_revised,
+        active_days: analytics.active_days,
+        average_per_active_day: analytics.average_per_active_day,
+        all_novels: {
+          daily_goal: stats.daily_goal,
+          words_today: stats.today,
+          revised_today: stats.revised_today,
+          streak: stats.streak,
+          best_streak: stats.best_streak,
+          streak_counts_revision: stats.streak_counts_revision,
+          streak_rule: stats.daily_goal === null
+            ? "With no daily goal, any day with net words written keeps the streak going."
+            : `A day keeps the streak going when it reaches the daily goal of ${stats.daily_goal} net words` +
+              `${stats.streak_counts_revision ? " (or that many words revised)" : ""}.` +
+              " Today joins the streak once it's met; until then it doesn't break it.",
+        },
+        target: {
+          novel_words: analytics.project_words,
+          target_words: analytics.target_words,
+          target_date: analytics.target_date,
+          words_left: analytics.target_words === null ? null : Math.max(0, analytics.target_words - analytics.project_words),
+          projected_date: analytics.projected_date,
+          deadline: pace === null ? null : {
+            days_left: pace.days,
+            // As Analytics words it: per week while more than a week is left, otherwise all that's left.
+            words_needed: pace.needed,
+            words_needed_per: pace.needed === null ? null : pace.days > 7 ? "week" : "until the deadline",
+            recent_weekly: pace.recent_weekly,
+          },
+        },
+      });
+    },
+  );
+
+  registerConnectorTool(
+    server,
+    "list_attachments",
+    {
+      title: "List research attachments",
+      description:
+        "The images and PDFs attached to a novel's Story Guide entries and scene cards: each one's name, caption, " +
+        "file type, size in bytes, image width and height, and the entry or card it belongs to. Attachments of " +
+        "deleted entries, cards and chapters are left out, as in Lantern. Only details are listed; the files " +
+        "themselves can't be read through this connection.",
+      inputSchema: { novel_id: z.string().describe("From list_novels") },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    async ({ novel_id }) => {
+      const project = await requireProject(env, novel_id);
+      const [attachments, { results: entries }, { results: scenes }] = await Promise.all([
+        readViaApp<Attachment[]>(listAttachments, { id: project.id }, env),
+        env.DB.prepare("SELECT id, name, kind FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL")
+          .bind(project.id).all<{ id: string; name: string; kind: string }>(),
+        env.DB.prepare("SELECT id, title, chapter_id FROM scenes WHERE project_id = ?")
+          .bind(project.id).all<{ id: string; title: string; chapter_id: string | null }>(),
+      ]);
+      const entryById = new Map(entries.map((e) => [e.id, e]));
+      const sceneById = new Map(scenes.map((s) => [s.id, s]));
+      return data({
+        novel: { id: project.id, title: project.title },
+        attachments: attachments.map((a) => {
+          const entry = a.entry_id ? entryById.get(a.entry_id) : undefined;
+          const scene = a.scene_id ? sceneById.get(a.scene_id) : undefined;
+          return {
+            id: a.id,
+            name: a.name,
+            caption: a.caption,
+            kind: a.kind,
+            content_type: a.content_type,
+            bytes: a.bytes,
+            width: a.width,
+            height: a.height,
+            belongs_to: entry
+              ? { type: "story_entry", id: entry.id, name: entry.name, kind: entry.kind }
+              : scene
+                ? { type: "scene", id: scene.id, title: scene.title, chapter_id: scene.chapter_id }
+                : null,
+            created_at: a.created_at,
+            updated_at: a.updated_at,
+          };
+        }),
+      });
     },
   );
 }

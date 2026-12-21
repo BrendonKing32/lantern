@@ -301,6 +301,7 @@ describe("connector tools", () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       "get_book_structure", "get_outline", "get_story_entry", "get_story_guide", "list_check_findings", "get_publication", "get_word_lists", "list_claude_changes", "list_history", "list_margin_notes", "list_milestones", "list_novels", "list_pending_drafts", "list_reader_feedback", "list_submissions", "list_tasks", "read_chapter", "read_draft", "read_letter", "read_milestone", "read_version",
       "search_book", "search_series", "get_series_timeline",
+      "get_writing_progress", "list_attachments", "list_series_mentions",
     ].sort());
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
     expect(tools.find((t) => t.name === "list_novels")?.outputSchema).toBeDefined();
