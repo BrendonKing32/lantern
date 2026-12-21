@@ -3,3 +3,9 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
+
+# Built files carry a content hash in their names (the one hand-placed icon carries
+# a version), so a copy never goes stale. Without this the browser asks the server
+# about every one of them on each load, through Cloudflare Access.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

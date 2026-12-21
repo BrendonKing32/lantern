@@ -648,3 +648,29 @@ describe("Worker share-comment routes", () => {
   });
 
 });
+
+describe("Worker static files", () => {
+  const appPage = () => new Response("<!doctype html>", { headers: { "content-type": "text/html; charset=utf-8" } });
+
+  it("says a built file from another deploy is missing instead of sending the app page", async () => {
+    const { env } = makeEnv();
+    env.ASSETS = { fetch: async () => appPage() } as unknown as Env["ASSETS"];
+    const res = await worker.fetch(request("GET", "/assets/index-OLDHASH1.js"), env);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("sends built files that exist unchanged", async () => {
+    const { env } = makeEnv();
+    const script = new Response("export {}", { headers: { "content-type": "text/javascript" } });
+    env.ASSETS = { fetch: async () => script } as unknown as Env["ASSETS"];
+    expect(await worker.fetch(request("GET", "/assets/index-NEWHASH1.js"), env)).toBe(script);
+  });
+
+  it("still sends the app page for the app's own addresses", async () => {
+    const { env } = makeEnv();
+    const page = appPage();
+    env.ASSETS = { fetch: async () => page } as unknown as Env["ASSETS"];
+    expect(await worker.fetch(request("GET", "/novels/abc"), env)).toBe(page);
+  });
+});

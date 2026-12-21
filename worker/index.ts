@@ -288,12 +288,25 @@ function matchRoute(
   return null;
 }
 
+// Built files under /assets/ are cached for a year (public/_headers). A file that isn't in
+// this deploy — an old page asking for a chunk from before it, or a hash from a deploy that
+// was rolled back — would otherwise get the app page instead, and the browser would keep that
+// page under the file's name for a year. Say it's missing, and don't let it be kept.
+async function serveAsset(req: Request, env: Env, pathname: string): Promise<Response> {
+  const res = await env.ASSETS.fetch(req);
+  if (!pathname.startsWith("/assets/") || !res.headers.get("content-type")?.startsWith("text/html")) return res;
+  return new Response("Not found", {
+    status: 404,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     // The MCP connector: /mcp, /authorize and the OAuth endpoints.
     if (isOAuthPath(url.pathname) && ctx) return handleOAuth(req, env, ctx);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith("/api/")) return serveAsset(req, env, url.pathname);
 
     try {
       const publicMatch = matchRoute(compiledPublic, req, url.pathname);
