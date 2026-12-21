@@ -100,6 +100,9 @@ describe("which tools a connection gets", () => {
     expect(readOnly).not.toContain("move_scene");
     expect(readOnly).toContain("list_margin_notes");
     expect(readOnly).not.toContain("add_margin_note");
+    expect(readOnly).not.toContain("update_margin_note");
+    const refusedUpdate = await (await connect(false)).callTool({ name: "update_margin_note", arguments: { note_id: "n", resolved: true } });
+    expect(refusedUpdate.isError).toBe(true);
     const refusedNote = await (await connect(false)).callTool({ name: "add_margin_note", arguments: { chapter_id: CH, quote: "Mara", body: "A note" } });
     expect(refusedNote.isError).toBe(true);
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM margin_notes").get()).toEqual({ n: 0 });
@@ -109,7 +112,7 @@ describe("which tools a connection gets", () => {
     expect(editing).toEqual(expect.arrayContaining([
       "edit_chapter", "append_to_chapter", "create_chapter", "update_chapter_details",
       "create_story_entry", "update_story_entry", "create_scene", "update_scene", "read_chapter", "read_draft", "move_scene",
-      "list_margin_notes", "add_margin_note",
+      "list_margin_notes", "add_margin_note", "update_margin_note",
     ]));
     expect(editing.some((n) => n.startsWith("delete"))).toBe(false);
   });
@@ -296,6 +299,79 @@ describe("margin note connector", () => {
     await bucket.put(KEY, OPENING, { customMetadata: { version: "5" } });
     expect((await call("add_margin_note", { chapter_id: CH, quote: "Mara", body: "note" })).isError).toBe(true);
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM margin_notes").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("update_margin_note", () => {
+  const noteRow = (id: string) => db.raw.prepare("SELECT body, resolved_at FROM margin_notes WHERE id = ?").get(id) as {
+    body: string; resolved_at: string | null;
+  };
+  const changes = () => db.raw.prepare("SELECT action, target_kind, chapter_id, summary FROM claude_changes ORDER BY rowid").all();
+
+  it("edits, resolves and reopens Claude's own note and logs each change", async () => {
+    const note = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "First" }, "claude");
+    const edited = await call("update_margin_note", { note_id: note.id, body: "Second" });
+    expect(edited.isError, textOf(edited)).toBeFalsy();
+    expect(JSON.parse(textOf(edited))).toMatchObject({ id: note.id, body: "Second", author: "claude", resolved_at: null });
+    expect(noteRow(note.id)).toEqual({ body: "Second", resolved_at: null });
+
+    expect((await call("update_margin_note", { note_id: note.id, resolved: true })).isError).toBeFalsy();
+    expect(noteRow(note.id).resolved_at).not.toBeNull();
+    expect(noteRow(note.id).body).toBe("Second");
+
+    expect((await call("update_margin_note", { note_id: note.id, resolved: false, body: "Third" })).isError).toBeFalsy();
+    expect(noteRow(note.id)).toEqual({ body: "Third", resolved_at: null });
+
+    expect(changes()).toEqual([
+      { action: "update_margin_note", target_kind: "chapter", chapter_id: CH, summary: "Changed a margin note in “Arrival”" },
+      { action: "update_margin_note", target_kind: "chapter", chapter_id: CH, summary: "Resolved a margin note in “Arrival”" },
+      { action: "update_margin_note", target_kind: "chapter", chapter_id: CH, summary: "Changed and reopened a margin note in “Arrival”" },
+    ]);
+    expect(bucket.objects.get(KEY)).toBe(OPENING);
+    expect(chapter().version).toBe(4);
+  });
+
+  it("refuses the writer's notes and readers' comments and leaves them unchanged", async () => {
+    db.raw.prepare("INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, label) VALUES ('share', ?, 'w', 'h', '', 'Beta')").run(NOVEL);
+    const writer = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "Mine" }, "writer");
+    const reader = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "Theirs" }, "reader", undefined,
+      { shareId: "share", readerName: "Sam" });
+    const toWriter = await call("update_margin_note", { note_id: writer.id, resolved: true });
+    expect(toWriter.isError).toBe(true);
+    expect(textOf(toWriter)).toBe("Only notes Claude added can be changed through this connection. This one is the writer's.");
+    const toReader = await call("update_margin_note", { note_id: reader.id, resolved: true, body: "x" });
+    expect(toReader.isError).toBe(true);
+    expect(textOf(toReader)).toBe("Only notes Claude added can be changed through this connection. This one is a reader's.");
+    expect(noteRow(writer.id)).toEqual({ body: "Mine", resolved_at: null });
+    expect(noteRow(reader.id)).toEqual({ body: "Theirs", resolved_at: null });
+    expect(changes()).toEqual([]);
+  });
+
+  it("refuses an empty change and an over-long body", async () => {
+    const note = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "First" }, "claude");
+    expect((await call("update_margin_note", { note_id: note.id })).isError).toBe(true);
+    expect((await call("update_margin_note", { note_id: note.id, body: "x".repeat(4001) })).isError).toBe(true);
+    expect(noteRow(note.id)).toEqual({ body: "First", resolved_at: null });
+    expect(changes()).toEqual([]);
+  });
+
+  it("keeps the app's chapter guard", async () => {
+    const note = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "First" }, "claude");
+    db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE id = ?").run("2999-01-01T00:00:00.000Z", CH);
+    expect((await call("update_margin_note", { note_id: note.id, resolved: true })).isError).toBe(true);
+    expect(noteRow(note.id)).toEqual({ body: "First", resolved_at: null });
+    expect(changes()).toEqual([]);
+  });
+
+  it("doesn't find a note in a deleted chapter, or a missing note", async () => {
+    const note = await createChapterNote(env, CH, { quote: "Mara", prefix: "", suffix: " lit", body: "First" }, "claude");
+    db.raw.prepare("UPDATE chapters SET deleted_at = ? WHERE id = ?").run("2026-11-02", CH);
+    const result = await call("update_margin_note", { note_id: note.id, resolved: true });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("wasn't found");
+    expect((await call("update_margin_note", { note_id: "missing", resolved: true })).isError).toBe(true);
+    expect(noteRow(note.id)).toEqual({ body: "First", resolved_at: null });
+    expect(changes()).toEqual([]);
   });
 });
 

@@ -13,7 +13,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { makeAnchor } from "../../shared/anchors";
 import { countWords } from "../../shared/wordcount";
-import type { BibleEntry, ChapterMeta, DraftOp, SceneMeta } from "../../shared/types";
+import type { BibleEntry, ChapterMeta, DraftOp, MarginNote, SceneMeta } from "../../shared/types";
 import { BIBLE_KINDS } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
 import { linkKey } from "../../shared/wikilinks";
@@ -24,7 +24,7 @@ import { seriesGuideOf, seriesOfEntry } from "../handlers/seriesGuide";
 import { logClaudeChange } from "../handlers/claudeChanges";
 import { updateChapter } from "../handlers/chapters";
 import { commitDraftVersion, draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
-import { captureNoteChapter, createChapterNote } from "../handlers/notes";
+import { captureNoteChapter, createChapterNote, updateNote } from "../handlers/notes";
 import { arrangeScenes, createProjectScene, moveScene, sceneListing, updateScene } from "../handlers/scenes";
 import { createTask, updateTask } from "../handlers/tasks";
 import { cleanTitle, HttpError, newId, now, type Handler, type Params } from "../http";
@@ -405,6 +405,50 @@ export function registerWriteTools(server: McpServer, env: Env) {
         await logClaudeChange(env, {
           project_id: chapter.project_id, action: "add_margin_note", target_kind: "chapter", target_id: chapter.id,
           chapter_id: chapter.id, summary: `Added a margin note to “${chapter.title}”`, detail: "",
+        });
+        return data(note);
+      }),
+  );
+
+  registerConnectorTool(
+    server,
+    "update_margin_note",
+    {
+      title: "Change an AI margin note",
+      description:
+        "Change the text of a margin note added through this connection, or resolve or reopen it. Only notes with " +
+        "author \"claude\" in list_margin_notes can be changed; the writer's notes and readers' comments are refused. " +
+        "This does not change manuscript text.",
+      inputSchema: {
+        note_id: z.string().describe("From list_margin_notes"),
+        body: z.string().max(4000).optional().describe("New note text, up to 4,000 characters"),
+        resolved: z.boolean().optional().describe("true resolves the note, false reopens it"),
+      },
+      outputSchema: DATA_OUTPUT_SCHEMA,
+      annotations: EDITS,
+    },
+    async ({ note_id, body, resolved }) =>
+      guarded(async () => {
+        if (body === undefined && resolved === undefined) {
+          throw new EditError("Give body, resolved or both.");
+        }
+        const existing = await env.DB.prepare(
+          `SELECT n.author FROM margin_notes n
+             JOIN chapters c ON c.id = n.chapter_id JOIN projects p ON p.id = n.project_id
+            WHERE n.id = ? AND c.deleted_at IS NULL AND p.deleted_at IS NULL`,
+        ).bind(note_id).first<{ author: string }>();
+        if (!existing) throw new HttpError(404, "That note wasn't found. List the notes again with list_margin_notes.");
+        if (existing.author !== "claude") {
+          throw new EditError("Only notes Claude added can be changed through this connection. " +
+            (existing.author === "reader" ? "This one is a reader's." : "This one is the writer's."));
+        }
+        const note = await viaApp<MarginNote>(updateNote, { id: note_id }, "PATCH", { body, resolved }, env);
+        const chapter = await getChapterRow(env, note.chapter_id);
+        const state = resolved === undefined ? "" : resolved ? "resolved" : "reopened";
+        const verb = body === undefined ? state.charAt(0).toUpperCase() + state.slice(1) : state ? `Changed and ${state}` : "Changed";
+        await logClaudeChange(env, {
+          project_id: note.project_id, action: "update_margin_note", target_kind: "chapter", target_id: chapter.id,
+          chapter_id: chapter.id, summary: `${verb} a margin note in “${chapter.title}”`, detail: "",
         });
         return data(note);
       }),
