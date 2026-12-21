@@ -160,6 +160,18 @@ and where a series entry is mentioned. `list_tasks` can leave out completed task
 
 Nothing is scheduled. Each item gets a spec in `docs/design/` before any code.
 
+### 2. Prose lens
+
+**Why:** grammar checking finds mistakes, not habits. Nothing in Lantern shows a word that keeps
+coming back, or a page where every sentence is the same length.
+
+The spec is [`prose-lens.md`](design/prose-lens.md). It has four steps, all running on the device:
+
+- **Filter words**, with the lens menu, the marks in the text and a bar to step through them.
+- **Echoes:** words used again soon after their last use.
+- **Rhythm:** sentences tinted by length, and runs of the same length.
+- **Adverbs**, and words a lens should ignore in this novel.
+
 ## Not planned
 
 - **Several writers on one novel.** Lantern stays single-writer. Readers and Claude take part
