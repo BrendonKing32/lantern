@@ -159,6 +159,17 @@ The spec is [`offsite-backup.md`](design/offsite-backup.md). It has four steps:
 - `scripts/restore-backup.mjs` can restore from an off-site night.
 - Two scripts read the off-site copy without Lantern and prune old nights.
 
+### 2. Close the connector's gaps
+
+**Why:** retrying a connector call can make a second scene card, note or task, which the writer
+then removes by hand. Claude can't resolve its own margin notes, move chapters or see what it
+changed before. Check findings, dictionary words, front and back matter and writing progress
+can't be read through the connector at all.
+
+The spec is [`connector-gaps.md`](design/connector-gaps.md). It has seven steps: safe retries,
+Claude's own notes, a log of connector changes, chapter order and acts, then read tools for check
+findings, word lists, matter, progress, attachments and series mentions.
+
 ## Not planned
 
 - **Several writers on one novel.** Lantern stays single-writer. Readers and Claude take part
