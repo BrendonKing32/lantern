@@ -115,8 +115,11 @@ When you connect, you choose what it may do:
   **History**, and `link_scene` to tie a planned scene card to an uncarded passage in its own
   chapter, as **Scenes** does when you choose a passage for a card. Series entries can't be changed through the
   connector; you edit them in the series' **Story Guide**. Linking needs the chapter
-  version the client read, never changes the text, and never moves a card to another chapter. It can't resolve or delete margin notes, or add readers' comments, and nothing can be deleted
-  through the connector.
+  version the client read, never changes the text, and never moves a card to another chapter.
+  `update_margin_note` changes the text of a margin note the client added, or resolves or
+  reopens it, and shows up under **More → AI changes**. Your own notes and readers' comments are
+  refused: only you can change those. The client can't delete margin notes or add readers'
+  comments, and nothing can be deleted through the connector.
   `create_task` and `update_task` add, edit, complete or reopen **To-do** tasks; deleting a
   task remains in Lantern.
 
