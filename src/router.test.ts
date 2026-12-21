@@ -68,4 +68,19 @@ describe("series search and timeline routing", () => {
     expect(parseRoute("/", chapterFindHash("p1", "c2", "a lamp, lit?/#"))).toEqual({ projectId: "p1", chapterId: "c2", find: "a lamp, lit?/#" });
     expect(parseRoute("/", "#/p/p1/c2")).toEqual({ projectId: "p1", chapterId: "c2" });
   });
+
+  it("carries which copy of the text to select, leaving it out for the first", () => {
+    expect(chapterFindHash("p1", "c2", '"No."')).not.toContain("nth");
+    expect(chapterFindHash("p1", "c2", '"No."', 0)).not.toContain("nth");
+    const third = chapterFindHash("p1", "c2", '"No."', 2);
+    expect(third).toContain("nth=2");
+    expect(parseRoute("/", third)).toEqual({ projectId: "p1", chapterId: "c2", find: '"No."', findOccurrence: 2 });
+  });
+
+  it("ignores a copy number that isn't a whole number of 0 or more, or has no text to find", () => {
+    for (const nth of ["-1", "1.5", "abc", "", "0"]) {
+      expect(parseRoute("/", `#/p/p1/c2?find=lamp&nth=${nth}`)).toEqual({ projectId: "p1", chapterId: "c2", find: "lamp" });
+    }
+    expect(parseRoute("/", "#/p/p1/c2?nth=2")).toEqual({ projectId: "p1", chapterId: "c2" });
+  });
 });

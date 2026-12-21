@@ -1,5 +1,6 @@
 // Search series and the series timeline against the real Worker: novel boundaries, deleted
-// chapters, archived and deleted novels, opening a result, ties, unknown times and empty series.
+// chapters, archived and deleted novels, opening a result (on the right copy of a repeated line),
+// ties, unknown times and empty series.
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { API, newChapter, unique, type Chapter } from "./lantern";
 
@@ -88,6 +89,37 @@ test("searches a series' saved chapters by novel, leaves out what it should, and
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("Searching a series needs a connection. Go online and try again.");
   await context.setOffline(false);
+});
+
+// docs/design/repeated-passages.md, step 2. Identical lines can't be told apart by the selected
+// text, so this reads the next line of writing after the editor line that holds the selection.
+test("opening the third of three identical lines in a series selects the third", async ({ page, request }) => {
+  const stamp = unique();
+  const title = `Refusals ${stamp}`;
+  const series = await newSeries(request, title);
+  const lines = ['"No."', "She turned away from the window.", '"No."', "He followed her into the hall.", '"No."', "The door shut behind them both."];
+  const chapter = await novel(request, `Refusing ${stamp}`, lines.join("\n\n"), series.id);
+
+  await page.goto("/");
+  await page.getByRole("region", { name: title }).getByRole("link", { name: `Search ${title}` }).click();
+  await page.getByLabel("Find a word or phrase").fill("No.");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.locator(".search-status").last()).toHaveText("3 matches in 1 novel.");
+
+  await page.locator(".search-result").nth(2).click();
+  await expect(page).toHaveURL(new RegExp(`#/p/${chapter.projectId}/${chapter.chapterId}$`));
+  await expect.poll(() => page.evaluate(() => {
+    const node = window.getSelection()?.anchorNode;
+    const line = (node instanceof Element ? node : node?.parentElement)?.closest(".cm-line");
+    if (!line) return null;
+    let next = line.nextElementSibling;
+    while (next && !next.textContent?.trim()) next = next.nextElementSibling;
+    return { selected: window.getSelection()?.toString() ?? "", line: line.textContent ?? "", next: next?.textContent ?? null };
+  })).toEqual({ selected: '"No."', line: '"No."', next: "The door shut behind them both." });
+
+  // Back returns to the same search.
+  await page.goBack();
+  await expect(page.locator(".search-status").last()).toHaveText("3 matches in 1 novel.");
 });
 
 test("an empty series says so in its search and timeline", async ({ page, request }) => {

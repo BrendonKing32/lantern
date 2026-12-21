@@ -106,7 +106,32 @@ describe("series search", () => {
       // Chapter numbers start again in the next novel.
       ["second", "s1", 1, 1],
     ]);
-    expect(page.matches[0]).toMatchObject({ chapter_title: "Chapter f1", excerpt: "The lamp was lit.", quote: "The lamp was lit." });
+    expect(page.matches[0]).toMatchObject({ chapter_title: "Chapter f1", excerpt: "The lamp was lit.", quote: "The lamp was lit.", occurrence: 0 });
+  });
+
+  it("numbers the copies of a line that repeats in a saved chapter", async () => {
+    addNovel("first", "The Lamplighter");
+    addChapter("first", "f1", 0, '"No."\n\nShe turned away.\n\n"No."\n\nHe followed.\n\n"No."\n\nThe door shut.');
+    // The stretch for the short line also sits inside this longer one, before it.
+    addChapter("first", "f2", 1, 'He said "No." and left.\n"No."');
+    const series = await newSeries("Refusals", ["first"]);
+    const page = await search(series.id, "No.");
+    expect(page.matches.map((m) => [m.chapter_id, m.quote, m.occurrence])).toEqual([
+      ["f1", '"No."', 0],
+      ["f1", '"No."', 1],
+      ["f1", '"No."', 2],
+      ["f2", 'He said "No." and left.', 0],
+      ["f2", '"No."', 1],
+    ]);
+  });
+
+  it("counts copies from the start of the chapter on a later page", async () => {
+    addNovel("first", "The Lamplighter");
+    addChapter("first", "f1", 0, Array.from({ length: 55 }, () => '"No."').join("\n"));
+    const series = await newSeries("Refusals", ["first"]);
+    const pages = await allPages(series.id, "No.");
+    expect(pages).toHaveLength(2);
+    expect(pages.flatMap((p) => p.matches.map((m) => m.occurrence))).toEqual(Array.from({ length: 55 }, (_, i) => i));
   });
 
   it("leaves out deleted chapters, soft-deleted novels, novels outside the series and other private text", async () => {

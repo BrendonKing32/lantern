@@ -114,6 +114,8 @@ export interface SeriesSearchMatch {
   excerpt: string;
   /** Exact text around the match, from the saved chapter, for finding it in the editor. */
   quote: string;
+  /** Which copy of `quote` in the saved chapter this is, from 0, when the same stretch repeats. */
+  occurrence: number;
 }
 
 /** One page of a series search through saved chapter text, in book and reading order. */
