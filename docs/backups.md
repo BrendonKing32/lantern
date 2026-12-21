@@ -10,7 +10,7 @@ npx wrangler r2 bucket create lantern-backups
 ```
 
 The Worker runs the backup at 03:17 UTC. Each complete backup contains a
-restorable SQL export of the D1 database (all but three tables, below), every object in
+restorable SQL export of the D1 database (all but four tables, below), every object in
 `lantern-manuscripts` (including chapter history and attachments), and a
 manifest. Attachments are included with each nightly copy, so the 1 GB
 attachment limit can use about 30 GB across the 30 days of retained backups.
@@ -23,8 +23,8 @@ with none added or removed. Any change to a database row or a manuscript
 object during the run leaves it incomplete; the next scheduled run tries
 again. An incomplete run has no manifest and should not be used for recovery.
 
-The backup leaves out three tables on purpose: `backup_runs` (the record of
-the backups themselves), and the lock's `lock_settings` and `lock_sessions`, so
+The backup leaves out four tables on purpose: `backup_runs` and `offsite_runs`
+(the records of the backups and off-site pushes themselves), and the lock's `lock_settings` and `lock_sessions`, so
 a restore keeps your current passcode and unlocked devices. When a migration
 adds a table, add it to `TABLES` in `worker/backups.ts` (with a `DELETE` in the
 export) or to `EXCLUDED_TABLES` with the reason it's safe to lose;
@@ -39,10 +39,116 @@ keeps them) and look for `scheduled backup failed`.
 
 The backup bucket is separate but in the same Cloudflare account, so it helps
 recover from accidental changes or loss of the primary bucket/database; it
-doesn't protect against loss of the entire Cloudflare account. For a copy
-outside Cloudflare, use **Download everything** at the foot of the shelf now
-and then (see [Using it](../README.md#using-it)) and keep the zip somewhere
-else.
+doesn't protect against loss of the entire Cloudflare account. For that, set
+up an [off-site copy](#off-site-copy), or use **Download everything** at the
+foot of the shelf now and then (see [Using it](../README.md#using-it)) and keep
+the zip somewhere else.
+
+## Off-site copy
+
+The off-site copy protects against losing the Cloudflare account itself: a
+locked or deleted account, a billing failure, or someone else getting into it.
+Once it's set up, the Worker copies each complete nightly backup to a bucket at
+another provider that speaks the S3 API, such as Backblaze B2, AWS S3 or Wasabi.
+It's optional: with nothing set up, Lantern behaves as before.
+
+How it works:
+
+- Every hour at :47, the Worker checks for a complete nightly backup it
+  hasn't pushed yet. When there's none, it makes no request at all.
+- Files are stored by their content, as `objects/<key>/<md5>`, so a chapter
+  that didn't change is uploaded once and reused by every later night. Each
+  night adds `nights/<backup id>/database.sql` and, last,
+  `nights/<backup id>/manifest.json`, which lists every file in that night
+  with its MD5 and metadata. A night without a manifest is incomplete.
+- One run uploads at most 300 files or 300 MB. A first push with many
+  attachments carries on over the next few hours; after that, a night usually
+  needs a handful of uploads. If the push falls more than a night behind, it
+  moves to the newest backup rather than pushing every night in between.
+- Every upload sends its MD5, so the provider refuses a file that arrived
+  damaged.
+- The Worker never deletes anything off-site, and its key shouldn't be able
+  to. Someone who gets into your Cloudflare account can add files to the
+  off-site bucket but can't remove the nights already there.
+- Lantern doesn't encrypt the files itself. They travel over HTTPS and sit in
+  a private bucket; turn on the provider's encryption at rest.
+
+### Set it up with Backblaze B2
+
+1. In B2, create a private bucket, e.g. `lantern-offsite`. Leave **Object
+   Lock** on if it's offered. Turn on **Encryption** (SSE-B2).
+2. Make a key that can list, read and write that bucket but not delete. The
+   web page's **Read and Write** keys can delete, so use the
+   [B2 command-line tool](https://www.backblaze.com/docs/cloud-storage-command-line-tools):
+
+   ```sh
+   b2 key create --bucket lantern-offsite lantern-worker listBuckets,listFiles,readFiles,writeFiles
+   ```
+
+   It prints a key ID and an application key. Keep them for step 4.
+3. The bucket's page shows its **Endpoint**, e.g.
+   `s3.us-west-004.backblazeb2.com`. The region is the middle part,
+   `us-west-004`.
+4. Fill in the settings below.
+
+### Set it up with AWS S3
+
+1. Create a private bucket, e.g. `lantern-offsite`, with **Block all public
+   access** and **Bucket Versioning** on. Default encryption (SSE-S3) is on for
+   new buckets.
+2. Create an IAM user for the Worker with only this policy, and an access key
+   for it:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::lantern-offsite" },
+       { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::lantern-offsite/*" }
+     ]
+   }
+   ```
+
+3. The endpoint is `s3.<region>.amazonaws.com`, e.g.
+   `s3.eu-west-2.amazonaws.com` with region `eu-west-2`.
+4. Fill in the settings below.
+
+### Settings
+
+In `wrangler.toml`, under `[vars]`:
+
+```toml
+OFFSITE_ENDPOINT = "https://s3.us-west-004.backblazeb2.com"
+OFFSITE_BUCKET = "lantern-offsite"
+OFFSITE_REGION = "us-west-004"
+OFFSITE_NAME = "Backblaze B2"
+```
+
+Then store the key as two secrets, pasting each value when asked:
+
+```sh
+npx wrangler secret put OFFSITE_ACCESS_KEY_ID
+npx wrangler secret put OFFSITE_SECRET_ACCESS_KEY
+```
+
+Deploy. The first push starts at the next :47 after a complete nightly
+backup. The off-site copy is on only when the endpoint, the bucket and both
+secrets are set. If only some are, each run logs `off-site backup not
+configured` with the name of the missing setting. An endpoint must start with
+`https://`.
+
+To check on it, open the Worker's **Logs** in the Cloudflare dashboard. Each
+push logs how many files it uploaded and how many are left. A failure logs
+`off-site backup failed` with the provider's error code and HTTP status: a 403
+usually means the key is wrong or lacks a permission.
+
+### What it costs
+
+An hour with nothing new costs nothing. A night's push costs a listing of the
+off-site bucket and a few small uploads. The bucket grows with every version of
+every file and keeps them all, since the Worker never deletes. For a novelist
+that's mostly text, plus attachments when they change: a few GB, which costs
+cents a month at Backblaze B2 or AWS S3.
 
 ## Restore from a downloaded manuscript
 

@@ -31,8 +31,10 @@ procedures:
 
 Lantern makes a nightly backup to a separate private R2 bucket and keeps
 complete backups for 30 days. The shelf reports the last complete backup and
-warns if none has completed for two days. See [Backups and restores](docs/backups.md)
-for setup, monitoring, restoring a downloaded manuscript, and full-app recovery.
+warns if none has completed for two days. You can also have each night's backup
+copied to a bucket outside Cloudflare, such as Backblaze B2 or AWS S3. See
+[Backups and restores](docs/backups.md) for setup, the off-site copy, monitoring,
+restoring a downloaded manuscript, and full-app recovery.
 
 ## Claude (optional)
 

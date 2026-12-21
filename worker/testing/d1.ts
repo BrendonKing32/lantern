@@ -1,5 +1,6 @@
 // Test doubles for D1 and R2 backed by real SQLite (node:sqlite) and memory,
 // with every migration applied, so tests run the Worker's actual SQL.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -61,6 +62,10 @@ export function sqliteD1() {
 export function memoryR2() {
   const objects = new Map<string, string>();
   const metadata = new Map<string, Record<string, string>>();
+  const httpMetadata = new Map<string, Record<string, unknown>>();
+  // R2 stores the MD5 of every single-part upload, which the off-site push names files by.
+  const checksums = (value: string | Uint8Array) => ({ md5: new Uint8Array(createHash("md5").update(value).digest()).buffer });
+  const size = (value: string | Uint8Array) => typeof value === "string" ? new TextEncoder().encode(value).byteLength : value.byteLength;
   return {
     objects,
     /** Make puts to keys matching this fail, to test what happens when storage does. */
@@ -71,28 +76,42 @@ export function memoryR2() {
         text: async () => value,
         get body() { return new Response(value).body; },
         key,
+        httpMetadata: httpMetadata.get(key),
         customMetadata: metadata.get(key),
       };
     },
     /** Metadata only, as R2's head(): no body to read. */
     async head(key: string) {
       const value = objects.get(key);
-      return value === undefined ? null : { key, size: value.length, customMetadata: metadata.get(key) };
+      return value === undefined ? null : {
+        key,
+        size: size(value),
+        checksums: checksums(value),
+        httpMetadata: httpMetadata.get(key),
+        customMetadata: metadata.get(key),
+      };
     },
     async list({ prefix = "" }: { prefix?: string } = {}) {
       return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })), truncated: false };
     },
-    async put(key: string, value: string, options?: { customMetadata?: Record<string, string> }) {
+    async put(
+      key: string,
+      value: string | Uint8Array | ReadableStream,
+      options?: { customMetadata?: Record<string, string>; httpMetadata?: Record<string, unknown> },
+    ) {
       if (this.failPuts?.test(key)) throw new Error(`R2 put failed for ${key}`);
-      objects.set(key, value);
+      objects.set(key, value instanceof ReadableStream ? await new Response(value).text() : value as string);
       if (options?.customMetadata) metadata.set(key, { ...options.customMetadata });
       else metadata.delete(key);
+      if (options?.httpMetadata) httpMetadata.set(key, { ...options.httpMetadata });
+      else httpMetadata.delete(key);
       return { key };
     },
     async delete(keys: string | string[]) {
       for (const key of Array.isArray(keys) ? keys : [keys]) {
         objects.delete(key);
         metadata.delete(key);
+        httpMetadata.delete(key);
       }
     },
   };

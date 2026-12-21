@@ -1,0 +1,387 @@
+import { createHash } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker from "./index";
+import type { Env } from "./env";
+import { runScheduledBackup } from "./backups";
+import { OFFSITE_CRON, offsiteConfig, runScheduledOffsitePush } from "./offsite";
+import { memoryR2, sqliteD1 } from "./testing/d1";
+
+const SECRET = "s3cr3t-value-never-logged";
+const KEY_ID = "key-id-123";
+const CONFIGURED = {
+  OFFSITE_ENDPOINT: "https://s3.example.test",
+  OFFSITE_BUCKET: "lantern-offsite",
+  OFFSITE_REGION: "us-west-004",
+  OFFSITE_ACCESS_KEY_ID: KEY_ID,
+  OFFSITE_SECRET_ACCESS_KEY: SECRET,
+};
+
+const md5Hex = (text: string) => createHash("md5").update(text).digest("hex");
+const md5Base64 = (text: string) => createHash("md5").update(text).digest("base64");
+
+interface S3Request {
+  method: string;
+  key: string;
+  query: URLSearchParams;
+  headers: Headers;
+  body: string;
+}
+
+/** An S3 bucket in memory, standing in for the provider behind `fetch`. */
+function fakeS3({ pageSize = 1000 } = {}) {
+  const objects = new Map<string, { body: string; contentType: string | null }>();
+  const requests: S3Request[] = [];
+  const s3 = {
+    objects,
+    requests,
+    /** Answer every request with this instead, to test a provider that refuses or fails. */
+    answer: null as null | (() => Response | Promise<Response>),
+    fetch: vi.fn(async (input: Request) => {
+      const url = new URL(input.url);
+      const [, bucket, ...rest] = url.pathname.split("/");
+      expect(url.origin).toBe("https://s3.example.test");
+      expect(bucket).toBe("lantern-offsite");
+      const request: S3Request = {
+        method: input.method,
+        key: rest.map(decodeURIComponent).join("/"),
+        query: url.searchParams,
+        headers: input.headers,
+        body: input.body ? await input.text() : "",
+      };
+      requests.push(request);
+      if (s3.answer) return s3.answer();
+      if (request.method === "GET" && request.query.get("list-type") === "2") {
+        const prefix = request.query.get("prefix") ?? "";
+        const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+        const start = Number(request.query.get("continuation-token") ?? 0);
+        const page = keys.slice(start, start + pageSize);
+        const truncated = start + pageSize < keys.length;
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>${truncated}</IsTruncated>` +
+            page.map((key) => `<Contents><Key>${key.replace(/&/g, "&amp;")}</Key></Contents>`).join("") +
+            (truncated ? `<NextContinuationToken>${start + pageSize}</NextContinuationToken>` : "") +
+            "</ListBucketResult>",
+        );
+      }
+      if (request.method === "PUT") {
+        if (request.headers.get("content-md5") !== md5Base64(request.body)) {
+          return new Response("<Error><Code>BadDigest</Code></Error>", { status: 400 });
+        }
+        objects.set(request.key, { body: request.body, contentType: request.headers.get("content-type") });
+        return new Response("", { status: 200 });
+      }
+      return new Response("<Error><Code>NotImplemented</Code></Error>", { status: 501 });
+    }),
+    puts: () => requests.filter((r) => r.method === "PUT").map((r) => r.key),
+  };
+  return s3;
+}
+
+function setup(vars: Record<string, string> = CONFIGURED) {
+  const db = sqliteD1();
+  const BUCKET = memoryR2();
+  const BACKUPS = memoryR2();
+  const env = { DB: db, BUCKET, BACKUPS, ...vars } as unknown as Env;
+  return { db, BUCKET, BACKUPS, env };
+}
+
+function addChapter(bucket: ReturnType<typeof memoryR2>, id: string, text: string) {
+  return bucket.put(`projects/p1/chapters/${id}.md`, text, {
+    httpMetadata: { contentType: "text/markdown; charset=utf-8" },
+    customMetadata: { version: "3" },
+  });
+}
+
+const offsiteRuns = (db: ReturnType<typeof sqliteD1>) =>
+  db.raw.prepare("SELECT backup_id, state, uploaded, remaining, reason FROM offsite_runs ORDER BY started_at").all();
+
+let s3: ReturnType<typeof fakeS3>;
+const realDigest = crypto.subtle.digest.bind(crypto.subtle);
+
+beforeEach(() => {
+  s3 = fakeS3();
+  vi.stubGlobal("fetch", s3.fetch);
+  // Workers' Web Crypto has MD5; Node's doesn't, so give the test the same digest.
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm, data) => {
+    if (algorithm === "MD5") {
+      const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array((data as ArrayBufferView).buffer);
+      return new Uint8Array(createHash("md5").update(bytes).digest()).buffer;
+    }
+    return realDigest(algorithm, data);
+  });
+});
+
+afterEach(() => {
+  // The Worker's key can't delete off-site, and it never tries to.
+  expect(s3.requests.filter((r) => !["GET", "PUT"].includes(r.method))).toEqual([]);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("off-site configuration", () => {
+  it("is off with nothing set, and names what's missing or wrong without values", () => {
+    expect(offsiteConfig({})).toEqual({ state: "off" });
+    expect(offsiteConfig({ OFFSITE_REGION: "auto", OFFSITE_NAME: "Backblaze B2" })).toEqual({ state: "off" });
+    expect(offsiteConfig({ ...CONFIGURED, OFFSITE_BUCKET: " " }))
+      .toEqual({ state: "incomplete", problem: "OFFSITE_BUCKET is missing" });
+    expect(offsiteConfig({ OFFSITE_ACCESS_KEY_ID: KEY_ID, OFFSITE_SECRET_ACCESS_KEY: SECRET }))
+      .toEqual({ state: "incomplete", problem: "OFFSITE_ENDPOINT, OFFSITE_BUCKET are missing" });
+    expect(offsiteConfig({ ...CONFIGURED, OFFSITE_ENDPOINT: "http://s3.example.test" }))
+      .toEqual({ state: "incomplete", problem: "OFFSITE_ENDPOINT must be an https:// address with no path" });
+    expect(offsiteConfig({ ...CONFIGURED, OFFSITE_REGION: "" })).toMatchObject({ state: "on", region: "auto" });
+  });
+});
+
+describe("pushing nightly backups off-site", () => {
+  it("does nothing at all when the off-site copy isn't set up", async () => {
+    const { db, BUCKET, env } = setup({});
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    await runScheduledOffsitePush(env);
+    expect(s3.fetch).not.toHaveBeenCalled();
+    expect(offsiteRuns(db)).toEqual([]);
+  });
+
+  it("records a partly set-up copy as not configured, naming the setting but no value", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db, BUCKET, env } = setup({ ...CONFIGURED, OFFSITE_BUCKET: "" });
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    await runScheduledOffsitePush(env);
+    expect(s3.fetch).not.toHaveBeenCalled();
+    expect(offsiteRuns(db)).toEqual([{ backup_id: null, state: "failed", uploaded: 0, remaining: null, reason: "not_configured" }]);
+    const logged = JSON.stringify(errors.mock.calls);
+    expect(logged).toContain("off-site backup not configured: OFFSITE_BUCKET is missing");
+    expect(logged).not.toContain(SECRET);
+    expect(logged).not.toContain(KEY_ID);
+  });
+
+  it("pushes every file, then the database, then the manifest, each signed and with its MD5", async () => {
+    const { db, BUCKET, env } = setup();
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await addChapter(BUCKET, "c2", "Chapter two, with “quotes”.");
+    await BUCKET.put("projects/p1/attachments/a1", "PNG bytes", {
+      httpMetadata: { contentType: "image/png" },
+      customMetadata: { name: "Map.png" },
+    });
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    const backupId = "2026-12-20T03-17-00-000Z";
+
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+
+    const puts = s3.puts();
+    expect(puts).toHaveLength(5);
+    expect(puts.slice(0, 3).sort()).toEqual([
+      `objects/projects/p1/attachments/a1/${md5Hex("PNG bytes")}`,
+      `objects/projects/p1/chapters/c1.md/${md5Hex("Chapter one.")}`,
+      `objects/projects/p1/chapters/c2.md/${md5Hex("Chapter two, with “quotes”.")}`,
+    ]);
+    expect(puts.slice(3)).toEqual([`nights/${backupId}/database.sql`, `nights/${backupId}/manifest.json`]);
+    for (const request of s3.requests) {
+      expect(request.headers.get("authorization")).toMatch(new RegExp(`^AWS4-HMAC-SHA256 Credential=${KEY_ID}/\\d{8}/us-west-004/s3/aws4_request`));
+      expect(request.headers.get("x-amz-content-sha256")).toBe("UNSIGNED-PAYLOAD");
+    }
+    for (const request of s3.requests.filter((r) => r.method === "PUT")) {
+      expect(request.headers.get("content-md5")).toBe(md5Base64(request.body));
+    }
+    expect(s3.objects.get(`objects/projects/p1/attachments/a1/${md5Hex("PNG bytes")}`)?.contentType).toBe("image/png");
+
+    const sql = s3.objects.get(`nights/${backupId}/database.sql`)!.body;
+    expect(sql).toContain("-- Lantern D1 backup.");
+    const manifest = JSON.parse(s3.objects.get(`nights/${backupId}/manifest.json`)!.body);
+    expect(manifest).toMatchObject({
+      format: 1,
+      backup_id: backupId,
+      created_at: "2026-12-20T03:17:00.000Z",
+      database_md5: md5Hex(sql),
+    });
+    expect(manifest.objects).toHaveLength(3);
+    expect(manifest.objects).toContainEqual({
+      key: "projects/p1/attachments/a1",
+      md5: md5Hex("PNG bytes"),
+      size: 9,
+      http_metadata: { contentType: "image/png" },
+      custom_metadata: { name: "Map.png" },
+    });
+    expect(manifest.objects).toContainEqual(expect.objectContaining({
+      key: "projects/p1/chapters/c2.md",
+      size: new TextEncoder().encode("Chapter two, with “quotes”.").byteLength,
+      custom_metadata: { version: "3" },
+    }));
+    expect(offsiteRuns(db)).toEqual([{ backup_id: backupId, state: "done", uploaded: 5, remaining: 0, reason: null }]);
+  });
+
+  it("uploads only what changed on a later night, and nothing once a night is pushed", async () => {
+    const { db, BUCKET, env } = setup();
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await addChapter(BUCKET, "c2", "Chapter two.");
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+
+    // The next hour, with the same backup, makes no request at all.
+    s3.requests.length = 0;
+    s3.fetch.mockClear();
+    await runScheduledOffsitePush(env, new Date("2026-12-20T04:47:00Z"));
+    expect(s3.fetch).not.toHaveBeenCalled();
+
+    await addChapter(BUCKET, "c2", "Chapter two, revised.");
+    await runScheduledBackup(env, new Date("2026-12-21T03:17:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-12-21T03:47:00Z"));
+    expect(s3.puts()).toEqual([
+      `objects/projects/p1/chapters/c2.md/${md5Hex("Chapter two, revised.")}`,
+      "nights/2026-12-21T03-17-00-000Z/database.sql",
+      "nights/2026-12-21T03-17-00-000Z/manifest.json",
+    ]);
+    const manifest = JSON.parse(s3.objects.get("nights/2026-12-21T03-17-00-000Z/manifest.json")!.body);
+    expect(manifest.objects.map((o: { key: string; md5: string }) => [o.key, o.md5]).sort()).toEqual([
+      ["projects/p1/chapters/c1.md", md5Hex("Chapter one.")],
+      ["projects/p1/chapters/c2.md", md5Hex("Chapter two, revised.")],
+    ]);
+    expect(offsiteRuns(db).map((run) => (run as { state: string }).state)).toEqual(["done", "done"]);
+  });
+
+  it("reads every page of the off-site listing", async () => {
+    s3 = fakeS3({ pageSize: 2 });
+    vi.stubGlobal("fetch", s3.fetch);
+    const { BUCKET, env } = setup();
+    for (let i = 0; i < 5; i++) await addChapter(BUCKET, `c${i}`, `Chapter ${i}.`);
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+    await addChapter(BUCKET, "c0", "Chapter zero, revised.");
+    await runScheduledBackup(env, new Date("2026-12-21T03:17:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-12-21T03:47:00Z"));
+    expect(s3.puts().filter((key) => key.startsWith("objects/"))).toHaveLength(6);
+  });
+
+  it("stops at the run's limit without a manifest, and finishes in the next run", async () => {
+    const { db, BUCKET, env } = setup();
+    for (let i = 0; i < 302; i++) await addChapter(BUCKET, `c${i}`, `Chapter ${i}.`);
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    const night = "nights/2026-12-20T03-17-00-000Z/";
+
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+    expect(s3.puts()).toHaveLength(300);
+    expect([...s3.objects.keys()].filter((key) => key.startsWith(night))).toEqual([]);
+    expect(offsiteRuns(db)).toEqual([
+      { backup_id: "2026-12-20T03-17-00-000Z", state: "partial", uploaded: 300, remaining: 2, reason: null },
+    ]);
+
+    s3.requests.length = 0;
+    await runScheduledOffsitePush(env, new Date("2026-12-20T04:47:00Z"));
+    expect(s3.puts()).toHaveLength(4);
+    expect(s3.puts().slice(2)).toEqual([`${night}database.sql`, `${night}manifest.json`]);
+    expect(JSON.parse(s3.objects.get(`${night}manifest.json`)!.body).objects).toHaveLength(302);
+    expect(offsiteRuns(db).at(-1)).toMatchObject({ state: "done", uploaded: 4, remaining: 0 });
+  });
+
+  it("records a refused key, a damaged upload and an unreachable provider, with no manifest", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db, BUCKET, env } = setup();
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+
+    s3.answer = () => new Response("<Error><Code>AccessDenied</Code><Message>no</Message></Error>", { status: 403 });
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+
+    s3.answer = null;
+    const listing = s3.fetch.getMockImplementation()!;
+    s3.fetch.mockImplementation(async (input: Request) => {
+      if (input.method !== "PUT") return listing(input);
+      s3.requests.push({ method: "PUT", key: "", query: new URLSearchParams(), headers: input.headers, body: "" });
+      return new Response("<Error><Code>BadDigest</Code></Error>", { status: 400 });
+    });
+    await runScheduledOffsitePush(env, new Date("2026-12-20T04:47:00Z"));
+
+    s3.fetch.mockImplementation(async () => {
+      throw new TypeError("fetch failed");
+    });
+    await runScheduledOffsitePush(env, new Date("2026-12-20T05:47:00Z"));
+
+    expect(offsiteRuns(db)).toEqual([
+      { backup_id: "2026-12-20T03-17-00-000Z", state: "failed", uploaded: 0, remaining: null, reason: "refused" },
+      { backup_id: "2026-12-20T03-17-00-000Z", state: "failed", uploaded: 0, remaining: null, reason: "failed" },
+      { backup_id: "2026-12-20T03-17-00-000Z", state: "failed", uploaded: 0, remaining: null, reason: "unreachable" },
+    ]);
+    expect([...s3.objects.keys()].filter((key) => key.endsWith("manifest.json"))).toEqual([]);
+    const logged = errors.mock.calls.map((call) => String(call[0]));
+    expect(logged).toEqual([
+      "off-site backup failed: GET answered 403 AccessDenied",
+      "off-site backup failed: PUT answered 400 BadDigest",
+      "off-site backup failed: couldn't reach the provider (GET)",
+    ]);
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(new RegExp(`${SECRET}|${KEY_ID}|chapters|s3\\.example`));
+  });
+
+  it("fails clearly, uploading nothing, when a backed-up file has no MD5", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db, BUCKET, BACKUPS, env } = setup();
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    const head = BACKUPS.head.bind(BACKUPS);
+    BACKUPS.head = async (key: string) => {
+      const object = await head(key);
+      return object && key.endsWith("c1.md") ? { ...object, checksums: {} as never } : object;
+    };
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+    expect(s3.puts()).toEqual([]);
+    expect(offsiteRuns(db)).toEqual([
+      { backup_id: "2026-12-20T03-17-00-000Z", state: "failed", uploaded: 0, remaining: null, reason: "failed" },
+    ]);
+    expect(String(errors.mock.calls[0][0])).toBe("off-site backup: projects/p1/chapters/c1.md has no MD5");
+  });
+
+  it("counts a night whose manifest is already off-site as pushed, without uploading again", async () => {
+    const { db, BUCKET, env } = setup();
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await runScheduledBackup(env, new Date("2026-12-20T03:17:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-12-20T03:47:00Z"));
+    // A restored database no longer remembers the push; the manifest off-site still does.
+    db.raw.exec("DELETE FROM offsite_runs");
+    s3.requests.length = 0;
+    await runScheduledOffsitePush(env, new Date("2026-12-20T04:47:00Z"));
+    expect(s3.puts()).toEqual([]);
+    expect(offsiteRuns(db)).toEqual([
+      { backup_id: "2026-12-20T03-17-00-000Z", state: "done", uploaded: 0, remaining: 0, reason: null },
+    ]);
+  });
+
+  it("keeps a month of runs and always the latest done one", async () => {
+    const { db, BUCKET, env } = setup();
+    await addChapter(BUCKET, "c1", "Chapter one.");
+    await runScheduledBackup(env, new Date("2026-10-01T03:17:00Z"));
+    await runScheduledOffsitePush(env, new Date("2026-10-01T03:47:00Z"));
+    db.raw.exec(`INSERT INTO offsite_runs (id, backup_id, started_at, finished_at, state, reason)
+      VALUES ('2026-10-02T00:00:00.000Z', NULL, '2026-10-02T00:00:00.000Z', '2026-10-02T00:00:00.000Z', 'failed', 'refused')`);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    s3.answer = () => new Response("", { status: 403 });
+    await runScheduledOffsitePush({ ...env, OFFSITE_BUCKET: "" } as Env, new Date("2026-12-20T03:47:00Z"));
+    expect(errors).toHaveBeenCalled();
+    expect(db.raw.prepare("SELECT started_at, state FROM offsite_runs ORDER BY started_at").all()).toEqual([
+      { started_at: "2026-10-01T03:47:00.000Z", state: "done" },
+      { started_at: "2026-12-20T03:47:00.000Z", state: "failed" },
+    ]);
+  });
+});
+
+describe("the hourly and nightly crons", () => {
+  async function runCron(cron: string, env: Env) {
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => waits.push(p), passThroughOnException() {} } as unknown as ExecutionContext;
+    worker.scheduled({ cron, scheduledTime: Date.now(), noRetry() {} } as ScheduledController, env, ctx);
+    await Promise.all(waits);
+  }
+
+  it("runs only the off-site push hourly, and only the nightly backup at 03:17", async () => {
+    const { db, BUCKET, env } = setup();
+    await addChapter(BUCKET, "c1", "Chapter one.");
+
+    await runCron("17 3 * * *", env);
+    expect(s3.fetch).not.toHaveBeenCalled();
+    expect(db.raw.prepare("SELECT complete FROM backup_runs").all()).toEqual([{ complete: 1 }]);
+
+    await runCron(OFFSITE_CRON, env);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM backup_runs").get()).toEqual({ n: 1 });
+    expect(s3.puts().at(-1)).toMatch(/^nights\/.*\/manifest\.json$/);
+    expect(offsiteRuns(db)).toMatchObject([{ state: "done" }]);
+  });
+});

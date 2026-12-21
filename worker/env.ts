@@ -1,7 +1,8 @@
 import type { AiEnv } from "./ai";
 import type { BackupEnv } from "./backups";
+import type { OffsiteEnv } from "./offsite";
 
-export interface Env extends AiEnv, BackupEnv {
+export interface Env extends AiEnv, BackupEnv, OffsiteEnv {
   ASSETS: Fetcher;
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;

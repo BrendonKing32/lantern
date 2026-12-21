@@ -52,6 +52,7 @@ export const EXCLUDED_TABLES: Record<string, string> = {
   backup_runs: "Records the backups themselves; restoring an older database keeps this record as it is.",
   lock_settings: "The lock passcode hash; a restore keeps the current passcode rather than bringing back an old one.",
   lock_sessions: "Unlocked device sessions; they belong to the current passcode and expire on their own.",
+  offsite_runs: "Records the off-site pushes themselves; restoring an older database keeps this record as it is.",
 };
 
 const BACKUP_PREFIX = "backups/";

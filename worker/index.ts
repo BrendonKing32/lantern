@@ -4,6 +4,7 @@ import { AiError } from "./ai";
 import { getPublication, savePublication } from "./handlers/publication";
 import { accessIdentity } from "./auth";
 import { runScheduledBackup } from "./backups";
+import { OFFSITE_CRON, runScheduledOffsitePush } from "./offsite";
 import { backupStatus, getBackup, restoreBackupFiles } from "./handlers/backups";
 import { downloadEverything } from "./handlers/download";
 import { ChangelogError } from "./changelog";
@@ -309,7 +310,11 @@ export default {
       return json({ error: "Server error" }, 500);
     }
   },
-  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (controller.cron === OFFSITE_CRON) {
+      ctx.waitUntil(runScheduledOffsitePush(env));
+      return;
+    }
     ctx.waitUntil(
       cleanupIncompleteMilestones(env).catch((e) => {
         console.error("scheduled milestone cleanup failed", e);
