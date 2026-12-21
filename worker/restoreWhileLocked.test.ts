@@ -96,6 +96,8 @@ const restoreRoutes = [
   ["GET", "/api/backups/status"],
   ["GET", `/api/backups/${BACKUP}`],
   ["POST", `/api/backups/${BACKUP}/restore-files`],
+  ["GET", "/api/backups/offsite"],
+  ["POST", `/api/backups/offsite/${BACKUP}/fetch`],
 ] as const;
 
 const lockRows = () => ({
@@ -129,11 +131,31 @@ describe("restoring a backup while Lantern is locked", () => {
     expect(await new Response(bucket.objects.get(CHAPTER_KEY) as unknown as BodyInit).text()).toBe("The lamp was lit.");
   });
 
+  it("lets that service token reach the off-site restore routes too", async () => {
+    await lockedLantern();
+    const script = await serviceToken();
+    // No off-site copy is set up here, so each answers that, rather than that Lantern is locked.
+    for (const [path, method, data] of [
+      ["/api/backups/offsite", "GET", undefined],
+      ["/api/backups/offsite/2026-12-02T03-17-00-000Z/fetch", "POST", { confirm: "2026-12-02T03-17-00-000Z" }],
+    ] as const) {
+      const res = await script(path, method, data);
+      expect(res.status).toBe(409);
+      expect((await res.json() as { error: string }).error).toContain("No off-site copy is set up");
+    }
+  });
+
   it("refuses that service token on every other private route while locked, and never unlocks it", async () => {
     await lockedLantern();
     const script = await serviceToken();
     const open = new Set(["GET /api/lock", "POST /api/lock/unlock", "POST /api/lock/lock"]);
-    const restore = new Set(["GET /api/backups/status", "GET /api/backups/x", "POST /api/backups/x/restore-files"]);
+    const restore = new Set([
+      "GET /api/backups/status",
+      "GET /api/backups/x",
+      "POST /api/backups/x/restore-files",
+      "GET /api/backups/offsite",
+      "POST /api/backups/offsite/x/fetch",
+    ]);
 
     for (const [method, path] of privateRoutes()) {
       const route = `${method} ${path}`;

@@ -1,6 +1,6 @@
 import { AwsClient } from "aws4fetch";
 import { mapConcurrent } from "../shared/concurrency";
-import { readBackup, type BackupEnv } from "./backups";
+import { BACKUP_ID, readBackup, restorableKey, type BackupEnv } from "./backups";
 
 /**
  * The off-site copy: each complete nightly backup in `lantern-backups`, pushed to an
@@ -121,7 +121,11 @@ class S3Bucket {
     return url.toString();
   }
 
-  private async send(method: "GET" | "PUT", url: string, init: { headers?: Record<string, string>; body?: BodyInit } = {}) {
+  private async send(
+    method: "GET" | "PUT",
+    url: string,
+    init: { headers?: Record<string, string>; body?: BodyInit; missingIsNull?: boolean } = {},
+  ): Promise<Response | null> {
     const request = await this.client.sign(url, {
       method,
       headers: { "x-amz-content-sha256": "UNSIGNED-PAYLOAD", ...init.headers },
@@ -132,6 +136,10 @@ class S3Bucket {
       response = await fetch(request);
     } catch {
       throw new OffsiteError("unreachable", `off-site backup failed: couldn't reach the provider (${method})`);
+    }
+    if (response.status === 404 && init.missingIsNull) {
+      await response.body?.cancel();
+      return null;
     }
     if (!response.ok) {
       const code = xmlTag(await response.text().catch(() => ""), "Code")?.replace(/[^\w.-]/g, "").slice(0, 64) || "no code";
@@ -148,11 +156,16 @@ class S3Bucket {
     do {
       const query: Record<string, string> = { "list-type": "2", prefix, "max-keys": "1000" };
       if (token) query["continuation-token"] = token;
-      const xml = await (await this.send("GET", this.url("", query))).text();
+      const xml = await (await this.send("GET", this.url("", query)))!.text();
       for (const match of xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g)) keys.add(xmlText(match[1]));
       token = xmlTag(xml, "IsTruncated") === "true" ? xmlTag(xml, "NextContinuationToken") : null;
     } while (token);
     return keys;
+  }
+
+  /** Read one file, or null when there's none with that key. */
+  async get(key: string): Promise<Response | null> {
+    return this.send("GET", this.url(key), { missingIsNull: true });
   }
 
   /** Upload one file. Content-MD5 makes the provider refuse a body that arrived damaged. */
@@ -353,4 +366,185 @@ async function recordOffsiteRun(
          AND id NOT IN (SELECT id FROM offsite_runs WHERE state = 'done' ORDER BY started_at DESC LIMIT 1)`,
     ).bind(cutoff),
   ]);
+}
+
+// ---------- fetching a night back ----------
+// For restoring from the off-site copy through Lantern: a night is copied back into
+// lantern-backups as an ordinary complete backup, then restored as any other.
+
+/** A night in the off-site bucket, as the restore script lists them. */
+export interface OffsiteNight {
+  id: string;
+  created_at: string;
+  chapter_count: number;
+  attachment_count: number;
+  object_count: number;
+}
+
+/** A request about one night that can't go ahead; the message is for the writer. */
+export class OffsiteNightError extends Error {
+  constructor(readonly status: 404 | 409 | 422, message: string, readonly code?: "already_fetched") {
+    super(message);
+  }
+}
+
+interface NightManifest {
+  backup_id: string;
+  created_at: string;
+  chapter_count: number;
+  attachment_count: number;
+  database_md5: string;
+  objects: ManifestObject[];
+}
+
+const MD5_HEX = /^[0-9a-f]{32}$/;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function s3For(env: OffsiteEnv): S3Bucket {
+  const config = offsiteConfig(env);
+  if (config.state === "off") throw new OffsiteError("not_configured", "No off-site copy is set up. Fill in the OFFSITE_ settings first.");
+  if (config.state === "incomplete") throw new OffsiteError("not_configured", `The off-site copy isn't fully set up: ${config.problem}.`);
+  return new S3Bucket(config);
+}
+
+async function readNightManifest(s3: S3Bucket, id: string): Promise<NightManifest | null> {
+  const response = await s3.get(`nights/${id}/manifest.json`);
+  if (!response) return null;
+  const unreadable = () => new OffsiteNightError(422, `Off-site night ${id} has a manifest Lantern can't read. Choose another night.`);
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(await response.text());
+  } catch {
+    throw unreadable();
+  }
+  if (!isRecord(manifest) || manifest.format !== 1 || manifest.backup_id !== id || !Array.isArray(manifest.objects) ||
+    typeof manifest.database_md5 !== "string" || !MD5_HEX.test(manifest.database_md5)) {
+    throw unreadable();
+  }
+  const objects = manifest.objects.map((object: unknown): ManifestObject => {
+    // A restore writes these keys to the live bucket, so only Lantern's own shapes are accepted.
+    if (!isRecord(object) || !restorableKey(object.key) || typeof object.md5 !== "string" || !MD5_HEX.test(object.md5) ||
+      !Number.isSafeInteger(object.size) || !isRecord(object.http_metadata) || !isRecord(object.custom_metadata)) {
+      throw unreadable();
+    }
+    return object as unknown as ManifestObject;
+  });
+  return {
+    backup_id: id,
+    created_at: String(manifest.created_at),
+    chapter_count: Number(manifest.chapter_count ?? 0),
+    attachment_count: Number(manifest.attachment_count ?? 0),
+    database_md5: manifest.database_md5,
+    objects,
+  };
+}
+
+/** The complete nights in the off-site bucket (those with a manifest), newest first. */
+export async function listOffsiteNights(env: OffsiteEnv): Promise<OffsiteNight[]> {
+  const s3 = s3For(env);
+  const ids = [...await s3.list("nights/")]
+    .map((key) => /^nights\/([^/]+)\/manifest\.json$/.exec(key)?.[1])
+    .filter((id): id is string => !!id && BACKUP_ID.test(id))
+    .sort()
+    .reverse();
+  const nights = await mapConcurrent(ids, UPLOADS_AT_ONCE, async (id) => {
+    try {
+      const manifest = await readNightManifest(s3, id);
+      return manifest && {
+        id,
+        created_at: manifest.created_at,
+        chapter_count: manifest.chapter_count,
+        attachment_count: manifest.attachment_count,
+        object_count: manifest.objects.length,
+      };
+    } catch (e) {
+      // An unreadable night is left out of the list rather than hiding every other.
+      if (e instanceof OffsiteNightError) return null;
+      throw e;
+    }
+  });
+  return nights.filter((night): night is OffsiteNight => !!night);
+}
+
+const HTTP_METADATA_FIELDS = ["contentType", "contentLanguage", "contentDisposition", "contentEncoding", "cacheControl"] as const;
+
+function httpMetadataFrom(stored: R2HTTPMetadata): R2HTTPMetadata {
+  const metadata: R2HTTPMetadata = {};
+  for (const field of HTTP_METADATA_FIELDS) {
+    if (typeof stored[field] === "string") metadata[field] = stored[field];
+  }
+  return metadata;
+}
+
+async function verifiedBytes(response: Response, md5: string, what: string, id: string): Promise<ArrayBuffer> {
+  const bytes = await response.arrayBuffer();
+  if (hex(await crypto.subtle.digest("MD5", bytes)) !== md5) {
+    throw new OffsiteNightError(422, `${what} in off-site night ${id} doesn't match its MD5, so it may be damaged. Nothing more was copied; choose another night.`);
+  }
+  return bytes;
+}
+
+/**
+ * Copy part of an off-site night into lantern-backups as backup `id`, checking each file's MD5.
+ * The last part also copies the database export and writes the backup's manifest, so the backup
+ * counts as complete only once every file is there. It can be run again from any offset.
+ */
+export async function fetchOffsiteNight(
+  env: BackupEnv & OffsiteEnv,
+  id: string,
+  offset: number,
+  limit: number,
+): Promise<{ fetched: number; total: number; next: number | null }> {
+  if (!BACKUP_ID.test(id)) throw new OffsiteNightError(404, `There's no off-site night ${id}.`);
+  const local = `${BACKUP_PREFIX}${id}/`;
+  if (await env.BACKUPS.head(`${local}manifest.json`)) {
+    throw new OffsiteNightError(409, `lantern-backups already has a complete backup ${id}. Restore it as it is, without --offsite.`, "already_fetched");
+  }
+  const s3 = s3For(env);
+  const manifest = await readNightManifest(s3, id);
+  if (!manifest) throw new OffsiteNightError(404, `There's no complete off-site night ${id}. Leave out the night to list the ones there are.`);
+
+  const part = manifest.objects.slice(offset, offset + limit);
+  await mapConcurrent(part, UPLOADS_AT_ONCE, async (object) => {
+    const response = await s3.get(`objects/${object.key}/${object.md5}`);
+    if (!response) throw new OffsiteNightError(422, `Off-site night ${id} is missing ${object.key}. Choose another night.`);
+    const bytes = await verifiedBytes(response, object.md5, object.key, id);
+    await env.BACKUPS.put(`${local}r2/${object.key}`, new Uint8Array(bytes), {
+      httpMetadata: httpMetadataFrom(object.http_metadata),
+      customMetadata: Object.fromEntries(
+        Object.entries(object.custom_metadata).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      ),
+    });
+  });
+
+  const done = offset + part.length;
+  if (done < manifest.objects.length) return { fetched: part.length, total: manifest.objects.length, next: done };
+
+  const database = await s3.get(`nights/${id}/database.sql`);
+  if (!database) throw new OffsiteNightError(422, `Off-site night ${id} is missing database.sql. Choose another night.`);
+  const sql = await verifiedBytes(database, manifest.database_md5, "database.sql", id);
+  const keys = manifest.objects.map((object) => object.key);
+  await env.BACKUPS.put(`${local}database.sql`, new Uint8Array(sql), {
+    httpMetadata: { contentType: "application/sql; charset=utf-8" },
+  });
+  await env.BACKUPS.put(`${local}r2-objects.json`, JSON.stringify(keys), {
+    httpMetadata: { contentType: "application/json; charset=utf-8" },
+  });
+  await env.BACKUPS.put(
+    `${local}manifest.json`,
+    JSON.stringify({
+      format: 1,
+      created_at: manifest.created_at,
+      retention_days: RETENTION_DAYS,
+      database_file: `${local}database.sql`,
+      r2_objects_file: `${local}r2-objects.json`,
+      r2_object_count: keys.length,
+      chapter_count: manifest.chapter_count,
+      attachment_count: manifest.attachment_count,
+      fetched_from_offsite: true,
+    }),
+    { httpMetadata: { contentType: "application/json; charset=utf-8" } },
+  );
+  return { fetched: part.length, total: manifest.objects.length, next: null };
 }

@@ -2,6 +2,10 @@
 // attachments and letters, with their stored versions and content types.
 //
 //   node scripts/restore-backup.mjs --url https://lantern.example.com --backup <backup-id>
+//   node scripts/restore-backup.mjs --url https://lantern.example.com --offsite [<night>]
+//
+// With --offsite, the Worker first copies that night from the off-site bucket into
+// lantern-backups, checking every file, and the restore then goes on as for any backup.
 //
 // Restore the database first (see Backups → Restore in the README). The Worker does the copying,
 // so this runs on any machine with Node. Against a deployed Lantern it signs in to Cloudflare
@@ -13,22 +17,26 @@ import { pathToFileURL } from "node:url";
 
 const BATCH = 100;
 
-const USAGE = `Usage: node scripts/restore-backup.mjs --url <lantern url> [--backup <backup-id>] [--yes]
+const USAGE = `Usage: node scripts/restore-backup.mjs --url <lantern url> [--backup <backup-id> | --offsite [<night>]] [--yes]
 
-  --url     Lantern's address, e.g. https://lantern.example.com or http://127.0.0.1:8787
-  --backup  The backup's folder name in lantern-backups, e.g. 2026-12-04T03-17-00-000Z.
-            Leave it out to use the last complete backup Lantern recorded.
-  --yes     Don't ask to type the backup id before overwriting files.`;
+  --url      Lantern's address, e.g. https://lantern.example.com or http://127.0.0.1:8787
+  --backup   The backup's folder name in lantern-backups, e.g. 2026-12-04T03-17-00-000Z.
+             Leave it out to use the last complete backup Lantern recorded.
+  --offsite  Restore a night from the off-site copy instead, e.g. 2026-12-04T03-17-00-000Z.
+             Leave out the night to list them and choose one.
+  --yes      Don't ask to type the backup id before overwriting files.`;
 
 export function parseArgs(args) {
-  const options = { url: "", backup: "", yes: false };
+  const options = { url: "", backup: "", offsite: null, yes: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--yes") options.yes = true;
     else if (arg === "--url" || arg === "--backup") options[arg.slice(2)] = args[++i] ?? "";
+    else if (arg === "--offsite") options.offsite = args[i + 1] && !args[i + 1].startsWith("--") ? args[++i] : "";
     else throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
   }
   if (!options.url) throw new Error(`--url is required.\n\n${USAGE}`);
+  if (options.backup && typeof options.offsite === "string") throw new Error(`Use --backup or --offsite, not both.\n\n${USAGE}`);
   options.url = options.url.replace(/\/+$/, "");
   return options;
 }
@@ -54,8 +62,49 @@ async function call(fetchFn, url, headers, method, path, body) {
     );
   }
   const data = await res.json();
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data?.error ?? `HTTP ${res.status}`), { code: data?.code });
   return data;
+}
+
+/** Choose an off-site night, listing them when none was named. */
+async function chooseNight(fetchFn, url, headers, night, ask, log) {
+  if (night) return night;
+  const { nights } = await call(fetchFn, url, headers, "GET", "/api/backups/offsite");
+  if (!nights.length) throw new Error("The off-site copy has no complete night yet.");
+  log("Complete nights in the off-site copy, newest first:");
+  nights.forEach((n, i) => log(`  ${i + 1}. ${n.id}  ${n.object_count} files, ${n.chapter_count} chapters, ${n.attachment_count} attachments`));
+  const typed = (await ask("Type the number or id of the night to restore: ")).trim();
+  const chosen = nights[Number(typed) - 1]?.id ?? nights.find((n) => n.id === typed)?.id;
+  if (!chosen) throw new Error("That isn't one of the nights listed, so nothing was restored.");
+  return chosen;
+}
+
+/** Copy an off-site night into lantern-backups, in batches, unless it's already there. */
+async function fetchNight(fetchFn, url, headers, night, log) {
+  log(`Copying off-site night ${night} into lantern-backups, checking each file.`);
+  let offset = 0;
+  let copied = 0;
+  for (;;) {
+    let result;
+    try {
+      result = await call(fetchFn, url, headers, "POST", `/api/backups/offsite/${encodeURIComponent(night)}/fetch`, {
+        confirm: night,
+        offset,
+        limit: BATCH,
+      });
+    } catch (e) {
+      if (e.code !== "already_fetched") throw e;
+      log("  lantern-backups already has it complete; using that copy.");
+      return;
+    }
+    copied += result.fetched;
+    log(`  ${copied} of ${result.total} copied`);
+    if (result.next === null) break;
+    offset = result.next;
+  }
+  log("Now restore the database from it, if you haven't yet, before restoring the files:");
+  log(`  npx wrangler r2 object get lantern-backups/backups/${night}/database.sql --remote --file database.sql`);
+  log("  npx wrangler d1 execute lantern-db --remote --file database.sql");
 }
 
 /** Restore one backup's files. Returns the number restored. */
@@ -67,6 +116,10 @@ export async function restore(options, {
 } = {}) {
   const headers = accessHeaders(env);
   let id = options.backup;
+  if (typeof options.offsite === "string") {
+    id = await chooseNight(fetchFn, options.url, headers, options.offsite, ask, log);
+    await fetchNight(fetchFn, options.url, headers, id, log);
+  }
   if (!id) {
     const status = await call(fetchFn, options.url, headers, "GET", "/api/backups/status");
     id = status.last_complete?.id;

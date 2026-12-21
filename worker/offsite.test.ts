@@ -1,12 +1,12 @@
-import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 import type { Env } from "./env";
-import { runScheduledBackup } from "./backups";
+import { readBackup, restoreObjects, runScheduledBackup } from "./backups";
 import { OFFSITE_CRON, offsiteConfig, offsiteName, runScheduledOffsitePush } from "./offsite";
 import { backupStatus } from "./handlers/backups";
 import type { BackupStatus } from "../shared/types";
 import { memoryR2, sqliteD1 } from "./testing/d1";
+import { allowMd5Digest, fakeS3, md5Base64, md5Hex } from "./testing/s3";
 
 const SECRET = "s3cr3t-value-never-logged";
 const KEY_ID = "key-id-123";
@@ -17,67 +17,6 @@ const CONFIGURED = {
   OFFSITE_ACCESS_KEY_ID: KEY_ID,
   OFFSITE_SECRET_ACCESS_KEY: SECRET,
 };
-
-const md5Hex = (text: string) => createHash("md5").update(text).digest("hex");
-const md5Base64 = (text: string) => createHash("md5").update(text).digest("base64");
-
-interface S3Request {
-  method: string;
-  key: string;
-  query: URLSearchParams;
-  headers: Headers;
-  body: string;
-}
-
-/** An S3 bucket in memory, standing in for the provider behind `fetch`. */
-function fakeS3({ pageSize = 1000 } = {}) {
-  const objects = new Map<string, { body: string; contentType: string | null }>();
-  const requests: S3Request[] = [];
-  const s3 = {
-    objects,
-    requests,
-    /** Answer every request with this instead, to test a provider that refuses or fails. */
-    answer: null as null | (() => Response | Promise<Response>),
-    fetch: vi.fn(async (input: Request) => {
-      const url = new URL(input.url);
-      const [, bucket, ...rest] = url.pathname.split("/");
-      expect(url.origin).toBe("https://s3.example.test");
-      expect(bucket).toBe("lantern-offsite");
-      const request: S3Request = {
-        method: input.method,
-        key: rest.map(decodeURIComponent).join("/"),
-        query: url.searchParams,
-        headers: input.headers,
-        body: input.body ? await input.text() : "",
-      };
-      requests.push(request);
-      if (s3.answer) return s3.answer();
-      if (request.method === "GET" && request.query.get("list-type") === "2") {
-        const prefix = request.query.get("prefix") ?? "";
-        const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).sort();
-        const start = Number(request.query.get("continuation-token") ?? 0);
-        const page = keys.slice(start, start + pageSize);
-        const truncated = start + pageSize < keys.length;
-        return new Response(
-          `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>${truncated}</IsTruncated>` +
-            page.map((key) => `<Contents><Key>${key.replace(/&/g, "&amp;")}</Key></Contents>`).join("") +
-            (truncated ? `<NextContinuationToken>${start + pageSize}</NextContinuationToken>` : "") +
-            "</ListBucketResult>",
-        );
-      }
-      if (request.method === "PUT") {
-        if (request.headers.get("content-md5") !== md5Base64(request.body)) {
-          return new Response("<Error><Code>BadDigest</Code></Error>", { status: 400 });
-        }
-        objects.set(request.key, { body: request.body, contentType: request.headers.get("content-type") });
-        return new Response("", { status: 200 });
-      }
-      return new Response("<Error><Code>NotImplemented</Code></Error>", { status: 501 });
-    }),
-    puts: () => requests.filter((r) => r.method === "PUT").map((r) => r.key),
-  };
-  return s3;
-}
 
 function setup(vars: Record<string, string> = CONFIGURED) {
   const db = sqliteD1();
@@ -98,19 +37,10 @@ const offsiteRuns = (db: ReturnType<typeof sqliteD1>) =>
   db.raw.prepare("SELECT backup_id, state, uploaded, remaining, reason FROM offsite_runs ORDER BY started_at").all();
 
 let s3: ReturnType<typeof fakeS3>;
-const realDigest = crypto.subtle.digest.bind(crypto.subtle);
-
 beforeEach(() => {
   s3 = fakeS3();
   vi.stubGlobal("fetch", s3.fetch);
-  // Workers' Web Crypto has MD5; Node's doesn't, so give the test the same digest.
-  vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm, data) => {
-    if (algorithm === "MD5") {
-      const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array((data as ArrayBufferView).buffer);
-      return new Uint8Array(createHash("md5").update(bytes).digest()).buffer;
-    }
-    return realDigest(algorithm, data);
-  });
+  allowMd5Digest();
 });
 
 afterEach(() => {
@@ -426,6 +356,131 @@ describe("off-site status for the shelf", () => {
       },
       first_run_at: "2026-12-20T03:47:00.000Z",
     });
+  });
+});
+
+describe("fetching an off-site night back into lantern-backups", () => {
+  const NIGHT = "2026-12-20T03-17-00-000Z";
+  const FILES: [string, string, { httpMetadata?: Record<string, string>; customMetadata?: Record<string, string> }][] = [
+    ["projects/p1/chapters/c1.md", "Chapter one.", { httpMetadata: { contentType: "text/markdown; charset=utf-8" }, customMetadata: { version: "3" } }],
+    ["projects/p1/chapters/c1/history/h1.md", "Chapter.", {}],
+    ["projects/p1/attachments/a1", "PNG bytes", { httpMetadata: { contentType: "image/png" }, customMetadata: { name: "harbour map.png" } }],
+  ];
+
+  /** A night pushed off-site from one account, and a second, empty account to bring it back into. */
+  async function pushedNight() {
+    const first = setup();
+    for (const [key, text, options] of FILES) await first.BUCKET.put(key, text, options);
+    await runScheduledBackup(first.env, new Date("2026-12-20T03:17:00Z"));
+    await runScheduledOffsitePush(first.env, new Date("2026-12-20T03:47:00Z"));
+    const sql = first.BACKUPS.objects.get(`backups/${NIGHT}/database.sql`) as string;
+    const fresh = setup({ ...CONFIGURED, OFFSITE_NAME: "Backblaze B2" });
+    const call = (path: string, method = "GET", data?: unknown) => worker.fetch(new Request(`https://lantern.test${path}`, {
+      method,
+      ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+    }), { ...fresh.env, DEV_BYPASS: "true" } as Env, {} as ExecutionContext);
+    return { ...fresh, sql, call };
+  }
+
+  async function fetchAll(call: Awaited<ReturnType<typeof pushedNight>>["call"], limit: number) {
+    let offset: number | null = 0;
+    const batches = [];
+    while (offset !== null) {
+      const res = await call(`/api/backups/offsite/${NIGHT}/fetch`, "POST", { confirm: NIGHT, offset, limit });
+      expect(res.status).toBe(200);
+      const batch = await res.json() as { fetched: number; total: number; next: number | null };
+      batches.push(batch);
+      offset = batch.next;
+    }
+    return batches;
+  }
+
+  it("lists complete nights, newest first, and leaves out one still being pushed", async () => {
+    const { call } = await pushedNight();
+    s3.objects.set("nights/2026-12-21T03-17-00-000Z/database.sql", { body: "partial", contentType: null });
+    const res = await call("/api/backups/offsite");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      nights: [{ id: NIGHT, created_at: "2026-12-20T03:17:00.000Z", chapter_count: 0, attachment_count: 0, object_count: 3 }],
+    });
+  });
+
+  it("copies a night back in batches, then restores it with chapter versions and attachment names intact", async () => {
+    const { env, BUCKET, BACKUPS, sql, call } = await pushedNight();
+    const batches = await fetchAll(call, 2);
+    expect(batches).toEqual([{ fetched: 2, total: 3, next: 2 }, { fetched: 1, total: 3, next: null }]);
+    expect(BACKUPS.objects.get(`backups/${NIGHT}/database.sql`)).toEqual(new TextEncoder().encode(sql));
+
+    const backup = await readBackup(env.BACKUPS, NIGHT);
+    expect(backup).toMatchObject({ id: NIGHT, created_at: "2026-12-20T03:17:00.000Z" });
+    expect(backup!.keys.sort()).toEqual(FILES.map(([key]) => key).sort());
+    await restoreObjects(env, backup!, 0, 100);
+    for (const [key, text, options] of FILES) {
+      const restored = await BUCKET.get(key);
+      expect(BUCKET.objects.get(key)).toBe(text);
+      expect(restored?.customMetadata ?? {}).toEqual(options.customMetadata ?? {});
+      expect(restored?.httpMetadata?.contentType).toBe(options.httpMetadata?.contentType);
+    }
+  });
+
+  it("can run again from the start after stopping partway", async () => {
+    const { env, call } = await pushedNight();
+    expect((await call(`/api/backups/offsite/${NIGHT}/fetch`, "POST", { confirm: NIGHT, offset: 0, limit: 1 })).status).toBe(200);
+    expect(await readBackup(env.BACKUPS, NIGHT)).toBeNull();
+    await fetchAll(call, 200);
+    expect(await readBackup(env.BACKUPS, NIGHT)).not.toBeNull();
+  });
+
+  it("refuses a damaged or missing file, and copies no manifest", async () => {
+    const { env, call } = await pushedNight();
+    const chapter = `objects/projects/p1/chapters/c1.md/${md5Hex("Chapter one.")}`;
+    s3.objects.set(chapter, { body: "Chapter one, garbled.", contentType: null });
+    const damaged = await call(`/api/backups/offsite/${NIGHT}/fetch`, "POST", { confirm: NIGHT });
+    expect(damaged.status).toBe(422);
+    expect((await damaged.json() as { error: string }).error).toContain("doesn't match its MD5");
+
+    s3.objects.delete(chapter);
+    const missing = await call(`/api/backups/offsite/${NIGHT}/fetch`, "POST", { confirm: NIGHT });
+    expect(missing.status).toBe(422);
+    expect((await missing.json() as { error: string }).error).toContain("is missing projects/p1/chapters/c1.md");
+    expect(await readBackup(env.BACKUPS, NIGHT)).toBeNull();
+  });
+
+  it("refuses a missing night, a backup already in lantern-backups, and a request without confirm", async () => {
+    const { call } = await pushedNight();
+    const other = "2026-01-01T03-17-00-000Z";
+    expect((await call(`/api/backups/offsite/${other}/fetch`, "POST", { confirm: other })).status).toBe(404);
+    expect((await call("/api/backups/offsite/not-a-night/fetch", "POST", { confirm: "not-a-night" })).status).toBe(404);
+    expect((await call(`/api/backups/offsite/${NIGHT}/fetch`, "POST", { offset: 0 })).status).toBe(400);
+
+    await fetchAll(call, 200);
+    const again = await call(`/api/backups/offsite/${NIGHT}/fetch`, "POST", { confirm: NIGHT });
+    expect(again.status).toBe(409);
+    expect((await again.json() as { error: string }).error).toContain("already has a complete backup");
+  });
+
+  it("refuses a manifest that names a key outside Lantern's own", async () => {
+    const { call } = await pushedNight();
+    const key = `nights/${NIGHT}/manifest.json`;
+    const manifest = JSON.parse(s3.objects.get(key)!.body);
+    manifest.objects[0].key = "projects/p1/../../escape";
+    s3.objects.set(key, { body: JSON.stringify(manifest), contentType: null });
+    const res = await call(`/api/backups/offsite/${NIGHT}/fetch`, "POST", { confirm: NIGHT });
+    expect(res.status).toBe(422);
+    expect(((await (await call("/api/backups/offsite")).json()) as { nights: unknown[] }).nights).toEqual([]);
+  });
+
+  it("says when no off-site copy is set up, or the provider refuses the key", async () => {
+    const { env } = setup({});
+    const res = await worker.fetch(new Request("https://lantern.test/api/backups/offsite"), { ...env, DEV_BYPASS: "true" } as Env, {} as ExecutionContext);
+    expect(res.status).toBe(409);
+    expect((await res.json() as { error: string }).error).toContain("No off-site copy is set up");
+
+    const { call } = await pushedNight();
+    s3.answer = () => new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+    const refused = await call("/api/backups/offsite");
+    expect(refused.status).toBe(502);
+    expect((await refused.json() as { error: string }).error).toBe("Lantern couldn't sign in to Backblaze B2. Check the off-site key.");
   });
 });
 

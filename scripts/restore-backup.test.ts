@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "../worker/index";
 import { runScheduledBackup } from "../worker/backups";
+import { runScheduledOffsitePush } from "../worker/offsite";
+import { memoryR2 } from "../worker/testing/d1";
+import { allowMd5Digest, fakeS3 } from "../worker/testing/s3";
 import { sqliteD1 } from "../worker/testing/d1";
 import { parseArgs, restore } from "./restore-backup.mjs";
 
@@ -160,8 +163,91 @@ describe("restoring a backup's files", () => {
   });
 
   it("reads its options", () => {
-    expect(parseArgs(["--url", "https://lantern.test/", "--backup", ID, "--yes"])).toEqual({ url: "https://lantern.test", backup: ID, yes: true });
+    expect(parseArgs(["--url", "https://lantern.test/", "--backup", ID, "--yes"])).toEqual({ url: "https://lantern.test", backup: ID, offsite: null, yes: true });
+    expect(parseArgs(["--url", "x", "--offsite", ID])).toMatchObject({ backup: "", offsite: ID });
+    expect(parseArgs(["--url", "x", "--offsite", "--yes"])).toMatchObject({ offsite: "", yes: true });
+    expect(() => parseArgs(["--url", "x", "--backup", ID, "--offsite"])).toThrow("Use --backup or --offsite, not both");
     expect(() => parseArgs([])).toThrow("--url is required");
     expect(() => parseArgs(["--url", "x", "--force"])).toThrow("Unknown option --force");
+  });
+});
+
+describe("restoring from the off-site copy", () => {
+  const OFFSITE = {
+    OFFSITE_ENDPOINT: "https://s3.example.test",
+    OFFSITE_BUCKET: "lantern-offsite",
+    OFFSITE_REGION: "auto",
+    OFFSITE_ACCESS_KEY_ID: "key-id",
+    OFFSITE_SECRET_ACCESS_KEY: "secret",
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** The Cloudflare account is lost after a night reaches the off-site copy; Lantern is deployed anew. */
+  async function newAccount() {
+    const s3 = fakeS3();
+    vi.stubGlobal("fetch", s3.fetch);
+    allowMd5Digest();
+    const old = { DB: sqliteD1(), BUCKET: metadataBucket(), BACKUPS: memoryR2(), ...OFFSITE } as unknown as Env;
+    for (const [key, text, options] of LIVE_FILES) await (old.BUCKET as unknown as ReturnType<typeof metadataBucket>).put(key, text, options);
+    await runScheduledBackup(old, new Date("2026-12-04T03:17:00.000Z"));
+    await runScheduledOffsitePush(old, new Date("2026-12-04T03:47:00.000Z"));
+    expect(s3.puts().at(-1)).toBe(`nights/${ID}/manifest.json`);
+
+    const live = metadataBucket();
+    const env = {
+      DB: sqliteD1(),
+      BUCKET: live,
+      BACKUPS: memoryR2(),
+      ASSETS: { fetch: async () => new Response() },
+      DEV_BYPASS: "true",
+      ...OFFSITE,
+    } as unknown as Env;
+    const fetch = (url: string, init?: RequestInit) => worker.fetch(new Request(url, init), env, {} as ExecutionContext);
+    return { live, fetch };
+  }
+
+  it("copies the night into lantern-backups, gives the database step, then restores every file", async () => {
+    const { live, fetch } = await newAccount();
+    const log = vi.fn();
+    const ask = vi.fn().mockResolvedValue(ID);
+
+    const restored = await restore({ url: "https://lantern.test", backup: "", offsite: ID, yes: false }, { env: {}, log, fetch, ask });
+
+    expect(restored).toBe(LIVE_FILES.length);
+    const lines = log.mock.calls.map(([line]) => line as string);
+    expect(lines).toContain(`  ${LIVE_FILES.length} of ${LIVE_FILES.length} copied`);
+    expect(lines).toContain(`  npx wrangler r2 object get lantern-backups/backups/${ID}/database.sql --remote --file database.sql`);
+    // The database step comes before the prompt that restores the files.
+    expect(ask).toHaveBeenCalledWith("Type the backup id to restore its files: ");
+    for (const [key, text, options] of LIVE_FILES) {
+      const stored = live.objects.get(key)!;
+      expect(stored.text).toBe(text);
+      expect(stored.customMetadata ?? {}).toEqual(options.customMetadata ?? {});
+      expect(stored.httpMetadata?.contentType).toBe((options.httpMetadata as R2HTTPMetadata | undefined)?.contentType);
+    }
+
+    // Run again, it uses the copy already in lantern-backups.
+    log.mockClear();
+    await restore({ url: "https://lantern.test", backup: "", offsite: ID, yes: true }, { env: {}, log, fetch });
+    expect(log).toHaveBeenCalledWith("  lantern-backups already has it complete; using that copy.");
+  });
+
+  it("lists the nights to choose from when none is named", async () => {
+    const { live, fetch } = await newAccount();
+    const log = vi.fn();
+    const ask = vi.fn().mockResolvedValueOnce("1").mockResolvedValueOnce(ID);
+
+    await restore({ url: "https://lantern.test", backup: "", offsite: "", yes: false }, { env: {}, log, fetch, ask });
+
+    expect(log).toHaveBeenCalledWith(`  1. ${ID}  ${LIVE_FILES.length} files, 0 chapters, 0 attachments`);
+    expect(ask).toHaveBeenNthCalledWith(1, "Type the number or id of the night to restore: ");
+    expect(live.objects.get(CHAPTER)?.text).toBe("It was a dark night.");
+
+    await expect(restore({ url: "https://lantern.test", backup: "", offsite: "", yes: true }, { env: {}, log, fetch, ask: async () => "7" }))
+      .rejects.toThrow("That isn't one of the nights listed");
   });
 });
