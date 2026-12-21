@@ -35,6 +35,42 @@ function storyText(value: unknown, name: string): string {
   return value.trim().slice(0, 80);
 }
 
+/** A card's own fields as the app sends them. Any left out keep the card's current value. */
+export type CardFieldsInput = {
+  title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; characters?: unknown; status?: unknown;
+  story_time?: unknown; story_duration?: unknown;
+};
+
+/** Check a card's own fields and return its values with them applied. */
+function cardFields(
+  b: CardFieldsInput,
+  scene: Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "story_time" | "story_duration">,
+) {
+  const storyTime = b.story_time === undefined ? scene.story_time : storyText(b.story_time, "story_time");
+  const storyDuration = b.story_duration === undefined ? scene.story_duration : storyText(b.story_duration, "story_duration");
+  for (const field of ["title", "summary", "pov", "location"] as const) {
+    if (b[field] !== undefined && typeof b[field] !== "string") {
+      throw new HttpError(400, `${field} must be a string`);
+    }
+  }
+  if (b.characters !== undefined && (typeof b.characters !== "string" || b.characters.length > 1000)) {
+    throw new HttpError(400, "Enter character names separated by commas, up to 1,000 characters.");
+  }
+  if (b.status !== undefined && b.status !== "planned" && b.status !== "drafted" && b.status !== "revising" && b.status !== "done") {
+    throw new HttpError(400, "status must be planned, drafted, revising or done");
+  }
+  return {
+    title: b.title === undefined ? scene.title : cleanTitle(b.title, scene.title),
+    summary: typeof b.summary === "string" ? b.summary.slice(0, 2000) : scene.summary,
+    pov: typeof b.pov === "string" ? b.pov.slice(0, 120) : scene.pov,
+    location: typeof b.location === "string" ? b.location.slice(0, 120) : scene.location,
+    characters: typeof b.characters === "string" ? b.characters.trim() : scene.characters,
+    status: b.status === undefined ? scene.status : b.status as SceneMeta["status"],
+    // The parsed values are always written with the text they come from.
+    story: storyFields(storyTime, storyDuration),
+  };
+}
+
 type SceneRow = Omit<SceneMeta, "in_text" | "unconfirmed" | "excerpt" | "passage_index" | "merged_into"> &
   Omit<SceneSyncRow, "chapter_id"> & { chapter_id: string | null };
 
@@ -180,19 +216,24 @@ export const listScenes: Handler = async (_req, env, p) => {
   return json(listing);
 };
 
-async function insertScene(env: Env, projectId: string, chapterId: string | null): Promise<SceneMeta> {
+async function insertScene(
+  env: Env, projectId: string, chapterId: string | null, input: CardFieldsInput = {},
+  receipt?: (scene: SceneMeta) => D1PreparedStatement,
+): Promise<SceneMeta> {
+  const defaults = { title: "New scene", summary: "", pov: "", location: "", characters: "", status: "planned" as const, story_time: "", story_duration: "" };
+  const card = cardFields(input, defaults);
   if (chapterId) await assertChapterUnlocked(env, chapterId);
   const ts = now();
   const scene: SceneMeta = {
     id: newId(),
     project_id: projectId,
     chapter_id: chapterId,
-    title: "New scene",
-    summary: "",
-    pov: "",
-    location: "",
-    characters: "",
-    status: "planned",
+    title: card.title,
+    summary: card.summary,
+    pov: card.pov,
+    location: card.location,
+    characters: card.characters,
+    status: card.status,
     position: await nextPosition(env, projectId, chapterId),
     in_text: false,
     word_count: 0,
@@ -201,27 +242,45 @@ async function insertScene(env: Env, projectId: string, chapterId: string | null
     unconfirmed: false,
     unlinked_at: null,
     merged_into: null,
-    ...storyFields("", ""),
+    ...card.story,
     created_at: ts,
     updated_at: ts,
   };
   const result = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO scenes (id, project_id, chapter_id, title, summary, pov, location, status, position, created_at, updated_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      `INSERT INTO scenes (id, project_id, chapter_id, title, summary, pov, location, characters, status, position,
+         story_time, story_duration, story_kind, story_at, story_precision, story_minutes, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
        WHERE ? IS NULL OR EXISTS (SELECT 1 FROM chapters WHERE id = ? AND deleted_at IS NULL
          AND (moving_until IS NULL OR moving_until <= ?))`,
     ).bind(
       scene.id, scene.project_id, scene.chapter_id, scene.title, scene.summary, scene.pov,
-      scene.location, scene.status, scene.position, scene.created_at, scene.updated_at, chapterId, chapterId, ts,
+      scene.location, scene.characters, scene.status, scene.position,
+      scene.story_time, scene.story_duration, scene.story_kind, scene.story_at, scene.story_precision, scene.story_minutes,
+      scene.created_at, scene.updated_at, chapterId, chapterId, ts,
     ),
     env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(ts, scene.project_id),
+    // A connector receipt lands only with the scene.
+    ...(receipt ? [receipt(scene)] : []),
   ]);
   if (!result[0].meta.changes && chapterId) {
     await assertChapterUnlocked(env, chapterId);
     throw new HttpError(409, sceneListError);
   }
   return scene;
+}
+
+/**
+ * A new scene card with its own fields, unassigned unless chapterId names one of the novel's
+ * chapters. For the connector, which adds a filled card in one write, with its receipt if any.
+ */
+export async function createSceneCard(
+  env: Env, projectId: string, chapterId: string | null, input: CardFieldsInput,
+  receipt?: (scene: SceneMeta) => D1PreparedStatement,
+): Promise<SceneMeta> {
+  await requireProject(env, projectId);
+  const chapter = chapterId === null ? null : await chapterIn(env, projectId, chapterId);
+  return insertScene(env, projectId, chapter, input, receipt);
 }
 
 /** POST /api/projects/:id/scenes — a new scene, unassigned unless the body names a chapterId. */
@@ -245,19 +304,7 @@ export const updateScene: Handler = async (req, env, p) => {
     title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; characters?: unknown; status?: unknown; chapter_id?: unknown;
     link?: unknown; unlink?: unknown; confirm?: unknown; story_time?: unknown; story_duration?: unknown;
   }>(req);
-  const storyTime = b.story_time === undefined ? scene.story_time : storyText(b.story_time, "story_time");
-  const storyDuration = b.story_duration === undefined ? scene.story_duration : storyText(b.story_duration, "story_duration");
-  for (const field of ["title", "summary", "pov", "location"] as const) {
-    if (b[field] !== undefined && typeof b[field] !== "string") {
-      throw new HttpError(400, `${field} must be a string`);
-    }
-    if (b.characters !== undefined && (typeof b.characters !== "string" || b.characters.length > 1000)) {
-      throw new HttpError(400, "Enter character names separated by commas, up to 1,000 characters.");
-    }
-  }
-  if (b.status !== undefined && b.status !== "planned" && b.status !== "drafted" && b.status !== "revising" && b.status !== "done") {
-    throw new HttpError(400, "status must be planned, drafted, revising or done");
-  }
+  const card = cardFields(b, scene);
   const chapterId = b.chapter_id === undefined ? scene.chapter_id : await chapterIn(env, scene.project_id, b.chapter_id);
   await Promise.all([...new Set([scene.chapter_id, chapterId].filter((id): id is string => id !== null))]
     .map((id) => assertChapterUnlocked(env, id)));
@@ -316,11 +363,11 @@ export const updateScene: Handler = async (req, env, p) => {
   if (b.unlink && !scene.in_text) throw new HttpError(400, "This card is not in the text");
   const updated: SceneMeta = {
     ...sceneMeta(scene, linkedPassage),
-    title: b.title === undefined ? scene.title : cleanTitle(b.title, scene.title),
-    summary: typeof b.summary === "string" ? b.summary.slice(0, 2000) : scene.summary,
-    pov: typeof b.pov === "string" ? b.pov.slice(0, 120) : scene.pov,
-    location: typeof b.location === "string" ? b.location.slice(0, 120) : scene.location,
-    characters: typeof b.characters === "string" ? b.characters.trim() : scene.characters,
+    title: card.title,
+    summary: card.summary,
+    pov: card.pov,
+    location: card.location,
+    characters: card.characters,
     chapter_id: chapterId,
     // A scene placed in another chapter (or unassigned) goes to the end of its new group.
     position: moved ? await nextPosition(env, scene.project_id, chapterId) : scene.position,
@@ -329,9 +376,8 @@ export const updateScene: Handler = async (req, env, p) => {
     word_count: linkedPassage ? linkedPassage.words : b.unlink ? 0 : scene.word_count,
     unlinked_at: linkedPassage || b.unlink ? null : scene.unlinked_at,
     unconfirmed: linkedPassage || b.confirm || b.unlink ? false : !!scene.unconfirmed,
-    status: linkedPassage && scene.status === "planned" ? "drafted" : b.status === undefined ? scene.status : b.status,
-    // The parsed values are always written with the text they come from.
-    ...storyFields(storyTime, storyDuration),
+    status: linkedPassage && scene.status === "planned" ? "drafted" : card.status,
+    ...card.story,
   };
   const fields: string[] = [];
   const values: (string | number | null)[] = [];

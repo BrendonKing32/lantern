@@ -94,7 +94,7 @@ export async function assertNameFree(env: Env, ownerId: string, names: string[],
   }
 }
 
-type EntryInput = { kind?: unknown; name?: unknown; aliases?: unknown; body?: unknown };
+export type EntryInput = { kind?: unknown; name?: unknown; aliases?: unknown; body?: unknown };
 type EntryFields = Pick<BibleEntry, "kind" | "name" | "aliases" | "body">;
 
 /** The fields of a new entry, cleaned the same way for every guide. */
@@ -156,21 +156,30 @@ export const listBible: Handler = async (_req, env, p) => {
   return json(results.map(toEntry));
 };
 
-export const createEntry: Handler = async (req, env, p) => {
-  await requireProject(env, p.id);
-  const { kind, name, aliases, body: text } = newEntryFields(await body<EntryInput>(req));
-  await assertNameFree(env, p.id, [name, ...aliases], null);
+/**
+ * A new entry in a novel's Story Guide. With a receipt (a connector operation_id,
+ * worker/mcp/operations.ts), the receipt is written in the same batch as the entry.
+ */
+export async function insertEntry(
+  env: Env, projectId: string, input: EntryInput, receipt?: (entry: BibleEntry) => D1PreparedStatement,
+): Promise<BibleEntry> {
+  await requireProject(env, projectId);
+  const { kind, name, aliases, body: text } = newEntryFields(input);
+  await assertNameFree(env, projectId, [name, ...aliases], null);
   const id = newId();
   const ts = now();
-  await env.DB.prepare(
+  const entry: BibleEntry = { id, project_id: projectId, kind, name, aliases, body: text, created_at: ts, updated_at: ts };
+  const insert = env.DB.prepare(
     `INSERT INTO bible_entries (id, project_id, kind, name, aliases, body, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, p.id, kind, name, JSON.stringify(aliases), text, ts, ts)
-    .run();
-  const entry: BibleEntry = { id, project_id: p.id, kind, name, aliases, body: text, created_at: ts, updated_at: ts };
-  return json(entry, 201);
-};
+    .bind(id, projectId, kind, name, JSON.stringify(aliases), text, ts, ts);
+  if (receipt) await env.DB.batch([insert, receipt(entry)]);
+  else await insert.run();
+  return entry;
+}
+
+export const createEntry: Handler = async (req, env, p) => json(await insertEntry(env, p.id, await body<EntryInput>(req)), 201);
 
 export const updateEntry: Handler = async (req, env, p) => {
   const entry = await requireEntry(env, p.id);
