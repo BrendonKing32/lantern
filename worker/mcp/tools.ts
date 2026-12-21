@@ -148,18 +148,24 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
 
   registerConnectorTool(server, "list_tasks", {
     title: "List project tasks",
-    description: "List open and completed tasks with notes, due dates, priorities and links. Continue from next_offset.",
+    description:
+      "List tasks with notes, due dates, priorities and links. Completed tasks are included unless include_completed is false. " +
+      "Continue from next_offset, passing the same include_completed.",
     inputSchema: {
       novel_id: z.string().describe("From list_novels"),
+      include_completed: z.boolean().optional().describe("Include completed tasks, default true"),
       limit: z.number().int().min(1).max(100).optional().describe("Tasks per page, default 50"),
       offset: z.number().int().min(0).max(1000000).optional().describe("Tasks to skip, default 0"),
     },
     outputSchema: DATA_OUTPUT_SCHEMA,
     annotations: READ_ONLY,
-  }, async ({ novel_id, limit = 50, offset = 0 }) => {
+  }, async ({ novel_id, include_completed = true, limit = 50, offset = 0 }) => {
     await requireProject(env, novel_id);
+    // The offset counts only the tasks this filter returns, so pages stay contiguous.
     const { results } = await env.DB.prepare(
-      "SELECT id, project_id, title, notes, due_date, priority, chapter_id, scene_id, completed_at, created_at, updated_at FROM project_tasks WHERE project_id = ? ORDER BY created_at, id LIMIT ? OFFSET ?",
+      `SELECT id, project_id, title, notes, due_date, priority, chapter_id, scene_id, completed_at, created_at, updated_at
+       FROM project_tasks WHERE project_id = ?${include_completed ? "" : " AND completed_at IS NULL"}
+       ORDER BY created_at, id LIMIT ? OFFSET ?`,
     ).bind(novel_id, limit + 1, offset).all();
     return data({ tasks: results.slice(0, limit), next_offset: results.length > limit ? offset + limit : null });
   });
