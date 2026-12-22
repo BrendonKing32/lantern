@@ -148,6 +148,62 @@ test.describe("chapters", () => {
   });
 });
 
+test("typing in one chapter doesn't render the other chapters' rows again", async ({ page, request }) => {
+  // React reports each commit to this hook, where its developer tools listen. A row that rendered
+  // has a new fiber with the PerformedWork flag (1); one its memo() skipped doesn't.
+  await page.addInitScript(() => {
+    interface Fiber { type: any; flags: number; child: Fiber | null; sibling: Fiber | null; memoizedProps: any }
+    const renders: Record<string, number> = {};
+    const seen = new Map<string, Fiber>();
+    const visit = (first: Fiber | null) => {
+      for (let fiber = first; fiber; fiber = fiber.sibling) {
+        if (fiber.type?.name === "ChapterRow") {
+          const { title } = fiber.memoizedProps.chapter;
+          if (seen.get(title) !== fiber && fiber.flags & 1) renders[title] = (renders[title] ?? 0) + 1;
+          seen.set(title, fiber);
+        } else visit(fiber.child);
+      }
+    };
+    Object.assign(window, {
+      rowRenders: renders,
+      __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+        renderers: new Map(), supportsFiber: true, inject: () => 1,
+        onScheduleFiberRoot() {}, onCommitFiberUnmount() {},
+        onCommitFiberRoot: (_id: number, root: { current: Fiber }) => visit(root.current),
+      },
+    });
+  });
+  const rowRenders = () => page.evaluate(() => ({ ...(window as any).rowRenders }) as Record<string, number>);
+
+  const chapter = await newChapter(request, "It was a dark night.");
+  await addChapter(request, chapter.projectId, "The pier", "Three words here.");
+  await addChapter(request, chapter.projectId, "The return");
+  await openChapter(page, chapter);
+  const row = (title: string) => page.locator(".chapter").filter({ hasText: title });
+  await expect(row("Chapter 1")).toContainText("5 words");
+  await page.waitForLoadState("networkidle");
+  const before = await rowRenders();
+  expect(before["The pier"]).toBeGreaterThan(0);
+
+  // Through the typing, and the save after it.
+  await typeAtEnd(page, " The rain came down.");
+  await expect(row("Chapter 1")).toContainText("9 words");
+  await expect.poll(async () => (await serverChapter(request, chapter.chapterId)).content).toBe("It was a dark night. The rain came down.");
+  await expect(saveState(page)).toHaveText("Saved");
+  const after = await rowRenders();
+  expect(after["Chapter 1"]).toBeGreaterThan(before["Chapter 1"]);
+  expect({ ...after, "Chapter 1": 0 }).toEqual({ ...before, "Chapter 1": 0 });
+
+  // The rows that sat still act on the book as it is now, not as it was when they last rendered.
+  await chooseAction(page, "The return", "Start an act here");
+  const title = page.getByRole("textbox", { name: "Act title" });
+  await expect(title).toHaveValue("Act 1");
+  await title.press("Escape");
+  await answering(page, "accept", () => chooseAction(page, "The pier", "Delete"));
+  await expect(outlineRows(page)).toHaveText(["Chapter 1", "Act 1", "The return"]);
+  await expect(row("Chapter 1")).toContainText("9 words");
+});
+
 test("groups the book into acts, then renames, moves and removes them", async ({ page, request }) => {
   const chapter = await newChapter(request, "It was a dark night.");
   await addChapter(request, chapter.projectId, "Chapter 2");
@@ -216,6 +272,29 @@ test("groups the book into acts, then renames, moves and removes them", async ({
     acts: ["Calm"],
     chapters: [["Chapter 3", null], ["Chapter 1", "Calm"], ["Chapter 2", "Calm"]],
   });
+});
+
+test("drags a chapter into another act", async ({ page, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  await addChapter(request, chapter.projectId, "Chapter 2");
+  const last = await addChapter(request, chapter.projectId, "Chapter 3");
+  for (const startChapterId of [chapter.chapterId, last]) {
+    expect((await request.post(`${API}/api/projects/${chapter.projectId}/acts`, { data: { startChapterId } })).ok()).toBe(true);
+  }
+  await openChapter(page, chapter);
+  await expect(outlineRows(page)).toHaveText(["Act 1", "Chapter 1", "Chapter 2", "Act 2", "Chapter 3"]);
+  await typeAtEnd(page, " The rain came down.");
+  await expect(saveState(page)).toHaveText("Saved");
+
+  const from = (await page.getByRole("button", { name: "Reorder Chapter 1" }).boundingBox())!;
+  const to = (await page.locator(".chapter").filter({ hasText: "Chapter 3" }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 10 });
+  await page.mouse.up();
+  const chapters = [["Chapter 2", "Act 1"], ["Chapter 3", "Act 2"], ["Chapter 1", "Act 2"]];
+  await expect(outlineRows(page)).toHaveText(["Act 1", "Chapter 2", "Act 2", "Chapter 3", "Chapter 1"]);
+  await expect.poll(async () => (await serverOutline(request, chapter.projectId)).chapters).toEqual(chapters);
 });
 
 test.describe("a rename the server refuses", () => {
