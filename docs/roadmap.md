@@ -161,19 +161,17 @@ hover. Clicking or tapping an underlined word opens the problem at the foot of t
 fixes, and **Previous**, **Next** and F8 go through the chapter. The prose lens will use the same
 bar.
 
+**Split the novel desk** shipped in #355, #359, #361, #362 and #363
+([spec](design/split-novel-desk.md)). The writer sees no change. The sidebar, desk bar, status
+line, side panels, focus mode, chapter drawer, chapter and act changes, and milestones each live
+in their own files, and `ProjectView.tsx` went from 1,822 to 931 lines. Typing no longer redraws
+every row in the chapter list, only the open chapter's (#362). Chapters, acts, the side panels,
+focus mode, the drawer and restoring from a milestone gained browser tests, which found two
+keyboard focus problems in the drawer, fixed in #357.
+
 ## Next
 
-### 1. Split the novel desk
-
-**Why:** `ProjectView.tsx` is 1,822 lines, the largest file in the app, and most changes to a novel
-touch it. The first split moved each view's state out. The sidebar, desk bar, focus mode, side
-panels, chapter and act changes, and milestones are still in it. The writer sees no change.
-
-The spec is [`split-novel-desk.md`](design/split-novel-desk.md). It has five steps: browser tests
-for what has none today, then the markup, the panels and focus mode, chapter and act changes, and
-milestones.
-
-### 2. Prose lens
+### 1. Prose lens
 
 **Why:** grammar checking finds mistakes, not habits. Nothing in Lantern shows a word that keeps
 coming back, or a page where every sentence is the same length.
