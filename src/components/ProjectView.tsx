@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, describeError } from "../api";
 import { navigate, openSeriesGuide, type OpenItem } from "../router";
-import { forgetChapter, loadProject } from "../sync";
+import { loadProject } from "../sync";
 import { ExportDialog } from "./ExportDialog";
-import { MilestonesDialog } from "./MilestonesDialog";
-import { MilestoneComparison } from "./MilestoneComparison";
-import { createMilestone } from "../milestones";
+import { MilestoneDialogs } from "./MilestoneDialogs";
 import { ShareDialog } from "./ShareDialog";
 import { ImportDialog } from "./ImportDialog";
 import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
@@ -35,14 +33,14 @@ import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
-import type { Attachment, BibleKind, ChapterMeta, Dialect, Milestone, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
-import { flushForSceneMove } from "../sceneArrangement";
+import type { Attachment, BibleKind, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
 import { VIEWS, type View } from "./views";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
 import { useSceneBoard, useSceneListing } from "./useScenePlans";
 import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
 import { useOverdueReplies } from "./useOverdueReplies";
+import { useMilestones } from "./useMilestones";
 import { useNotesRequest } from "./useNotesRequest";
 import { useNovelOutline } from "./useNovelOutline";
 import { useDeskPanel } from "./useDeskPanel";
@@ -103,22 +101,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
-  const [milestoneExport, setMilestoneExport] = useState<Milestone | null>(null);
-  const [comparison, setComparison] = useState<{ milestone: Milestone; activeText: { id: string; text: string } | null; readOnly?: boolean } | null>(null);
-  const addedMilestoneChapters = useRef(new Map<string, ChapterMeta>());
-  const [milestones, setMilestones] = useState<Milestone[]>([]);
   // Overdue replies for this novel, shown on the Submissions button. Absent offline.
   const [overdueCount, setOverdueCount] = useOverdueReplies(projectId);
-  const [milestonesError, setMilestonesError] = useState<string | null>(null);
-  const refreshMilestones = useCallback(async () => {
-    try {
-      setMilestones(await api.milestones(projectId));
-      setMilestonesError(null);
-    } catch (e) {
-      setMilestonesError(describeError(e));
-      throw e;
-    }
-  }, [projectId]);
   const [shareOpen, setShareOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [readingShareId, setReadingShareId] = useState<string | null>(null);
@@ -263,9 +247,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
-  useEffect(() => {
-    if (!disconnected) void refreshMilestones().catch(() => {});
-  }, [refreshMilestones, disconnected]);
+  const milestoneState = useMilestones(projectId, disconnected);
+  const { milestones, milestonesError, refreshMilestones, setComparison } = milestoneState;
   const [lastChapterId, setLastChapterId] = useState<string | null>(null);
   // One scene listing for Scenes, Timeline and the Corkboard.
   const sceneListing = useSceneListing(projectId, view);
@@ -867,76 +850,17 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
 
         {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} />}
         {markdownShortcutsOpen && <MarkdownShortcutsDialog onClose={() => setMarkdownShortcutsOpen(false)} />}
-        {milestonesOpen && <MilestonesDialog
-          milestones={milestones}
-          loadError={milestonesError}
-          onCreate={async (name, note) => {
-            const active = view === "write" && selected ? {
-              id: selected.id,
-              save: async () => {
-                if (!editorControls.current?.saveForMilestone || save.state === "loading") {
-                  throw new Error("Wait for this chapter to finish opening, then try again.");
-                }
-                await editorControls.current.saveForMilestone();
-              },
-            } : null;
-            await createMilestone(projectId, name, note, active);
-            await refreshMilestones();
-          }}
-          onChanged={refreshMilestones}
-          onCompare={(milestone) => {
-            const text = view === "write" && selected && save.state !== "loading" && save.state !== "error"
-              ? editorControls.current?.text() : undefined;
-            setComparison({ milestone, activeText: text !== undefined && selected ? { id: selected.id, text } : null });
-            setMilestonesOpen(false);
-          }}
-          onExport={(milestone) => { setMilestonesOpen(false); setMilestoneExport(milestone); }}
-          onClose={() => setMilestonesOpen(false)}
-        />}
-        {milestoneExport && <ExportDialog detail={detail} milestone={milestoneExport} onClose={() => setMilestoneExport(null)} />}
-        {comparison && <MilestoneComparison
-          milestone={comparison.milestone}
+        <MilestoneDialogs
+          projectId={projectId}
           detail={detail}
-          activeText={comparison.activeText}
-          readOnly={comparison.readOnly}
-          onClose={() => setComparison(null)}
-          onRestore={async (chapter, oldId, title, text, expected) => {
-            if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Restoring a chapter needs a connection. Reconnect and try again.");
-            if (chapter && comparison.activeText?.id === chapter.id) {
-              const controls = editorControls.current;
-              if (!controls?.saveForMilestone || !controls.restore) throw new Error("Open this chapter and save it first.");
-              await controls.saveForMilestone();
-              if (controls.text() !== expected) throw new Error("This chapter changed while you were comparing. Close and compare again.");
-              await controls.restore(text);
-              await controls.saveForMilestone();
-              return;
-            }
-            const key = `${comparison.milestone.id}:${oldId}`;
-            let target = chapter ?? addedMilestoneChapters.current.get(key);
-            if (!target) {
-              target = await api.createChapter(projectId, title);
-              addedMilestoneChapters.current.set(key, target);
-            }
-            try {
-              const current = await flushForSceneMove(target);
-              if (chapter && current.content !== expected) throw new Error("This chapter changed while you were comparing. Close and compare again.");
-              if (!chapter && current.content === text) {
-                addedMilestoneChapters.current.delete(key);
-                return;
-              }
-              if (!chapter && current.content !== "") throw new Error(`The new chapter “${title}” has changed. Open it before trying again.`);
-              await forgetChapter(target.id);
-              await api.saveChapter(target.id, text, current.version, { snapshot: "restore" });
-              addedMilestoneChapters.current.delete(key);
-            } catch (error) {
-              if (!chapter) throw new Error(`The new chapter “${title}” was created but couldn't be filled. Try again or open it in your novel. ${error instanceof Error ? error.message : ""}`);
-              throw error;
-            } finally {
-              await forgetChapter(target.id);
-              load();
-            }
-          }}
-        />}
+          milestones={milestoneState}
+          open={milestonesOpen}
+          onClose={() => setMilestonesOpen(false)}
+          writingId={view === "write" ? selected?.id : undefined}
+          saveState={save.state}
+          editorControls={editorControls}
+          load={load}
+        />
         {changesOpen && (
           <ClaudeChangesDialog
             projectId={projectId}

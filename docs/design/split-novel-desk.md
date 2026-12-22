@@ -1,6 +1,11 @@
 # Split the novel desk: implementation spec
 
-> **Status: Proposed**
+> **Status: Shipped** — [PR #355](https://github.com/BrendonKing32/lantern/pull/355),
+> [PR #359](https://github.com/BrendonKing32/lantern/pull/359),
+> [PR #361](https://github.com/BrendonKing32/lantern/pull/361),
+> [PR #362](https://github.com/BrendonKing32/lantern/pull/362) and
+> [PR #363](https://github.com/BrendonKing32/lantern/pull/363) implement the five steps.
+> See the [roadmap](../roadmap.md#shipped-since-series) for the measured result.
 
 `src/components/ProjectView.tsx` is 1,822 lines, the largest file in the app. The
 [novel view split](split-novel-view.md) (#296, #297, #300) moved each view's state into a hook and
