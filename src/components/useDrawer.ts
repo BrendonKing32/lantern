@@ -55,12 +55,16 @@ export function useDrawer() {
   }, [drawerOpen]);
 
   useEffect(() => {
+    if (!drawerOpen) return;
+    // On the document, so it comes before the listeners on the window: a card open behind the
+    // drawer closes on Escape too, and one press should only close what's in front.
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if (e.key === "Escape" && drawerOpen) closeDrawer();
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (!e.defaultPrevented) closeDrawer(); // A menu in the drawer uses it first.
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [drawerOpen, closeDrawer]);
 
   return {

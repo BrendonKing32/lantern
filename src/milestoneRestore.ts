@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { EditorControls } from "./components/editorControls";
 import { flushForSceneMove } from "./sceneArrangement";
 import { forgetChapter } from "./sync";
@@ -37,6 +37,16 @@ interface Restored {
   expected: string;
 }
 
+/** Whether the server says the writer has deleted this chapter. Any other trouble is left for the restore to report. */
+async function isGone(chapterId: string): Promise<boolean> {
+  try {
+    await api.getChapter(chapterId);
+    return false;
+  } catch (e) {
+    return e instanceof ApiError && e.status === 404;
+  }
+}
+
 /**
  * Put one chapter back as it was in a milestone. The text it replaces goes to **History**, and
  * nothing is overwritten if the chapter changed while the writer was comparing.
@@ -57,6 +67,10 @@ export async function restoreFromMilestone(
   }
   const key = `${comparison.milestone.id}:${oldId}`;
   let target = chapter ?? addedMilestoneChapters.get(key);
+  if (!chapter && target && await isGone(target.id)) {
+    addedMilestoneChapters.delete(key);
+    target = undefined;
+  }
   if (!target) {
     target = await api.createChapter(projectId, title);
     addedMilestoneChapters.set(key, target);

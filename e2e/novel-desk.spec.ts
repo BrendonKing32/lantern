@@ -1,6 +1,7 @@
 // What surrounds the novel's views: chapters and acts, side panels, focus mode, the chapter drawer
 // and restoring from a milestone (docs/design/split-novel-desk.md, step 1).
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { connectClient } from "./connector";
 import { API, historyTexts, newChapter, openChapter, saveState, serverChapter, typeAtEnd, type Chapter } from "./lantern";
 
 /** Another chapter at the end of the novel, holding `text`. Returns its id. */
@@ -427,6 +428,36 @@ test.describe("side panels", () => {
     }
   });
 
+  test("History opened from AI changes stays open, for the chapter showing or another", async ({ page, request }) => {
+    const chapter = await newChapter(request, "It was a dark night.");
+    const other = await addChapter(request, chapter.projectId, "The return", "Mara returned.");
+    const call = await connectClient();
+    await call("append_to_chapter", { chapter_id: other, base_version: 1, text: "She was late." });
+    await openChapter(page, chapter);
+    const historyFromChanges = async () => {
+      await page.locator(".desk-more > summary", { hasText: "More" }).click();
+      await page.locator(".desk-more-menu").getByRole("button", { name: /^AI changes/ }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "History", exact: true }).click();
+    };
+
+    await historyFromChanges();
+    await expect(page.locator(".page-title")).toHaveText("The return");
+    await expect(saveState(page)).toHaveText("Saved");
+    await expectOnly(page, "History");
+    await page.keyboard.press("Escape");
+    await expectOnly(page, null);
+
+    await historyFromChanges();
+    await expectOnly(page, "History");
+    // It still closes with its chapter, and doesn't come back.
+    await openFromList(page, "Chapter 1");
+    await expect(page.locator(".page-title")).toHaveText("Chapter 1");
+    await expectOnly(page, null);
+    await openFromList(page, "The return");
+    await expect(page.locator(".page-title")).toHaveText("The return");
+    await expectOnly(page, null);
+  });
+
   test("changing view closes them all", async ({ page, request }) => {
     await openNovel(page, request);
     for (const which of PANELS) {
@@ -556,6 +587,39 @@ test.describe("the chapter drawer at 1,024 pixels wide", () => {
       });
     });
   }
+
+  test("Escape closes only the drawer, or a menu in it, and leaves the card open behind it", async ({ page, request }) => {
+    const chapter = await newChapter(request, "[[Mara]] ran.\n\n***\n\nMorning came.");
+    const project = `${API}/api/projects/${chapter.projectId}`;
+    expect((await request.post(`${project}/bible`, { data: { name: "Mara", kind: "character" } })).ok()).toBe(true);
+    const card = await (await request.post(`${project}/scenes`, { data: { chapterId: chapter.chapterId } })).json();
+    expect((await request.patch(`${API}/api/scenes/${card.id}`, { data: { title: "The storm", link: { passage_index: 0 } } })).ok()).toBe(true);
+    await openChapter(page, chapter);
+    await expect(page.locator(".cm-wikilink:not(.cm-wikilink-missing)")).toHaveCount(1);
+    for (const [opener, name] of [
+      [page.locator(".cm-scene-label").getByText("The storm"), "Scene: The storm"],
+      [page.locator(".cm-wikilink"), "Story Guide: Mara"],
+    ] as const) {
+      await test.step(name, async () => {
+        await opener.click();
+        // The desk is inert behind the drawer, so the card has no role while it's open.
+        const behind = page.locator("aside.history");
+        await expect(page.getByRole("complementary", { name })).toBeVisible();
+        const drawer = await openDrawer(page);
+        const menu = drawer.locator(".chapter-actions").first();
+        await menu.locator("summary").click();
+        await page.keyboard.press("Escape");
+        await expect(menu).not.toHaveAttribute("open");
+        await expect(drawer).toBeVisible();
+        await expect(behind).toHaveCount(1);
+        await page.keyboard.press("Escape");
+        await expect(drawer).toHaveCount(0);
+        await expect(page.getByRole("complementary", { name })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(behind).toHaveCount(0);
+      });
+    }
+  });
 
   test("keeps Tab inside with Recently deleted closed or open", async ({ page, request }) => {
     const chapter = await newChapter(request, "It was a dark night.");

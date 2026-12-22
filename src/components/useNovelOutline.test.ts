@@ -214,6 +214,31 @@ describe("chapter and act changes", () => {
     expect(outline.trash).toEqual([expect.objectContaining({ id: "b", word_count: 99 }), deleted]);
   });
 
+  it("keeps another chapter's save that lands while the delete is on its way", async () => {
+    const answer = held<never>();
+    vi.spyOn(api, "deleteChapter").mockReturnValue(answer.promise);
+    const done = outline.remove(detail!.chapters[1]);
+    setDetail((d: ProjectDetail) => ({ ...d, chapters: d.chapters.map((c) => (c.id === "c" ? { ...c, word_count: 50, version: 4 } : c)) }));
+    render();
+    answer.answer(undefined as never);
+    await done;
+    expect(detail!.chapters).toEqual([chapter("a", 0, { act_id: "one" }), chapter("c", 2, { act_id: "two", word_count: 50, version: 4 })]);
+    // The copy kept for offline has it too.
+    expect(cache.setProject).toHaveBeenCalledWith(expect.objectContaining({ chapters: detail!.chapters }));
+  });
+
+  it("stays where the writer went while the open chapter was being deleted", async () => {
+    const answer = held<never>();
+    vi.spyOn(api, "deleteChapter").mockReturnValue(answer.promise);
+    const done = outline.remove(detail!.chapters[0]);
+    selectedId = "c";
+    render();
+    answer.answer(undefined as never);
+    await done;
+    expect(ids()).toEqual(["b", "c"]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it("never deletes the only chapter, or one the writer keeps", async () => {
     vi.spyOn(api, "deleteChapter");
     asked.mockReturnValue(false);
