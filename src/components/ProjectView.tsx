@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { api, describeError } from "../api";
 import { navigate, openSeriesGuide, type OpenItem } from "../router";
 import { forgetChapter, loadProject } from "../sync";
@@ -35,8 +34,6 @@ import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
-import { isReadAloudShortcut } from "../readAloudEditor";
-import { dimmingEnabled, focusRemembered, isFocusShortcut, keepAwake, rememberFocus, setDimmingEnabled, setTypewriterEnabled, typewriterEnabled } from "../focusMode";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Act, Attachment, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
 import { arrangeChapters } from "../../shared/acts";
@@ -48,10 +45,16 @@ import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
 import { useOverdueReplies } from "./useOverdueReplies";
 import { useNotesRequest } from "./useNotesRequest";
+import { useDeskPanel } from "./useDeskPanel";
+import { useDrawer } from "./useDrawer";
+import { useFocusMode } from "./useFocusMode";
+import { useMediaQuery } from "./useMediaQuery";
+import { useQuietBar } from "./useQuietBar";
 
 // The scene-label snapshot moved beside its hook; its tests still import it from here.
 export { peekScene, useLabelSnapshot };
 
+const PHONE = "(max-width: 600px)";
 /** Keep in step with the compact desk bar in styles.css. */
 const THEME_IN_MORE = "(max-width: 1439px)";
 /**
@@ -82,46 +85,22 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<Record<string, number>>({});
   const [save, setSave] = useState<{ state: SaveState; detail?: string }>({ state: "loading" });
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const voiceList = useSyncExternalStore(deviceVoices.subscribe, deviceVoices.get, deviceVoices.get);
-  const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 600px)").matches);
+  const viewMenu = useMediaQuery(VIEW_MENU);
   // Below desktop widths (tablets in either orientation, small laptops) the theme
   // picker moves into More so the bar stays one row. It's as wide as its longest
   // theme name, so it costs more room than any button.
-  const [themeInMore, setThemeInMore] = useState(() => window.matchMedia(THEME_IN_MORE).matches);
-  const [viewMenu, setViewMenu] = useState(() => window.matchMedia(VIEW_MENU).matches);
+  const themeInMore = useMediaQuery(THEME_IN_MORE);
+  // Rotating a phone crosses the breakpoint; coming back keeps the mode the writer left.
+  const phone = useMediaQuery(PHONE);
   const [editingChapter, setEditingChapter] = useState<string | null>(null);
-  useEffect(() => {
-    const media = window.matchMedia(VIEW_MENU);
-    const onChange = () => setViewMenu(media.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
-  useEffect(() => {
-    const media = window.matchMedia(THEME_IN_MORE);
-    const onChange = () => setThemeInMore(media.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 600px)");
-    // Rotating a phone crosses the breakpoint; coming back keeps the mode the writer left.
-    const onChange = () => setPhone(media.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
-  const sidebarRef = useRef<HTMLElement>(null);
-  const drawerToggleRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const moreMenuRef = useRef<HTMLDetailsElement>(null);
   const toolsMenuRef = useRef<HTMLDetailsElement>(null);
   const viewMenuRef = useRef<HTMLDetailsElement>(null);
   // The desk bar's menus: View (tablets), Tools and More. One is open at a time.
   const deskMenus = () => [viewMenuRef.current, toolsMenuRef.current, moreMenuRef.current];
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [markdownShortcutsOpen, setMarkdownShortcutsOpen] = useState(false);
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
   const [milestoneExport, setMilestoneExport] = useState<Milestone | null>(null);
@@ -145,46 +124,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [readingShareId, setReadingShareId] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
   const [unseenChanges, setUnseenChanges] = useState(0);
-  const closeDrawer = useCallback(() => {
-    // Commit first so the desk is no longer inert when focus returns to it.
-    flushSync(() => setDrawerOpen(false));
-    if (window.matchMedia("(max-width: 1024px)").matches) drawerToggleRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const mobile = window.matchMedia("(max-width: 1024px)");
-    const onChange = () => {
-      if (!mobile.matches) setDrawerOpen(false);
-    };
-    mobile.addEventListener("change", onChange);
-    return () => mobile.removeEventListener("change", onChange);
-  }, []);
-
-  useEffect(() => {
-    if (!drawerOpen || !window.matchMedia("(max-width: 1024px)").matches) return;
-    drawerCloseRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Tab") {
-        const focusable = Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])',
-        ) ?? []).filter((element) => element.getClientRects().length > 0
-          // What's in a closed section, such as Recently deleted, has a box but can't take focus.
-          && (element.checkVisibility?.() ?? true));
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [drawerOpen]);
+  const { drawerOpen, setDrawerOpen, closeDrawer, sidebarRef, drawerToggleRef, drawerCloseRef } = useDrawer();
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
       for (const menu of deskMenus()) {
@@ -250,11 +190,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     if (v !== view) setSave({ state: "loading" });
     setViewState(v);
     setEditingChapter(null);
-    setHistoryOpen(false);
-    setNotesOpen(false);
-    setCheckOpen(false);
-    setPeek(null);
-    setScenePeek(null);
+    closePanel();
     try {
       sessionStorage.setItem(viewKey, v);
     } catch {
@@ -268,8 +204,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const openSeriesEntry = (entryId: string) =>
     seriesGuide.series && openSeriesGuide({ seriesId: seriesGuide.series.id, entryId, fromProjectId: projectId });
   const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
-  const [peek, setPeek] = useState<string | null>(null);
-  const [scenePeek, setScenePeek] = useState<string | null>(null);
   // Attachments on story guide entries and scene cards: one list per novel, kept for offline.
   const [attachments, setAttachmentsState] = useState<Attachment[]>([]);
   const setOwnerAttachments = useCallback(
@@ -296,37 +230,21 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       .catch(() => {});
     return () => { live = false; };
   }, [projectId]);
-  const openLink = useCallback((name: string) => {
-    setHistoryOpen(false);
-    setNotesOpen(false);
-    setCheckOpen(false);
-    setScenePeek(null);
-    setPeek(name);
-  }, []);
-  // The continuity check panel reads the editor's text and points into it.
-  const [checkOpen, setCheckOpen] = useState(false);
   const [grammarOn, setGrammarOn] = useState(grammarEnabled);
   useEffect(() => setGrammarEnabled(grammarOn), [grammarOn]);
   const [sceneLabelsOn, setSceneLabelsOn] = useState(sceneLabelsEnabled);
   useEffect(() => setSceneLabelsEnabled(sceneLabelsOn), [sceneLabelsOn]);
 
+  // The Check tab last used, kept while the panel is closed.
   const [checkTab, setCheckTab] = useState<CheckTab>("chapter");
   const editorControls = useRef<EditorControls | null>(null);
-  const closeCheck = useCallback(() => setCheckOpen(false), []);
   const openPomodoro = useCallback(() => setPomodoroOpen(true), []);
   const closePomodoro = useCallback(() => setPomodoroOpen(false), []);
-  const closePeek = useCallback(() => setPeek(null), []);
   useEffect(() => {
     const open = () => setMarkdownShortcutsOpen(true);
     window.addEventListener("lantern:markdown-reference", open);
     return () => window.removeEventListener("lantern:markdown-reference", open);
   }, []);
-  useEffect(() => {
-    if (scenePeek === null) return;
-    const close = (e: KeyboardEvent) => { if (e.key === "Escape") setScenePeek(null); };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [scenePeek]);
   const createFromLink = async (name: string, kind: BibleKind) => {
     try {
       const e = await api.createEntry(projectId, { name, kind });
@@ -461,11 +379,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     if (!phoneWriting) return;
     // Writing starts with nothing over the text, from Edit or turning back to portrait while
     // writing. Closing a panel leaves the chapter as it is.
-    setHistoryOpen(false);
-    setNotesOpen(false);
-    setCheckOpen(false);
-    setPeek(null);
-    setScenePeek(null);
+    closePanel();
   }, [phoneWriting]);
   const [deskBar, setDeskBar] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -483,12 +397,22 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     void syncGrammarLists(projectId, createdAt);
   }, [projectId, grammarOn, createdAt, disconnected]);
 
-  // History belongs to one chapter; the check panel follows you between chapters.
-  useEffect(() => setHistoryOpen(false), [selected?.id]);
-  useEffect(() => setNotesOpen(false), [selected?.id]);
-  // Analytics' open-notes action; after the effect above, so opening Notes wins.
-  const requestNotes = useNotesRequest(view, chapterId, selected?.id, () => setNotesOpen(true));
-  useEffect(() => setScenePeek(null), [selected?.id]);
+  // History, Notes, Check, a link's card or a scene's card: one at a time.
+  const { panel, openPanel, togglePanel, closePanel } = useDeskPanel(selected?.id);
+  const peek = panel?.kind === "link" ? panel.name : null;
+  const scenePeek = panel?.kind === "scene" ? panel.id : null;
+  const openLink = useCallback((name: string) => openPanel({ kind: "link", name }), [openPanel]);
+  const closeHistory = useCallback(() => closePanel("history"), [closePanel]);
+  const closeCheck = useCallback(() => closePanel("check"), [closePanel]);
+  const closePeek = useCallback(() => closePanel("link"), [closePanel]);
+  useEffect(() => {
+    if (scenePeek === null) return;
+    const close = (e: KeyboardEvent) => { if (e.key === "Escape") closePanel("scene"); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [scenePeek, closePanel]);
+  // Analytics' open-notes action; after useDeskPanel's chapter effect, so opening Notes wins.
+  const requestNotes = useNotesRequest(view, chapterId, selected?.id, () => openPanel({ kind: "notes" }));
 
   // Open a chapter and select a passage in it, waiting for the editor to load. `occurrence`
   // picks which copy of a passage that appears more than once, as Search counted it.
@@ -519,15 +443,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   useEffect(() => {
     if (detail && selected && selected.id !== chapterId) navigate(projectId, selected.id, true);
   }, [detail, selected, chapterId, projectId]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if (e.key === "Escape" && drawerOpen) closeDrawer();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drawerOpen, closeDrawer]);
 
   const wordsFor = useCallback((c: ChapterMeta) => live[c.id] ?? c.word_count, [live]);
   const wordsForRef = useRef(wordsFor);
@@ -583,7 +498,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const { searchText, captureSearchText, onReplaced: onSearchReplaced } = useSearchChapter(onSaved, setLive);
 
   const onStatus = useCallback((state: SaveState, detail?: string) => setSave({ state, detail }), []);
-  const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   const select = useCallback((id: string) => {
     setEditingChapter(null);
@@ -596,140 +510,24 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     setView("search");
   };
 
-  // Focus mode: the page alone, for long sessions. Everything but the chapter
-  // is put away, and a quiet bar at the foot comes back when the mouse moves.
-  const [focus, setFocus] = useState(() => view === "write" && focusRemembered());
-  const [typewriterOn, setTypewriterOn] = useState(typewriterEnabled);
-  useEffect(() => setTypewriterEnabled(typewriterOn), [typewriterOn]);
-  const [dimmingOn, setDimmingOn] = useState(dimmingEnabled);
-  useEffect(() => setDimmingEnabled(dimmingOn), [dimmingOn]);
-  useEffect(() => rememberFocus(focus), [focus]);
-  // Whether the browser went full screen for focus mode (so leaving it leaves focus mode too).
-  const focusFullscreen = useRef(false);
-  const enterFocus = () => {
-    if (!selected) return;
-    if (view !== "write") setView("write");
-    closeDeskMenus();
-    if (drawerOpen) setDrawerOpen(false);
-    setHistoryOpen(false);
-    setNotesOpen(false);
-    setCheckOpen(false);
-    setPeek(null);
-    setScenePeek(null);
-    setEditingChapter(selected.id); // on a phone, open the chapter for writing
-    setFocus(true);
-    const root = document.documentElement;
-    if (!document.fullscreenElement && root.requestFullscreen) {
-      root.requestFullscreen({ navigationUI: "hide" }).then(
-        () => { focusFullscreen.current = true; },
-        () => {}, // Not allowed here (iOS Safari, an embedded frame): focus mode works in the window.
-      );
-    }
-  };
-  const leaveFocus = useCallback(() => {
-    setFocus(false);
-    if (focusFullscreen.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    focusFullscreen.current = false;
-  }, []);
-  useEffect(() => {
-    if (!focus) return;
-    // Escape in full screen is taken by the browser, so follow it out of full screen.
-    const onFullscreen = () => {
-      if (!document.fullscreenElement && focusFullscreen.current) {
-        focusFullscreen.current = false;
-        setFocus(false);
-      }
-    };
-    document.addEventListener("fullscreenchange", onFullscreen);
-    const release = keepAwake();
-    return () => {
-      document.removeEventListener("fullscreenchange", onFullscreen);
-      release();
-    };
-  }, [focus]);
-  // Only the chapter editor has a focus mode.
-  useEffect(() => {
-    if (focus && (view !== "write" || (detail && !selected))) leaveFocus();
-  }, [focus, view, detail, selected, leaveFocus]);
-  const enterFocusRef = useRef(enterFocus);
-  enterFocusRef.current = enterFocus;
-  // Ctrl+Alt+P reads the open chapter aloud, or pauses and resumes it.
-  const canReadAloud = useRef(false);
-  canReadAloud.current = view === "write" && Boolean(selected) && readAloudUnavailable(voiceList) === null;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isReadAloudShortcut(e)) {
-        if (!canReadAloud.current) return;
-        e.preventDefault();
-        editorControls.current?.toggleReadAloud?.();
-        return;
-      }
-      if (isFocusShortcut(e)) {
-        e.preventDefault();
-        if (focus) leaveFocus();
-        else enterFocusRef.current();
-        return;
-      }
-      // Leave on Escape, unless something on the page (a menu, a link peek) used it first.
-      if (focus && e.key === "Escape" && !e.defaultPrevented && peek === null && scenePeek === null) leaveFocus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [focus, leaveFocus, peek, scenePeek]);
-  // The foot bar shows while the mouse moves and fades once writing resumes.
-  const [stirred, setStirred] = useState(false);
-  useEffect(() => {
-    if (!focus) return;
-    let timer = 0;
-    let shown = false;
-    const show = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" && e.type === "pointermove") return;
-      window.clearTimeout(timer);
-      if (!shown) { shown = true; setStirred(true); }
-      timer = window.setTimeout(() => { shown = false; setStirred(false); }, 2500);
-    };
-    const hide = (e: KeyboardEvent) => {
-      if (!shown || e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key === "Shift") return;
-      window.clearTimeout(timer);
-      shown = false;
-      setStirred(false);
-    };
-    window.addEventListener("pointermove", show);
-    window.addEventListener("pointerdown", show);
-    window.addEventListener("keydown", hide);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pointermove", show);
-      window.removeEventListener("pointerdown", show);
-      window.removeEventListener("keydown", hide);
-      setStirred(false);
-    };
-  }, [focus]);
+  const { focus, enterFocus, leaveFocus, stirred, typewriterOn, setTypewriterOn, dimmingOn, setDimmingOn } = useFocusMode({
+    writing: view === "write",
+    hasChapter: Boolean(selected),
+    loaded,
+    prepare: () => {
+      if (!selected) return;
+      if (view !== "write") setView("write");
+      closeDeskMenus();
+      if (drawerOpen) setDrawerOpen(false);
+      closePanel();
+      setEditingChapter(selected.id); // on a phone, open the chapter for writing
+    },
+    cardOpen: peek !== null || scenePeek !== null,
+    canReadAloud: view === "write" && Boolean(selected) && readAloudUnavailable(voiceList) === null,
+    controls: editorControls,
+  });
 
-  // While the writer types, the top bar fades; moving the pointer, clicking or tabbing brings it back.
-  const [typing, setTyping] = useState(false);
-  const quietBar = typing && view === "write" && !focus && !phone;
-  useEffect(() => {
-    if (view !== "write" || focus || phone) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key === "Escape" || e.key === "Shift") return;
-      if (e.target instanceof Element && e.target.closest(".cm-editor")) setTyping(true);
-    };
-    const wake = (e: PointerEvent) => {
-      if (e.type === "pointermove" && e.pointerType !== "mouse") return;
-      if (e.type === "pointermove" && e.clientY > 90) return;
-      setTyping(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointermove", wake);
-    window.addEventListener("pointerdown", wake);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointermove", wake);
-      window.removeEventListener("pointerdown", wake);
-      setTyping(false);
-    };
-  }, [view, focus, phone]);
+  const quietBar = useQuietBar(view === "write" && !focus && !phone);
 
   const addChapter = async () => {
     try {
@@ -986,27 +784,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     </button>
   );
 
-  const toggleHistory = () => {
-    setPeek(null);
-    setScenePeek(null);
-    setCheckOpen(false);
-    setNotesOpen(false);
-    setHistoryOpen((h) => !h);
-  };
-  const toggleNotes = () => {
-    setPeek(null);
-    setScenePeek(null);
-    setCheckOpen(false);
-    setHistoryOpen(false);
-    setNotesOpen((open) => !open);
-  };
-  const toggleCheck = () => {
-    setPeek(null);
-    setScenePeek(null);
-    setHistoryOpen(false);
-    setNotesOpen(false);
-    setCheckOpen((c) => !c);
-  };
   const changeGrammar = (next: Dialect | "off") => {
     if (next === "off") return setGrammarOn(false);
     void changeDialect(next);
@@ -1053,7 +830,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       <button className="scrim" aria-label="Close chapters" onClick={closeDrawer} tabIndex={-1} />
 
       <main className="desk" inert={drawerOpen}>
-        <Pomodoro open={pomodoroOpen} beside={historyOpen} onOpen={openPomodoro} onClose={closePomodoro} />
+        <Pomodoro open={pomodoroOpen} beside={panel?.kind === "history"} onOpen={openPomodoro} onClose={closePomodoro} />
         <DeskBar
           barRef={setDeskBar}
           drawerToggleRef={drawerToggleRef}
@@ -1079,7 +856,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           }}
           controls={editorControls}
           readAloudBlocked={readAloudUnavailable(voiceList)}
-          panels={{ historyOpen, notesOpen, checkOpen, toggleHistory, toggleNotes, toggleCheck }}
+          panels={{ open: panel?.kind, onToggle: togglePanel }}
           grammar={{ on: grammarOn, dialect, onChange: changeGrammar }}
           sceneLabels={{ on: sceneLabelsOn, onToggle: () => setSceneLabelsOn((on) => !on) }}
           onPomodoro={openPomodoro}
@@ -1223,29 +1000,17 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onWords={onWords}
             onSaved={onSaved}
             onStatus={onStatus}
-            historyOpen={historyOpen}
+            historyOpen={panel?.kind === "history"}
             onCloseHistory={closeHistory}
-            notesOpen={notesOpen}
+            notesOpen={panel?.kind === "notes"}
             offline={offline || disconnected}
-            onOpenNotes={() => {
-              setHistoryOpen(false);
-              setCheckOpen(false);
-              setPeek(null);
-              setScenePeek(null);
-              setNotesOpen(true);
-            }}
-            onCloseNotes={() => setNotesOpen(false)}
+            onOpenNotes={() => openPanel({ kind: "notes" })}
+            onCloseNotes={() => closePanel("notes")}
             entries={linkEntries}
             onOpenLink={openLink}
             labelSnapshot={labelSnapshot?.chapterId === selected.id ? labelSnapshot : null}
             sceneLabelsOn={sceneLabelsOn && !focus}
-            onOpenScene={(scene) => {
-              setHistoryOpen(false);
-              setNotesOpen(false);
-              setCheckOpen(false);
-              setPeek(null);
-              setScenePeek(scene.id);
-            }}
+            onOpenScene={(scene) => openPanel({ kind: "scene", id: scene.id })}
             grammarOn={grammarOn}
             dialect={dialect}
             projectId={projectId}
@@ -1258,7 +1023,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         )}
         </div>
 
-        {view === "write" && checkOpen && selected && (
+        {view === "write" && panel?.kind === "check" && selected && (
           <CheckPanel
             projectId={projectId}
             chapter={selected}
@@ -1298,7 +1063,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         {view === "write" && scenePeek !== null && (
           <ScenePeek
             scene={peekScene(labelSnapshot, selected?.id, scenePeek)}
-            onClose={() => setScenePeek(null)}
+            onClose={() => closePanel("scene")}
             onOpenScenes={() => setView("scenes")}
           />
         )}
@@ -1383,7 +1148,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onOpenChapter={(id, withHistory) => {
               setChangesOpen(false);
               openFromBoard(id);
-              if (withHistory) setHistoryOpen(true);
+              if (withHistory) openPanel({ kind: "history" });
             }}
             onOpenEntry={(id) => {
               setChangesOpen(false);
