@@ -1,6 +1,7 @@
 # Prose lens: implementation spec
 
-> **Status: In progress.** Step 1 (Filter words) has shipped. Steps 2 to 4 have not been built.
+> **Status: In progress.** Steps 1 (Filter words) and 2 (Echoes) have shipped. Steps 3 and 4
+> have not been built.
 
 A **prose lens** marks one habit of style in the open chapter, so the writer can look for it on
 purpose while revising. There are four, used one at a time:
@@ -224,8 +225,10 @@ what **Tools** holds.
 that has an echo before or after it is marked.
 
 1. Reduce each word to a key, so *look*, *looked* and *looking* match. In order: drop a final `'s`;
-   drop `-ly`; turn `-ies` and `-ied` into `y`; drop `-es` after `ss`, `x`, `z`, `ch` or `sh`, and
-   otherwise a final `-s` (not from `-ss`, `-us` or `-is`); drop `-ing` or `-ed`, and undouble the consonant left (*running* → *run*); drop a
+   turn `-ies` and `-ied` into `y`; drop `-ly`; drop `-es` after `ss`, `x`, `z`, `ch` or `sh`, and
+   otherwise a final `-s` (not from `-ss`, `-us` or `-is`); drop `-ing` or `-ed` (not from `-eed`), then
+   `-ly` again (*supplying*, *supply*); undouble a final consonant, whether or not an ending went
+   (*running* → *run*, and *fall* like *falling*); drop a
    final `e`; turn a final `i` into `y`. Never leave fewer than three letters, or no vowel, when
    dropping `-ly`, `-ing` or `-ed`. The key is only for comparing and is never shown.
 2. Skip common words: articles, pronouns, prepositions, conjunctions, auxiliaries, contractions,

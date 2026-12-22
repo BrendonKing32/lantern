@@ -106,6 +106,33 @@ test("says so when a chapter has none", async ({ page, request }) => {
   await expect(button(page, "Next")).toBeDisabled();
 });
 
+test("finds echoes within the distance chosen, and remembers it", async ({ page, request }) => {
+  const echoes = page.getByRole("region", { name: "Echoes" });
+  const text = `The lamp was lit. ${"It was so. ".repeat(12)}The lamp went out.`;
+  const chapter = await newChapter(request, text);
+  await openChapter(page, chapter);
+  await chooseLens(page, "Lens: Echoes");
+  await expect(marks(page)).toHaveText(["lamp", "lamp"]);
+  await expect(echoes).toContainText("2 marked");
+  await echoes.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(echoes).toContainText("“lamp”, again in 39 words");
+  await expect(current(page)).toHaveText("lamp");
+
+  await echoes.getByText("Options").click();
+  await expect(echoes.getByLabel("Distance")).toHaveValue("75");
+  await echoes.getByLabel("Distance").selectOption({ label: "Near (30 words)" });
+  await expect(marks(page)).toHaveCount(0);
+  await expect(echoes).toContainText("None in this chapter.");
+
+  await page.reload();
+  await expect(echoes).toContainText("None in this chapter.", { timeout: 15_000 });
+  await echoes.getByText("Options").click();
+  await expect(echoes.getByLabel("Distance")).toHaveValue("30");
+  await echoes.getByLabel("Distance").selectOption({ label: "Far (150 words)" });
+  await expect(marks(page)).toHaveCount(2);
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: text, version: 1 });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
