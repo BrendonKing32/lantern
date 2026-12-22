@@ -1,0 +1,12 @@
+/* ---------- prose lens ---------- */
+
+/* Only the lens uses --sage in the text: notes and read aloud use --lamp, spelling --rose. */
+.cm-editor .cm-lens-word {
+  text-decoration: underline 2px var(--sage);
+  text-underline-offset: 0.25em;
+}
+.cm-editor .cm-lens-current {
+  outline: 1.5px solid var(--sage);
+  outline-offset: 2px;
+  border-radius: 2px;
+}

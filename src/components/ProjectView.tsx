@@ -32,6 +32,8 @@ import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
+import type { LensId } from "../proseLens";
+import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Attachment, BibleKind, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
 import { VIEWS, type View } from "./views";
@@ -218,6 +220,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   useEffect(() => setGrammarEnabled(grammarOn), [grammarOn]);
   const [sceneLabelsOn, setSceneLabelsOn] = useState(sceneLabelsEnabled);
   useEffect(() => setSceneLabelsEnabled(sceneLabelsOn), [sceneLabelsOn]);
+  const [lens, setLens] = useState<LensId | null>(rememberedLens);
+  useEffect(() => rememberLens(lens), [lens]);
 
   // The Check tab last used, kept while the panel is closed.
   const [checkTab, setCheckTab] = useState<CheckTab>("chapter");
@@ -639,6 +643,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           panels={{ open: panel?.kind, onToggle: togglePanel }}
           grammar={{ on: grammarOn, dialect, onChange: changeGrammar }}
           sceneLabels={{ on: sceneLabelsOn, onToggle: () => setSceneLabelsOn((on) => !on) }}
+          lens={{ id: lens, onChange: setLens }}
           onPomodoro={openPomodoro}
           onMarkdownShortcuts={() => setMarkdownShortcutsOpen(true)}
           onImport={() => setImportOpen(true)}
@@ -798,6 +803,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             plainText={phone && !(readOnly && !focus)}
             typewriter={focus && typewriterOn}
             dimming={focus && dimmingOn}
+            // For revising, so out of the way in Focus mode and while writing on a phone.
+            lens={focus || (phone && !readOnly) ? null : lens}
+            onLensOff={() => setLens(null)}
             controls={editorControls}
           />
         )}

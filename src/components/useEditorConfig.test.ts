@@ -89,6 +89,7 @@ describe("editor configuration", () => {
       plainText: false,
       typewriter: false,
       dimming: false,
+      lens: null,
       leading: [],
       notes: { notes: () => [], add: () => {}, open: () => {}, changed: () => {} },
       onPlainText,
@@ -140,7 +141,7 @@ describe("editor configuration", () => {
     config.configure(view, notesFirst);
     expect(dispatched).toHaveLength(1);
     const effects = [dispatched[0].effects].flat();
-    expect(effects).toHaveLength(7);
+    expect(effects).toHaveLength(8);
     expect(effects[0]).toBe(notesFirst);
     expect(attributes().spellcheck).toBe("true");
     expect(state.readOnly).toBe(true);

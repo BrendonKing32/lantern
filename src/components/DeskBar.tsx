@@ -1,5 +1,6 @@
 import type { Ref, RefObject } from "react";
 import { openLockSettings, requestLock } from "../lock";
+import { LENSES, lensById, type LensId } from "../proseLens";
 import { DIALECTS, type Dialect } from "../../shared/types";
 import type { EditorControls } from "./ChapterEditor";
 import { ThemePicker } from "./ThemePicker";
@@ -45,6 +46,8 @@ interface Props {
   };
   grammar: { on: boolean; dialect: Dialect; onChange: (next: Dialect | "off") => void };
   sceneLabels: { on: boolean; onToggle: () => void };
+  /** The prose lens in use, or null. */
+  lens: { id: LensId | null; onChange: (next: LensId | null) => void };
   onPomodoro: () => void;
   onMarkdownShortcuts: () => void;
   onImport: () => void;
@@ -58,7 +61,7 @@ interface Props {
 export function DeskBar({
   barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
   view, onView, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
-  controls, readAloudBlocked, panels, grammar, sceneLabels,
+  controls, readAloudBlocked, panels, grammar, sceneLabels, lens,
   onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
 }: Props) {
   const { phone, viewMenu, themeInMore } = layout;
@@ -198,6 +201,24 @@ export function DeskBar({
           </option>
         ))}
       </select>
+      <select
+        className={`theme-picker grammar-picker desk-more-select${lens.id ? " is-on" : ""}`}
+        aria-label="Prose lens"
+        title="Mark one habit of style at a time, to look at while revising"
+        disabled={!hasChapter}
+        value={lens.id ?? "off"}
+        onChange={(e) => {
+          closeMenus();
+          lens.onChange(lensById(e.target.value)?.id ?? null);
+        }}
+      >
+        <option value="off">Lens off</option>
+        {LENSES.map((l) => (
+          <option key={l.id} value={l.id}>
+            Lens: {l.label}
+          </option>
+        ))}
+      </select>
     </>
   );
 
@@ -232,7 +253,7 @@ export function DeskBar({
         {!phone && focusButton}
         {view === "write" && !phone && (
           <details className="desk-more" ref={menuRefs.tools} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-            <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammar.on ? " is-on" : ""}`}>
+            <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammar.on || lens.id ? " is-on" : ""}`}>
               Tools
             </summary>
             <div className="desk-more-menu">{toolItems}</div>

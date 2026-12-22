@@ -164,8 +164,8 @@ function splitLong(from: number, to: number, text: string, base: number): [numbe
 
 const hasWords = (s: string) => /[\p{L}\p{N}]/u.test(s);
 
-/** The sentences of one block, in order. Breaks have none. */
-function blockSentences(doc: string, block: Block): Sentence[] {
+/** The sentences of one block, in order. Breaks have none. `whole` keeps long sentences in one piece. */
+function blockSentences(doc: string, block: Block, whole = false): Sentence[] {
   if (block.kind === "break") return [];
   const text = doc.slice(block.from, block.to);
   const starts = rawStarts(text);
@@ -183,13 +183,23 @@ function blockSentences(doc: string, block: Block): Sentence[] {
   const lead = block.kind === "heading" || previousKind(doc, block.from) === "heading" || previousKind(doc, block.from) === "break";
   const sentences: Sentence[] = [];
   for (const [from, to] of ranges) {
-    for (const [a, b] of splitLong(block.from + from, block.from + to, text, block.from)) {
+    const span: [number, number] = [block.from + from, block.from + to];
+    for (const [a, b] of whole ? [span] : splitLong(...span, text, block.from)) {
       const spoken = spokenText(doc.slice(a, b));
       if (!hasWords(spoken)) continue;
       sentences.push({ from: a, to: b, spoken, pauseBefore: lead && sentences.length === 0 });
     }
   }
   return sentences;
+}
+
+/** Every sentence in the chapter, headings left out, with long ones in one piece. For prose lenses. */
+export function chapterSentences(doc: string): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  for (const block of blocksFrom(doc, 0)) {
+    if (block.kind === "text") for (const { from, to } of blockSentences(doc, block, true)) out.push({ from, to });
+  }
+  return out;
 }
 
 function clip(doc: string, s: Sentence, from: number, to: number): Sentence | null {

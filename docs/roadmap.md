@@ -178,7 +178,7 @@ coming back, or a page where every sentence is the same length.
 
 The spec is [`prose-lens.md`](design/prose-lens.md). It has four steps, all running on the device:
 
-- **Filter words**, with the lens menu, the marks in the text and a bar to step through them.
+- **Filter words**, with the lens menu, the marks in the text and a bar to step through them. Shipped.
 - **Echoes:** words used again soon after their last use.
 - **Rhythm:** sentences tinted by length, and runs of the same length.
 - **Adverbs**, and words a lens should ignore in this novel.

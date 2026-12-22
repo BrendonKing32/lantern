@@ -69,18 +69,25 @@
   margin-right: 0.35rem;
   font-size: 0.85em;
 }
-.read-aloud-voice {
+.read-aloud-voice,
+.review-bar-options {
   position: relative;
   margin-left: auto;
 }
-.read-aloud-voice summary {
+.review-bar-options {
+  margin-left: 0;
+}
+.read-aloud-voice summary,
+.review-bar-options summary {
   list-style: none;
   cursor: pointer;
 }
-.read-aloud-voice summary::-webkit-details-marker {
+.read-aloud-voice summary::-webkit-details-marker,
+.review-bar-options summary::-webkit-details-marker {
   display: none;
 }
-.read-aloud-voice-menu {
+.read-aloud-voice-menu,
+.review-bar-options-menu {
   position: absolute;
   right: 0;
   bottom: calc(100% + 0.5rem);
@@ -99,12 +106,14 @@
   gap: 0.3rem;
   color: var(--wick);
 }
-.read-aloud-voice-menu .read-aloud-online {
+.read-aloud-voice-menu .read-aloud-online,
+.review-bar-options-menu label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
-.read-aloud-voice-menu .read-aloud-online input {
+.read-aloud-voice-menu .read-aloud-online input,
+.review-bar-options-menu input {
   accent-color: var(--lamp);
 }
 .read-aloud-voice-menu select,
@@ -170,4 +179,12 @@
   .review-bar .btn {
     min-height: 44px;
   }
+}
+.review-bar-options-menu {
+  width: max-content;
+  max-width: 80vw;
+}
+.review-bar-options summary {
+  display: inline-flex;
+  align-items: center;
 }

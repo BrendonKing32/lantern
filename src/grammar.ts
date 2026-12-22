@@ -10,7 +10,7 @@ import { forceLinting, linter, type Action, type Diagnostic } from "@codemirror/
 import { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Lint, WorkerLinter } from "harper.js";
-import { findLinks, overlapsLink } from "../shared/wikilinks";
+import { bibleWords, findLinks, overlapsLink } from "../shared/wikilinks";
 import type { GuideEntry, Dialect as GrammarDialect } from "../shared/types";
 import { dialogueRanges, inRanges } from "../shared/dialogue";
 import { checkerStarted, checkerStatus, currentProblem } from "./grammarBar";
@@ -163,17 +163,6 @@ const recheck = StateEffect.define<null>();
 export function recheckGrammar(view: EditorView) {
   view.dispatch({ effects: recheck.of(null) });
   forceLinting(view); // skip the typing delay
-}
-
-/** Lowercased words from the story bible's names and aliases, which are never misspellings. */
-function bibleWords(entries: GuideEntry[]): Set<string> {
-  const words = new Set<string>();
-  for (const e of entries) {
-    for (const name of [e.name, ...e.aliases]) {
-      for (const w of name.toLowerCase().split(/[^\p{L}\p{N}'’-]+/u)) if (w) words.add(w);
-    }
-  }
-  return words;
 }
 
 const SPELLING = new Set(["Spelling", "Typo"]);

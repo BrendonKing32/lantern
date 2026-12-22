@@ -1,6 +1,6 @@
 # Prose lens: implementation spec
 
-> **Status: Proposed.** Nothing here has been built.
+> **Status: In progress.** Step 1 (Filter words) has shipped. Steps 2 to 4 have not been built.
 
 A **prose lens** marks one habit of style in the open chapter, so the writer can look for it on
 purpose while revising. There are four, used one at a time:
