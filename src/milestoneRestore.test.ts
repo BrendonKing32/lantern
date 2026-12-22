@@ -26,7 +26,10 @@ vi.mock("./api", () => {
         world.chapters.set(id, { title, content: "", version: 1 });
         return { id, project_id: projectId, title, version: 1 };
       },
-      getChapter: async (id: string) => ({ id, ...world.chapters.get(id)! }),
+      getChapter: async (id: string) => {
+        if (!world.chapters.has(id)) throw new ApiError(404, "Chapter not found");
+        return { id, ...world.chapters.get(id)! };
+      },
       saveChapter: async (id: string, content: string, base: number, options: { snapshot?: string } = {}) => {
         world.calls.push(`save ${id} v${base}${options.snapshot ? ` ${options.snapshot}` : ""}: ${content}`);
         world.beforeSave?.(id);
@@ -218,6 +221,29 @@ describe("restoring a chapter from a milestone", () => {
       await addBack();
       expect(world.calls.slice(before)).toEqual(["forget new-1", "load"]);
       expect(added.size).toBe(0);
+    });
+
+    it("is created again on a second try if the writer deleted the empty one", async () => {
+      world.beforeSave = () => { throw new Error("The connection dropped."); };
+      await expect(addBack()).rejects.toThrow("couldn't be filled");
+      world.beforeSave = undefined;
+      world.chapters.delete("new-1");
+      world.chapters.set("b", { title: "The pier", content: "", version: 1 });
+      await addBack();
+      expect(world.calls.filter((call) => call.startsWith("create"))).toHaveLength(2);
+      expect(world.chapters.get("new-2")!.content).toBe(THEN);
+      expect(added.size).toBe(0);
+    });
+
+    it("isn't created twice when the second try can't reach the server", async () => {
+      world.beforeSave = () => { throw new Error("The connection dropped."); };
+      await expect(addBack()).rejects.toThrow("couldn't be filled");
+      const { api } = await import("./api");
+      const read = vi.spyOn(api, "getChapter").mockRejectedValue(new Error("The connection dropped."));
+      await expect(addBack()).rejects.toThrow("couldn't be filled");
+      read.mockRestore();
+      expect(world.calls.filter((call) => call.startsWith("create"))).toHaveLength(1);
+      expect([...added.keys()]).toEqual(["m:gone"]);
     });
 
     it("leaves writing added to the new chapter before a second try", async () => {

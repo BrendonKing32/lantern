@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDeskPanel, type DeskPanel } from "./useDeskPanel";
-import { useNotesRequest } from "./useNotesRequest";
+import { usePanelRequest } from "./usePanelRequest";
 import type { View } from "./views";
 
 const hooks = vi.hoisted(() => ({
@@ -54,7 +54,7 @@ describe("the desk's side panel", () => {
   /** What the novel view knows: its view, the chapter in the address and the one open. */
   let at: { view: View; route: string; selected: string };
   let desk: ReturnType<typeof useDeskPanel>;
-  let requestNotes: ReturnType<typeof useNotesRequest>;
+  let requestPanel: ReturnType<typeof usePanelRequest>;
 
   // The two hooks in the order ProjectView calls them.
   const render = (changes: Partial<typeof at> = {}) => {
@@ -63,7 +63,7 @@ describe("the desk's side panel", () => {
       hooks.index = 0;
       hooks.dirty = false;
       desk = useDeskPanel(at.selected);
-      requestNotes = useNotesRequest(at.view, at.route, at.selected, () => desk.openPanel({ kind: "notes" }));
+      requestPanel = usePanelRequest(at.view, at.route, at.selected, (kind) => desk.openPanel({ kind }));
       for (const effect of hooks.effects.splice(0)) effect();
     } while (hooks.dirty);
   };
@@ -140,7 +140,7 @@ describe("the desk's side panel", () => {
 
   it("opens a chapter with the Notes that Analytics asked for", () => {
     render({ view: "analytics" });
-    requestNotes("c2");
+    requestPanel("c2", "notes");
     // The view changes a render before the address does.
     render({ view: "write" });
     expect(desk.panel).toBeNull();
@@ -155,8 +155,18 @@ describe("the desk's side panel", () => {
 
   it("opens the Notes that Analytics asked for on the chapter already open", () => {
     render({ view: "analytics" });
-    requestNotes("c1");
+    requestPanel("c1", "notes");
     render({ view: "write" });
     expect(desk.panel).toEqual(notes);
+  });
+
+  it("opens another chapter with the History that AI changes asked for, in place of what was open", () => {
+    open(notes);
+    requestPanel("c2", "history");
+    openChapter("c2");
+    expect(desk.panel).toEqual(history);
+    openChapter("c1");
+    openChapter("c2");
+    expect(desk.panel).toBeNull();
   });
 });

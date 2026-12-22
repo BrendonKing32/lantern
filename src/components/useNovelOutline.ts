@@ -33,6 +33,8 @@ export function useNovelOutline({ projectId, detail, setDetail, load, selectedId
   const acts = detail?.acts ?? [];
   const wordsForRef = useRef(wordsFor);
   wordsForRef.current = wordsFor;
+  const now = useRef({ detail, selectedId });
+  now.current = { detail, selectedId };
 
   useEffect(() => {
     // Only listed online; offline the section stays hidden.
@@ -200,11 +202,14 @@ export function useNovelOutline({ projectId, detail, setDetail, load, selectedId
     try {
       await api.deleteChapter(c.id);
       setTrash((t) => [{ id: c.id, title: c.title, word_count: wordsForRef.current(c), deleted_at: new Date().toISOString() }, ...t]);
-      const idx = chapters.findIndex((x) => x.id === c.id);
-      const rest = chapters.filter((x) => x.id !== c.id);
-      setDetail((d) => (d ? { ...d, chapters: rest } : d));
-      if (detail) void cache.setProject({ ...detail, chapters: rest });
-      if (c.id === selectedId) navigate(projectId, rest[Math.max(0, idx - 1)].id, true);
+      setDetail((d) => (d ? { ...d, chapters: d.chapters.filter((x) => x.id !== c.id) } : d));
+      // The book as it is now: a chapter may have been saved, or another opened, while waiting.
+      const { detail: book, selectedId: openId } = now.current;
+      if (!book) return;
+      const idx = book.chapters.findIndex((x) => x.id === c.id);
+      const rest = book.chapters.filter((x) => x.id !== c.id);
+      void cache.setProject({ ...book, chapters: rest });
+      if (c.id === openId) navigate(projectId, rest[Math.max(0, idx - 1)]?.id, true);
     } catch (e) {
       alert(describeError(e));
     }

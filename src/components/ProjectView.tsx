@@ -41,12 +41,12 @@ import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
 import { useOverdueReplies } from "./useOverdueReplies";
 import { useMilestones } from "./useMilestones";
-import { useNotesRequest } from "./useNotesRequest";
 import { useNovelOutline } from "./useNovelOutline";
 import { useDeskPanel } from "./useDeskPanel";
 import { useDrawer } from "./useDrawer";
 import { useFocusMode } from "./useFocusMode";
 import { useMediaQuery } from "./useMediaQuery";
+import { usePanelRequest } from "./usePanelRequest";
 import { useQuietBar } from "./useQuietBar";
 
 // The scene-label snapshot moved beside its hook; its tests still import it from here.
@@ -390,8 +390,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [scenePeek, closePanel]);
-  // Analytics' open-notes action; after useDeskPanel's chapter effect, so opening Notes wins.
-  const requestNotes = useNotesRequest(view, chapterId, selected?.id, () => openPanel({ kind: "notes" }));
+  // Notes from Analytics and History from AI changes; after useDeskPanel's chapter effect, so opening wins.
+  const requestPanel = usePanelRequest(view, chapterId, selected?.id, (kind) => openPanel({ kind }));
 
   // Open a chapter and select a passage in it, waiting for the editor to load. `occurrence`
   // picks which copy of a passage that appears more than once, as Search counted it.
@@ -685,7 +685,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onOpenPassage={openPassage}
             onOpenChapter={openFromBoard}
             onOpenNotes={(id) => {
-              requestNotes(id);
+              requestPanel(id, "notes");
               openFromBoard(id);
             }}
             milestones={milestones}
@@ -868,8 +868,10 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             entryIds={new Set(entries.map((e) => e.id))}
             onOpenChapter={(id, withHistory) => {
               setChangesOpen(false);
+              const showing = id === selected?.id;
+              if (withHistory && !showing) requestPanel(id, "history");
               openFromBoard(id);
-              if (withHistory) openPanel({ kind: "history" });
+              if (withHistory && showing) openPanel({ kind: "history" });
             }}
             onOpenEntry={(id) => {
               setChangesOpen(false);

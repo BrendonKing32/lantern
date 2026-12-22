@@ -13,8 +13,8 @@ export type ToolPanel = "history" | "notes" | "check";
 /**
  * The one panel open beside the page. Opening one replaces whichever was there.
  *
- * Call it before `useNotesRequest`: both act when the chapter changes, and Notes asked for
- * from Analytics must open after this has closed the last chapter's.
+ * Call it before `usePanelRequest`: both act when the chapter changes, and Notes or History asked
+ * for from elsewhere must open after this has closed the last chapter's.
  */
 export function useDeskPanel(chapterId: string | undefined) {
   const [panel, setPanel] = useState<DeskPanel>(null);
