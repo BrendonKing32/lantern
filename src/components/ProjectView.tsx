@@ -35,8 +35,7 @@ import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
-import type { Act, Attachment, BibleKind, ChapterMeta, DeletedChapter, Dialect, Milestone, Outline, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
-import { arrangeChapters } from "../../shared/acts";
+import type { Attachment, BibleKind, ChapterMeta, Dialect, Milestone, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
 import { flushForSceneMove } from "../sceneArrangement";
 import { VIEWS, type View } from "./views";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
@@ -45,6 +44,7 @@ import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
 import { useOverdueReplies } from "./useOverdueReplies";
 import { useNotesRequest } from "./useNotesRequest";
+import { useNovelOutline } from "./useNovelOutline";
 import { useDeskPanel } from "./useDeskPanel";
 import { useDrawer } from "./useDrawer";
 import { useFocusMode } from "./useFocusMode";
@@ -267,7 +267,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     if (!disconnected) void refreshMilestones().catch(() => {});
   }, [refreshMilestones, disconnected]);
   const [lastChapterId, setLastChapterId] = useState<string | null>(null);
-  const [trash, setTrash] = useState<DeletedChapter[]>([]);
   // One scene listing for Scenes, Timeline and the Corkboard.
   const sceneListing = useSceneListing(projectId, view);
   const { scenes, placeholders, scenesError, scenesOffline } = sceneListing;
@@ -306,8 +305,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     return () => window.clearTimeout(t);
   }, []);
   useEffect(() => {
-    // Only listed online; offline the section stays hidden.
-    api.deletedChapters(projectId).then(setTrash).catch(() => {});
     api
       .stats()
       .then((s) => setToday({ words: s.today, goal: s.daily_goal }))
@@ -317,7 +314,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const chapters = detail?.chapters ?? [];
   // Novels saved on this device before acts existed have none.
   const acts = detail?.acts ?? [];
-  const [renamingActId, setRenamingActId] = useState<string | null>(null);
 
   // AI changes: how many this device hasn't shown yet, checked when the
   // novel opens and whenever the window comes back into focus.
@@ -445,8 +441,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   }, [detail, selected, chapterId, projectId]);
 
   const wordsFor = useCallback((c: ChapterMeta) => live[c.id] ?? c.word_count, [live]);
-  const wordsForRef = useRef(wordsFor);
-  wordsForRef.current = wordsFor;
   const bookWords = chapters.reduce((sum, c) => sum + wordsFor(c), 0);
   const sessionWords = useMemo(
     () =>
@@ -529,162 +523,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
 
   const quietBar = useQuietBar(view === "write" && !focus && !phone);
 
-  const addChapter = async () => {
-    try {
-      const ch = await api.createChapter(projectId, `Chapter ${chapters.length + 1}`);
-      setDetail((d) => (d ? { ...d, chapters: [...d.chapters, ch] } : d));
-      select(ch.id);
-    } catch (e) {
-      alert(describeError(e));
-    }
-  };
-
-  /**
-   * Put the book in this order, with chapters in these acts and the acts in
-   * this order. Each act's chapters are kept together, as the server does.
-   */
-  const arrange = async (
-    chapterIds: string[],
-    chapterActs: Record<string, string | null>,
-    actIds: string[] = acts.map((a) => a.id),
-  ) => {
-    if (!detail) return;
-    const nextActs = actIds.map((id, i) => ({ ...acts.find((a) => a.id === id)!, position: i }));
-    const next = arrangeChapters(
-      chapterIds.map((id, i) => {
-        const c = chapters.find((x) => x.id === id)!;
-        return { ...c, act_id: id in chapterActs ? chapterActs[id] : (c.act_id ?? null), position: i };
-      }),
-      nextActs,
-    );
-    setDetail((d) => (d ? { ...d, chapters: next, acts: nextActs } : d));
-    try {
-      await api.reorder(
-        projectId,
-        next.map((c) => c.id),
-        acts.length ? { actIds, chapterActs: Object.fromEntries(next.map((c) => [c.id, c.act_id])) } : undefined,
-      );
-    } catch (e) {
-      alert(describeError(e));
-      load();
-    }
-  };
-
-  // On the corkboard a moved card joins the act of the card it was dropped on.
-  const reorderFromBoard = (ids: string[], movedId: string, overId: string) => {
-    const over = chapters.find((c) => c.id === overId);
-    void arrange(ids, { [movedId]: over?.act_id ?? null });
-  };
-
-  // The server's word on acts and chapter order, keeping what this page knows
-  // about each chapter's text.
-  const applyOutline = (o: Outline) =>
-    setDetail((d) => {
-      if (!d) return d;
-      const local = new Map(d.chapters.map((c) => [c.id, c]));
-      return {
-        ...d,
-        acts: o.acts,
-        chapters: o.chapters.map((c) => {
-          const mine = local.get(c.id);
-          return mine ? { ...mine, position: c.position, act_id: c.act_id } : c;
-        }),
-      };
-    });
-
-  const startAct = async (chapterId: string | null) => {
-    try {
-      const o = await api.createAct(projectId, undefined, chapterId);
-      const known = new Set(acts.map((a) => a.id));
-      applyOutline(o);
-      setRenamingActId(o.acts.find((a) => !known.has(a.id))?.id ?? null);
-    } catch (e) {
-      alert(describeError(e));
-    }
-  };
-
-  // Stable for the memoized chapter rows, while always calling the latest startAct.
-  const startActRef = useRef(startAct);
-  startActRef.current = startAct;
-  const onStartAct = useCallback((id: string) => void startActRef.current(id), []);
-
-  // The first act takes the whole book; later ones start empty at the end.
-  const addAct = () => void startAct(acts.length === 0 && chapters.length ? chapters[0].id : null);
-
-  const renameAct = async (id: string, title: string) => {
-    setDetail((d) => (d ? { ...d, acts: (d.acts ?? []).map((a) => (a.id === id ? { ...a, title } : a)) } : d));
-    try {
-      await api.renameAct(id, title);
-    } catch (e) {
-      alert(describeError(e));
-      load();
-    }
-  };
-
-  const moveAct = (id: string, by: -1 | 1) => {
-    const ids = acts.map((a) => a.id);
-    const from = ids.indexOf(id);
-    const to = from + by;
-    if (from < 0 || to < 0 || to >= ids.length) return;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    void arrange(chapters.map((c) => c.id), {}, ids);
-  };
-
-  const removeAct = async (act: Act) => {
-    if (!confirm(`Remove the act “${act.title}”? Its chapters stay where they are in the book.`)) return;
-    try {
-      applyOutline(await api.deleteAct(act.id));
-    } catch (e) {
-      alert(describeError(e));
-      load();
-    }
-  };
-
-  const rename = useCallback(async (id: string, title: string) => {
-    setDetail((d) =>
-      d ? { ...d, chapters: d.chapters.map((c) => (c.id === id ? { ...c, title } : c)) } : d,
-    );
-    try {
-      await api.updateChapter(id, { title });
-    } catch (e) {
-      alert(describeError(e));
-      load();
-    }
-  }, [load]);
-
-  const setChapterStatus = async (id: string, revision_status: import("../../shared/types").ChapterRevisionStatus) => {
-    try {
-      const updated = await api.updateChapter(id, { revision_status });
-      setDetail((d) => d ? { ...d, chapters: d.chapters.map((c) => c.id === id ? { ...c, revision_status: updated.revision_status } : c) } : d);
-      await cache.setChapterStatus(projectId, id, updated.revision_status);
-    } catch (e) {
-      alert(describeError(e));
-    }
-  };
-
-  const setSynopsis = async (id: string, synopsis: string) => {
-    setDetail((d) =>
-      d ? { ...d, chapters: d.chapters.map((c) => (c.id === id ? { ...c, synopsis } : c)) } : d,
-    );
-    try {
-      await api.updateChapter(id, { synopsis });
-    } catch (e) {
-      alert(describeError(e));
-      load();
-    }
-  };
-
-  // The dialect belongs to the novel, so every device checks it the same way.
-  const changeDialect = async (next: Dialect) => {
-    if (!detail || next === dialect) return;
-    setDetail((d) => (d ? { ...d, project: { ...d.project, dialect: next } } : d));
-    try {
-      await api.setDialect(projectId, next);
-    } catch (e) {
-      alert(describeError(e));
-      load();
-    }
-  };
+  const outline = useNovelOutline({ projectId, detail, setDetail, load, selectedId: selected?.id, wordsFor, select });
 
   const openFromBoard = (id: string) => {
     setView("write");
@@ -721,48 +560,6 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     window.setTimeout(attempt, 150);
   };
 
-  const remove = useCallback(async (c: ChapterMeta) => {
-    if (chapters.length === 1) {
-      alert("A novel needs at least one chapter.");
-      return;
-    }
-    if (!confirm(`Delete “${c.title}”? It moves to Recently deleted under the chapter list, where you can restore it.`)) return;
-    try {
-      await api.deleteChapter(c.id);
-      setTrash((t) => [{ id: c.id, title: c.title, word_count: wordsForRef.current(c), deleted_at: new Date().toISOString() }, ...t]);
-      const idx = chapters.findIndex((x) => x.id === c.id);
-      const rest = chapters.filter((x) => x.id !== c.id);
-      setDetail((d) => (d ? { ...d, chapters: rest } : d));
-      if (detail) void cache.setProject({ ...detail, chapters: rest });
-      if (c.id === selected?.id) navigate(projectId, rest[Math.max(0, idx - 1)].id, true);
-    } catch (e) {
-      alert(describeError(e));
-    }
-  }, [chapters, detail, load, projectId, selected?.id]);
-
-  const restoreChapter = async (c: DeletedChapter) => {
-    try {
-      const ch = await api.restoreChapter(c.id);
-      setTrash((t) => t.filter((x) => x.id !== c.id));
-      setDetail((d) => (d ? { ...d, chapters: [...d.chapters.filter((x) => x.id !== ch.id), ch] } : d));
-      select(ch.id);
-    } catch (e) {
-      alert(describeError(e));
-    }
-  };
-
-  const renameProject = async (title: string) => {
-    const t = title.trim();
-    if (!detail || !t || t === detail.project.title) return;
-    setDetail({ ...detail, project: { ...detail.project, title: t } });
-    try {
-      await api.renameProject(projectId, t);
-    } catch (e) {
-      alert(describeError(e));
-      load();
-    }
-  };
-
   if (error) {
     return (
       <div className="screen-message" role="alert">
@@ -786,7 +583,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
 
   const changeGrammar = (next: Dialect | "off") => {
     if (next === "off") return setGrammarOn(false);
-    void changeDialect(next);
+    void outline.changeDialect(next);
     setGrammarOn(true);
   };
 
@@ -798,7 +595,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         drawerOpen={drawerOpen}
         onCloseDrawer={closeDrawer}
         project={detail.project}
-        onRename={(title) => void renameProject(title)}
+        onRename={(title) => void outline.renameProject(title)}
         onTarget={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
         bookWords={bookWords}
         milestone={milestones[0]}
@@ -809,22 +606,22 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           wordsFor,
           selectedId: selected?.id,
           onSelect: select,
-          onArrange: (ids, chapterActs) => void arrange(ids, chapterActs),
-          onRename: rename,
-          onDelete: remove,
-          onStartAct,
-          onStatus: (id, value) => void setChapterStatus(id, value),
+          onArrange: (ids, chapterActs) => void outline.arrange(ids, chapterActs),
+          onRename: outline.rename,
+          onDelete: outline.remove,
+          onStartAct: outline.onStartAct,
+          onStatus: outline.setChapterStatus,
           offline: offline || disconnected,
-          onRenameAct: (id, title) => void renameAct(id, title),
-          onMoveAct: moveAct,
-          onDeleteAct: (act) => void removeAct(act),
-          renamingActId,
-          onRenamingActDone: () => setRenamingActId(null),
+          onRenameAct: (id, title) => void outline.renameAct(id, title),
+          onMoveAct: outline.moveAct,
+          onDeleteAct: (act) => void outline.removeAct(act),
+          renamingActId: outline.renamingActId,
+          onRenamingActDone: outline.doneRenamingAct,
         }}
-        onAddChapter={() => void addChapter()}
-        onAddAct={addAct}
-        trash={trash}
-        onRestore={(c) => void restoreChapter(c)}
+        onAddChapter={() => void outline.addChapter()}
+        onAddAct={outline.addAct}
+        trash={outline.trash}
+        onRestore={(c) => void outline.restoreChapter(c)}
       />
 
       <button className="scrim" aria-label="Close chapters" onClick={closeDrawer} tabIndex={-1} />
@@ -939,11 +736,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             wordsFor={wordsFor}
             selectedId={selected?.id}
             onOpen={openFromBoard}
-            onReorder={reorderFromBoard}
-            onSynopsis={setSynopsis}
-            onStatus={(id, value) => void setChapterStatus(id, value)}
+            onReorder={outline.reorderFromBoard}
+            onSynopsis={outline.setSynopsis}
+            onStatus={outline.setChapterStatus}
             offline={offline || disconnected}
-            onAdd={addChapter}
+            onAdd={outline.addChapter}
             attachmentCounts={sceneAttachmentCounts}
           />
         ) : view === "scenes" || view === "timeline" ? (

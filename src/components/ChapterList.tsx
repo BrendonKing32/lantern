@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -47,14 +47,21 @@ interface Props {
   onRenamingActDone: () => void;
 }
 
+// dnd-kit renders every row again when these or the row ids are new objects, whatever memo() says.
+const POINTER_OPTIONS = { activationConstraint: { distance: 6 } };
+const KEYBOARD_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
+
 export function ChapterList(props: Props) {
   const { chapters, acts, wordsFor, selectedId, onSelect, onArrange, onRename, onDelete, onStartAct } = props;
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(PointerSensor, POINTER_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_OPTIONS),
   );
   const rows = actRows(chapters, acts);
-  const ids = rows.map((r) => r.id);
+  // The same array until the order changes, so typing and saving leave the other rows alone.
+  const order = rows.map((r) => r.id).join(" ");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ids = useMemo(() => rows.map((r) => r.id), [order]);
 
   // Act headings stay put; a chapter dropped below one joins that act.
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -299,7 +306,8 @@ interface RowProps {
   offline?: boolean;
 }
 
-// Memoized so typing in one chapter doesn't re-render every row.
+// Memoized so typing in one chapter doesn't re-render every row. That needs every callback here to
+// keep its identity: see useNovelOutline.
 const ChapterRow = memo(function ChapterRow({ chapter, number, words, selected, onSelect, onRename, onDelete, onStartAct, onStatus, offline }: RowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: chapter.id,
