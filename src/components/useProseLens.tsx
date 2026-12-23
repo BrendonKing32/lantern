@@ -79,7 +79,8 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly }: Optio
       label={lens.label}
       current={current}
       count={count}
-      empty="None in this chapter."
+      tally={lens.tally?.(count)}
+      empty={lens.none ?? "None in this chapter."}
       options={lens.options.length > 0 && (
         <>
           {lens.options.includes("skipDialogue") && (

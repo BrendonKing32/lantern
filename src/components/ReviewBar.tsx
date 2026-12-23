@@ -13,6 +13,8 @@ export interface ReviewBarProps {
   /** Counted from 0, or null when none is current yet. */
   current: number | null;
   count: number;
+  /** Shown while none is current. "14 marked" if absent. */
+  tally?: string;
   /** Shown instead of the count when there is nothing to step through. */
   empty: string;
   /** What the current mark is about. */
@@ -40,7 +42,7 @@ export function reviewKey(
 
 /** A bar at the foot of the page for going through marks in the text one at a time. It only draws. */
 export function ReviewBar({
-  label, current, count, empty, children, actions = [], options, onPrevious, onNext, onClose, bar,
+  label, current, count, tally, empty, children, actions = [], options, onPrevious, onNext, onClose, bar,
 }: ReviewBarProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const menu = e.currentTarget.querySelector<HTMLDetailsElement>(".review-bar-options");
@@ -59,7 +61,7 @@ export function ReviewBar({
     <div ref={bar} className="review-bar" role="region" aria-label={label} onKeyDown={onKeyDown}>
       <strong>{label}</strong>
       <span className="review-bar-count" aria-live="polite">
-        {count === 0 ? "" : current === null ? `${count} marked` : `${current + 1} of ${count}`}
+        {count === 0 ? "" : current === null ? tally ?? `${count} marked` : `${current + 1} of ${count}`}
       </span>
       <div className="review-bar-steps">
         <button className="btn btn-quiet" disabled={count === 0} onClick={onPrevious}>Previous</button>

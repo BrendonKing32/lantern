@@ -588,10 +588,13 @@ app and private API protected.
   use, counting *look*, *looked* and *looking* as one word, and says how many words lie between.
   Common words and anything in a `[[link]]` aren't marked, and echoes don't cross a heading or scene
   break. **Options → Distance** sets how far apart two uses can be: **Near** (30 words), **Medium**
-  (75) or **Far** (150). A mark means "look here", not "this is wrong". A bar at the
+  (75) or **Far** (150). **Lens: Rhythm** tints each sentence by its length: faint for 1 to 8 words,
+  stronger for 9 to 20, and strongest for 21 or more. It underlines a run of four or more sentences
+  in one paragraph that are all within three words of the same length, and **Next** goes from run to
+  run. A mark means "look here", not "this is wrong". A bar at the
   foot of the page counts them; **Previous** and **Next** select each in turn, so **Add note** goes
-  on it, and clicking a mark goes to it. **Options → Skip dialogue** leaves out what characters say;
-  it's on to begin with. Each device remembers its options. Story guide names aren't marked. **Close**, or
+  on it, and clicking a mark goes to it. **Options → Skip dialogue** leaves out what characters say (a
+  sentence that is only partly speech still counts in Rhythm); it's on to begin with. Each device remembers its options. Story guide names aren't marked. **Close**, or
   Escape in the bar, turns the lens off. The marks never change your text, and are put away in Focus
   mode and, on a phone, while you're editing. Everything runs on your device and works offline. The
   lens stays on through a reload, but only in that tab.

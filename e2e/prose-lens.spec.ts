@@ -133,6 +133,63 @@ test("finds echoes within the distance chosen, and remembers it", async ({ page,
   expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: text, version: 1 });
 });
 
+test("tints sentences by length, and steps through runs only", async ({ page, request }) => {
+  const rhythm = page.getByRole("region", { name: "Rhythm" });
+  const run = "She crossed the road. He followed her in. They sat down there. Nobody came to them.";
+  const text = `It rained.\n\n${run}\n\nThe road went on past the mill and the ford, over the hill, and down at last to the grey and empty sea.\n\nThe innkeeper brought them bread and a jug of beer.`;
+  const chapter = await newChapter(request, text);
+  await openChapter(page, chapter);
+  await chooseLens(page, "Lens: Rhythm");
+  await expect(rhythm).toContainText("1 run");
+  await expect(page.locator(".cm-lens-short")).toHaveCount(5);
+  await expect(page.locator(".cm-lens-medium")).toHaveCount(1);
+  await expect(page.locator(".cm-lens-long")).toHaveCount(1);
+  for (let i = 0; i < 2; i++) {
+    await rhythm.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(rhythm).toContainText("1 of 1");
+    await expect(rhythm).toContainText("4 sentences of 4 words");
+    // One outline round the whole run, not one a sentence.
+    await expect(current(page)).toHaveCount(1);
+    await expect(current(page)).toHaveText(run);
+  }
+
+  // The text stays readable on the strongest tint, in every theme.
+  await page.addStyleTag({ content: "* { transition: none !important; }" }); // or colours are read part-way
+  const contrasts = await page.evaluate(() => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const paint = (...colors: string[]) => {
+      for (const color of colors) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const mark = document.querySelector(".cm-lens-long")!;
+    const root = document.documentElement;
+    return ["", "hearth", "pine", "tide", "shadow", "github-dark", "github-light", "clay", "halloween", "christmas", "parchment"].map((theme) => {
+      root.dataset.theme = theme;
+      const room = getComputedStyle(root).getPropertyValue("--night").trim();
+      const behind = paint(room, getComputedStyle(mark).backgroundColor);
+      const ink = paint(getComputedStyle(mark).color);
+      const ratio = (Math.max(behind, ink) + 0.05) / (Math.min(behind, ink) + 0.05);
+      return { theme, tinted: behind !== paint(room), ratio };
+    });
+  });
+  for (const { theme, tinted, ratio } of contrasts) {
+    expect(tinted, theme).toBe(true);
+    expect(ratio, theme).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: text, version: 1 });
+});
+
+test("says there are no runs, though sentences are tinted", async ({ page, request }) => {
+  await openChapter(page, await newChapter(request, "It rained. She went out anyway."));
+  await chooseLens(page, "Lens: Rhythm");
+  await expect(page.getByRole("region", { name: "Rhythm" })).toContainText("No runs in this chapter.");
+  await expect(page.locator(".cm-lens-short")).toHaveCount(2);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
