@@ -190,6 +190,55 @@ test("says there are no runs, though sentences are tinted", async ({ page, reque
   await expect(page.locator(".cm-lens-short")).toHaveCount(2);
 });
 
+test("ignores a word in this novel, on every device, until it's marked again", async ({ page, context, browser, request }) => {
+  const adverbs = page.getByRole("region", { name: "Adverbs" });
+  const act = (name: string) => adverbs.getByRole("button", { name, exact: true });
+  const text = "She spoke softly. He nodded slowly, and softly shut the only door.";
+  const chapter = await newChapter(request, text);
+  await openChapter(page, chapter);
+  await chooseLens(page, "Lens: Adverbs");
+  await expect(marks(page)).toHaveText(["softly", "slowly", "softly"]);
+  await expect(act("Ignore")).toHaveCount(0); // nothing is current yet
+  await act("Next").click();
+
+  // Offline, it says so and changes nothing.
+  await context.setOffline(true);
+  await act("Ignore").click();
+  await expect(adverbs.getByRole("alert")).toHaveText("Ignoring a word needs a connection. Go online and try again.");
+  await expect(marks(page)).toHaveCount(3);
+  await context.setOffline(false);
+
+  await act("Ignore").click();
+  await expect(marks(page)).toHaveText(["slowly"]);
+  await expect(adverbs.getByRole("alert")).toHaveCount(0);
+  await expect(adverbs).toContainText("1 marked");
+  await expect(act("Next")).toBeFocused(); // the keyboard isn't left on a button that has gone
+  await page.keyboard.press("Enter");
+  await expect(current(page)).toHaveText("slowly");
+  await act("Ignore").focus();
+  await page.keyboard.press("Enter");
+  await expect(adverbs).toContainText("None in this chapter.");
+  await expect(act("Close")).toBeFocused();
+
+  // Another device.
+  const other = await (await browser.newContext()).newPage();
+  await openChapter(other, chapter);
+  await chooseLens(other, "Lens: Adverbs");
+  await expect(other.getByRole("region", { name: "Adverbs" })).toContainText("None in this chapter.");
+  await other.context().close();
+
+  await page.reload();
+  await expect(adverbs).toContainText("None in this chapter.", { timeout: 15_000 });
+  await expect(marks(page)).toHaveCount(0);
+  await adverbs.getByText("Options").click();
+  await expect(adverbs.getByRole("listitem")).toHaveText([/slowly/, /softly/]);
+  await act("Mark again: softly").click();
+  await expect(marks(page)).toHaveText(["softly", "softly"]);
+  await expect(adverbs.locator("summary")).toBeFocused();
+  await expect(adverbs.getByRole("listitem")).toHaveText([/slowly/]);
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: text, version: 1 });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

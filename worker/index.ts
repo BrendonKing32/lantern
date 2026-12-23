@@ -51,6 +51,7 @@ import {
   updateChapter,
 } from "./handlers/chapters";
 import { getChangelog } from "./handlers/changelog";
+import { addProseIgnored, getProseIgnored, removeProseIgnored } from "./handlers/proseIgnored";
 import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
@@ -194,6 +195,9 @@ const routes: Array<[string, string, Handler]> = [
   ["PUT", "/api/projects/:id/dialect", setDialect],
   ["GET", "/api/projects/:id/grammar", getGrammarLists],
   ["POST", "/api/projects/:id/grammar", addGrammarEntries],
+  ["GET", "/api/projects/:id/prose-ignored", getProseIgnored],
+  ["POST", "/api/projects/:id/prose-ignored", addProseIgnored],
+  ["DELETE", "/api/projects/:id/prose-ignored", removeProseIgnored],
   ["GET", "/api/series", listSeries],
   ["POST", "/api/series", createSeries],
   ["PUT", "/api/series/order", reorderSeries],

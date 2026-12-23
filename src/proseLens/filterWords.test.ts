@@ -4,7 +4,7 @@ import { DEFAULT_LENS_OPTIONS } from "../proseLensSettings";
 import { filterWords } from "./filterWords";
 
 const found = (text: string, { skipDialogue = true, names = [] as string[] } = {}) =>
-  look(text, { lens: filterWords, names: new Set(names), options: { ...DEFAULT_LENS_OPTIONS, skipDialogue } }).map((f) => {
+  look(text, { lens: filterWords, names: new Set(names), ignored: new Set(), options: { ...DEFAULT_LENS_OPTIONS, skipDialogue } }).map((f) => {
     expect(f.note).toBe(`“${text.slice(f.from, f.to)}”`);
     return [f.from, text.slice(f.from, f.to)];
   });

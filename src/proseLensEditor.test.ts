@@ -6,7 +6,7 @@ import { DEFAULT_LENS_OPTIONS } from "./proseLensSettings";
 import { lensPlace } from "./components/useProseLens";
 
 const TEXT = "She saw it, felt it and “heard” it.";
-const config: LensConfig = { lens: filterWords, names: new Set(), options: DEFAULT_LENS_OPTIONS };
+const config: LensConfig = { lens: filterWords, names: new Set(), ignored: new Set(), options: DEFAULT_LENS_OPTIONS };
 const slot = new Compartment();
 const begin = () => EditorState.create({ doc: TEXT, extensions: slot.of(lensExtensions(config)) });
 const words = (s: EditorState) => s.field(lensField).findings.map((f) => s.sliceDoc(f.from, f.to));

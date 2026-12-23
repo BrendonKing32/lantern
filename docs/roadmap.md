@@ -158,7 +158,7 @@ and where a series entry is mentioned. `list_tasks` can leave out completed task
 
 **Grammar problems in a bar** ([spec](design/grammar-bar.md)) replaced the popups that opened on
 hover. Clicking or tapping an underlined word opens the problem at the foot of the page with its
-fixes, and **Previous**, **Next** and F8 go through the chapter. The prose lens will use the same
+fixes, and **Previous**, **Next** and F8 go through the chapter. The prose lens uses the same
 bar.
 
 **Split the novel desk** shipped in #355, #359, #361, #362 and #363
@@ -169,19 +169,14 @@ every row in the chapter list, only the open chapter's (#362). Chapters, acts, t
 focus mode, the drawer and restoring from a milestone gained browser tests, which found two
 keyboard focus problems in the drawer, fixed in #357.
 
+**Prose lens** shipped in #360, #365, #366 and the pull request that added this entry
+([spec](design/prose-lens.md)). A lens in **Tools** marks one habit of style in the open chapter:
+filter words, echoes, the rhythm of its sentences, or adverbs. A bar steps through the marks, and
+**Ignore** leaves a word alone in that novel on every device. Nothing changes the chapter text.
+
 ## Next
 
-### 1. Prose lens
-
-**Why:** grammar checking finds mistakes, not habits. Nothing in Lantern shows a word that keeps
-coming back, or a page where every sentence is the same length.
-
-The spec is [`prose-lens.md`](design/prose-lens.md). It has four steps, all running on the device:
-
-- **Filter words**, with the lens menu, the marks in the text and a bar to step through them. Shipped.
-- **Echoes:** words used again soon after their last use. Shipped.
-- **Rhythm:** sentences tinted by length, and runs of the same length. Shipped.
-- **Adverbs**, and words a lens should ignore in this novel.
+Nothing is specced and waiting. Add the next item here before starting it.
 
 ## Not planned
 

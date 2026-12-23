@@ -317,6 +317,30 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores the words a prose lens ignores, and restores a backup made before there were any", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p1', 'One', '2026', '2026');
+      INSERT INTO prose_ignored (project_id, lens, word, created_at) VALUES ('p1', 'echoes', 'lamp', '2026');
+    `);
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const words = () => db.raw.prepare("SELECT lens, word FROM prose_ignored").all().map((r) => ({ ...r }));
+
+    db.raw.exec("UPDATE prose_ignored SET word = 'glass'");
+    db.raw.exec(sql);
+    expect(words()).toEqual([{ lens: "echoes", word: "lamp" }]);
+
+    const older = sql.split("\n").filter((line) => !line.includes("prose_ignored")).join("\n");
+    expect(older).not.toBe(sql);
+    db.raw.exec(older);
+    expect(words()).toEqual([]);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM projects").get()).toMatchObject({ n: 1 });
+    db.raw.close();
+  });
+
   it("restores open and resolved margin notes with foreign keys enabled", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

@@ -5,7 +5,7 @@ import { echoes, echoKey } from "./echoes";
 import type { LensOptions } from "./types";
 
 const find = (text: string, options: Partial<LensOptions> = {}, names: string[] = []) =>
-  look(text, { lens: echoes, names: new Set(names), options: { ...DEFAULT_LENS_OPTIONS, ...options } });
+  look(text, { lens: echoes, names: new Set(names), ignored: new Set(), options: { ...DEFAULT_LENS_OPTIONS, ...options } });
 const notes = (...args: Parameters<typeof find>) => find(...args).map((f) => f.note);
 const marked = (text: string, ...rest: [Partial<LensOptions>?, string[]?]) => find(text, ...rest).map((f) => text.slice(f.from, f.to));
 /** `n` words that never echo. */

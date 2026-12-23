@@ -591,12 +591,17 @@ app and private API protected.
   (75) or **Far** (150). **Lens: Rhythm** tints each sentence by its length: faint for 1 to 8 words,
   stronger for 9 to 20, and strongest for 21 or more. It underlines a run of four or more sentences
   in one paragraph that are all within three words of the same length, and **Next** goes from run to
-  run. A mark means "look here", not "this is wrong". A bar at the
+  run. **Lens: Adverbs** marks adverbs ending in *-ly*, but not words like *only*, *family* and
+  *friendly*, or words in the novel's dictionary. A mark means "look here", not "this is wrong". A bar at the
   foot of the page counts them; **Previous** and **Next** select each in turn, so **Add note** goes
   on it, and clicking a mark goes to it. **Options → Skip dialogue** leaves out what characters say (a
-  sentence that is only partly speech still counts in Rhythm); it's on to begin with. Each device remembers its options. Story guide names aren't marked. **Close**, or
+  sentence that is only partly speech still counts in Rhythm); it's on to begin with. Each device remembers its options. Story guide names aren't marked. To
+  keep a word you repeat on purpose, go to its mark and choose **Ignore**: that lens stops marking it
+  in this novel, on every device (in Echoes, in all its forms). **Options** lists the ignored words,
+  each with **Mark again**. Both need a connection. **Close**, or
   Escape in the bar, turns the lens off. The marks never change your text, and are put away in Focus
-  mode and, on a phone, while you're editing. Everything runs on your device and works offline. The
+  mode and, on a phone, while you're editing. The lenses run on
+  your device and work offline. The
   lens stays on through a reload, but only in that tab.
 - **Continue writing:** open a novel from the shelf to return to its last-used chapter on this device. If that chapter is no longer available, Lantern opens the first chapter instead.
 - **Themes:** pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, **GitHub Light**, **Clay**

@@ -21,3 +21,30 @@
   outline-offset: 2px;
   border-radius: 2px;
 }
+
+/* Options: the words this lens leaves alone in the novel. */
+.lens-ignored {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+.lens-ignored h3 {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.lens-ignored ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lens-ignored li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.lens-ignored .btn {
+  flex-shrink: 0;
+}

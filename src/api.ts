@@ -14,6 +14,7 @@ export interface SubmissionInput {
 }
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
+import type { IgnoringLens } from "../shared/proseIgnored";
 import * as schema from "./schemas";
 import { array, type Check, nullable, ShapeError } from "./validate";
 import { localDay } from "./when";
@@ -252,6 +253,11 @@ export const api = {
   grammarLists: (projectId: string) => request(schema.grammarLists, "GET", `/api/projects/${projectId}/grammar`),
   addGrammarEntries: (projectId: string, entries: Partial<GrammarLists>) =>
     request(schema.grammarLists, "POST", `/api/projects/${projectId}/grammar`, entries),
+  proseIgnored: (projectId: string) => request(schema.proseIgnored, "GET", `/api/projects/${projectId}/prose-ignored`),
+  ignoreProse: (projectId: string, lens: IgnoringLens, word: string) =>
+    request(schema.proseIgnored, "POST", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
+  markProseAgain: (projectId: string, lens: IgnoringLens, word: string) =>
+    request(schema.proseIgnored, "DELETE", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
   deletedProjects: () => request(array(schema.deletedProject), "GET", "/api/trash/projects"),
   restoreProject: (id: string) => request(schema.projectSummary, "POST", `/api/projects/${id}/restore`),
   // Every series change answers with the whole list, in shelf order.
