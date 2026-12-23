@@ -1,16 +1,26 @@
 const blank = (s: string) => s.replace(/[^\n]/g, " ");
 
+/** ***, ---, ___ or a lone #. */
+const SCENE_BREAK = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|#+[ \t]*)$/gm;
+const HEADING = /^ {0,3}#{1,6}[ \t].*$/gm;
+
+const withoutCodeAndComments = (text: string) =>
+  text.replace(/```[\s\S]*?(?:```|$)/g, blank).replace(/<!--[\s\S]*?(?:-->|$)/g, blank);
+
+/** Where each heading and scene break is, in order. */
+export function sectionStarts(text: string): number[] {
+  const shown = withoutCodeAndComments(text);
+  return [...shown.matchAll(SCENE_BREAK), ...shown.matchAll(HEADING)].map((m) => m.index).sort((a, b) => a - b);
+}
+
 /**
  * The chapter with what a reader wouldn't read replaced by spaces. It is always the same length,
  * with the same line breaks, so an offset in it is an offset in the chapter.
  */
 export function readableText(text: string): string {
-  return text
-    .replace(/```[\s\S]*?(?:```|$)/g, blank)
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, blank)
-    // Scene breaks: ***, ---, ___ or a lone #.
-    .replace(/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|#+[ \t]*)$/gm, blank)
-    .replace(/^ {0,3}#{1,6}[ \t].*$/gm, blank)
+  return withoutCodeAndComments(text)
+    .replace(SCENE_BREAK, blank)
+    .replace(HEADING, blank)
     .replace(/^[ \t>]*(?:\d+[.)]|[-+*])[ \t]/gm, blank)
     .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, blank)
     // [[Mara|her sister]] reads "her sister"; [[Tom]] reads "Tom".

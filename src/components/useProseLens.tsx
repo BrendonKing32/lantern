@@ -80,11 +80,29 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly }: Optio
       current={current}
       count={count}
       empty="None in this chapter."
-      options={lens.options.includes("skipDialogue") && (
-        <label>
-          <input type="checkbox" checked={options.skipDialogue} onChange={(e) => change({ skipDialogue: e.target.checked })} />
-          <span>Skip dialogue</span>
-        </label>
+      options={lens.options.length > 0 && (
+        <>
+          {lens.options.includes("skipDialogue") && (
+            <label>
+              <input type="checkbox" checked={options.skipDialogue} onChange={(e) => change({ skipDialogue: e.target.checked })} />
+              <span>Skip dialogue</span>
+            </label>
+          )}
+          {lens.options.includes("echoDistance") && (
+            <label>
+              <span>Distance</span>
+              <select
+                className="theme-picker"
+                value={options.echoDistance}
+                onChange={(e) => change({ echoDistance: Number(e.target.value) as LensOptions["echoDistance"] })}
+              >
+                <option value={30}>Near (30 words)</option>
+                <option value={75}>Medium (75 words)</option>
+                <option value={150}>Far (150 words)</option>
+              </select>
+            </label>
+          )}
+        </>
       )}
       onPrevious={() => step(-1)}
       onNext={() => step(1)}
