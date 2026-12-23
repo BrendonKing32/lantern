@@ -193,11 +193,18 @@ function blockSentences(doc: string, block: Block, whole = false): Sentence[] {
   return sentences;
 }
 
+export interface ChapterSentence {
+  from: number;
+  to: number;
+  /** Where its paragraph starts, so two sentences with the same one are in the same paragraph. */
+  paragraph: number;
+}
+
 /** Every sentence in the chapter, headings left out, with long ones in one piece. For prose lenses. */
-export function chapterSentences(doc: string): { from: number; to: number }[] {
-  const out: { from: number; to: number }[] = [];
+export function chapterSentences(doc: string): ChapterSentence[] {
+  const out: ChapterSentence[] = [];
   for (const block of blocksFrom(doc, 0)) {
-    if (block.kind === "text") for (const { from, to } of blockSentences(doc, block, true)) out.push({ from, to });
+    if (block.kind === "text") for (const { from, to } of blockSentences(doc, block, true)) out.push({ from, to, paragraph: block.from });
   }
   return out;
 }

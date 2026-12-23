@@ -1,9 +1,20 @@
 /* ---------- prose lens ---------- */
 
 /* Only the lens uses --sage in the text: notes and read aloud use --lamp, spelling --rose. */
-.cm-editor .cm-lens-word {
+.cm-editor .cm-lens-word,
+.cm-editor .cm-lens-run {
   text-decoration: underline 2px var(--sage);
   text-underline-offset: 0.25em;
+}
+/* Sentence lengths. The text must keep 4.5:1 on the strongest in every theme; e2e/prose-lens.spec.ts checks. */
+.cm-editor .cm-lens-short {
+  background: color-mix(in srgb, var(--sage) 8%, transparent);
+}
+.cm-editor .cm-lens-medium {
+  background: color-mix(in srgb, var(--sage) 16%, transparent);
+}
+.cm-editor .cm-lens-long {
+  background: color-mix(in srgb, var(--sage) 26%, transparent);
 }
 .cm-editor .cm-lens-current {
   outline: 1.5px solid var(--sage);
