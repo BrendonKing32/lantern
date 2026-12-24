@@ -6,6 +6,8 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { newChapter, openChapter, saveState, typeAtEnd } from "./lantern";
 
 const DEFERRED = ["SubmissionsView", "TimelineView", "AnalyticsView", "ThemeDesigner"];
+/** The deferred views, and the scene parser Write loads on its own (src/sceneParser.ts). */
+const WARMED = [...DEFERRED, "scenes"];
 const chunk = (name: string) => new RegExp(`/assets/${name}-[^/]+\\.js$`);
 
 /** Built files the service worker has kept. */
@@ -23,7 +25,7 @@ async function expectWarmed(page: Page) {
       const loaded: string[] = await page.evaluate(() =>
         performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/assets/")),
       );
-      const views = DEFERRED.filter((name) => !cached.some((p) => chunk(name).test(p)));
+      const views = WARMED.filter((name) => !cached.some((p) => chunk(name).test(p)));
       const files = loaded.filter((p) => !cached.includes(p));
       return [...views, ...files];
     }, { timeout: 20_000 })
@@ -126,6 +128,28 @@ test("warms again when the connection returns after a failed attempt", async ({ 
   await expect(page.locator(".cm-content")).toContainText("The bridge was out.", { timeout: 15_000 });
   await openView(page, "Submissions");
   await expect(page.getByRole("region", { name: "Submissions" })).toBeVisible();
+});
+
+test("keeps the scene parser for Write offline", async ({ page, context, request }) => {
+  const chapter = await newChapter(request, "The ferry left.\n\n---\n\nThe dock was empty.");
+  await openChapter(page, chapter);
+  await expectWarmed(page);
+
+  await context.setOffline(true);
+  await page.reload();
+  const editor = page.locator(".cm-content");
+  await expect(editor).toContainText("The dock was empty.", { timeout: 15_000 });
+  // Write loads the parser as the editor opens; offline it comes from the service worker.
+  await expect.poll(() => page.evaluate(() =>
+    performance.getEntriesByType("resource").some((e) => /\/assets\/scenes-[^/]+\.js$/.test(e.name)),
+  ), { timeout: 10_000 }).toBe(true);
+  await page.waitForTimeout(200);
+  await editor.click();
+  await page.keyboard.press("Control+End");
+  // The chapter's own break, which only the parser can find, not the "***" used without it.
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await expect.poll(async () => (await editor.innerText()).match(/^---$/gm)?.length).toBe(2);
+  expect(await editor.innerText()).not.toContain("***");
 });
 
 async function expectWarmedQuickly(page: Page) {

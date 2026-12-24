@@ -1,6 +1,7 @@
 import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type Command, type DecorationSet } from "@codemirror/view";
-import { matchScenes, splitScenes, usualBreak, type MatchCard, type Passage } from "../shared/scenes";
+import type { MatchCard, Passage } from "../shared/scenes";
+import { sceneParser, sceneParserLoader, type SceneParser } from "./sceneParser";
 import type { SceneMeta } from "../shared/types";
 
 /** The text, version and title a chapter's scene labels were matched against, with that chapter's cards (Step 2 of docs/design/performance.md). */
@@ -73,6 +74,7 @@ export function setSceneLabelsEnabled(on: boolean): void {
  * the edited document; a stale or mismatched baseline cannot identify cards.
  */
 export function computeSceneLabels(text: string, snapshot: SceneLabelSnapshot, cache?: SceneLabelCache): SceneLabel[] {
+  const { splitScenes, matchScenes } = loadedParser();
   const { matchCards } = baselineMatch(snapshot, cache);
   // The edited text is the real document: split it every time.
   const passages = splitScenes(text, snapshot.chapterTitle);
@@ -100,7 +102,7 @@ function baselineMatch(snapshot: SceneLabelSnapshot, cache?: SceneLabelCache) {
     snapshot.cards.filter((card) => card.in_text).map((card) => [card.id, card.position, card.passage_index]),
   ]);
   if (cache?.entry?.key === key) return cache.entry;
-  const baseline = splitScenes(snapshot.baselineText, snapshot.chapterTitle);
+  const baseline = loadedParser().splitScenes(snapshot.baselineText, snapshot.chapterTitle);
   const indexCounts = new Map<number, number>();
   for (const card of snapshot.cards) {
     if (card.in_text && card.passage_index !== null) {
@@ -154,7 +156,16 @@ export const sceneLabelsChanged = StateEffect.define<null>();
 
 const replaceLabels = StateEffect.define<DecorationSet>();
 
+/** The scene parser, which computeSceneLabels needs loaded (src/sceneParser.ts). */
+function loadedParser(): SceneParser {
+  const parser = sceneParserLoader.loaded();
+  if (!parser) throw new Error("The scene parser hasn't loaded");
+  return parser;
+}
+
 function decorations(text: string, host: SceneLabelHost): DecorationSet {
+  // Until the parser loads there are no labels; the refresh plugin adds them once it has.
+  if (!sceneParser()) return Decoration.none;
   return Decoration.set(computeSceneLabels(text, host.snapshot(), host.cache).map((label) =>
     Decoration.widget({ widget: new SceneLabelWidget(label, host.open), block: true, side: -1 }).range(label.from),
   ));
@@ -175,6 +186,14 @@ export function sceneLabels(host: SceneLabelHost): Extension {
   });
   const refresh = ViewPlugin.fromClass(class {
     private timer: ReturnType<typeof setTimeout> | undefined;
+    private destroyed = false;
+
+    constructor(view: EditorView) {
+      if (sceneParserLoader.loaded()) return;
+      void sceneParserLoader.load().then(() => {
+        if (!this.destroyed) view.dispatch({ effects: replaceLabels.of(decorations(view.state.doc.toString(), host)) });
+      }, () => {});
+    }
 
     update(update: import("@codemirror/view").ViewUpdate) {
       if (!update.docChanged && !update.transactions.some((transaction) =>
@@ -187,6 +206,7 @@ export function sceneLabels(host: SceneLabelHost): Extension {
     }
 
     destroy() {
+      this.destroyed = true;
       clearTimeout(this.timer);
     }
   });
@@ -212,9 +232,18 @@ export function sceneLabels(host: SceneLabelHost): Extension {
 /** Insert the chapter's most common break without changing the surrounding text. */
 export const insertSceneBreak: Command = (view) => {
   if (view.state.readOnly) return false;
-  const line = usualBreak(splitScenes(view.state.doc.toString()));
+  // The parser loads with the editor (below); "***" is what it gives a chapter with no breaks.
+  const parser = sceneParser();
+  const line = parser ? parser.usualBreak(parser.splitScenes(view.state.doc.toString())) : "***";
   view.dispatch(view.state.replaceSelection(`\n\n${line}\n\n`), { scrollIntoView: true, userEvent: "input" });
   return true;
 };
 
-export const sceneBreakKeymap = keymap.of([{ key: "Mod-Shift-Enter", run: insertSceneBreak }]);
+/** The scene-break key, and loading the scene parser as the editor opens so it's ready for it. */
+export const sceneBreakKeymap: Extension = [
+  keymap.of([{ key: "Mod-Shift-Enter", run: insertSceneBreak }]),
+  ViewPlugin.define(() => {
+    sceneParser();
+    return {};
+  }),
+];
