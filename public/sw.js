@@ -10,6 +10,13 @@ const ASSETS = "lantern-assets-v1";
 // kept, so activating this version deletes it.
 const KEEP = [SHELL, ASSETS];
 
+// This deploy's built files, as paths under /assets/. The build writes the list
+// here (vite.config.ts), so every deploy changes this file and installs a new
+// service worker. Left null outside a build, which keeps every saved file.
+const BUILD_ASSETS = null;
+// Which files the last two deploys had, kept in the shell cache.
+const BUILDS_KEY = "/.lantern-builds";
+
 // Served by the Worker, not the app. The browser must load these itself: the
 // sign-in's consent cookie is only kept on a real navigation, and none of
 // them is the app shell, so none may be saved as it.
@@ -35,6 +42,8 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => !KEEP.includes(k)).map((k) => caches.delete(k))))
+      .then(pruneAssets)
+      .catch(() => {})
       .then(() => self.clients.claim()),
   );
 });
@@ -50,6 +59,28 @@ self.addEventListener("fetch", (event) => {
     if (url.pathname.startsWith("/assets/")) return event.respondWith(cacheFirst(ASSETS, req));
   }
 });
+
+// Built files are named for their contents, so each deploy adds new ones and
+// the old ones would otherwise stay forever. Keep this deploy's and the one
+// before it, so a page still open from the last deploy can load what it needs,
+// and delete the rest.
+async function pruneAssets() {
+  if (!Array.isArray(BUILD_ASSETS)) return;
+  const shell = await caches.open(SHELL);
+  const saved = await shell.match(BUILDS_KEY);
+  const builds = saved ? await saved.json().catch(() => []) : [];
+  const last = Array.isArray(builds) ? builds[builds.length - 1] : undefined;
+  const same = Array.isArray(last) && last.length === BUILD_ASSETS.length && last.every((p, i) => p === BUILD_ASSETS[i]);
+  const kept = same ? builds.slice(-2) : [...(Array.isArray(last) ? [last] : []), BUILD_ASSETS];
+  await shell.put(BUILDS_KEY, new Response(JSON.stringify(kept), { headers: { "Content-Type": "application/json" } }));
+
+  const keep = new Set(kept.flat());
+  const cache = await caches.open(ASSETS);
+  const requests = await cache.keys();
+  await Promise.all(
+    requests.filter((req) => !keep.has(new URL(req.url).pathname)).map((req) => cache.delete(req)),
+  );
+}
 
 // Pages: the network first, so a new deploy (or an Access sign-in redirect)
 // always wins; the saved shell only when the network is unreachable.
