@@ -14,11 +14,15 @@
 
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
+import { mapConcurrent } from "../../shared/concurrency";
 import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
 import type { Env } from "../env";
 
 /** Bumped when lantern.json changes in a way a reader must know about. */
 export const DOWNLOAD_FORMAT = 2;
+
+/** Most chapter texts read from R2 at once while building a novel's files. */
+const CHAPTER_READS_AT_ONCE = 8;
 
 type Row = Record<string, unknown>;
 
@@ -294,10 +298,10 @@ async function writeNovel(
   const submissions = byProject(shelf.submissions, id);
 
   const parts = partTitles(chapters as { act_id?: string | null }[], acts as { id: string; title: string }[]);
-  const texts: BookText[] = [];
-  for (const [i, chapter] of chapters.entries()) {
-    texts.push({ title: str(chapter.title), part: parts[i], content: await readText(env, chapterKey(id, str(chapter.id))) });
-  }
+  // Reads run a few at a time; results keep the chapters' order.
+  const texts: BookText[] = await mapConcurrent(chapters, CHAPTER_READS_AT_ONCE, async (chapter, i) => ({
+    title: str(chapter.title), part: parts[i], content: await readText(env, chapterKey(id, str(chapter.id))),
+  }));
   const book = markdownBookFiles(title, texts, dir);
   for (const [path, text] of Object.entries(book.files)) await sink.text(path, text);
   const words = (chapter: Row) => (typeof chapter.word_count === "number" ? chapter.word_count : 0);
