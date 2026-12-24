@@ -2,9 +2,11 @@
 // (https://writewithharper.com). Harper runs entirely on this device in a web
 // worker, so chapter text never leaves the browser for these checks.
 //
-// The checker is loaded the first time a chapter is checked: the WebAssembly
-// binary is large (~20 MB), so it's kept out of the main bundle, and the
-// service worker keeps a copy after the first download.
+// The WebAssembly binary is large (~20 MB, 8.5 MB compressed), so it's kept out
+// of the main bundle and fetched only for a writer with grammar checking on:
+// early, once the browser is idle after a novel opens (preloadGrammar), or else
+// the first time a chapter is checked. The service worker keeps a copy after
+// the first download.
 
 import { forceLinting, linter, type Action, type Diagnostic } from "@codemirror/lint";
 import { StateEffect } from "@codemirror/state";
@@ -15,6 +17,7 @@ import type { GuideEntry, Dialect as GrammarDialect } from "../shared/types";
 import { dialogueRanges, inRanges } from "../shared/dialogue";
 import { checkerStarted, checkerStatus, currentProblem } from "./grammarBar";
 import { addDictionaryWord, addIgnoredProblem, grammarLists } from "./grammarLists";
+import { whenIdle } from "./warm";
 
 const ENABLED_KEY = "lantern-grammar";
 
@@ -147,6 +150,54 @@ function loadHarper(): Promise<Harper> {
     harper = null;
   });
   return harper;
+}
+
+/** What the browser says about the connection (the Network Information API, where there is one). */
+export interface ConnectionInfo {
+  saveData?: boolean;
+  type?: string;
+  effectiveType?: string;
+}
+
+/**
+ * Whether the connection is one to spare: Save-Data is on, it's a mobile data connection (often
+ * metered), or it's very slow. Browsers without the Network Information API say nothing, so false.
+ */
+export function sparingData(connection: ConnectionInfo | undefined): boolean {
+  if (!connection) return false;
+  return Boolean(connection.saveData) || connection.type === "cellular" || connection.effectiveType === "slow-2g" || connection.effectiveType === "2g";
+}
+
+export interface PreloadOptions {
+  enabled?: () => boolean;
+  connection?: ConnectionInfo;
+  idle?: () => Promise<void>;
+  load?: () => Promise<unknown>;
+}
+
+/**
+ * Starts the grammar checker once the browser is idle, so the first check doesn't wait for the
+ * download. Only for a writer with grammar checking on, and not on a connection to spare: there
+ * the download waits for the first check, as before. Returns a function that calls it off if it
+ * hasn't started yet.
+ */
+export function preloadGrammar({
+  enabled = grammarEnabled,
+  connection = (globalThis.navigator as (Navigator & { connection?: ConnectionInfo }) | undefined)?.connection,
+  idle = whenIdle,
+  load = loadHarper,
+}: PreloadOptions = {}): () => void {
+  let cancelled = false;
+  if (!enabled() || sparingData(connection)) return () => {};
+  void idle().then(() => {
+    // Turned off while waiting: nothing is downloaded.
+    if (cancelled || !enabled()) return;
+    // A failed download isn't kept (loadHarper), so the first check tries again and reports it.
+    load().catch(() => {});
+  });
+  return () => {
+    cancelled = true;
+  };
 }
 
 /** Ignores the problem in this novel, wherever the same words come up in the same context. */

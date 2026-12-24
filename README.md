@@ -576,8 +576,11 @@ app and private API protected.
   misspellings. The checks are tuned for fiction: long sentences and quotes left open across
   the paragraphs of a long speech aren't flagged, and inside dialogue only misspellings and
   repeated words ("the the") are, so characters can speak in fragments and say "gonna" or "ok".
-  The checker downloads once (about 8.5 MB compressed) the first time it runs,
-  then works offline. The US/UK choice, the dictionary and ignored problems belong to the
+  The checker downloads once (about 8.5 MB compressed), then works offline. With grammar
+  checking on, it starts downloading in the background soon after you open a novel, so the
+  first check doesn't wait for it; until it's ready, **Grammar problems** says **Checking…**.
+  With Save-Data on, or on mobile data or a very slow connection, it waits until a chapter is
+  first checked instead. With Grammar off, it's never downloaded. The US/UK choice, the dictionary and ignored problems belong to the
   novel, so every device checks it the same way; words added or problems ignored offline are
   sent when you reconnect. Each device keeps its own on/off setting. Words added on a device
   before dictionaries belonged to novels are copied into that device's existing novels the
