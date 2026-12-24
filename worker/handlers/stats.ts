@@ -268,10 +268,17 @@ export const getProjectAnalytics: Handler = async (req, env, p) => {
           WHERE project_id = ? AND day >= ? AND day <= ? GROUP BY day ORDER BY day`,
       ).bind(p.id, fetchSince, today).all<{ day: string; words: number; revised: number }>(),
       env.DB.prepare(
-        `SELECT id, title, word_count, revision_status, updated_at,
-          (SELECT COUNT(*) FROM margin_notes WHERE chapter_id = chapters.id AND resolved_at IS NULL) AS open_notes
-          FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
-      ).bind(p.id).all<Omit<ProjectAnalytics["chapters"][number], "stalled">>(),
+        // Open notes are counted in one grouped pass rather than once per chapter.
+        `SELECT chapters.id, chapters.title, chapters.word_count, chapters.revision_status, chapters.updated_at,
+          COALESCE(notes.open_notes, 0) AS open_notes
+          FROM chapters
+          LEFT JOIN (
+            SELECT chapter_id, COUNT(*) AS open_notes FROM margin_notes
+              WHERE resolved_at IS NULL AND chapter_id IN (SELECT id FROM chapters WHERE project_id = ?)
+              GROUP BY chapter_id
+          ) AS notes ON notes.chapter_id = chapters.id
+          WHERE chapters.project_id = ? AND chapters.deleted_at IS NULL ORDER BY chapters.position`,
+      ).bind(p.id, p.id).all<Omit<ProjectAnalytics["chapters"][number], "stalled">>(),
       env.DB.prepare(
         `SELECT local_weekday AS period, SUM(words) AS words, SUM(revised) AS revised, COUNT(*) AS saves
           FROM writing_activity WHERE project_id = ? AND day >= ? AND day <= ?

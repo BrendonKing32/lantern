@@ -83,6 +83,30 @@ describe("writing stats and analytics routes", () => {
     expect(data.chapters).toMatchObject([{ id: "done", open_notes: 1 }, { id: "c", open_notes: 0 }]);
   });
 
+  it("counts zero, one and several open notes per chapter, leaving out resolved ones", async () => {
+    db.raw.exec(`INSERT INTO chapters (id, project_id, title, position, revision_status, created_at, updated_at) VALUES
+      ('one', 'p', 'One', 1, 'drafting', '${ts}', '${ts}'),
+      ('many', 'p', 'Many', 2, 'drafting', '${ts}', '${ts}'),
+      ('resolved', 'p', 'Resolved', 3, 'drafting', '${ts}', '${ts}');
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('other', 'Other', '${ts}', '${ts}');
+      INSERT INTO chapters (id, project_id, title, position, revision_status, created_at, updated_at) VALUES
+      ('elsewhere', 'other', 'Elsewhere', 0, 'drafting', '${ts}', '${ts}');
+      INSERT INTO margin_notes (id, project_id, chapter_id, quote, prefix, suffix, body, resolved_at, created_at, updated_at) VALUES
+      ('o1', 'p', 'one', 'text', '', '', 'Open', NULL, '${ts}', '${ts}'),
+      ('o1r', 'p', 'one', 'text', '', '', 'Done', '${ts}', '${ts}', '${ts}'),
+      ('m1', 'p', 'many', 'text', '', '', 'Open', NULL, '${ts}', '${ts}'),
+      ('m2', 'p', 'many', 'text', '', '', 'Open', NULL, '${ts}', '${ts}'),
+      ('m3', 'p', 'many', 'text', '', '', 'Open', NULL, '${ts}', '${ts}'),
+      ('mr', 'p', 'many', 'text', '', '', 'Done', '${ts}', '${ts}', '${ts}'),
+      ('r1', 'p', 'resolved', 'text', '', '', 'Done', '${ts}', '${ts}', '${ts}'),
+      ('r2', 'p', 'resolved', 'text', '', '', 'Done', '${ts}', '${ts}', '${ts}'),
+      ('x1', 'other', 'elsewhere', 'text', '', '', 'Open', NULL, '${ts}', '${ts}');`);
+    const data = await (await request("/api/projects/p/analytics?today=2026-01-10")).json() as ProjectAnalytics;
+    expect(data.chapters.map((c) => [c.id, c.open_notes])).toEqual([
+      ["c", 0], ["one", 1], ["many", 3], ["resolved", 0],
+    ]);
+  });
+
   describe("range", () => {
     const analytics = async (query = "") =>
       await (await request(`/api/projects/p/analytics?today=2026-01-10${query}`)).json() as ProjectAnalytics;
