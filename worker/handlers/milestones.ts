@@ -79,6 +79,10 @@ export const createMilestone: Handler = async (req, env, p) => {
     const { results } = await env.DB.prepare(
       `SELECT ${CHAPTER_COLS} FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
     ).bind(p.id).all<ChapterMeta>();
+    // Read act titles once; a chapter whose act is gone keeps no act title.
+    const { results: acts } = await env.DB.prepare("SELECT id, title FROM acts WHERE project_id = ?")
+      .bind(p.id).all<{ id: string; title: string }>();
+    const actTitles = new Map(acts.map((act) => [act.id, act.title]));
     let words = 0;
     for (const chapter of results) {
       await assertChapterUnlocked(env, chapter.id);
@@ -90,13 +94,12 @@ export const createMilestone: Handler = async (req, env, p) => {
         throw new HttpError(423, "A scene was moved in this chapter. Try again shortly.");
       }
       const wordCount = countWords(text);
-      const act = row.act_id ? await env.DB.prepare("SELECT title FROM acts WHERE id = ?")
-        .bind(row.act_id).first<{ title: string }>() : null;
+      const actTitle = row.act_id ? actTitles.get(row.act_id) ?? null : null;
       await env.BUCKET.put(milestoneKey(p.id, id, row.id), text, MARKDOWN);
       await env.DB.prepare(
         `INSERT INTO milestone_chapters (milestone_id, chapter_id, position, title, act_title, version, word_count)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(id, row.id, row.position, row.title, act?.title ?? null, version, wordCount).run();
+      ).bind(id, row.id, row.position, row.title, actTitle, version, wordCount).run();
       words += wordCount;
     }
     await env.DB.prepare("UPDATE milestones SET complete = 1, word_count = ?, chapter_count = ? WHERE id = ?")

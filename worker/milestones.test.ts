@@ -99,6 +99,37 @@ describe("milestones", () => {
     expect(db.raw.prepare("SELECT * FROM milestone_chapters").all()).toHaveLength(2);
   });
 
+  it("keeps each chapter's act title across several acts, no act, and a missing act", async () => {
+    const act = db.raw.prepare("INSERT INTO acts (id, project_id, title, position, created_at, updated_at) VALUES (?, 'p', ?, ?, ?, ?)");
+    act.run("one", "Act One", 0, ts, ts);
+    act.run("two", "Act Two", 1, ts, ts);
+    const chapter = db.raw.prepare(
+      "INSERT INTO chapters (id, project_id, title, position, act_id, created_at, updated_at) VALUES (?, 'p', ?, ?, ?, ?, ?)",
+    );
+    chapter.run("c", "Third", 2, "one", ts, ts);
+    chapter.run("d", "Fourth", 3, "two", ts, ts);
+    chapter.run("e", "Fifth", 4, "two", ts, ts);
+    db.raw.exec("PRAGMA foreign_keys = OFF");
+    chapter.run("f", "Sixth", 5, "gone", ts, ts);
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.prepare("UPDATE chapters SET act_id = 'one' WHERE id = 'b'").run();
+    const response = await create();
+    expect(response.status).toBe(201);
+    const milestone = await response.json() as { id: string };
+    const expected = [
+      { chapter_id: "a", title: "First", act_title: null },
+      { chapter_id: "b", title: "Second", act_title: "Act One" },
+      { chapter_id: "c", title: "Third", act_title: "Act One" },
+      { chapter_id: "d", title: "Fourth", act_title: "Act Two" },
+      { chapter_id: "e", title: "Fifth", act_title: "Act Two" },
+      { chapter_id: "f", title: "Sixth", act_title: null },
+    ];
+    const path = `/api/milestones/${milestone.id}/chapters`;
+    expect(await (await request("GET", path)).json()).toMatchObject(expected);
+    expect((await request("DELETE", "/api/acts/two")).status).toBe(200);
+    expect(await (await request("GET", path)).json()).toMatchObject(expected);
+  });
+
   it("cleans up after a move lock or failed copy", async () => {
     db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE id = 'b'").run(new Date(Date.now() + 60_000).toISOString());
     expect((await create()).status).toBe(423);
