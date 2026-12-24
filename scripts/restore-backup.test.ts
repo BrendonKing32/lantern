@@ -36,6 +36,12 @@ function metadataBucket() {
         customMetadata: stored.customMetadata,
       };
     },
+    /** Metadata only, as R2's head(): no body to read. */
+    async head(key: string) {
+      const stored = objects.get(key);
+      if (!stored) return null;
+      return { key, version: stored.version, httpMetadata: stored.httpMetadata, customMetadata: stored.customMetadata };
+    },
     async list({ prefix = "" }: { prefix?: string } = {}) {
       return {
         objects: [...objects].filter(([key]) => key.startsWith(prefix)).map(([key, { version }]) => ({ key, version })),

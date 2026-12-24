@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBackup, EXCLUDED_TABLES, runScheduledBackup, TABLES } from "./backups";
-import { backupStatus } from "./handlers/backups";
+import { BackupUnreadableError, createBackup, EXCLUDED_TABLES, readBackup, restoreObjects, runScheduledBackup, TABLES } from "./backups";
+import { backupStatus, restoreBackupFiles } from "./handlers/backups";
+import { HttpError } from "./http";
 import type { Env } from "./env";
 import type { BackupStatus } from "../shared/types";
-import { sqliteD1 } from "./testing/d1";
+import { memoryR2, sqliteD1 } from "./testing/d1";
 
 // R2 only accepts a stream whose length it knows, such as an object's body from any bucket.
 const knownLength = new WeakSet<ReadableStream>();
@@ -499,6 +500,84 @@ describe("backup run record", () => {
 
     const ids = db.raw.prepare("SELECT id FROM backup_runs ORDER BY started_at").all().map((row) => row.id);
     expect(ids).toEqual(["2026-10-01T03-17-00-000Z", "2026-11-20T03-17-00-000Z", "2026-12-04T03-17-00-000Z"]);
+  });
+});
+
+describe("restoring a backup's files", () => {
+  const BACKUP = "2026-12-01T03-17-00-000Z";
+  const KEYS = Array.from({ length: 15 }, (_, i) => `projects/p1/chapters/c${String(i).padStart(2, "0")}.md`);
+
+  /** A backup of KEYS, and a live bucket holding later text for each, with every put slowed. */
+  async function restorable() {
+    const backups = memoryR2();
+    const bucket = memoryR2();
+    const prefix = `backups/${BACKUP}/`;
+    await backups.put(`${prefix}manifest.json`, JSON.stringify({ created_at: "2026-12-01T03:17:00.000Z", chapter_count: KEYS.length, r2_object_count: KEYS.length }));
+    await backups.put(`${prefix}r2-objects.json`, JSON.stringify(KEYS));
+    for (const key of KEYS) {
+      await backups.put(`${prefix}r2/${key}`, `Backed up ${key}`, { customMetadata: { version: "3" }, httpMetadata: { contentType: "text/markdown" } });
+      await bucket.put(key, `Live ${key}`);
+    }
+    let copying = 0;
+    let mostAtOnce = 0;
+    const put = bucket.put.bind(bucket);
+    bucket.put = async (...args: Parameters<typeof put>) => {
+      mostAtOnce = Math.max(mostAtOnce, ++copying);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return await put(...args);
+      } finally {
+        copying--;
+      }
+    };
+    const env = { DB: sqliteD1() as unknown as D1Database, BUCKET: bucket, BACKUPS: backups } as unknown as Env;
+    return { env, bucket, backups, prefix, mostAtOnce: () => mostAtOnce };
+  }
+
+  it("restores every object across several batches, overlapping copies within each", async () => {
+    const { env, bucket, mostAtOnce } = await restorable();
+    const backup = (await readBackup(env.BACKUPS, BACKUP))!;
+    const counts: number[] = [];
+    for (let offset = 0; offset < KEYS.length; offset += 7) counts.push(await restoreObjects(env, backup, offset, 7));
+
+    expect(counts).toEqual([7, 7, 1]);
+    for (const key of KEYS) {
+      expect(bucket.objects.get(key)).toBe(`Backed up ${key}`);
+      expect((await bucket.head(key))?.customMetadata).toEqual({ version: "3" });
+      expect((await bucket.head(key))?.httpMetadata).toEqual({ contentType: "text/markdown" });
+    }
+    expect(mostAtOnce()).toBeGreaterThan(1);
+    expect(mostAtOnce()).toBeLessThanOrEqual(6);
+  });
+
+  it("stops at a missing object before writing anything in its batch, and says so", async () => {
+    const { env, bucket, backups, prefix } = await restorable();
+    await backups.delete(`${prefix}r2/${KEYS[10]}`);
+    await backups.delete(`${prefix}r2/${KEYS[12]}`);
+    const call = (offset: number) => restoreBackupFiles(
+      new Request("https://lantern.test", { method: "POST", body: JSON.stringify({ confirm: BACKUP, offset, limit: 7 }) }),
+      env,
+      { id: BACKUP },
+    );
+
+    expect(await (await call(0)).json()).toEqual({ restored: 7, total: KEYS.length, next: 7 });
+    const failure = await call(7).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(HttpError);
+    expect(failure).toMatchObject({ status: 422 });
+    expect((failure as Error).message).toBe(`Backup ${BACKUP} is missing ${KEYS[10]}. Nothing after it was restored; choose another backup.`);
+
+    for (const key of KEYS.slice(0, 7)) expect(bucket.objects.get(key)).toBe(`Backed up ${key}`);
+    for (const key of KEYS.slice(7)) expect(bucket.objects.get(key)).toBe(`Live ${key}`);
+  });
+
+  it("fails the batch when a copy fails partway", async () => {
+    const { env, bucket } = await restorable();
+    const backup = (await readBackup(env.BACKUPS, BACKUP))!;
+    bucket.failPuts = new RegExp(`^${KEYS[9]}$`);
+
+    await expect(restoreObjects(env, backup, 7, 7)).rejects.toThrow(`R2 put failed for ${KEYS[9]}`);
+    await expect(restoreObjects(env, backup, 7, 7)).rejects.not.toBeInstanceOf(BackupUnreadableError);
+    expect(bucket.objects.get(KEYS[9])).toBe(`Live ${KEYS[9]}`);
   });
 });
 
