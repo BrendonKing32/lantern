@@ -500,3 +500,20 @@ describe("writing stats and analytics routes", () => {
     });
   });
 });
+
+describe("daily_words query plans", () => {
+  const plan = (sql: string, ...args: string[]) =>
+    (db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[])
+      .map((row) => row.detail).join("\n");
+
+  it("finds a novel's first writing day by seeking the project index", () => {
+    expect(plan("SELECT MIN(day) AS day FROM daily_words WHERE project_id = ?", "p"))
+      .toContain("USING COVERING INDEX idx_daily_words_project (project_id=?)");
+  });
+
+  it("reads a novel's day range by seeking the project index", () => {
+    expect(plan(`SELECT day, SUM(words) AS words, SUM(revised) AS revised FROM daily_words
+      WHERE project_id = ? AND day >= ? AND day <= ? GROUP BY day ORDER BY day`, "p", "2026-01-01", "2026-01-10"))
+      .toContain("USING INDEX idx_daily_words_project (project_id=? AND day>? AND day<?)");
+  });
+});
