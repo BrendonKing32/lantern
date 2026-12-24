@@ -290,6 +290,9 @@ export interface BackupContents {
 
 export class BackupUnreadableError extends Error {}
 
+/** Objects a restore copies at once; Workers allow six open connections per request. */
+const RESTORES_AT_ONCE = 6;
+
 // Keys come from the backup's own list, but a restore writes to the live bucket, so only
 // keys shaped like Lantern's own (under projects/, no empty or dot segments) are accepted.
 export function restorableKey(key: unknown): key is string {
@@ -329,14 +332,21 @@ export async function readBackup(bucket: R2Bucket, id: string): Promise<BackupCo
  */
 export async function restoreObjects(env: BackupEnv, backup: BackupContents, offset: number, limit: number): Promise<number> {
   const keys = backup.keys.slice(offset, offset + limit);
-  for (const key of keys) {
-    const object = await env.BACKUPS.get(`${BACKUP_PREFIX}${backup.id}/r2/${key}`);
-    if (!object?.body) throw new BackupUnreadableError(`Backup ${backup.id} is missing ${key}.`);
+  const source = (key: string) => `${BACKUP_PREFIX}${backup.id}/r2/${key}`;
+  const missing = (key: string) => new BackupUnreadableError(`Backup ${backup.id} is missing ${key}.`);
+  // Copies overlap, so check the whole batch first: a missing object stops it before anything
+  // in it is written, and the first missing key in backup order is the one reported.
+  const found = await mapConcurrent(keys, RESTORES_AT_ONCE, (key) => env.BACKUPS.head(source(key)));
+  const absent = keys.findIndex((_, index) => !found[index]);
+  if (absent >= 0) throw missing(keys[absent]);
+  await mapConcurrent(keys, RESTORES_AT_ONCE, async (key) => {
+    const object = await env.BACKUPS.get(source(key));
+    if (!object?.body) throw missing(key);
     await env.BUCKET.put(key, object.body, {
       httpMetadata: object.httpMetadata,
       customMetadata: object.customMetadata,
     });
-  }
+  });
   return keys.length;
 }
 
