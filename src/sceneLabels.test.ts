@@ -1,6 +1,6 @@
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SceneMeta } from "../shared/types";
 import { countWords } from "../shared/wordcount";
 import { splitScenes } from "../shared/scenes";
@@ -8,11 +8,15 @@ import {
   computeSceneLabels, createSceneLabelCache, insertSceneBreak, sceneLabels, sceneLabelsEnabled, setSceneLabelsEnabled,
   type SceneLabelSnapshot,
 } from "./sceneLabels";
+import { sceneParserLoader } from "./sceneParser";
 
 vi.mock("../shared/scenes", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../shared/scenes")>();
   return { ...actual, splitScenes: vi.fn(actual.splitScenes) };
 });
+
+// The editor loads the parser on its own (src/sceneParser.ts); src/sceneParser.test.ts covers the wait.
+beforeAll(() => sceneParserLoader.load());
 
 function card(id: string, passage_index: number | null, position: number, in_text = true): SceneMeta {
   return {

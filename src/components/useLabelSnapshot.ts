@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { LabelSnapshot } from "../sceneLabels";
 import type { SceneMeta } from "../../shared/types";
-import { countScenePassages } from "../../shared/scenes";
+import { sceneParser } from "../sceneParser";
 import type { EditorControls } from "./ChapterEditor";
 import type { View } from "./views";
 
@@ -59,15 +59,19 @@ export function useLabelSnapshot(
 
   useEffect(() => {
     if (view !== "write" || !chapterId || snapshot?.chapterId !== chapterId) return;
-    const baselineCount = countScenePassages(snapshot.baseline);
+    // Counted once the scene parser has loaded (src/sceneParser.ts): at once if it has.
+    let baselineCount = sceneParser()?.countScenePassages(snapshot.baseline);
     let lastText: string | undefined;
     let passageCount = baselineCount;
     const timer = window.setInterval(() => {
       const text = controls.current?.text();
       if (text === undefined || Date.now() - lastRefresh.current < 30_000) return;
+      const parser = sceneParser();
+      if (!parser) return;
+      baselineCount ??= parser.countScenePassages(snapshot.baseline);
       if (text !== lastText) {
         lastText = text;
-        passageCount = countScenePassages(text);
+        passageCount = parser.countScenePassages(text);
       }
       if (passageCount !== baselineCount) {
         setRefresh((n) => n + 1);

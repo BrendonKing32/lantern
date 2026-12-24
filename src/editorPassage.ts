@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { EditorSelection } from "@codemirror/state";
-import { splitScenes } from "../shared/scenes";
+import { sceneParser } from "./sceneParser";
 import { nthIndexOf } from "../shared/searchQuote";
 import type { EditorPlace } from "./components/editorControls";
 
@@ -38,10 +38,14 @@ export function revealQuote(v: EditorView | null, quote: string, readOnly: boole
   return true;
 }
 
-/** Put the caret at the start of a scene and scroll to it. False if there's no such scene. */
+/**
+ * Put the caret at the start of a scene and scroll to it. False if there's no such scene, or the
+ * scene parser is still loading (it starts loading here); callers try again shortly.
+ */
 export function revealSceneAt(v: EditorView | null, index: number, readOnly: boolean): boolean {
-  if (!v) return false;
-  const passage = splitScenes(v.state.doc.toString())[index];
+  const parser = sceneParser();
+  if (!v || !parser) return false;
+  const passage = parser.splitScenes(v.state.doc.toString())[index];
   if (!passage) return false;
   v.dispatch({
     selection: EditorSelection.cursor(passage.start),
