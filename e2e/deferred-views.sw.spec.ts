@@ -61,6 +61,13 @@ test("warms the views on a first visit, then opens them, Write and export offlin
   await expectWarmed(page);
   // The novel view's own export warm-up, 4 seconds after it opens, is unchanged.
   await expect.poll(async () => (await cachedAssets(page)).some((p) => chunk("export").test(p)), { timeout: 15_000 }).toBe(true);
+  // The build listed every file this deploy saved, so the next deploy deletes none of them.
+  const builds: string[][] = await page.evaluate(async () => {
+    const saved = await (await caches.open("lantern-shell-v2")).match("/.lantern-builds");
+    return saved ? saved.json() : [];
+  });
+  expect(builds).toHaveLength(1);
+  expect((await cachedAssets(page)).filter((p) => !builds[0].includes(p))).toEqual([]);
 
   await context.setOffline(true);
   await page.reload();
