@@ -107,8 +107,19 @@ export function memoryR2() {
       else httpMetadata.delete(key);
       return { key };
     },
+    /** Make deletes that include a key matching this fail, to test what happens when storage does. */
+    failDeletes: null as RegExp | null,
+    /** Every delete call's keys, in order, to check how deletes are batched. */
+    deleteCalls: [] as string[][],
     async delete(keys: string | string[]) {
-      for (const key of Array.isArray(keys) ? keys : [keys]) {
+      const list = Array.isArray(keys) ? keys : [keys];
+      // Real R2 refuses more than 1000 keys in one delete.
+      if (list.length > 1000) throw new Error("R2 delete accepts at most 1000 keys");
+      this.deleteCalls.push([...list]);
+      if (this.failDeletes && list.some((key) => this.failDeletes!.test(key))) {
+        throw new Error("R2 delete failed");
+      }
+      for (const key of list) {
         objects.delete(key);
         metadata.delete(key);
         httpMetadata.delete(key);

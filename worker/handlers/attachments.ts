@@ -380,11 +380,26 @@ export const deleteAttachment: Handler = async (_req, env, p) => {
   return json({ ok: true });
 };
 
+/** R2 deletes at most this many keys in one call. */
+const R2_DELETE_LIMIT = 1000;
+
 export async function deleteAttachmentObjects(
   env: Env,
   attachments: Array<{ id: string; project_id: string }>,
 ): Promise<void> {
-  for (const attachment of attachments) await removeObjects(env, attachment.project_id, attachment.id);
+  // Each attachment has an original and a thumbnail key; delete them in as few calls as R2 allows.
+  const keys = attachments.flatMap((attachment) => [
+    attachmentKey(attachment.project_id, attachment.id),
+    attachmentThumbKey(attachment.project_id, attachment.id),
+  ]);
+  for (let index = 0; index < keys.length; index += R2_DELETE_LIMIT) {
+    const batch = keys.slice(index, index + R2_DELETE_LIMIT);
+    try {
+      await env.BUCKET.delete(batch);
+    } catch (error) {
+      console.error(`could not delete attachment objects for ${batch.length / 2} attachments`, error);
+    }
+  }
 }
 
 export async function sweepAttachmentObjects(env: Env, currentTime = Date.now()): Promise<void> {
@@ -411,7 +426,7 @@ export async function sweepAttachmentObjects(env: Env, currentTime = Date.now())
     const stored = new Set(results.map((row) => row.id));
     stale.push(...batch.filter((candidate) => !stored.has(candidate.id)).map((candidate) => candidate.key));
   }
-  for (let index = 0; index < stale.length; index += 1000) {
-    await env.BUCKET.delete(stale.slice(index, index + 1000));
+  for (let index = 0; index < stale.length; index += R2_DELETE_LIMIT) {
+    await env.BUCKET.delete(stale.slice(index, index + R2_DELETE_LIMIT));
   }
 }

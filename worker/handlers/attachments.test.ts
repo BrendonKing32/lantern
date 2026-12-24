@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import worker, { type Env } from "../index";
-import { sweepAttachmentObjects } from "./attachments";
-import { sqliteD1 } from "../testing/d1";
+import { deleteAttachmentObjects, sweepAttachmentObjects } from "./attachments";
+import { memoryR2, sqliteD1 } from "../testing/d1";
 
 type StoredObject = {
   bytes: Uint8Array;
@@ -338,5 +338,57 @@ describe("attachment storage", () => {
     expect(BUCKET.objects.has("projects/p/attachments/young")).toBe(true);
     expect(BUCKET.objects.has("projects/p/attachments/present")).toBe(true);
     expect(BUCKET.objects.has("projects/p/chapters/old.md")).toBe(true);
+  });
+});
+
+describe("deleteAttachmentObjects", () => {
+  function stored(count: number) {
+    const BUCKET = memoryR2();
+    const attachments = Array.from({ length: count }, (_, index) => ({ id: `a${index}`, project_id: "p" }));
+    for (const { id } of attachments) {
+      BUCKET.objects.set(`projects/p/attachments/${id}`, "original");
+      BUCKET.objects.set(`projects/p/attachments/${id}.thumb`, "thumb");
+    }
+    BUCKET.objects.set("projects/p/attachments/kept", "original");
+    return { BUCKET, env: { BUCKET } as unknown as Env, attachments };
+  }
+
+  it("deletes every original and thumbnail in one call when they fit", async () => {
+    const { BUCKET, env, attachments } = stored(3);
+    await deleteAttachmentObjects(env, attachments);
+    expect(BUCKET.deleteCalls).toHaveLength(1);
+    expect(BUCKET.deleteCalls[0]).toHaveLength(6);
+    expect([...BUCKET.objects.keys()]).toEqual(["projects/p/attachments/kept"]);
+  });
+
+  it("deletes more than 1000 keys in chunks of at most 1000", async () => {
+    const { BUCKET, env, attachments } = stored(1201);
+    await deleteAttachmentObjects(env, attachments);
+    expect(BUCKET.deleteCalls.map((keys) => keys.length)).toEqual([1000, 1000, 402]);
+    expect([...BUCKET.objects.keys()]).toEqual(["projects/p/attachments/kept"]);
+  });
+
+  it("makes no call when there is nothing to delete", async () => {
+    const { BUCKET, env } = stored(0);
+    await deleteAttachmentObjects(env, []);
+    expect(BUCKET.deleteCalls).toEqual([]);
+  });
+
+  it("logs a failed chunk and still deletes the others", async () => {
+    const { BUCKET, env, attachments } = stored(600);
+    BUCKET.failDeletes = /\/a0$/;
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => { errors.push(args); };
+    try {
+      await expect(deleteAttachmentObjects(env, attachments)).resolves.toBeUndefined();
+    } finally {
+      console.error = original;
+    }
+    expect(errors).toHaveLength(1);
+    expect(BUCKET.objects.has("projects/p/attachments/a0")).toBe(true);
+    expect(BUCKET.objects.has("projects/p/attachments/a499.thumb")).toBe(true);
+    expect(BUCKET.objects.has("projects/p/attachments/a500")).toBe(false);
+    expect(BUCKET.objects.has("projects/p/attachments/a599.thumb")).toBe(false);
   });
 });
