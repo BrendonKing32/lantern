@@ -494,6 +494,57 @@ describe("Download everything", () => {
     expect(Object.keys(await files(await download()))).not.toContain("Empty chapters.txt");
   });
 
+  it("keeps every novel's chapters in order when many are read at once", async () => {
+    db.raw.exec("UPDATE projects SET deleted_at = '2026' WHERE deleted_at IS NULL");
+    const novels = ["Alpha", "Beta", "Gamma"];
+    const count = 30;
+    const rows: string[] = [];
+    novels.forEach((title, n) => {
+      db.raw.exec(`INSERT INTO projects (id, title, created_at, updated_at) VALUES ('n${n}', '${title}', '2026-12-0${n + 1}T00:00:00.000Z', '${ts}')`);
+      for (let i = 0; i < count; i++) {
+        // Ids run against position, so a read that finished first can't pass for the right order.
+        const id = `n${n}c${String(count - i).padStart(2, "0")}`;
+        rows.push(`('${id}', 'n${n}', 'Chapter ${i + 1}', ${i}, 1, '${ts}', '${ts}', ${i === 7 ? 5 : 0})`);
+        if (i !== 7) bucket.objects.set(`projects/n${n}/chapters/${id}.md`, `${title} text ${i + 1}.`);
+      }
+    });
+    db.raw.exec(`INSERT INTO chapters (id, project_id, title, position, version, created_at, updated_at, word_count) VALUES ${rows.join(",")}`);
+
+    // Reads finish out of order, and no more than a few run at once.
+    const get = bucket.get.bind(bucket);
+    let running = 0;
+    let most = 0;
+    let reads = 0;
+    vi.spyOn(bucket, "get").mockImplementation(async (key: string) => {
+      if (!key.includes("/chapters/")) return get(key);
+      running++;
+      most = Math.max(most, running);
+      reads++;
+      await new Promise((resolve) => setTimeout(resolve, (reads * 7) % 5));
+      running--;
+      return get(key);
+    });
+
+    const zip = await files(await download());
+    const text = (path: string) => strFromU8(zip[path]);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(8);
+    for (const title of novels) {
+      const chapters = JSON.parse(text(`${title}/lantern.json`)).chapters as { file: string; empty: boolean; text_missing: boolean }[];
+      expect(chapters.map((c) => c.file)).toEqual(
+        Array.from({ length: count }, (_, i) => `chapters/${String(i + 1).padStart(2, "0")} Chapter ${i + 1}.md`));
+      chapters.forEach((c, i) => {
+        // The missing chapter comes out empty and flagged, as before.
+        expect(text(`${title}/${c.file}`)).toBe(i === 7 ? "\n" : `${title} text ${i + 1}.\n`);
+        expect([c.empty, c.text_missing]).toEqual([i === 7, i === 7]);
+      });
+      const book = text(`${title}/${title}.md`);
+      const at = Array.from({ length: count }, (_, i) => book.indexOf(`${title} text ${i + 1}.`)).filter((_, i) => i !== 7);
+      expect(at.every((p, i) => p >= 0 && (i === 0 || p > at[i - 1]))).toBe(true);
+    }
+    expect(text("Empty chapters.txt")).toContain("- Gamma/chapters/08 Chapter 8.md (last counted 5 words)");
+  });
+
   it("leaves out a missing attachment rather than failing the download", async () => {
     bucket.objects.delete("projects/p/attachments/at1");
     const zip = await files(await download());
