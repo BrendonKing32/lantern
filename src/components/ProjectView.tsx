@@ -28,7 +28,7 @@ import { selectChapter } from "../resume";
 import { linkKey } from "../../shared/wikilinks";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
-import { grammarEnabled, setGrammarEnabled } from "../grammar";
+import { grammarEnabled, preloadGrammar, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
@@ -218,6 +218,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   }, [projectId]);
   const [grammarOn, setGrammarOn] = useState(grammarEnabled);
   useEffect(() => setGrammarEnabled(grammarOn), [grammarOn]);
+  // With grammar checking on, fetch the checker while the writer finds their place, so the
+  // chapter's first check doesn't wait for it. With it off, it's never fetched.
+  useEffect(() => (grammarOn ? preloadGrammar() : undefined), [grammarOn]);
   const [sceneLabelsOn, setSceneLabelsOn] = useState(sceneLabelsEnabled);
   useEffect(() => setSceneLabelsEnabled(sceneLabelsOn), [sceneLabelsOn]);
   const [lens, setLens] = useState<LensId | null>(rememberedLens);
