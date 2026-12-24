@@ -106,7 +106,7 @@ export function ChapterEditor({
   // cleanup) are the first in this component, as they were before it moved into the hook.
   const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => chapterNotes.host.current.add(true) });
   const grammarBar = useGrammarBar({ view, grammarOn, readOnly });
-  const proseLens = useProseLens({ view, lens, entries, onOff: onLensOff, readOnly });
+  const proseLens = useProseLens({ view, lens, entries, onOff: onLensOff, readOnly, projectId, offline });
   const [leading] = useState(() => [...readAloud.extensions, ...grammarBar.extensions, ...proseLens.extensions]);
   // One review bar at a time: a grammar problem has it until it's closed.
   const reviewBar = grammarBar.bar || proseLens.bar;

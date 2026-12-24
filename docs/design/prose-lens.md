@@ -1,7 +1,6 @@
 # Prose lens: implementation spec
 
-> **Status: In progress.** Steps 1 (Filter words), 2 (Echoes) and 3 (Rhythm) have shipped.
-> Step 4 has not been built.
+> **Status: Shipped.** All four steps are in Lantern.
 
 A **prose lens** marks one habit of style in the open chapter, so the writer can look for it on
 purpose while revising. There are four, used one at a time:
@@ -306,7 +305,7 @@ with this lens in this novel, on every device. Without it a deliberate refrain i
   ```sql
   -- Lantern: words the writer told a prose lens to leave alone, for each novel.
   CREATE TABLE prose_ignored (
-    project_id TEXT NOT NULL REFERENCES projects(id),
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     lens       TEXT NOT NULL,
     word       TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -314,6 +313,8 @@ with this lens in this novel, on every device. Without it a deliberate refrain i
   );
   ```
 
+  `ON DELETE CASCADE` lets a backup made before this table existed be restored: its SQL deletes the
+  novels without clearing this table first.
 - Add it to both places `worker/backups.ts` names `grammar_words`: the backed-up tables, and the
   tables a restore clears first.
 - `GET`, `POST` and `DELETE /api/projects/:id/prose-ignored`. Words are lowercased and checked with

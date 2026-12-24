@@ -633,6 +633,8 @@ export const dialectSetting = object({ dialect });
 
 export const grammarLists = object({ words: array(string), ignored: array(string) });
 
+export const proseIgnored = object({ filter: array(string), echoes: array(string), adverbs: array(string) });
+
 export const deletedProject: Check<DeletedProject> = object({
   id: string,
   title: string,

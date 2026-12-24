@@ -4,7 +4,7 @@ import { DEFAULT_LENS_OPTIONS } from "../proseLensSettings";
 import { rhythm } from "./rhythm";
 
 const find = (text: string, skipDialogue = true) =>
-  look(text, { lens: rhythm, names: new Set(), options: { ...DEFAULT_LENS_OPTIONS, skipDialogue } });
+  look(text, { lens: rhythm, names: new Set(), ignored: new Set(), options: { ...DEFAULT_LENS_OPTIONS, skipDialogue } });
 const tints = (...args: Parameters<typeof find>) => find(...args).filter((f) => !f.stop).map((f) => f.mark);
 const runs = (...args: Parameters<typeof find>) => find(...args).filter((f) => f.stop).map((f) => f.note);
 /** Sentences of these lengths, in one paragraph. */

@@ -42,6 +42,8 @@ export interface Lens {
   label: string;
   /** Which options its bar shows. */
   options: (keyof LensOptions)[];
+  /** Whether the novel's dictionary words join its names, so they aren't marked either. */
+  skipsDictionary?: boolean;
   /** What the bar says before a stop is chosen, if not "14 marked". */
   tally?: (count: number) => string;
   /** What the bar says when there are no stops, if not "None in this chapter." */

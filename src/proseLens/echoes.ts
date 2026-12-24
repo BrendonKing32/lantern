@@ -89,18 +89,15 @@ export const echoes: Lens = {
         while (w.from >= (starts[section] ?? Infinity)) section++;
         last = new Map();
       }
-      // A closing single quote or a trailing dash comes with the word.
-      const shown = w.text.replace(/['’-]+$/, "");
-      const plain = w.plain.replace(/['-]+$/, "");
-      const to = w.from + shown.length;
+      const { from, to, text: shown, plain } = w;
       const base = plain.replace(/'s$/, "");
       if (/^\p{N}/u.test(plain) || COMMON.has(base) || COMMON.has(plain) || CONTRACTION.test(plain)) return;
       if (names.has(plain) || names.has(base)) return;
-      if (overlapsLink(links, w.from, to) || (options.skipDialogue && inRanges(dialogue, w.from, to))) return;
+      if (overlapsLink(links, from, to) || (options.skipDialogue && inRanges(dialogue, from, to))) return;
       const key = echoKey(plain);
       if (ignoredKeys.has(key)) return;
 
-      const use: Use = { from: w.from, to, text: shown, plain, before: Infinity, after: Infinity };
+      const use: Use = { from, to, text: shown, plain, before: Infinity, after: Infinity };
       const previous = last.get(key);
       if (previous) {
         const gap = at - previous.at - 1;

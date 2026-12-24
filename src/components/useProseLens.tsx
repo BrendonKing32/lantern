@@ -1,8 +1,12 @@
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { EditorSelection, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { isDictionaryWord } from "../../shared/grammarLists";
+import { isIgnoringLens } from "../../shared/proseIgnored";
 import { bibleWords } from "../../shared/wikilinks";
 import type { GuideEntry } from "../../shared/types";
+import { grammarLists, onGrammarListsChange } from "../grammarLists";
+import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "../proseIgnored";
 import { lensField, showFinding, stepFinding, type LensConfig, type LensState } from "../proseLensEditor";
 import { lensById, type LensId } from "../proseLens";
 import type { LensOptions } from "../proseLens/types";
@@ -19,6 +23,9 @@ interface Options {
   onOff: () => void;
   /** Reading: closing the bar doesn't focus the text. */
   readOnly: boolean;
+  projectId: string;
+  /** Ignoring a word, and marking it again, need a connection. */
+  offline: boolean;
 }
 
 export interface ProseLensParts {
@@ -28,6 +35,8 @@ export interface ProseLensParts {
   extensions: Extension[];
   bar: ReactNode;
 }
+
+const NONE: string[] = [];
 
 /** What the bar shows of the lens: how many stops there are, and which is current. */
 export function lensPlace(state: LensState | null): { count: number; current: number | null; note: string } {
@@ -39,18 +48,52 @@ export function lensPlace(state: LensState | null): { count: number; current: nu
 const placeKey = (state: LensState | null) => (state ? JSON.stringify(lensPlace(state)) : "");
 
 /** The prose lens: its settings for the editor, and its bar at the foot of the page. */
-export function useProseLens({ view, lens: id, entries, onOff, readOnly }: Options): ProseLensParts {
+export function useProseLens({ view, lens: id, entries, onOff, readOnly, projectId, offline }: Options): ProseLensParts {
   const [options, setOptions] = useState<LensOptions>(readLensOptions);
   const [, redraw] = useState(0);
   /** What the bar last drew, so it is drawn again only when that changes. */
   const drawn = useRef("");
   const lens = lensById(id);
-  const config = useMemo(() => (lens ? { lens, options, names: bibleWords(entries) } : null), [lens, options, entries]);
+  const ignoringLens = isIgnoringLens(id) ? id : null;
+  const [ignoredLists, setIgnoredLists] = useState(() => savedProseIgnored(projectId));
+  const ignored = ignoringLens ? ignoredLists[ignoringLens] : NONE;
+  const [dictionary, setDictionary] = useState(() => grammarLists(projectId).words);
+  const [error, setError] = useState("");
+  const config = useMemo(() => {
+    if (!lens) return null;
+    const names = bibleWords(entries);
+    if (lens.skipsDictionary) for (const word of dictionary) names.add(word.toLowerCase().replace(/’/g, "'"));
+    return { lens, options, names, ignored: new Set(ignored) };
+  }, [lens, options, entries, dictionary, ignored]);
+  useEffect(() => setError(""), [id]);
+  useEffect(() => onGrammarListsChange((changed) => {
+    if (changed === projectId) setDictionary(grammarLists(projectId).words);
+  }), [projectId]);
+  // Words ignored on another device.
+  useEffect(() => {
+    if (!ignoringLens || offline) return;
+    let current = true;
+    void fetchProseIgnored(projectId).then((lists) => {
+      if (current && lists) setIgnoredLists(lists);
+    });
+    return () => { current = false; };
+  }, [projectId, ignoringLens, offline]);
+
+  const bar = useRef<HTMLDivElement>(null);
+  /** A word was just ignored: its button is about to go, so focus moves on when the marks change. */
+  const moveOn = useRef(false);
+  const changing = useRef(false);
 
   const [extensions] = useState<Extension[]>(() => [
     EditorView.updateListener.of((u) => {
       // Moving the marks along with each keystroke changes nothing in the bar.
       if (placeKey(u.state.field(lensField, false) ?? null) !== drawn.current) redraw((n) => n + 1);
+      const after = u.state.field(lensField, false);
+      if (!moveOn.current || after?.findings === u.startState.field(lensField, false)?.findings) return;
+      moveOn.current = false;
+      if (!bar.current?.contains(document.activeElement)) return;
+      const next = after?.findings.some((f) => f.stop) ? ".review-bar-next" : ".review-bar-close";
+      bar.current.querySelector<HTMLElement>(next)?.focus();
     }),
   ]);
 
@@ -59,7 +102,24 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly }: Optio
     saveLensOptions(next);
     setOptions(next);
   };
+  const setIgnored = async (word: string, ignore: boolean) => {
+    if (!ignoringLens || changing.current) return;
+    changing.current = true;
+    setError("");
+    try {
+      const lists = await changeProseIgnored(projectId, ignoringLens, word, ignore, offline);
+      if (ignore) moveOn.current = true;
+      // Its Mark again button is about to go.
+      else if (bar.current?.contains(document.activeElement)) bar.current.querySelector<HTMLElement>(".review-bar-options summary")?.focus();
+      setIgnoredLists(lists);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      changing.current = false;
+    }
+  };
   const step = (by: 1 | -1) => {
+    setError("");
     const v = view.current;
     const state = v?.state.field(lensField, false);
     const next = v && state && stepFinding(state, v.state.selection.main, by);
@@ -74,8 +134,12 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly }: Optio
   const state = view.current?.state.field(lensField, false) ?? null;
   drawn.current = placeKey(state);
   const { count, current, note } = lensPlace(state);
-  const bar = lens && state && (
+  const word = current === null ? undefined : state?.current?.word;
+  const element = lens && state && (
     <ReviewBar
+      bar={bar}
+      error={error}
+      actions={ignoringLens && isDictionaryWord(word) ? [{ name: "Ignore", quiet: true, run: () => void setIgnored(word, true) }] : []}
       label={lens.label}
       current={current}
       count={count}
@@ -103,6 +167,19 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly }: Optio
               </select>
             </label>
           )}
+          {ignored.length > 0 && (
+            <section className="lens-ignored" aria-label="Ignored in this novel">
+              <h3>Ignored in this novel</h3>
+              <ul>
+                {ignored.map((w) => (
+                  <li key={w}>
+                    <span>{w}</span>
+                    <button className="btn btn-quiet" aria-label={`Mark again: ${w}`} onClick={() => void setIgnored(w, false)}>Mark again</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
       onPrevious={() => step(-1)}
@@ -115,5 +192,5 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly }: Optio
       {note}
     </ReviewBar>
   );
-  return { config, extensions, bar };
+  return { config, extensions, bar: element };
 }

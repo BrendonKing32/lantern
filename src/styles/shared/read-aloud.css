@@ -159,6 +159,12 @@
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
+.review-bar-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--rose);
+  font-size: 0.875rem;
+}
 .review-bar-message:empty {
   display: none;
 }

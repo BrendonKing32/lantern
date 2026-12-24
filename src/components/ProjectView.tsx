@@ -32,7 +32,7 @@ import { grammarEnabled, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
-import type { LensId } from "../proseLens";
+import { lensById, type LensId } from "../proseLens";
 import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Attachment, BibleKind, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
@@ -375,10 +375,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   // devices: fetch them when checks are on, and again after reconnecting to
   // send anything added offline.
   const createdAt = detail?.project.created_at;
+  const usesDictionary = grammarOn || Boolean(lensById(lens)?.skipsDictionary);
   useEffect(() => {
-    if (!grammarOn || !createdAt || disconnected) return;
+    if (!usesDictionary || !createdAt || disconnected) return;
     void syncGrammarLists(projectId, createdAt);
-  }, [projectId, grammarOn, createdAt, disconnected]);
+  }, [projectId, usesDictionary, createdAt, disconnected]);
 
   // History, Notes, Check, a link's card or a scene's card: one at a time.
   const { panel, openPanel, togglePanel, closePanel } = useDeskPanel(selected?.id);

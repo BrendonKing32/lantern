@@ -19,6 +19,8 @@ export interface ReviewBarProps {
   empty: string;
   /** What the current mark is about. */
   children?: ReactNode;
+  /** Why the last action didn't happen. */
+  error?: string;
   /** Buttons for the current mark. */
   actions?: ReviewAction[];
   /** The Options menu's content, if there is one. */
@@ -42,7 +44,7 @@ export function reviewKey(
 
 /** A bar at the foot of the page for going through marks in the text one at a time. It only draws. */
 export function ReviewBar({
-  label, current, count, tally, empty, children, actions = [], options, onPrevious, onNext, onClose, bar,
+  label, current, count, tally, empty, children, error, actions = [], options, onPrevious, onNext, onClose, bar,
 }: ReviewBarProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const menu = e.currentTarget.querySelector<HTMLDetailsElement>(".review-bar-options");
@@ -65,7 +67,7 @@ export function ReviewBar({
       </span>
       <div className="review-bar-steps">
         <button className="btn btn-quiet" disabled={count === 0} onClick={onPrevious}>Previous</button>
-        <button className="btn btn-quiet" disabled={count === 0} onClick={onNext}>Next</button>
+        <button className="btn btn-quiet review-bar-next" disabled={count === 0} onClick={onNext}>Next</button>
         {options && (
           <details className="review-bar-options">
             <summary className="btn btn-quiet">Options</summary>
@@ -75,6 +77,7 @@ export function ReviewBar({
         <button className="btn btn-quiet review-bar-close" onClick={onClose}>Close</button>
       </div>
       <p className="review-bar-message" aria-live="polite">{count === 0 ? empty : children}</p>
+      {error && <p className="review-bar-error" role="alert">{error}</p>}
       {actions.length > 0 && (
         <div className="review-bar-actions">
           {actions.map((action, i) => (

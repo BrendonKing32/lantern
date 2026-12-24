@@ -41,12 +41,10 @@ export interface Word {
   plain: string;
 }
 
-/** The words of readable text, in order. The same words countWords counts. */
+/** The words of readable text, in order: the same words countWords counts, less any closing quote or dash. */
 export function wordsIn(readable: string): Word[] {
-  return Array.from(readable.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu), (m) => ({
-    from: m.index,
-    to: m.index + m[0].length,
-    text: m[0],
-    plain: m[0].toLowerCase().replace(/’/g, "'"),
-  }));
+  return Array.from(readable.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu), (m) => {
+    const text = m[0].replace(/['’-]+$/, "");
+    return { from: m.index, to: m.index + text.length, text, plain: text.toLowerCase().replace(/’/g, "'") };
+  });
 }
