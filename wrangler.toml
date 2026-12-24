@@ -19,8 +19,10 @@ routes = [
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/oauth-*"]
+# /assets/* goes through the Worker so a file missing from this deploy gets a 404, not the app page (worker/index.ts serveAsset).
+run_worker_first = ["/api/*", "/assets/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/oauth-*"]
 
 [[r2_buckets]]
 binding = "BUCKET"
