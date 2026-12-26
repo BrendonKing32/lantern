@@ -769,6 +769,7 @@ app and private API protected.
   designer load on their own and download in the background for offline use. If one doesn't open
   (offline before it finished downloading, say), it says so: choose **Try again** once you're
   connected, or **Back to Write** (**Back to shelf** for the theme designer) to carry on writing.
+  If Lantern was updated while the page was open, it offers **Reload** instead.
 - **Two devices:** if a chapter was saved somewhere else while you were writing (on another
   device), Lantern stops and asks which version to keep instead of overwriting
   either one. With nothing unsaved, an open chapter picks up the newer version by itself.

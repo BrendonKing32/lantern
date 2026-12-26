@@ -1,4 +1,5 @@
 import { Component, Suspense, use, type ComponentType, type ReactNode } from "react";
+import { appUpdated } from "./appUpdated";
 
 // Secondary views (Submissions, Timeline, Analytics, the theme designer) load on their own, so
 // opening a novel doesn't wait for them (docs/design/split-novel-view.md). A failed load is
@@ -95,11 +96,18 @@ interface BoundaryProps {
  * Loading and failure for one deferred view. Only the view is replaced: the desk around it,
  * and any chapter draft, stay as they are.
  */
-export class DeferredBoundary extends Component<BoundaryProps, { error?: Error }> {
-  state: { error?: Error } = {};
+export class DeferredBoundary extends Component<BoundaryProps, { error?: Error; updated?: boolean }> {
+  state: { error?: Error; updated?: boolean } = {};
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  // The load may have failed because this page is from before a deploy.
+  componentDidCatch(error: Error) {
+    void appUpdated().then((updated) => {
+      if (updated && this.state.error === error) this.setState({ updated });
+    });
   }
 
   retry = () => {
@@ -108,19 +116,27 @@ export class DeferredBoundary extends Component<BoundaryProps, { error?: Error }
   };
 
   render() {
-    const { error } = this.state;
+    const { error, updated } = this.state;
     const { name, loading, leave, children } = this.props;
     if (error) {
       return (
         <div className="screen-message" role="alert">
           <p>{name} didn't open.</p>
           <p className="screen-message-detail">
-            Its part of Lantern didn't load. Check your connection, then try again.
+            {updated
+              ? "Lantern has been updated since you opened this page. Reload to use the new version."
+              : "Its part of Lantern didn't load. Check your connection, then try again."}
           </p>
           <p>
-            <button className="btn" onClick={this.retry}>
-              Try again
-            </button>{" "}
+            {updated ? (
+              <button className="btn" onClick={() => window.location.reload()}>
+                Reload
+              </button>
+            ) : (
+              <button className="btn" onClick={this.retry}>
+                Try again
+              </button>
+            )}{" "}
             {leave}
           </p>
         </div>

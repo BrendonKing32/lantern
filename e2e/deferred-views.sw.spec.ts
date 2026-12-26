@@ -196,6 +196,29 @@ test("a view that doesn't load can be left for Write and tried again", async ({ 
   await expect(page.getByRole("region", { name: "Submissions" })).toBeVisible({ timeout: 15_000 });
 });
 
+test("a page left open across an update offers a reload instead of blaming the connection", async ({ page, context, request }) => {
+  const chapter = await newChapter(request, "The harbour had moved.");
+  // As after a deploy: the old chunk is gone, and the app page names a new entry script.
+  const missing = chunk("TimelineView");
+  await context.route(missing, (route) => route.fulfill({ status: 404, contentType: "text/plain", body: "Not found" }));
+  await openChapter(page, chapter);
+  const root = (url: URL) => url.pathname === "/";
+  await context.route(root, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replace(/\/assets\/index-[^"]+\.js/, "/assets/index-NEWBUILD.js") });
+  });
+
+  await openView(page, "Timeline");
+  await expect(deferredError(page)).toContainText("Lantern has been updated since you opened this page.");
+  await expect(deferredError(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(deferredError(page).getByRole("button", { name: "Back to Write" })).toBeVisible();
+
+  await context.unroute(root);
+  await context.unroute(missing);
+  await deferredError(page).getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByRole("region", { name: "Story timeline" })).toBeVisible({ timeout: 15_000 });
+});
+
 test("leaving a view while it loads doesn't disturb Write", async ({ page, context, request }) => {
   const chapter = await newChapter(request, "The tide came in.");
   let release!: () => void;
