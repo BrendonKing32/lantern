@@ -299,6 +299,83 @@ describe("Download everything", () => {
       });
     });
 
+    describe("with plot threads", () => {
+      beforeEach(() => {
+        db.raw.exec(`
+          INSERT INTO plot_threads (id, project_id, name, note, position, created_at, updated_at) VALUES
+            ('t1', 'p', 'The debt', 'Owed to Tom.', 1, '${ts}', '${ts}'), ('t2', 'p', 'Mara and Tom', '', 0, '${ts}', '${ts}'),
+            ('t3', 'p', 'Only in a cut chapter', '', 2, '${ts}', '${ts}'), ('tq', 'q', 'The debt', '', 0, '${ts}', '${ts}'),
+            ('tg', 'gone', 'Trashed thread', '', 0, '${ts}', '${ts}');
+          INSERT INTO scene_threads (scene_id, thread_id, resolves) VALUES
+            ('s1', 't1', 1), ('s1', 't2', 0), ('s2', 't1', 0), ('sx', 't1', 1), ('sx', 't3', 0);
+        `);
+      });
+
+      it("lists them in lantern.json and names each card's in scenes.md, leaving out cards the ZIP leaves out", async () => {
+        const zip = await files(await download());
+        const data = JSON.parse(strFromU8(zip["The Lamplighter/lantern.json"]));
+        expect(data.format_version).toBe(2);
+        const times = { project_id: "p", created_at: ts, updated_at: ts };
+        expect(data.threads).toEqual([
+          { id: "t2", name: "Mara and Tom", note: "", position: 0, ...times, scenes: [{ scene_id: "s1", resolves: 0 }] },
+          { id: "t1", name: "The debt", note: "Owed to Tom.", position: 1, ...times, scenes: [{ scene_id: "s1", resolves: 1 }, { scene_id: "s2", resolves: 0 }] },
+          { id: "t3", name: "Only in a cut chapter", note: "", position: 2, ...times, scenes: [] },
+        ]);
+        const scenes = strFromU8(zip["The Lamplighter/scenes.md"]);
+        expect(scenes).toContain("- Status: planned\n- Threads: Mara and Tom, The debt (resolved here)\n\nShe steps off the boat.");
+        expect(scenes).toContain("### Someday\n\n- Status: planned\n- Threads: The debt\n");
+        // In the book's own files, a thread never appears.
+        for (const [path, bytes] of Object.entries(zip)) {
+          expect(strFromU8(bytes)).not.toContain("Trashed thread");
+          if (!/(scenes\.md|lantern\.json)$/.test(path)) expect(strFromU8(bytes), path).not.toContain("The debt");
+        }
+      });
+
+      it("brings them back on the new copy's cards", async () => {
+        db.raw.exec("PRAGMA foreign_keys = ON");
+        const response = await restore(await backup());
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        expect(db.raw.prepare("SELECT name, note, position, created_at, updated_at FROM plot_threads WHERE project_id = ? ORDER BY position").all(projectId)).toEqual([
+          { name: "Mara and Tom", note: "", position: 0, created_at: ts, updated_at: ts },
+          { name: "The debt", note: "Owed to Tom.", position: 1, created_at: ts, updated_at: ts },
+          { name: "Only in a cut chapter", note: "", position: 2, created_at: ts, updated_at: ts },
+        ]);
+        expect(db.raw.prepare(`SELECT s.title, t.name, st.resolves FROM scene_threads st
+          JOIN scenes s ON s.id = st.scene_id JOIN plot_threads t ON t.id = st.thread_id
+          WHERE s.project_id = ? AND t.project_id = s.project_id ORDER BY s.title, t.position`).all(projectId)).toEqual([
+          { title: "Arrival", name: "Mara and Tom", resolves: 0 }, { title: "Arrival", name: "The debt", resolves: 1 },
+          { title: "Someday", name: "The debt", resolves: 0 },
+        ]);
+        // The novel it was copied from keeps its own.
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM scene_threads WHERE thread_id IN ('t1', 't2', 't3')").get()).toEqual({ n: 5 });
+      });
+
+      it("still opens a ZIP from before there were threads, and refuses a damaged list", async () => {
+        const b = await backup();
+        const zip = await files(await download());
+        const path = "The Lamplighter/lantern.json";
+        const { threads: _threads, ...older } = JSON.parse(strFromU8(zip[path]));
+        zip[path] = strToU8(JSON.stringify(older));
+        const parsed = readImportFile("older.zip", zipSync(zip));
+        if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+        expect(parsed.restore.threads).toEqual([]);
+        const { threads: _none, ...request } = parsed.restore;
+        const response = await restore(request as RestoreBackup);
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM plot_threads WHERE project_id = ?").get(projectId)).toEqual({ n: 0 });
+
+        const [first, second] = b.threads;
+        for (const threads of [
+          [{ ...first, scenes: [{ scene_id: "elsewhere", resolves: 0 }] }],
+          [{ ...first, scenes: [first.scenes[0], first.scenes[0]] }],
+          [first, first],
+          [first, { ...second, name: first.name.toUpperCase() }],
+        ]) expect((await restore({ ...b, threads } as RestoreBackup, crypto.randomUUID())).status).toBe(400);
+      });
+    });
+
     it("carries publication pages and settings, pointing the cover at the restored image", async () => {
       db.raw.exec(`PRAGMA foreign_keys = ON;
         INSERT INTO attachments (id, project_id, scene_id, name, caption, content_type, bytes, position, created_at, updated_at)

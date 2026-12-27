@@ -93,6 +93,35 @@ describe("request validation", () => {
     expect((await failure(api.cuts("p1"))).data).toMatchObject({ code: INVALID_RESPONSE });
   });
 
+  it("requests and validates plot threads, and reads a card without any as having none", async () => {
+    const thread = { id: "t", project_id: "p1", name: "The debt", note: "", position: 0, created_at: "now", updated_at: "now" };
+    fetchMock.mockImplementation(async (url, init) =>
+      init?.method === "DELETE" || String(url).endsWith("/order") ? json({ ok: true }) : json(init?.method === "GET" ? [thread] : thread));
+    await expect(api.threads("p1")).resolves.toEqual([thread]);
+    await expect(api.createThread("p1", { name: "The debt" })).resolves.toEqual(thread);
+    await expect(api.updateThread("t", { note: "" })).resolves.toEqual(thread);
+    await expect(api.reorderThreads("p1", ["t"])).resolves.toEqual({ ok: true });
+    await expect(api.deleteThread("t")).resolves.toEqual({ ok: true });
+    expect(fetchMock.mock.calls.map(([url, init]) => [init?.method, url, init?.body])).toEqual([
+      ["GET", "/api/projects/p1/threads", undefined],
+      ["POST", "/api/projects/p1/threads", JSON.stringify({ name: "The debt" })],
+      ["PATCH", "/api/threads/t", JSON.stringify({ note: "" })],
+      ["PUT", "/api/projects/p1/threads/order", JSON.stringify({ ids: ["t"] })],
+      ["DELETE", "/api/threads/t", undefined],
+    ]);
+
+    const scene = {
+      id: "s", project_id: "p1", chapter_id: null, title: "Ferry", summary: "", pov: "", location: "", characters: "", status: "planned",
+      position: 0, in_text: false, word_count: 0, excerpt: "", passage_index: null, unconfirmed: false, unlinked_at: null, merged_into: null,
+      story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null, created_at: "", updated_at: "",
+    };
+    const tagged = { ...scene, id: "s2", threads: [{ id: "t", resolves: true }] };
+    fetchMock.mockImplementation(async () => json({ scenes: [scene, tagged], placeholders: [] }));
+    expect((await api.scenes("p1")).scenes).toEqual([{ ...scene, threads: [] }, tagged]);
+    fetchMock.mockImplementation(async () => json({ scenes: [{ ...scene, threads: [{ id: "t", resolves: 1 }] }], placeholders: [] }));
+    expect((await failure(api.scenes("p1"))).data).toMatchObject({ code: INVALID_RESPONSE });
+  });
+
   it("uses the checked attachment API and sends uploads as multipart data", async () => {
     const attachment = {
       id: "a1", project_id: "p1", entry_id: "e1", scene_id: null, name: "Map.jpg", caption: "Map",

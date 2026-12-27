@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { movedWordsToSend } from "../shared/wordcount";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
@@ -405,8 +405,14 @@ export const cache = {
   setRecipients: (projectId: string, list: Recipient[]) =>
     run("cache", "readwrite", (s) => s.put(list, `recipients:${projectId}`)),
   scenes: (projectId: string) =>
-    run<SceneListing>("cache", "readonly", (s) => s.get(`scenes:${projectId}`)).then((v) => v ?? null),
+    // A list kept before plot threads existed has cards without them.
+    run<SceneListing>("cache", "readonly", (s) => s.get(`scenes:${projectId}`))
+      .then((v) => v ? { ...v, scenes: v.scenes.map((scene) => ({ ...scene, threads: scene.threads ?? [] })) } : null),
   setScenes: (projectId: string, list: SceneListing) => run("cache", "readwrite", (s) => s.put(list, `scenes:${projectId}`)),
+  /** The novel's plot threads, whose names the scene cards' tags need. */
+  threads: (projectId: string) =>
+    run<PlotThread[]>("cache", "readonly", (s) => s.get(`threads:${projectId}`)).then((v) => v ?? null),
+  setThreads: (projectId: string, list: PlotThread[]) => run("cache", "readwrite", (s) => s.put(list, `threads:${projectId}`)),
   /** Drop a novel's saved Story Guide or scene list, so an offline read can't show an older one as current. */
   forgetList: (kind: "bible" | "scenes", projectId: string) => run("cache", "readwrite", (s) => s.delete(`${kind}:${projectId}`)),
 };

@@ -532,6 +532,23 @@ export interface Outline {
   chapters: ChapterMeta[];
 }
 
+/** A story line the writer follows through a novel (docs/design/plot-threads.md). */
+export interface PlotThread {
+  id: string;
+  project_id: string;
+  name: string;
+  note: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One of a scene card's threads: the thread's id, and whether this scene resolves it. */
+export interface SceneThread {
+  id: string;
+  resolves: boolean;
+}
+
 export type SceneStatus = "planned" | "drafted" | "revising" | "done";
 
 export interface SceneMeta {
@@ -565,6 +582,8 @@ export interface SceneMeta {
   story_precision: "day" | "part" | "minute" | null;
   /** story_duration in minutes, or null. */
   story_minutes: number | null;
+  /** The plot threads this card carries, in the novel's thread order. */
+  threads: SceneThread[];
   created_at: string;
   updated_at: string;
 }

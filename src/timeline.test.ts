@@ -10,7 +10,7 @@ function card(id: string, when: string, patch: Partial<SceneMeta> = {}): SceneMe
     status: "planned", position: 0, in_text: false, word_count: 0, excerpt: "", passage_index: null,
     unconfirmed: false, unlinked_at: null, merged_into: null, created_at: "", updated_at: "",
     story_time: when, story_duration: "", story_kind: parsed?.kind ?? null, story_at: parsed?.at ?? null,
-    story_precision: parsed?.precision ?? null, story_minutes: null, ...patch,
+    story_precision: parsed?.precision ?? null, story_minutes: null, threads: [], ...patch,
   };
 }
 

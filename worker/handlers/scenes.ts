@@ -1,7 +1,8 @@
 import { parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, splitScenes, takePassage } from "../../shared/scenes";
-import type { ChapterMeta, ChapterSceneLabels, SceneListing, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { MAX_THREADS } from "../../shared/plotThreads";
+import type { ChapterMeta, ChapterSceneLabels, SceneListing, SceneMeta, ScenePlaceholder, SceneThread } from "../../shared/types";
 import { countWords } from "../../shared/wordcount";
 import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
@@ -18,7 +19,11 @@ import { deleteAttachmentObjects } from "./attachments";
 
 const SCENE_COLS =
   "id, project_id, chapter_id, title, summary, pov, location, status, position, created_at, updated_at, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed, " +
-  "story_time, story_duration, story_kind, story_at, story_precision, story_minutes, characters";
+  "story_time, story_duration, story_kind, story_at, story_precision, story_minutes, characters, " +
+  // The card's plot threads as JSON [id, resolves] pairs, in the novel's thread order; sceneMeta reads them.
+  `(SELECT json_group_array(json_array(thread_id, resolves)) FROM
+     (SELECT st.thread_id, st.resolves FROM scene_threads st JOIN plot_threads t ON t.id = st.thread_id
+       WHERE st.scene_id = scenes.id ORDER BY t.position, t.id)) AS threads`;
 
 /** A story time and duration as typed, with how Lantern reads them (shared/storyTime.ts). */
 function storyFields(time: string, duration: string) {
@@ -71,12 +76,22 @@ function cardFields(
   };
 }
 
-type SceneRow = Omit<SceneMeta, "in_text" | "unconfirmed" | "excerpt" | "passage_index" | "merged_into"> &
-  Omit<SceneSyncRow, "chapter_id"> & { chapter_id: string | null };
+/** Check a card's whole thread list as the app sends it. Whether the threads exist is checked by the caller. */
+function threadTags(value: unknown): SceneThread[] {
+  const valid = Array.isArray(value) && value.length <= MAX_THREADS && value.every((tag) =>
+    tag && typeof tag === "object" && typeof tag.id === "string" && typeof tag.resolves === "boolean");
+  if (!valid || new Set(value.map((tag) => tag.id)).size !== value.length) {
+    throw new HttpError(400, "threads must list each of the card's threads once, with its id and whether it's resolved here");
+  }
+  return value.map(({ id, resolves }) => ({ id, resolves }));
+}
+
+type SceneRow = Omit<SceneMeta, "in_text" | "unconfirmed" | "excerpt" | "passage_index" | "merged_into" | "threads"> &
+  Omit<SceneSyncRow, "chapter_id"> & { chapter_id: string | null; threads: string };
 
 function sceneMeta(row: SceneRow, passage?: { index: number; excerpt: string }, mergedInto: string | null = null): SceneMeta {
-  const { anchor_head: _head, anchor_tail: _tail, ...scene } = row;
-  return { ...scene, in_text: !!row.in_text, unconfirmed: !!row.unconfirmed,
+  const { anchor_head: _head, anchor_tail: _tail, threads, ...scene } = row;
+  return { ...scene, threads: (JSON.parse(threads ?? "[]") as [string, number][]).map(([id, resolves]) => ({ id, resolves: !!resolves })), in_text: !!row.in_text, unconfirmed: !!row.unconfirmed,
     excerpt: passage?.excerpt ?? "", passage_index: passage?.index ?? null, merged_into: mergedInto };
 }
 
@@ -242,6 +257,7 @@ async function insertScene(
     unconfirmed: false,
     unlinked_at: null,
     merged_into: null,
+    threads: [],
     ...card.story,
     created_at: ts,
     updated_at: ts,
@@ -303,8 +319,16 @@ export const updateScene: Handler = async (req, env, p) => {
   const b = await body<{
     title?: unknown; summary?: unknown; pov?: unknown; location?: unknown; characters?: unknown; status?: unknown; chapter_id?: unknown;
     link?: unknown; unlink?: unknown; confirm?: unknown; story_time?: unknown; story_duration?: unknown;
+    threads?: unknown;
   }>(req);
   const card = cardFields(b, scene);
+  const tags = b.threads === undefined ? null : threadTags(b.threads);
+  const tagIds = JSON.stringify(tags?.map((tag) => tag.id) ?? []);
+  if (tags?.length) {
+    const known = await env.DB.prepare("SELECT COUNT(*) AS n FROM plot_threads WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))")
+      .bind(scene.project_id, tagIds).first<{ n: number }>();
+    if (known?.n !== tags.length) throw new HttpError(400, "One of those threads isn't in this novel any more. Reload and try again.");
+  }
   const chapterId = b.chapter_id === undefined ? scene.chapter_id : await chapterIn(env, scene.project_id, b.chapter_id);
   await Promise.all([...new Set([scene.chapter_id, chapterId].filter((id): id is string => id !== null))]
     .map((id) => assertChapterUnlocked(env, id)));
@@ -361,6 +385,9 @@ export const updateScene: Handler = async (req, env, p) => {
     scene.position = insertAt;
   }
   if (b.unlink && !scene.in_text) throw new HttpError(400, "This card is not in the text");
+  // The tags below go by this time, so it must differ from the one the card already has.
+  let ts = now();
+  if (ts === scene.updated_at) ts = new Date(Date.parse(ts) + 1).toISOString();
   const updated: SceneMeta = {
     ...sceneMeta(scene, linkedPassage),
     title: card.title,
@@ -371,7 +398,7 @@ export const updateScene: Handler = async (req, env, p) => {
     chapter_id: chapterId,
     // A scene placed in another chapter (or unassigned) goes to the end of its new group.
     position: moved ? await nextPosition(env, scene.project_id, chapterId) : scene.position,
-    updated_at: now(),
+    updated_at: ts,
     in_text: linkedPassage ? true : b.unlink ? false : !!scene.in_text,
     word_count: linkedPassage ? linkedPassage.words : b.unlink ? 0 : scene.word_count,
     unlinked_at: linkedPassage || b.unlink ? null : scene.unlinked_at,
@@ -419,8 +446,23 @@ export const updateScene: Handler = async (req, env, p) => {
            FROM (SELECT id, position, in_text, anchor_head, anchor_tail FROM scenes WHERE chapter_id = ? ORDER BY id)) = ?`;
     guardValues.push(chapterId, chapterId, linkVersion!, chapterId, linkSnapshot);
   }
+  const tagWrites: D1PreparedStatement[] = [];
+  if (tags) {
+    // A thread deleted since the check above refuses the whole change.
+    guard += " AND (SELECT COUNT(*) FROM plot_threads WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))) = ?";
+    guardValues.push(scene.project_id, tagIds, tags.length);
+    // Only if the card's own update applied: it's the one that wrote this updated_at.
+    const applied = "EXISTS (SELECT 1 FROM scenes WHERE id = ? AND updated_at = ?)";
+    tagWrites.push(
+      env.DB.prepare(`DELETE FROM scene_threads WHERE scene_id = ? AND ${applied}`).bind(scene.id, scene.id, ts),
+      env.DB.prepare(`INSERT INTO scene_threads (scene_id, thread_id, resolves)
+        SELECT ?, json_extract(value, '$.id'), json_extract(value, '$.resolves') FROM json_each(?) WHERE ${applied}`)
+        .bind(scene.id, JSON.stringify(tags), scene.id, ts),
+    );
+  }
   const result = await env.DB.batch([
     env.DB.prepare(`UPDATE scenes SET ${fields.join(", ")} WHERE id = ?${guard}`).bind(...values, scene.id, ...guardValues),
+    ...tagWrites,
     ...positions,
     env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").bind(updated.updated_at, scene.project_id),
   ]);

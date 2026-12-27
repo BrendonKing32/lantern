@@ -22,7 +22,7 @@ function card(id: string, passage_index: number | null, position: number, in_tex
   return {
     id, passage_index, position, in_text, title: `Card ${id}`, chapter_id: "chapter",
     project_id: "project", summary: "", pov: "", location: "", characters: "", status: "drafted",
-    word_count: 0, excerpt: "", unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null,
+    word_count: 0, excerpt: "", unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null, threads: [],
     created_at: "", updated_at: "",
   };
 }

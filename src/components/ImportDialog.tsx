@@ -216,7 +216,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
             {restore && <p className="share-note">
               Restores a new copy, never replaces an existing novel: {plural(restore.acts.length, "act")},{" "}
               {plural(restore.story_guide.length, "Story Guide entry")}, {plural(restore.scenes.length, "scene")},{" "}
-              {plural(restore.margin_notes.length, "margin note")}, {plural(restore.cuts.length, "cut")}, {plural(restore.letters.length, "letter")},{" "}
+              {plural(restore.margin_notes.length, "margin note")}, {plural(restore.cuts.length, "cut")}, {plural(restore.threads.length, "thread")}, {plural(restore.letters.length, "letter")},{" "}
               {plural(restore.attachments.length, "attachment")}, {plural(restore.recipients.length, "recipient")},{" "}
               {plural(restore.submissions.length, "submission")}, {plural(restore.letter_snapshots.length, "sent-letter copy")}.
               {" "}Chapter layout stays fixed to keep scene and note anchors intact. History, milestones, review links,

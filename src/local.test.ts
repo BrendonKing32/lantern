@@ -1,5 +1,6 @@
 import { forceCloseDatabase, IDBFactory, IDBIndex, IDBKeyRange, IDBObjectStore } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SceneListing } from "../shared/types";
 
 beforeEach(() => {
   vi.resetModules();
@@ -469,6 +470,21 @@ describe("draft storage", () => {
       await cache.setLastChapter("novel-1", "deleted");
       expect(selectChapter(loaded.data.chapters, undefined, await cache.lastChapter("novel-1"))?.id).toBe("first");
     });
+  });
+});
+
+describe("scene cards on this device", () => {
+  it("reads cards kept before plot threads existed as having none, and keeps the threads' names", async () => {
+    const { cache } = await import("./local");
+    const old = { id: "s1", title: "Ferry" };
+    const tagged = { id: "s2", title: "Storm", threads: [{ id: "t", resolves: true }] };
+    await cache.setScenes("p", { scenes: [old, tagged], placeholders: [] } as unknown as SceneListing);
+    expect(await cache.scenes("p")).toEqual({ scenes: [{ ...old, threads: [] }, tagged], placeholders: [] });
+    expect(await cache.scenes("q")).toBeNull();
+    const threads = [{ id: "t", project_id: "p", name: "The debt", note: "", position: 0, created_at: "", updated_at: "" }];
+    expect(await cache.threads("p")).toBeNull();
+    await cache.setThreads("p", threads);
+    expect(await cache.threads("p")).toEqual(threads);
   });
 });
 

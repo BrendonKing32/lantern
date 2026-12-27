@@ -365,10 +365,20 @@ export const api = {
     request(schema.sceneMeta, "POST", `/api/projects/${projectId}/scenes`, { chapterId }),
   updateScene: (
     id: string,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => request(schema.sceneMeta, "PATCH", `/api/scenes/${id}`, patch),
+  /** The novel's plot threads, in order. */
+  threads: (projectId: string) => request(array(schema.plotThread), "GET", `/api/projects/${projectId}/threads`),
+  createThread: (projectId: string, input: { name: string; note?: string }) =>
+    request(schema.plotThread, "POST", `/api/projects/${projectId}/threads`, input),
+  updateThread: (id: string, input: { name?: string; note?: string }) => request(schema.plotThread, "PATCH", `/api/threads/${id}`, input),
+  /** `ids` is every thread of the novel, in its new order. */
+  reorderThreads: (projectId: string, ids: string[]) =>
+    request(schema.ok, "PUT", `/api/projects/${projectId}/threads/order`, { ids }),
+  /** Deletes the thread and its tags; its scene cards stay. */
+  deleteThread: (id: string) => request(schema.ok, "DELETE", `/api/threads/${id}`),
   deleteScene: (id: string) => request(schema.ok, "DELETE", `/api/scenes/${id}`),
   reorderScenes: (projectId: string, chapterId: string | null, sceneIds: string[]) =>
     request(schema.ok, "PUT", `/api/projects/${projectId}/scenes/order`, { chapterId, sceneIds }),

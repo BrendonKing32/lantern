@@ -1,7 +1,8 @@
 // Small runtime checks for what the server sends back. Each check returns the
-// value unchanged when it has the expected shape and throws a ShapeError
-// naming the first place it doesn't. Typing a schema as Check<SomeType> makes
-// the compiler hold it to that type, so the two can't quietly drift apart.
+// value when it has the expected shape (with any withDefault fields filled in)
+// and throws a ShapeError naming the first place it doesn't. Typing a schema as
+// Check<SomeType> makes the compiler hold it to that type, so the two can't
+// quietly drift apart.
 
 export type Check<T> = (value: unknown, path: string) => T;
 
@@ -49,12 +50,25 @@ export const optional =
   (v, path) =>
     v === undefined ? undefined : check(v, path);
 
+/** A field an older response or copy may leave out, read as `fallback()` when it does. */
+export const withDefault =
+  <T>(check: Check<T>, fallback: () => T): Check<T> =>
+  (v, path) =>
+    v === undefined ? fallback() : check(v, path);
+
 export const array =
   <T>(item: Check<T>): Check<T[]> =>
   (v, path) => {
     if (!Array.isArray(v)) throw new ShapeError(path, "an array", v);
-    v.forEach((x, i) => item(x, `${path}[${i}]`));
-    return v as T[];
+    // Copied only when an item had a default filled in.
+    let out = v as T[];
+    v.forEach((x, i) => {
+      const checked = item(x, `${path}[${i}]`);
+      if (checked === x) return;
+      if (out === v) out = [...v] as T[];
+      out[i] = checked;
+    });
+    return out;
   };
 
 type Shape = Record<string, Check<unknown>>;
@@ -65,8 +79,14 @@ export const object =
   <S extends Shape>(shape: S): Check<FromShape<S>> =>
   (v, path) => {
     if (!isRecord(v)) throw new ShapeError(path, "an object", v);
-    for (const key of Object.keys(shape)) shape[key](v[key], path ? `${path}.${key}` : key);
-    return v as FromShape<S>;
+    let out = v;
+    for (const key of Object.keys(shape)) {
+      const checked = shape[key](v[key], path ? `${path}.${key}` : key);
+      if (checked === v[key]) continue;
+      if (out === v) out = { ...v };
+      out[key] = checked;
+    }
+    return out as FromShape<S>;
   };
 
 /** One of several object shapes, picked by the string in its `tag` field. */

@@ -3,11 +3,13 @@ import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor, useS
 import { SortableContext, arrayMove, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { ReactNode } from "react";
-import type { Act, Attachment, ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { Act, Attachment, ChapterMeta, PlotThread, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import { attachmentThumbUrl, attachmentUrl } from "../api";
 import { firstImage, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
 import { AttachmentViewer } from "./AttachmentViewer";
+import { SceneThreadsEditor } from "./SceneThreads";
+import { threadLine } from "../../shared/plotThreads";
 import { actRows } from "../acts";
 import { formatStoryTime, parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { arrangeTimeline, findClashes } from "../timeline";
@@ -19,7 +21,7 @@ function storyHint(text: string): string {
   return time ? `Lantern reads this as ${formatStoryTime(time)}.` : "Not placed on the timeline: Lantern reads dates, day numbers and times of day.";
 }
 
-type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
+type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads">> & {
   link?: { passage_index: number }; unlink?: true; confirm?: true;
 };
 
@@ -42,6 +44,10 @@ interface Props {
   /** Every attachment in the novel; each card shows its own. */
   attachments?: Attachment[];
   onAttachments?: (sceneId: string, next: Attachment[]) => void;
+  /** The novel's plot threads, in order; null when they couldn't be loaded. */
+  threads?: PlotThread[] | null;
+  /** Make a thread by name. Rejects with the reason when it can't. */
+  onAddThread?: (name: string) => Promise<PlotThread>;
 }
 
 type BoardItem = { scene: SceneMeta; index: number } | { placeholder: ScenePlaceholder };
@@ -134,7 +140,7 @@ function SortableScene({ scene, disabled, selected, children }: { scene: SceneMe
   </li>;
 }
 
-export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments }: Props) {
+export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments, threads = [], onAddThread }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ sceneId: string; id: string } | null>(null);
   const cardAttachments = (scene: SceneMeta) => ownerAttachments(attachments, { scene_id: scene.id });
@@ -144,6 +150,9 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(`lantern.scene-check.${projectId}`) === "1");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
   const clashes = findClashes(arrangeTimeline(scenes, chapters.map((chapter) => chapter.id)));
+  // The card being edited now, for an answer that arrives after it was closed.
+  const editingNow = useRef<string | null>(null);
+  useEffect(() => { editingNow.current = editing; }, [editing]);
   const begin = (scene: SceneMeta) => {
     setDraft({
       title: scene.title,
@@ -166,6 +175,18 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
       setEditing(null);
     } catch {
       // The parent surfaces the API error; keep the draft open for correction or retry.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Make a thread and tick it on the card being edited. Saving waits for it. */
+  const addThread = async (scene: SceneMeta, name: string) => {
+    setBusy(true);
+    try {
+      const { id } = await onAddThread!(name);
+      if (editingNow.current !== scene.id) return;
+      setDraft((current) => ({ ...current, threads: [...(current.threads ?? scene.threads), { id, resolves: false }] }));
     } finally {
       setBusy(false);
     }
@@ -327,6 +348,16 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         <label>Chapter
                           {chapterPicker(draft.chapter_id ?? null, (chapterId) => setDraft({ ...draft, chapter_id: chapterId }), scene.in_text)}
                         </label>
+                        {onAddThread && (
+                          <SceneThreadsEditor
+                            threads={threads}
+                            tags={draft.threads ?? scene.threads}
+                            offline={offline}
+                            busy={busy}
+                            onChange={(next) => setDraft({ ...draft, threads: next })}
+                            onAdd={(name) => addThread(scene, name)}
+                          />
+                        )}
                         {onAttachments && (
                           <section className="entry-attachments" aria-label="Attachments">
                             <h3>Attachments</h3>
@@ -360,6 +391,9 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         </p>
                         {(scene.pov || scene.location || scene.story_time || scene.characters) && (
                           <p className="scene-meta">{[scene.pov && `POV: ${scene.pov}`, scene.location && `Location: ${scene.location}`, scene.story_time, scene.characters && `Characters: ${scene.characters}`].filter(Boolean).join(" · ")}</p>
+                        )}
+                        {threadLine(threads ?? [], scene.threads) && (
+                          <p className="scene-meta">Threads: {threadLine(threads ?? [], scene.threads)}</p>
                         )}
                         {clashes.filter(({ a, b }) => a.scene.id === scene.id || b.scene.id === scene.id).map(({ a, b }) => {
                           const other = a.scene.id === scene.id ? b.scene : a.scene;

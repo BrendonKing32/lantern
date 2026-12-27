@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_CUT_CHARS, MAX_CUT_NOTE_CHARS, MAX_CUTS } from "./cuts";
+import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS, MAX_THREADS } from "./plotThreads";
 import { PRINT_TRIMS } from "./types";
 
 /**
@@ -75,6 +76,11 @@ export const novelBackupSchema = z.object({
     story_time: text, story_duration: text, story_kind: z.enum(["date", "day"]).nullable(),
     story_at: int.nullable(), story_precision: z.enum(["day", "part", "minute"]).nullable(), story_minutes: int.nullable(),
   })),
+  /** Plot threads and the cards that carry them; absent from ZIPs made before they existed. */
+  threads: z.array(z.object({
+    ...row, name: z.string().min(1).max(MAX_THREAD_NAME_CHARS), note: z.string().max(MAX_THREAD_NOTE_CHARS), position,
+    scenes: list(z.object({ scene_id: id, resolves: flag })).default([]),
+  })).max(MAX_THREADS).default([]),
   tasks: list(z.object({
     ...row, title: z.string().min(1).max(200), notes: z.string().max(4000),
     due_date: z.string().nullable(), priority: z.enum(["low", "normal", "high"]),
@@ -139,6 +145,15 @@ export function checkBackupReferences(b: NovelBackup): void {
   };
   b.chapters.forEach((c) => ref(c.act_id, acts));
   b.scenes.forEach((s) => ref(s.chapter_id, chapters));
+  ids(b.threads);
+  // Names differ as the database compares them, which folds only A to Z.
+  if (new Set(b.threads.map((t) => t.name.replace(/[A-Z]/g, (c) => c.toLowerCase()))).size !== b.threads.length) {
+    throw new Error("The backup has two threads with the same name. Download it again.");
+  }
+  b.threads.forEach((t) => {
+    ids(t.scenes.map((s) => ({ id: s.scene_id })));
+    t.scenes.forEach((s) => ref(s.scene_id, scenes));
+  });
   ids(b.tasks);
   b.tasks.forEach((t) => { ref(t.chapter_id, chapters); ref(t.scene_id, scenes); });
   b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
