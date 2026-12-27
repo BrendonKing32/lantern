@@ -38,6 +38,9 @@ const ADDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: fals
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 const data = dataResult;
 
+/** A scene card as the connector shows it. Plot threads aren't read through it (docs/design/plot-threads.md, step 3). */
+const shownScene = ({ project_id: _p, created_at: _c, updated_at: _u, threads: _t, ...rest }: SceneMeta) => rest;
+
 /** Run one of the app's handlers with a JSON body, as if the app had called it. */
 async function viaApp<T>(handler: Handler, params: Params, method: string, payload: unknown, env: Env): Promise<T> {
   const req = new Request("https://lantern.internal/", {
@@ -753,17 +756,16 @@ export function registerWriteTools(server: McpServer, env: Env) {
         if (!projectId) throw new HttpError(400, "Give novel_id, or chapter_id to add the scene to a chapter");
         if (novel_id && novel_id !== projectId) throw new HttpError(400, "That chapter isn't in that novel");
         const op = await operationFor("create_scene", projectId, args);
-        const shown = ({ project_id: _p, created_at: _c, updated_at: _u, ...rest }: SceneMeta) => rest;
         const { result } = await once(env, op, async () => {
           const scene = await createSceneCard(env, projectId, chapter_id ?? null, fields,
-            op ? (created) => receiptStatement(env, op, "scenes", created.id, shown(created)) : undefined);
+            op ? (created) => receiptStatement(env, op, "scenes", created.id, shownScene(created)) : undefined);
           const chapter = scene.chapter_id ? await getChapterRow(env, scene.chapter_id) : null;
           await logClaudeChange(env, {
             project_id: scene.project_id, action: "create_scene", target_kind: "scene", target_id: scene.id,
             chapter_id: scene.chapter_id, summary: `Added the scene “${scene.title}”`,
             detail: chapter ? `In “${chapter.title}”` : "Not in a chapter yet",
           });
-          return shown(scene);
+          return shownScene(scene);
         });
         return data(result);
       }),
@@ -816,11 +818,13 @@ export function registerWriteTools(server: McpServer, env: Env) {
           if (to_chapter_id !== undefined) {
             if (base_versions.to === undefined) throw new HttpError(400, "Give the destination chapter version");
             destination = to_chapter_id;
-            result = await viaApp(moveScene, { id: scene_id }, "POST", {
+            const moved = await viaApp<{ scene: SceneMeta }>(moveScene, { id: scene_id }, "POST", {
               toChapterId: destination, expectedFromChapterId: from_chapter_id,
               expectedFromPassageIndex: from_passage_index,
               beforePassageIndex: before_passage_index ?? null, baseVersions: base_versions,
             }, env);
+            const { threads: _t, ...card } = moved.scene;
+            result = { ...moved, scene: card };
           } else {
             const cards = listing.scenes.filter((s) => s.chapter_id === from.chapter.id).sort((a, b) => a.position - b.position);
             const before = before_passage_index ?? null;
@@ -918,8 +922,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
           chapter_id: chapter.id, summary: `Tied the scene “${linked.title}” to a passage`,
           detail: `In “${chapter.title}”, passage ${passage_index + 1}`,
         });
-        const { project_id: _p, created_at: _c, updated_at: _u, ...rest } = linked;
-        return data(rest);
+        return data(shownScene(linked));
       }),
   );
 
@@ -958,8 +961,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
             ...moved,
           ]),
         });
-        const { project_id: _p, created_at: _c, updated_at: _u, ...rest } = s;
-        return data(rest);
+        return data(shownScene(s));
       }),
   );
 }

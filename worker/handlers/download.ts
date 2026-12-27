@@ -16,6 +16,7 @@
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
 import { mapConcurrent } from "../../shared/concurrency";
+import { threadLine } from "../../shared/plotThreads";
 import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
 import type { Env } from "../env";
 
@@ -44,6 +45,11 @@ const QUERIES = {
       created_at, updated_at
     FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS}))
     ORDER BY position`,
+  threads: `SELECT id, project_id, name, note, position, created_at, updated_at
+    FROM plot_threads WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY position, id`,
+  scene_threads: `SELECT scene_id, thread_id, resolves FROM scene_threads
+    WHERE scene_id IN (SELECT id FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS})))
+    ORDER BY scene_id`,
   tasks: `SELECT id, project_id, title, notes, due_date, priority,
       CASE WHEN chapter_id IN (${LIVE_CHAPTERS}) THEN chapter_id ELSE NULL END AS chapter_id,
       CASE WHEN scene_id IN (SELECT id FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS}))) THEN scene_id ELSE NULL END AS scene_id,
@@ -141,7 +147,10 @@ function entryFile(entry: Row): string {
     .join("\n\n"));
 }
 
-function scenesFile(title: string, chapters: Row[], scenes: Row[]): string {
+/** A novel's threads, each with the cards in this ZIP that carry it. */
+type ThreadData = Row & { scenes: { scene_id: string; resolves: number }[] };
+
+function scenesFile(title: string, chapters: Row[], scenes: Row[], threads: ThreadData[]): string {
   const out = [`# Scenes in ${title}`];
   const scene = (s: Row) => {
     const facts = [
@@ -150,6 +159,10 @@ function scenesFile(title: string, chapters: Row[], scenes: Row[]): string {
       ["Story time", s.story_time],
       ["Lasts", s.story_duration],
       ["Status", s.status],
+      ["Threads", threadLine(
+        threads.map((t) => ({ id: str(t.id), name: str(t.name) })),
+        threads.flatMap((t) => t.scenes.filter((tag) => tag.scene_id === s.id).map((tag) => ({ id: str(t.id), resolves: !!tag.resolves }))),
+      )],
     ].filter(([, v]) => str(v)).map(([k, v]) => `- ${k}: ${str(v)}`);
     out.push(`### ${str(s.title) || "Untitled scene"}`, ...(facts.length ? [facts.join("\n")] : []), ...(str(s.summary).trim() ? [str(s.summary).trim()] : []));
   };
@@ -204,7 +217,7 @@ Each folder is one novel:
 - <novel>.md is the whole book in one Markdown file.
 - chapters/ has one Markdown file per chapter, in act folders when the novel has acts.
 - story-guide/ has one file per Story Guide entry: characters, places, things and notes.
-- scenes.md lists the scene cards, chapter by chapter.
+- scenes.md lists the scene cards, chapter by chapter, with the plot threads each one carries.
 - margin-notes.md lists the margin notes, with the passage each one is on.
 - cuts.md has the passages set aside from the book, each with its chapter and date.
 - letters/ has query letters, synopses and other letters.
@@ -309,6 +322,11 @@ async function writeNovel(
   const chapters = byProject(shelf.chapters, id);
   const entries = byProject(shelf.entries, id);
   const scenes = byProject(shelf.scenes, id);
+  const threads: ThreadData[] = byProject(shelf.threads, id).map((t) => ({
+    ...t,
+    scenes: shelf.scene_threads.filter((tag) => tag.thread_id === t.id)
+      .map((tag) => ({ scene_id: str(tag.scene_id), resolves: Number(tag.resolves) })),
+  }));
   const notes = byProject(shelf.notes, id);
   const cuts = byProject(shelf.cuts, id);
   const attachments = byProject(shelf.attachments, id);
@@ -337,7 +355,7 @@ async function writeNovel(
     await sink.text(path, entryFile(entry));
   }
 
-  await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes));
+  await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes, threads));
   await sink.text(`${dir}/margin-notes.md`, notesFile(title, chapters, notes));
   await sink.text(`${dir}/cuts.md`, cutsFile(title, cuts));
 
@@ -389,6 +407,7 @@ async function writeNovel(
     }),
     story_guide: entries.map((e) => ({ ...e, aliases: aliases(e.aliases), file: inDir(entryFiles.get(e.id)) })),
     scenes,
+    threads,
     tasks: byProject(shelf.tasks, id),
     margin_notes: notes,
     cuts,

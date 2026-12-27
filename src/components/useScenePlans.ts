@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api, describeError } from "../api";
-import { loadScenes } from "../sync";
+import { loadScenes, loadThreads } from "../sync";
 import { cache } from "../local";
 import { deleteConfirm, ownerAttachments, type AttachmentOwner } from "../attachments";
 import { arrangeChapterScenes, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
-import type { Attachment, ChapterMeta, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { Attachment, ChapterMeta, PlotThread, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
 import type { View } from "./views";
 
 /**
@@ -14,6 +14,8 @@ import type { View } from "./views";
 export function useSceneListing(projectId: string, view: View) {
   const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
   const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
+  /** The novel's plot threads; null until they load, or when they can't be had. */
+  const [threads, setThreads] = useState<PlotThread[] | null>(null);
   const [scenesError, setScenesError] = useState<string | null>(null);
   const [scenesOffline, setScenesOffline] = useState(false);
 
@@ -26,6 +28,8 @@ export function useSceneListing(projectId: string, view: View) {
     loadScenes(projectId).then(({ data: { scenes, placeholders }, offline }) => {
       if (active) { setScenes(scenes); setPlaceholders(placeholders); setScenesOffline(offline); }
     }).catch((e) => { if (active) setScenesError(describeError(e)); });
+    // Cards show without their threads' names if these don't load.
+    loadThreads(projectId).then(({ data }) => { if (active) setThreads(data); }).catch(() => { if (active) setThreads(null); });
     return () => { active = false; };
   }, [projectId, view]);
   // The Corkboard reads the listing too, online only.
@@ -38,6 +42,13 @@ export function useSceneListing(projectId: string, view: View) {
     return () => { active = false; };
   }, [projectId, view]);
 
+  /** Show and keep the server's thread list, or the one here with the new thread if that can't be read. */
+  const threadAdded = async (thread: PlotThread) => {
+    const list = await api.threads(projectId).catch(() => [...(threads ?? []), thread]);
+    void cache.setThreads(projectId, list);
+    setThreads(list);
+  };
+
   const reloadScenes = async () => {
     const listing = await api.scenes(projectId);
     void cache.setScenes(projectId, listing);
@@ -45,7 +56,7 @@ export function useSceneListing(projectId: string, view: View) {
     setPlaceholders(listing.placeholders);
   };
 
-  return { scenes, setScenes, placeholders, scenesError, setScenesError, scenesOffline, reloadScenes };
+  return { scenes, setScenes, placeholders, threads, threadAdded, scenesError, setScenesError, scenesOffline, reloadScenes };
 }
 
 export type SceneListing = ReturnType<typeof useSceneListing>;
@@ -54,7 +65,7 @@ export type SceneMove =
   | { kind: "arrange"; chapter: ChapterMeta; sceneIds: string[]; expectedIds: string[]; title: string }
   | { kind: "across"; from: ChapterMeta; to: ChapterMeta; sceneId: string; passageIndex: number; sourceVersion: number; title: string };
 
-export type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration">> & {
+export type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads">> & {
   link?: { passage_index: number }; unlink?: true; confirm?: true;
 };
 
@@ -82,7 +93,7 @@ interface SceneBoardInputs {
 export function useSceneBoard({
   projectId, listing, chapters, offline, attachments, setOwnerAttachments, onSaved, setLive, setDetail, reload, initialScene,
 }: SceneBoardInputs) {
-  const { scenes, setScenes, setScenesError, reloadScenes } = listing;
+  const { scenes, setScenes, setScenesError, reloadScenes, threadAdded } = listing;
   const [selectedScene, setSelectedScene] = useState<string | null>(initialScene);
   const [sceneMove, setSceneMove] = useState<SceneMove | null>(null);
   const [movingScene, setMovingScene] = useState(false);
@@ -107,6 +118,13 @@ export function useSceneBoard({
       alert(describeError(e));
       throw e;
     }
+  };
+
+  /** Make a plot thread. A refusal is for the card editor to show beside the name. */
+  const addThread = async (name: string): Promise<PlotThread> => {
+    const thread = await api.createThread(projectId, { name });
+    await threadAdded(thread);
+    return thread;
   };
 
   const deleteScene = async (scene: SceneMeta) => {
@@ -217,6 +235,6 @@ export function useSceneBoard({
 
   return {
     selectedScene, setSelectedScene, sceneMove, movingScene,
-    addScene, updateScene, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
+    addScene, updateScene, addThread, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
   };
 }

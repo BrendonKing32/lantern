@@ -62,6 +62,7 @@ import {
   type SaveResult,
   type SceneMeta,
   type SceneListing,
+  type PlotThread,
   type ShareComment,
   type ShareLink,
   type SharedProject,
@@ -69,7 +70,7 @@ import {
   type SnapshotWithContent,
   type Stats,
 } from "../shared/types";
-import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged } from "./validate";
+import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
 export const ok = object({ ok: literal(true) });
 export const projectTask: Check<ProjectTask> = object({
@@ -688,8 +689,13 @@ export const sceneMeta: Check<SceneMeta> = object({
   story_at: nullable(number),
   story_precision: nullable(literal("day", "part", "minute")),
   story_minutes: nullable(number),
+  threads: withDefault(array(object({ id: string, resolves: boolean })), () => []),
   created_at: string,
   updated_at: string,
+});
+
+export const plotThread: Check<PlotThread> = object({
+  id: string, project_id: string, name: string, note: string, position: number, created_at: string, updated_at: string,
 });
 
 const scenePlaceholder = object({ chapter_id: string, passage_index: number, words: number, excerpt: string });

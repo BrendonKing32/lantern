@@ -163,6 +163,56 @@
   min-height: 5rem;
   resize: vertical;
 }
+.scene-threads {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.35rem 0.65rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+.scene-threads legend {
+  padding: 0 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+}
+.scene-threads ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scene-threads label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.scene-threads label span {
+  min-width: 0;
+}
+.scene-threads input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0.15rem 0 0;
+}
+.scene-threads .scene-thread-resolves {
+  margin: 0.25rem 0 0 1.5rem;
+}
+.scene-thread-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.scene-thread-add input {
+  flex: 1 1 9rem;
+  font-size: 0.8rem;
+}
+.scene-threads .scene-meta {
+  margin: 0;
+}
 .scene-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -4,7 +4,7 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
 
@@ -102,6 +102,14 @@ export const loadScenes = (projectId: string): Promise<Loaded<SceneListing>> =>
     () => api.scenes(projectId),
     (list) => cache.setScenes(projectId, list),
     () => cache.scenes(projectId),
+  );
+
+/** The novel's plot threads, kept on this device so cards can name theirs offline. */
+export const loadThreads = (projectId: string): Promise<Loaded<PlotThread[]>> =>
+  withFallback(
+    () => api.threads(projectId),
+    (list) => cache.setThreads(projectId, list),
+    () => cache.threads(projectId),
   );
 
 /**

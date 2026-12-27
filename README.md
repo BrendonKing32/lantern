@@ -413,6 +413,15 @@ app and private API protected.
   moving needs a connection, and **Undo** or **History** can reverse a move. To take a scene
   out of a chapter without placing it in another, cut its text in the editor. Edit summaries,
   POV and locations without changing chapter text.
+  **Threads** in a card's **Edit** follow a story line, such as a romance, a debt or a missing
+  brother, through the scenes that carry it. Type a name and choose **Add a thread** to make one and
+  tick it on the card; from then on every card in the novel offers it. Tick each thread the scene
+  carries, and **Resolves it here** where the thread is settled. A saved card lists them in one line:
+  "Threads: The debt, Mara and Tom (resolved here)". A novel can have 50 threads, with names of up to
+  80 characters, each used once. A new thread is kept even if you cancel the card, and
+  threads can't be renamed, reordered or deleted in the app yet. Threads stay with a card when it moves. They can be read offline, but changing them needs a connection. They're for
+  planning: they aren't in exports, review links or word counts, and neither Claude nor an MCP
+  connection can read them.
   **Edit** on a card also shows its **Attachments**, which work as they do in the Story Guide.
   A card with an image shows its first image at its top right; select it to see the card's
   images full size. A card with only PDFs shows a paperclip and count, as do scenes on the
@@ -706,11 +715,11 @@ app and private API protected.
 - **Download everything:** at the foot of the shelf, **Download everything** saves one zip of
   every novel, archived ones included, for a copy that doesn't depend on Cloudflare. Each novel is
   a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry,
-  your scene cards and margin notes as readable lists, your cuts in `cuts.md`, letters, attachments under their own
+  your scene cards (with their threads) and margin notes as readable lists, your cuts in `cuts.md`, letters, attachments under their own
   names, and `lantern.json` with all of it as data. To bring a novel back, pick the zip in
   **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
   press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
-  **Scenes** and their anchors, margin notes (including resolved notes and reader attribution),
+  **Scenes** with their threads and anchors, margin notes (including resolved notes and reader attribution),
   **Cuts**, letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
   publication pages and settings from **Export**, with the EPUB cover pointing at the restored image.
   You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived

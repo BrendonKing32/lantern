@@ -103,6 +103,13 @@ export const restoreNovel: Handler = async (req, env) => {
   }
   for (const e of b.story_guide) insert("bible_entries", { ...e, ...owned("bible_entries", e), aliases: JSON.stringify(e.aliases) });
   for (const s of b.scenes) insert("scenes", { ...s, ...owned("scenes", s), chapter_id: ref("chapters", s.chapter_id) });
+  for (const { scenes: tagged, ...t } of b.threads) {
+    insert("plot_threads", { ...t, ...owned("plot_threads", t) });
+    if (!tagged.length) continue;
+    statements.push(env.DB.prepare(`INSERT INTO scene_threads (scene_id, thread_id, resolves)
+      SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]') FROM json_each(?)`)
+      .bind(mapped("plot_threads", t.id), JSON.stringify(tagged.map((s) => [mapped("scenes", s.scene_id), s.resolves]))));
+  }
   for (const t of b.tasks) insert("project_tasks", { ...t, ...owned("project_tasks", t), chapter_id: ref("chapters", t.chapter_id), scene_id: ref("scenes", t.scene_id) });
   for (const n of b.margin_notes) insert("margin_notes", { ...n, ...owned("margin_notes", n), chapter_id: mapped("chapters", n.chapter_id) });
   for (const c of b.cuts) insert("cuts", { ...c, ...owned("cuts", c), chapter_id: ref("chapters", c.chapter_id), word_count: countWords(c.body) });
