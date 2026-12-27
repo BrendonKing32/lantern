@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
-/** What's open beside the page: History, Notes, Check, a link's card or a scene's card. */
+/** What's open beside the page: History, Notes, Check, Cuts, a link's card or a scene's card. */
 export type DeskPanel =
-  | { kind: "history" } | { kind: "notes" } | { kind: "check" }
+  | { kind: "history" } | { kind: "notes" } | { kind: "check" } | { kind: "cuts" }
   | { kind: "link"; name: string } | { kind: "scene"; id: string }
   | null;
 
 type OpenPanel = NonNullable<DeskPanel>;
 /** The panels with a button of their own under Tools. */
-export type ToolPanel = "history" | "notes" | "check";
+export type ToolPanel = "history" | "notes" | "check" | "cuts";
 
 /**
  * The one panel open beside the page. Opening one replaces whichever was there.
@@ -33,7 +33,7 @@ export function useDeskPanel(chapterId: string | undefined) {
   );
 
   // History, Notes and a scene's card belong to one chapter. Check follows the writer between
-  // chapters, and a link's card is about the story guide.
+  // chapters, Cuts are the whole novel's, and a link's card is about the story guide.
   useEffect(
     () => setPanel((now) => (now?.kind === "history" || now?.kind === "notes" || now?.kind === "scene" ? null : now)),
     [chapterId],

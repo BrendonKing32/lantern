@@ -68,6 +68,7 @@ export function DeskBar({
   const historyOpen = panels.open === "history";
   const notesOpen = panels.open === "notes";
   const checkOpen = panels.open === "check";
+  const cutsOpen = panels.open === "cuts";
   const viewButtons = VIEW_LABELS.map(([v, label]) => (
     <button
       key={v}
@@ -127,6 +128,28 @@ export function DeskBar({
         controls.current?.addNote?.();
       }}>
         Add note
+      </button>
+      <button
+        className={`btn btn-quiet${cutsOpen ? " is-on" : ""}`}
+        aria-pressed={cutsOpen}
+        title="Passages set aside from this novel"
+        onClick={() => {
+          closeMenus();
+          panels.onToggle("cuts");
+        }}
+      >
+        Cuts
+      </button>
+      <button
+        className="btn btn-quiet"
+        disabled={!hasChapter || phoneEditing.readOnly}
+        title={phoneEditing.readOnly ? "Choose Edit to set a passage aside" : "Take the selected passage out of the chapter and keep it in Cuts (Ctrl+Alt+A)"}
+        onClick={() => {
+          closeMenus();
+          controls.current?.setAside?.();
+        }}
+      >
+        Set aside
       </button>
       <button
         className="btn btn-quiet"
@@ -253,7 +276,7 @@ export function DeskBar({
         {!phone && focusButton}
         {view === "write" && !phone && (
           <details className="desk-more" ref={menuRefs.tools} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-            <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || grammar.on || lens.id ? " is-on" : ""}`}>
+            <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || cutsOpen || grammar.on || lens.id ? " is-on" : ""}`}>
               Tools
             </summary>
             <div className="desk-more-menu">{toolItems}</div>

@@ -8,6 +8,8 @@ import { useReadAloud } from "./useReadAloud";
 import { useGrammarBar } from "./useGrammarBar";
 import { useProseLens } from "./useProseLens";
 import type { LensId } from "../proseLens";
+import { useSetAside } from "./useSetAside";
+import type { CutsHost } from "./useCuts";
 import { useChapterNotes } from "./useChapterNotes";
 import { useEditorConfig } from "./useEditorConfig";
 import { useChapterSave } from "./useChapterSave";
@@ -37,6 +39,8 @@ interface Props {
   onOpenNotes: () => void;
   onCloseNotes: () => void;
   offline: boolean;
+  /** The novel's cuts, for setting a passage aside. */
+  cuts: CutsHost;
   /** Story guide entries links can reach: the novel's own, then its series' (marked by series_id). */
   entries: GuideEntry[];
   onOpenLink: (name: string) => void;
@@ -82,6 +86,7 @@ export function ChapterEditor({
   onOpenNotes,
   onCloseNotes,
   offline,
+  cuts,
   onCloseHistory,
   entries,
   onOpenLink,
@@ -107,7 +112,8 @@ export function ChapterEditor({
   const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => chapterNotes.host.current.add(true) });
   const grammarBar = useGrammarBar({ view, grammarOn, readOnly });
   const proseLens = useProseLens({ view, lens, entries, onOff: onLensOff, readOnly, projectId, offline });
-  const [leading] = useState(() => [...readAloud.extensions, ...grammarBar.extensions, ...proseLens.extensions]);
+  const setAside = useSetAside({ view, chapterId, offline, readOnly: readOnlyRef, cuts, session: () => session });
+  const [leading] = useState(() => [...readAloud.extensions, ...grammarBar.extensions, ...proseLens.extensions, ...setAside.extensions]);
   // One review bar at a time: a grammar problem has it until it's closed.
   const reviewBar = grammarBar.bar || proseLens.bar;
   // Margin notes. Their effects (notes to the editor, then note loading) come after read aloud's
@@ -166,6 +172,8 @@ export function ChapterEditor({
       },
       returnTo: (place) => returnToPlace(view.current, place, readOnlyRef.current),
       addNote: () => chapterNotes.host.current.add(),
+      setAside: setAside.actions.setAside,
+      putBack: setAside.actions.putBack,
       readAloud: readAloud.start,
       toggleReadAloud: readAloud.toggle,
       grammarProblems: grammarBar.start,

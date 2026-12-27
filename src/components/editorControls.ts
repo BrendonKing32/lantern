@@ -24,6 +24,10 @@ export interface EditorControls {
   /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
   returnTo: (place: EditorPlace) => boolean;
   addNote?: () => void;
+  /** Move the selected passage out of the chapter and into the novel's cuts. */
+  setAside?: () => void;
+  /** Put a cut's text in at the caret, or after the selection. False if the chapter can't be changed now. */
+  putBack?: (body: string) => boolean;
   /** Read the chapter aloud from the caret, or just the selection. */
   readAloud?: () => void;
   /** Open the first grammar problem after the caret in the bar. */

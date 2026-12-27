@@ -311,7 +311,7 @@ app and private API protected.
   capturing it again.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
-  **Notes**, **Add note**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar checking and the **Prose lens**); **More**
+  **Notes**, **Add note**, **Cuts**, **Set aside**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar checking and the **Prose lens**); **More**
   keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
@@ -376,7 +376,7 @@ app and private API protected.
   in the status to reach the choice.
   Turning the phone sideways shows the wider layout; turning it back returns to the mode you were in.
   Opening another chapter starts in reading again.
-  Panels such as **History** and **Notes** open below the bar, so **Chapters**, **Edit** / **Done**
+  Panels such as **History**, **Notes** and **Cuts** open below the bar, so **Chapters**, **Edit** / **Done**
   and **More** stay in reach. Tapping **Edit** closes an open panel and leaves your writing as it was.
   The other views, Search, the theme and the writing tools (**Tools** on larger screens) are under **More**, and **Chapters** opens the list.
 - **On tablets and smaller laptop windows**, the views are in the **View** menu at the left of the desk bar. It
@@ -446,6 +446,21 @@ app and private API protected.
   passage, but not edit what a reader wrote. An MCP connection can read notes;
   a read-and-edit connection can also add them. Notes need a connection and stay
   private: they are not part of the chapter, its word count, search, exports or review links.
+- **Cuts:** to take out a passage without losing it, select it and choose **Tools → Set aside**, or
+  press ⌘/Ctrl+Alt+A. Lantern stores the passage first and only then takes it out of the chapter,
+  exactly as selected; the blank lines around it are yours to tidy. If the request fails, or you
+  change the passage before it's stored, it stays in the chapter. **Undo** in the message puts it
+  back and leaves a copy in **Cuts**.
+  **Tools → Cuts** lists every passage set aside from the novel, with its chapter, date and word
+  count, and stays open as you move between chapters. **Find in cuts** looks in the text, notes and
+  chapter titles, **Show all** opens a long cut, and each can have a one-line note. **Put back
+  here** inserts a cut at the caret in the open chapter, or after the selection, and never replaces
+  anything. The cut stays in the list, under **Put back**. **Copy** copies its text, and **Delete**
+  removes it for good. On a phone, tap **Edit** before setting a passage aside or putting one back.
+  Moving a passage either way adds nothing to your daily words. A margin note on it is listed as not
+  found until the passage is back in that chapter. Cuts need a connection and hold up to 50,000
+  characters each, 2,000 to a novel. They're private: they aren't in word counts, search, exports,
+  review links or milestones, and neither Claude nor an MCP connection can read them.
 - **Read aloud:** choose **Tools → Read aloud** to hear the chapter from the caret, or select a
   passage to hear just that. The sentence being read is highlighted and the page follows it; if you
   scroll away, **Follow** brings it back. **Back** and **Forward** move a sentence at a time,
@@ -691,12 +706,12 @@ app and private API protected.
 - **Download everything:** at the foot of the shelf, **Download everything** saves one zip of
   every novel, archived ones included, for a copy that doesn't depend on Cloudflare. Each novel is
   a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry,
-  your scene cards and margin notes as readable lists, letters, attachments under their own
+  your scene cards and margin notes as readable lists, your cuts in `cuts.md`, letters, attachments under their own
   names, and `lantern.json` with all of it as data. To bring a novel back, pick the zip in
   **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
   press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
   **Scenes** and their anchors, margin notes (including resolved notes and reader attribution),
-  letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
+  **Cuts**, letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
   publication pages and settings from **Export**, with the EPUB cover pointing at the restored image.
   You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived
   novels stay archived. Restoration adds no daily words and lands whole or not at all; after
