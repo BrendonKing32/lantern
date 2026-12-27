@@ -1,3 +1,4 @@
+import { insertStatements } from "./backupSql";
 import { mapConcurrent } from "../shared/concurrency";
 
 /**
@@ -75,32 +76,6 @@ export interface BackupEnv {
   DB: D1Database;
   BUCKET: R2Bucket;
   BACKUPS: R2Bucket;
-}
-
-function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replace(/"/g, '""')}"`;
-}
-
-function sqlValue(value: unknown): string {
-  if (value === null || value === undefined) return "NULL";
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error("Cannot back up a non-finite database number");
-    return String(value);
-  }
-  if (typeof value === "bigint") return value.toString();
-  if (typeof value === "boolean") return value ? "1" : "0";
-  if (typeof value === "string") return `'${value.replace(/'/g, "''")}'`;
-  throw new Error(`Cannot back up database value of type ${typeof value}`);
-}
-
-function insertStatements(table: string, rows: Record<string, unknown>[]): string[] {
-  return rows.map((row) => {
-    const columns = Object.keys(row);
-    if (columns.length === 0) throw new Error(`Cannot back up an empty row in ${table}`);
-    return `INSERT INTO ${quoteIdentifier(table)} (${columns.map(quoteIdentifier).join(", ")}) VALUES (${columns
-      .map((column) => sqlValue(row[column]))
-      .join(", ")});`;
-  });
 }
 
 interface DatabaseExport {
