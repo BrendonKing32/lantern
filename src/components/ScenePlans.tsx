@@ -1,0 +1,54 @@
+import { useCallback, useState, type ReactNode } from "react";
+import type { SceneListing } from "./useScenePlans";
+import type { ChapterMeta } from "../../shared/types";
+import { ThreadGrid } from "./ThreadGrid";
+import { ThreadManager, type ThreadActions } from "./ThreadManager";
+
+interface Props extends ThreadActions {
+  listing: Pick<SceneListing, "scenes" | "placeholders" | "threads" | "threadsFailed">;
+  chapters: ChapterMeta[];
+  offline: boolean;
+  /** The card the board shows as selected. */
+  selectedId: string | null;
+  onSelect: (sceneId: string) => void;
+  /** The board of cards, shown unless By thread is on. */
+  children: ReactNode;
+}
+
+/** Scenes and its second look, By thread. Like Timeline's By point of view, it starts off each time the view opens. */
+export function ScenePlans({ listing, chapters, offline, selectedId, onSelect, children, ...actions }: Props) {
+  const [byThread, setByThread] = useState(false);
+  // A card asked for from elsewhere, such as one just captured, is on the board.
+  const [shownId, setShownId] = useState(selectedId);
+  if (shownId !== selectedId) {
+    setShownId(selectedId);
+    setByThread(false);
+  }
+  const openCard = useCallback((sceneId: string) => {
+    onSelect(sceneId);
+    setByThread(false);
+  }, [onSelect]);
+
+  return <>
+    <header className="scene-plans-head">
+      <h2>Scenes</h2>
+      <button type="button" className="btn btn-quiet" aria-pressed={byThread} onClick={() => setByThread(!byThread)}>By thread</button>
+    </header>
+    {byThread ? <ThreadsLook listing={listing} chapters={chapters} offline={offline} onCard={openCard} {...actions} /> : children}
+  </>;
+}
+
+function ThreadsLook({ listing: { scenes, placeholders, threads, threadsFailed }, chapters, offline, onCard, ...actions }:
+  Omit<Props, "selectedId" | "onSelect" | "children"> & { onCard: (sceneId: string) => void }) {
+  return (
+    <section className="thread-view" aria-label="Scenes by thread">
+      {offline && <p className="board-hint">Offline: showing the threads and scene cards kept on this device. Reconnect to change threads.</p>}
+      {threads ? <>
+        <ThreadManager threads={threads} scenes={scenes ?? []} offline={offline} {...actions} />
+        {threads.length > 0 && <ThreadGrid threads={threads} scenes={scenes ?? []} placeholders={placeholders} chapters={chapters} onCard={onCard} />}
+      </> : !threadsFailed ? <p>Loading threads…</p>
+        : offline ? <p>This novel's threads aren't kept on this device yet. Reconnect and open Scenes again to see them.</p>
+          : <p role="alert">Threads didn't load. Close Scenes and open it again.</p>}
+    </section>
+  );
+}

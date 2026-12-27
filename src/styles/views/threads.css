@@ -1,0 +1,369 @@
+/* ---------- By thread, in Scenes ---------- */
+
+.scene-plans-head,
+.thread-view {
+  width: 100%;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 0;
+}
+.scene-plans-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.scene-plans-head h2 {
+  margin: 0;
+  font: 400 1.2rem/1.3 var(--font-prose);
+}
+.scene-plans-head .btn[aria-pressed="true"] {
+  border-color: var(--rule);
+  background: var(--shade);
+  color: var(--lamp);
+}
+.scene-plans-head + .scene-board {
+  padding-top: 1rem;
+}
+.thread-view {
+  flex: 1;
+  padding-top: 1rem;
+  padding-bottom: 2rem;
+}
+
+/* Threads: add, rename, reorder and delete. */
+.thread-manager {
+  margin-bottom: 1rem;
+}
+.thread-list {
+  max-width: 40rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.thread-list ol {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.thread-list li,
+.thread-list form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem;
+}
+.thread-list li {
+  padding: 0.2rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.thread-list li > span {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.thread-list li > .scene-meta {
+  flex-basis: 100%;
+}
+.thread-list form {
+  flex: 1;
+}
+.thread-list input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--shade);
+}
+.thread-list .btn:disabled,
+.thread-list .btn:disabled:hover {
+  border-color: transparent;
+  color: var(--text-faint);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The grid. Everything after the names is placed by its column number, so empty columns cost nothing. */
+.thread-scroll {
+  --name: 18rem;
+  --cell: 1.9rem;
+  max-height: calc(100dvh - 7rem);
+  overflow: auto;
+  /* Keep a focused dot clear of the names and headings that stay in place. */
+  scroll-padding: 9.5rem 1rem 1rem calc(var(--name) + 1rem);
+}
+.thread-grid {
+  position: relative;
+  isolation: isolate;
+  /* The space at the end is for a last heading wider than its columns, such as Unassigned. */
+  width: calc(var(--name) + var(--columns) * var(--cell) + 4rem);
+}
+.thread-head {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  height: 9rem;
+  background: var(--night);
+}
+/* The corner, over the headings as they scroll under it. */
+.thread-head::before {
+  content: "";
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  display: block;
+  width: var(--name);
+  height: 100%;
+  background: var(--night);
+}
+.thread-chapter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--name) + var(--column) * var(--cell));
+  width: calc(var(--span) * var(--cell));
+}
+.thread-chapter > p {
+  overflow: hidden;
+  height: 1.5rem;
+  margin: 0;
+  padding: 0 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-chapter:last-child > p {
+  width: calc(100% + 4rem);
+}
+.thread-scene-names {
+  display: flex;
+  height: 7.5rem;
+  padding-bottom: 0.4rem;
+}
+.thread-scene-names span {
+  overflow: hidden;
+  width: var(--cell);
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  line-height: var(--cell);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+.thread-scene-names .thread-no-card {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.thread-rows,
+.thread-track ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread-row {
+  display: flex;
+  align-items: stretch;
+}
+.thread-name {
+  position: sticky;
+  z-index: 2;
+  left: 0;
+  flex: none;
+  width: var(--name);
+  padding: 0.6rem 1rem 0.6rem 0;
+  background: var(--night);
+}
+.thread-name h3 {
+  margin: 0;
+  font: 600 1rem/1.3 var(--font-prose);
+  overflow-wrap: anywhere;
+}
+.thread-name p {
+  margin: 0.15rem 0 0;
+  color: var(--text-faint);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.thread-track {
+  position: relative;
+  flex: 1;
+}
+.thread-track li {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--column) * var(--cell));
+  width: var(--cell);
+}
+.thread-line {
+  position: absolute;
+  top: calc(50% - 1px);
+  left: calc((var(--column) + 0.5) * var(--cell));
+  width: calc(var(--span) * var(--cell));
+  height: 2px;
+  background: var(--rule);
+}
+.thread-dot {
+  position: absolute;
+  top: calc(50% - 1.1rem);
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 2.2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.thread-dot:focus-visible {
+  outline-offset: -2px;
+}
+.thread-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: var(--lamp);
+}
+.thread-dot-resolves .thread-mark {
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 2px solid var(--lamp);
+  background: var(--night);
+}
+.thread-dot-resolves .thread-mark::after {
+  content: "";
+  width: 0.32rem;
+  height: 0.6rem;
+  margin-top: -0.15rem;
+  border: solid var(--lamp);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.thread-dot:hover .thread-mark {
+  box-shadow: 0 0 0 3px rgb(var(--lamp-rgb) / 0.3);
+}
+.thread-dot-text {
+  display: none;
+}
+/* A screen reader still reads the gap before each scene. */
+.thread-gap {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.thread-dividers span {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--name) + var(--column) * var(--cell));
+  border-left: 1px solid rgb(var(--tint-rgb) / 0.09);
+}
+@media (hover: none), (pointer: coarse) {
+  .thread-scroll {
+    --cell: 2.75rem;
+  }
+  .thread-dot {
+    top: calc(50% - 1.375rem);
+    height: 2.75rem;
+  }
+}
+@media (max-width: 1024px) {
+  .thread-scroll {
+    --name: 14rem;
+  }
+}
+@media (max-width: 800px) {
+  .scene-plans-head,
+  .thread-view {
+    padding-inline: 1rem;
+  }
+}
+
+/* A phone gets each thread as a list of its scenes, with the words between them. */
+@media (max-width: 600px) {
+  .thread-list li > span {
+    flex-basis: 100%;
+  }
+  .thread-list li > .btn:first-of-type {
+    margin-left: -0.9rem;
+  }
+  .thread-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+  .thread-grid,
+  .thread-name {
+    width: auto;
+  }
+  .thread-head,
+  .thread-dividers,
+  .thread-line {
+    display: none;
+  }
+  .thread-row {
+    display: block;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--rule);
+  }
+  .thread-name {
+    position: static;
+    padding: 0 0 0.4rem;
+  }
+  .thread-track li {
+    position: static;
+    width: auto;
+  }
+  .thread-dot {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: auto;
+    min-height: 2.75rem;
+    padding: 0.35rem 0;
+    text-align: left;
+  }
+  .thread-mark,
+  .thread-dot-resolves .thread-mark {
+    margin: 0 0.25rem;
+  }
+  .thread-dot-resolves .thread-mark {
+    margin: 0;
+  }
+  .thread-dot-text {
+    display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .thread-dot-text small {
+    color: var(--text-faint);
+    font-size: 0.8rem;
+  }
+  .thread-gap {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-left: 0.6rem;
+    padding: 0.35rem 0 0.35rem 1.35rem;
+    border-left: 2px solid var(--rule);
+    clip-path: none;
+    color: var(--text-faint);
+    font-size: 0.8rem;
+  }
+}

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { api, describeError } from "../api";
+import { api, ApiError, describeError } from "../api";
 import { loadScenes, loadThreads } from "../sync";
 import { cache } from "../local";
 import { deleteConfirm, ownerAttachments, type AttachmentOwner } from "../attachments";
 import { arrangeChapterScenes, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 import type { Attachment, ChapterMeta, PlotThread, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { withoutThread } from "../../shared/plotThreads";
 import type { View } from "./views";
 
 /**
@@ -16,6 +17,8 @@ export function useSceneListing(projectId: string, view: View) {
   const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
   /** The novel's plot threads; null until they load, or when they can't be had. */
   const [threads, setThreads] = useState<PlotThread[] | null>(null);
+  /** The threads can't be had: not from the server, and there's no copy on this device. */
+  const [threadsFailed, setThreadsFailed] = useState(false);
   const [scenesError, setScenesError] = useState<string | null>(null);
   const [scenesOffline, setScenesOffline] = useState(false);
 
@@ -29,7 +32,9 @@ export function useSceneListing(projectId: string, view: View) {
       if (active) { setScenes(scenes); setPlaceholders(placeholders); setScenesOffline(offline); }
     }).catch((e) => { if (active) setScenesError(describeError(e)); });
     // Cards show without their threads' names if these don't load.
-    loadThreads(projectId).then(({ data }) => { if (active) setThreads(data); }).catch(() => { if (active) setThreads(null); });
+    setThreadsFailed(false);
+    loadThreads(projectId).then(({ data }) => { if (active) setThreads(data); })
+      .catch(() => { if (active) { setThreads(null); setThreadsFailed(true); } });
     return () => { active = false; };
   }, [projectId, view]);
   // The Corkboard reads the listing too, online only.
@@ -42,11 +47,20 @@ export function useSceneListing(projectId: string, view: View) {
     return () => { active = false; };
   }, [projectId, view]);
 
-  /** Show and keep the server's thread list, or the one here with the new thread if that can't be read. */
-  const threadAdded = async (thread: PlotThread) => {
-    const list = await api.threads(projectId).catch(() => [...(threads ?? []), thread]);
+  /** Show and keep the server's thread list, or the one here with the change made if that can't be read. */
+  const threadsChanged = async (change: (list: PlotThread[]) => PlotThread[]) => {
+    const list = await api.threads(projectId).catch(() => change(threads ?? []));
     void cache.setThreads(projectId, list);
     setThreads(list);
+  };
+  const threadAdded = (thread: PlotThread) => threadsChanged((list) => [...list, thread]);
+
+  /** Take a deleted thread off the list, and its tags off the cards on screen and in this device's copy. */
+  const threadDeleted = async (id: string) => {
+    setScenes((list) => list && withoutThread(list, id));
+    const kept = await cache.scenes(projectId);
+    if (kept) await cache.setScenes(projectId, { ...kept, scenes: withoutThread(kept.scenes, id) });
+    await threadsChanged((list) => list.filter((thread) => thread.id !== id));
   };
 
   const reloadScenes = async () => {
@@ -56,7 +70,7 @@ export function useSceneListing(projectId: string, view: View) {
     setPlaceholders(listing.placeholders);
   };
 
-  return { scenes, setScenes, placeholders, threads, threadAdded, scenesError, setScenesError, scenesOffline, reloadScenes };
+  return { scenes, setScenes, placeholders, threads, threadsFailed, threadsChanged, threadAdded, threadDeleted, scenesError, setScenesError, scenesOffline, reloadScenes };
 }
 
 export type SceneListing = ReturnType<typeof useSceneListing>;
@@ -93,7 +107,7 @@ interface SceneBoardInputs {
 export function useSceneBoard({
   projectId, listing, chapters, offline, attachments, setOwnerAttachments, onSaved, setLive, setDetail, reload, initialScene,
 }: SceneBoardInputs) {
-  const { scenes, setScenes, setScenesError, reloadScenes, threadAdded } = listing;
+  const { scenes, setScenes, setScenesError, reloadScenes, threadsChanged, threadAdded, threadDeleted } = listing;
   const [selectedScene, setSelectedScene] = useState<string | null>(initialScene);
   const [sceneMove, setSceneMove] = useState<SceneMove | null>(null);
   const [movingScene, setMovingScene] = useState(false);
@@ -125,6 +139,36 @@ export function useSceneBoard({
     const thread = await api.createThread(projectId, { name });
     await threadAdded(thread);
     return thread;
+  };
+
+  /** Change the thread list on the server, then here. If it had changed elsewhere, show it as it is now and say so. */
+  const changeThreads = async (request: Promise<unknown>, change: (list: PlotThread[]) => PlotThread[]) => {
+    try {
+      await request;
+    } catch (e) {
+      const outOfDate = e instanceof ApiError && (e.status === 404 || e.status === 409) && e.data?.code !== "name_taken";
+      if (!outOfDate) throw e;
+      await threadsChanged((list) => list);
+      throw new ApiError(e.status, "The threads were changed somewhere else, so this change wasn't made. Check the list and try again.", e.data);
+    }
+    await threadsChanged(change);
+  };
+
+  const renameThread = (id: string, name: string) =>
+    changeThreads(api.updateThread(id, { name }), (list) => list.map((thread) => thread.id === id ? { ...thread, name } : thread));
+
+  /** `ids` is every thread, in its new order. */
+  const reorderThreads = (ids: string[]) =>
+    changeThreads(api.reorderThreads(projectId, ids), (list) => ids.flatMap((id) => list.find((thread) => thread.id === id) ?? []));
+
+  const deleteThread = async (id: string) => {
+    try {
+      await api.deleteThread(id);
+    } catch (e) {
+      // Already deleted somewhere else: take it off here too.
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+    }
+    await threadDeleted(id);
   };
 
   const deleteScene = async (scene: SceneMeta) => {
@@ -235,6 +279,6 @@ export function useSceneBoard({
 
   return {
     selectedScene, setSelectedScene, sceneMove, movingScene,
-    addScene, updateScene, addThread, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
+    addScene, updateScene, addThread, renameThread, reorderThreads, deleteThread, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
   };
 }
