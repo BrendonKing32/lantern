@@ -82,6 +82,17 @@ describe("deferred view", () => {
     expect(html).toContain("Back to Write");
   });
 
+  it("offers a reload instead when Lantern has been updated", () => {
+    const boundary = new DeferredBoundary({ name: "Timeline", loading: "Opening Timeline…", leave: <button>Back to Write</button>, children: "view" });
+    boundary.state = { error: new TypeError("Failed to fetch dynamically imported module"), updated: true };
+    const html = renderToStaticMarkup(<>{boundary.render()}</>);
+    expect(html).toContain("Lantern has been updated since you opened this page.");
+    expect(html).toContain("Reload</button>");
+    expect(html).toContain("Back to Write");
+    expect(html).not.toContain("Check your connection");
+    expect(html).not.toContain("Try again");
+  });
+
   it("retries by clearing the error, so the view loads again", () => {
     const boundary = new DeferredBoundary({ name: "Analytics", loading: "Opening Analytics…", leave: null, children: "view" });
     boundary.state = { error: new Error("failed") };
