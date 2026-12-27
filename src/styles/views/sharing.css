@@ -11,8 +11,14 @@
 .share-dialog::backdrop {
   background: rgb(var(--shadow-rgb) / 0.6);
 }
+/* The body takes the height left inside the dialog's border, so only the body ever scrolls. */
+.share-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .share-dialog-body {
-  max-height: calc(100dvh - 2rem);
+  min-height: 0;
   overflow: auto;
   padding: 1.3rem;
 }
