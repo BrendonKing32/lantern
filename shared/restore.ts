@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CUT_CHARS, MAX_CUT_NOTE_CHARS, MAX_CUTS } from "./cuts";
 import { PRINT_TRIMS } from "./types";
 
 /**
@@ -83,6 +84,11 @@ export const novelBackupSchema = z.object({
     ...row, chapter_id: id, quote: text, prefix: text, suffix: text, body: text,
     author: z.enum(["writer", "claude", "reader"]), reader_name: text, resolved_at: date.nullable(),
   })),
+  /** Passages set aside; absent from ZIPs made before they existed. */
+  cuts: z.array(z.object({
+    ...row, chapter_id: id.nullable(), chapter_title: text, body: z.string().min(1).max(MAX_CUT_CHARS),
+    word_count: int.nonnegative(), note: z.string().max(MAX_CUT_NOTE_CHARS), put_back_at: date.nullable(),
+  })).max(MAX_CUTS).default([]),
   letters: list(letter),
   attachments: list(attachment),
   recipients: list(z.object({
@@ -136,6 +142,8 @@ export function checkBackupReferences(b: NovelBackup): void {
   ids(b.tasks);
   b.tasks.forEach((t) => { ref(t.chapter_id, chapters); ref(t.scene_id, scenes); });
   b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
+  ids(b.cuts);
+  b.cuts.forEach((c) => ref(c.chapter_id, chapters));
   b.attachments.forEach((a) => { ref(a.entry_id, entries); ref(a.scene_id, scenes); });
   const cover = b.publication?.cover_id;
   if (cover != null) {

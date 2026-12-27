@@ -5,6 +5,7 @@ import {
   type Publication,
   BIBLE_KINDS,
   type CaptureResult,
+  type Cut,
   DIALECTS,
   type Act,
   type AiStatus,
@@ -106,6 +107,12 @@ export const marginNote: Check<MarginNote> = object({
   share_id: nullable(string),
   reader_name: string,
   share_label: nullable(string),
+});
+
+export const cut: Check<Cut> = object({
+  id: string, project_id: string, chapter_id: nullable(string), chapter_title: string,
+  body: string, word_count: number, note: string, put_back_at: nullable(string),
+  created_at: string, updated_at: string,
 });
 
 export const projectSummary: Check<ProjectSummary> = object({

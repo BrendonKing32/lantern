@@ -79,6 +79,7 @@ describe("Download everything", () => {
       "README.txt",
       "The Lamplighter 2/The Lamplighter 2.md",
       "The Lamplighter 2/chapters/01 Only.md",
+      "The Lamplighter 2/cuts.md",
       "The Lamplighter 2/lantern.json",
       "The Lamplighter 2/margin-notes.md",
       "The Lamplighter 2/scenes.md",
@@ -86,6 +87,7 @@ describe("Download everything", () => {
       "The Lamplighter/attachments/harbour map.png",
       "The Lamplighter/chapters/01 Act One Dusk/01 The Harbour.md",
       "The Lamplighter/chapters/01 Act One Dusk/02 Oil.md",
+      "The Lamplighter/cuts.md",
       "The Lamplighter/lantern.json",
       "The Lamplighter/letters/01 Query letter.md",
       "The Lamplighter/margin-notes.md",
@@ -221,6 +223,80 @@ describe("Download everything", () => {
       expect(again.status).toBe(200);
       expect(await again.json()).toEqual(result);
       expect((await restore({ ...b, project: { ...b.project, title: "Different data" } })).status).toBe(409);
+    });
+
+    describe("with cuts", () => {
+      const passage = "  She never\r\n\r\nlit the *last* lamp.  \n";
+      beforeEach(() => {
+        const add = db.raw.prepare(`INSERT INTO cuts
+          (id, project_id, chapter_id, chapter_title, body, word_count, note, put_back_at, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, 6, ?, ?, ?, ?)`);
+        const day = (n: number) => `2026-12-0${n}T00:00:00.000Z`;
+        add.run("k1", "p", "c1", "The Harbour, then", passage, "Keep for the end", day(5), day(1), day(5));
+        add.run("k2", "p", "cx", "Cut", "From a deleted chapter.", "", null, day(2), day(2));
+        add.run("k3", "p", null, "Long gone", "From a chapter gone for good.", "", null, day(3), day(3));
+        add.run("k4", "gone", "g1", "Lost", "From a deleted novel.", "", null, day(4), day(4));
+      });
+
+      it("lists them in cuts.md and lantern.json, leaving out deleted chapters and novels", async () => {
+        const zip = await files(await download());
+        expect(strFromU8(zip["The Lamplighter/cuts.md"])).toBe([
+          "# Cuts from The Lamplighter",
+          "## The Harbour, then, 2026-12-01", "**Put back:** 2026-12-05", "**Note:** Keep for the end", passage,
+          "## Cut, 2026-12-02", "From a deleted chapter.",
+          "## Long gone, 2026-12-03", "From a chapter gone for good.",
+        ].join("\n\n") + "\n");
+        expect(strFromU8(zip["The Lamplighter 2/cuts.md"])).toBe("# Cuts from The Lamplighter\n\nNo cuts.\n");
+        const data = JSON.parse(strFromU8(zip["The Lamplighter/lantern.json"]));
+        expect(data.format_version).toBe(2);
+        expect(data.cuts.map((c: { id: string; chapter_id: string | null }) => [c.id, c.chapter_id])).toEqual([["k1", "c1"], ["k2", null], ["k3", null]]);
+        // In the book's own files and everything else readable, a cut never appears.
+        for (const [path, bytes] of Object.entries(zip)) {
+          expect(strFromU8(bytes)).not.toContain("From a deleted novel");
+          if (!/(cuts\.md|lantern\.json)$/.test(path)) expect(strFromU8(bytes)).not.toContain("From a chapter gone");
+        }
+      });
+
+      it("brings them back exactly, tied to the new copy's chapters", async () => {
+        db.raw.exec("PRAGMA foreign_keys = ON");
+        const b = await backup();
+        const response = await restore(b);
+        expect(response.status).toBe(201);
+        const { projectId, firstChapterId } = await response.json() as { projectId: string; firstChapterId: string };
+        const rows = db.raw.prepare("SELECT * FROM cuts WHERE project_id = ? ORDER BY created_at").all(projectId) as Record<string, unknown>[];
+        expect(rows).toHaveLength(3);
+        expect(rows[0]).toMatchObject({
+          chapter_id: firstChapterId, chapter_title: "The Harbour, then", body: passage, word_count: 6, note: "Keep for the end",
+          put_back_at: "2026-12-05T00:00:00.000Z", created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-05T00:00:00.000Z",
+        });
+        expect(rows[1]).toMatchObject({ chapter_id: null, chapter_title: "Cut", body: "From a deleted chapter.", word_count: 4, put_back_at: null });
+        expect(rows[2]).toMatchObject({ chapter_id: null, chapter_title: "Long gone" });
+        expect(rows.map((r) => r.id)).not.toContain("k1");
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM cuts WHERE project_id = 'p'").get()).toEqual({ n: 3 });
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM daily_words").get()).toEqual({ n: 0 });
+      });
+
+      it("still opens a ZIP from before there were cuts, and refuses a damaged list", async () => {
+        const zip = await files(await download());
+        const path = "The Lamplighter/lantern.json";
+        const { cuts: _cuts, ...older } = JSON.parse(strFromU8(zip[path]));
+        zip[path] = strToU8(JSON.stringify(older));
+        delete zip["The Lamplighter/cuts.md"];
+        const parsed = readImportFile("older.zip", zipSync(zip));
+        if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+        expect(parsed.restore.cuts).toEqual([]);
+        // The Worker accepts the request without the list too, as from a page opened before the update.
+        const { cuts: _none, ...request } = parsed.restore;
+        const response = await restore(request as RestoreBackup);
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM cuts WHERE project_id = ?").get(projectId)).toEqual({ n: 0 });
+
+        const b = await backup();
+        expect((await restore({ ...b, cuts: [{ ...b.cuts[0], chapter_id: "elsewhere" }] }, crypto.randomUUID())).status).toBe(400);
+        expect((await restore({ ...b, cuts: [b.cuts[0], b.cuts[0]] }, crypto.randomUUID())).status).toBe(400);
+        expect((await restore({ ...b, cuts: [{ ...b.cuts[0], body: "x".repeat(50_001) }] }, crypto.randomUUID())).status).toBe(413);
+      });
     });
 
     it("carries publication pages and settings, pointing the cover at the restored image", async () => {
