@@ -105,6 +105,7 @@ async function fetchNight(fetchFn, url, headers, night, log) {
   log("Now restore the database from it, if you haven't yet, before restoring the files:");
   log(`  npx wrangler r2 object get lantern-backups/backups/${night}/database.sql --remote --file database.sql`);
   log("  npx wrangler d1 execute lantern-db --remote --file database.sql");
+  log('If that stops with "statement too long", run node scripts/split-long-sql.mjs database.sql and import the file it names.');
 }
 
 /** Restore one backup's files. Returns the number restored. */

@@ -179,7 +179,8 @@ everything else. To rebuild Lantern from it, deploy as in
 [Deployment](deployment.md), then run
 `npx wrangler d1 execute lantern-db --remote --file lantern-night/database.sql`
 and use [Restore from the off-site copy](#restore-from-the-off-site-copy) for
-the files.
+the files. If the import stops with `statement too long`, see
+[Restore the database](#1-restore-the-database).
 
 ### Prune old off-site nights
 
@@ -233,6 +234,16 @@ the database migrations are already applied:
 ```sh
 npx wrangler r2 object get lantern-backups/backups/<backup-id>/database.sql --remote --file database.sql
 npx wrangler d1 execute lantern-db --remote --file database.sql
+```
+
+If the import stops with `statement too long`, the backup is from before Lantern
+split records too long for D1, such as a very long **Story Guide** entry. A failed
+import leaves the database as it was. Split them, then import the file the script
+names, `database.split.sql`:
+
+```sh
+node scripts/split-long-sql.mjs database.sql
+npx wrangler d1 execute lantern-db --remote --file database.split.sql
 ```
 
 ### 2. Restore the files
