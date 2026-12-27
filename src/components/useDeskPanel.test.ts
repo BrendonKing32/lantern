@@ -138,6 +138,18 @@ describe("the desk's side panel", () => {
     expect(desk.panel).toEqual(panel);
   });
 
+  it("opens and closes Cuts from its button, and keeps it open when the chapter changes", () => {
+    open(notes);
+    desk.togglePanel("cuts");
+    render();
+    expect(desk.panel).toEqual({ kind: "cuts" });
+    openChapter("c2");
+    expect(desk.panel).toEqual({ kind: "cuts" });
+    desk.togglePanel("cuts");
+    render();
+    expect(desk.panel).toBeNull();
+  });
+
   it("opens a chapter with the Notes that Analytics asked for", () => {
     render({ view: "analytics" });
     requestPanel("c2", "notes");

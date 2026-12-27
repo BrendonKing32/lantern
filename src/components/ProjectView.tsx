@@ -28,6 +28,8 @@ import { selectChapter } from "../resume";
 import { linkKey } from "../../shared/wikilinks";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
+import { CutsPanel } from "./CutsPanel";
+import { CutsNotice, useCuts } from "./useCuts";
 import { grammarEnabled, preloadGrammar, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
@@ -384,13 +386,23 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     void syncGrammarLists(projectId, createdAt);
   }, [projectId, usesDictionary, createdAt, disconnected]);
 
-  // History, Notes, Check, a link's card or a scene's card: one at a time.
+  // History, Notes, Check, Cuts, a link's card or a scene's card: one at a time.
   const { panel, openPanel, togglePanel, closePanel } = useDeskPanel(selected?.id);
   const peek = panel?.kind === "link" ? panel.name : null;
   const scenePeek = panel?.kind === "scene" ? panel.id : null;
   const openLink = useCallback((name: string) => openPanel({ kind: "link", name }), [openPanel]);
   const closeHistory = useCallback(() => closePanel("history"), [closePanel]);
   const closeCheck = useCallback(() => closePanel("check"), [closePanel]);
+  const cuts = useCuts(projectId, panel?.kind === "cuts", offline || disconnected);
+  const closeCuts = useCallback((returnFocus: boolean) => {
+    closePanel("cuts");
+    if (returnFocus) (toolsMenuRef.current ?? moreMenuRef.current)?.querySelector("summary")?.focus();
+  }, [closePanel]);
+  const insertCut = useCallback((body: string) => {
+    const done = editorControls.current?.putBack?.(body) ?? false;
+    if (done && phone) closePanel("cuts"); // there the panel covers the page
+    return done;
+  }, [closePanel, phone]);
   const closePeek = useCallback(() => closePanel("link"), [closePanel]);
   useEffect(() => {
     if (scenePeek === null) return;
@@ -513,6 +525,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   });
 
   const quietBar = useQuietBar(view === "write" && !focus && !phone);
+
+  /** Why a cut can't go back in the open chapter now, or null. */
+  const putBackBlocked = !selected ? "Open a chapter to put a cut back."
+    : readOnly && !focus ? "You're reading. Choose Edit, then open Cuts again to put one back."
+    : save.state === "conflict" ? "Choose a version of this chapter before putting a cut back."
+    : save.state === "loading" ? "The chapter is still opening."
+    : null;
 
   const outline = useNovelOutline({ projectId, detail, setDetail, load, selectedId: selected?.id, wordsFor, select });
 
@@ -793,6 +812,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onCloseHistory={closeHistory}
             notesOpen={panel?.kind === "notes"}
             offline={offline || disconnected}
+            cuts={cuts.host}
             onOpenNotes={() => openPanel({ kind: "notes" })}
             onCloseNotes={() => closePanel("notes")}
             entries={linkEntries}
@@ -831,6 +851,20 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onClose={closeCheck}
           />
         )}
+
+        {view === "write" && panel?.kind === "cuts" && (
+          <CutsPanel
+            cuts={cuts.cuts}
+            loading={cuts.loading}
+            error={cuts.error}
+            offline={offline || disconnected}
+            blocked={putBackBlocked}
+            onInsert={insertCut}
+            actions={cuts.actions}
+            onClose={closeCuts}
+          />
+        )}
+        <CutsNotice notice={cuts.notice} canUndo={!readOnly || focus} onDismiss={cuts.dismiss} />
 
         {view === "write" && peek !== null && (
           <LinkPeek

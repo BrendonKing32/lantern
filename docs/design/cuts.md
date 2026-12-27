@@ -1,6 +1,8 @@
 # Cuts: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #380](https://github.com/BrendonKing32/lantern/pull/380), [PR #381](https://github.com/BrendonKing32/lantern/pull/381) and [PR #382](https://github.com/BrendonKing32/lantern/pull/382) implement the three steps.
+> This is the original spec; use the current code and README for shipped behavior. The shortcut is
+> Ctrl/Cmd+Alt+A, as Firefox opens its AI chatbot with Ctrl+Alt+X.
 
 Cutting a passage you like is easier when it isn't gone. **Set aside** takes the selected passage
 out of the chapter and keeps it in the novel's **Cuts**, where the writer can read it, copy it or

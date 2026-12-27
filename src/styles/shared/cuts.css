@@ -1,0 +1,74 @@
+/* ---------- cuts: passages set aside ---------- */
+
+.cuts:focus-visible { outline: none; }
+.cuts-find {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+.cuts-find input,
+.cut-note {
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--shade);
+  color: var(--wick);
+}
+.cuts-list { list-style: none; padding: 0; margin: 0; }
+.cut { border-top: 1px solid var(--rule); padding: 0.8rem 0; }
+.cut .history-meta { margin-bottom: 0.4rem; overflow-wrap: anywhere; }
+.cut-text {
+  margin: 0;
+  color: var(--page-text);
+  font-family: var(--font-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cut-all { padding-left: 0; }
+.cut-note { margin: 0.5rem 0 0.25rem; font-size: 0.8125rem; }
+.cut-note::placeholder { color: var(--text-faint); opacity: 1; }
+.cut .history-error { margin: 0.4rem 0; }
+.cuts-back { border-top: 1px solid var(--rule); }
+.cuts-back summary { padding: 0.8rem 0; color: var(--text-soft); cursor: pointer; }
+
+/* The message about the last passage moved: under the desk bar, clear of the bars at the foot of the page. */
+.cuts-notice {
+  position: fixed;
+  top: 4.4rem;
+  right: 1rem;
+  z-index: 28;
+  width: min(24rem, calc(100vw - 2rem));
+  pointer-events: none;
+}
+/* Beside an open panel, not over it. */
+@media (min-width: 801px) {
+  .desk:has(.history) .cuts-notice { right: calc(min(26rem, 100vw) + 1rem); }
+}
+.cuts-notice-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--shade);
+  color: var(--wick);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / 0.35);
+  font-size: 0.875rem;
+  pointer-events: auto;
+}
+.cuts-notice-box p { flex: 1; margin: 0; }
+.cuts-notice-box .icon-btn { flex: none; }
+@media (max-width: 600px) {
+  .cuts-notice {
+    top: auto;
+    bottom: calc(3.25rem + var(--keyboard-inset, 0px));
+  }
+  .cuts-notice-box .btn,
+  .cut .btn { min-height: 2.75rem; }
+  .cuts-notice-box .icon-btn { width: 2.75rem; height: 2.75rem; }
+}

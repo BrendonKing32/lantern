@@ -174,20 +174,22 @@ keyboard focus problems in the drawer, fixed in #357.
 filter words, echoes, the rhythm of its sentences, or adverbs. A bar steps through the marks, and
 **Ignore** leaves a word alone in that novel on every device. Nothing changes the chapter text.
 
+**Cuts** shipped in #380, #381 and #382 ([spec](design/cuts.md)). **Set aside** takes a passage out
+of a chapter and keeps it in the novel's **Cuts**, to read, copy or put back anywhere later. Moving
+a passage either way adds nothing to the day's words.
+
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the
 order can change.
 
-1. **Cuts** ([spec](design/cuts.md)). **Set aside** takes a passage out of a chapter and keeps it in
-   a list for the novel, to put back anywhere later. Three steps.
-2. **Plot threads** ([spec](design/plot-threads.md)). Name the story's threads, tick them on scene
+1. **Plot threads** ([spec](design/plot-threads.md)). Name the story's threads, tick them on scene
    cards, and see where each appears, goes quiet and is resolved. Three steps.
-3. **Reference pane** ([spec](design/reference-pane.md)). Another chapter or a **Story Guide** entry,
+2. **Reference pane** ([spec](design/reference-pane.md)). Another chapter or a **Story Guide** entry,
    read-only, beside the one being written. Two steps.
-4. **Dialogue lens** ([spec](design/dialogue-lens.md)). A fifth **Prose lens**, for dialogue tags and
+3. **Dialogue lens** ([spec](design/dialogue-lens.md)). A fifth **Prose lens**, for dialogue tags and
    long exchanges with no speaker named. One step.
-5. **Story Guide relationships** ([spec](design/relationships.md)). Join two entries with a few words
+4. **Story Guide relationships** ([spec](design/relationships.md)). Join two entries with a few words
    that show on both, in a novel or across a series. Three steps.
 
 ## Not planned
