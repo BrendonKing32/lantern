@@ -72,6 +72,27 @@ describe("request validation", () => {
     expect((await failure(api.notes("c", true))).data?.code).toBe(INVALID_RESPONSE);
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/chapters/c/notes?resolved=1");
   });
+  it("requests and validates cuts and their changes", async () => {
+    const cut = {
+      id: "k", project_id: "p1", chapter_id: null, chapter_title: "One", body: " Kept. ", word_count: 1, note: "",
+      put_back_at: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+    };
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === "GET" ? json([cut]) : init?.method === "DELETE" ? json({ ok: true }) : json(cut));
+    await expect(api.cuts("p1")).resolves.toEqual([cut]);
+    await expect(api.createCut("p1", { id: "k", chapterId: "c1", body: " Kept. " })).resolves.toEqual(cut);
+    await expect(api.updateCut("k", { putBack: true })).resolves.toEqual(cut);
+    await expect(api.deleteCut("k")).resolves.toEqual({ ok: true });
+    expect(fetchMock.mock.calls.map(([url, init]) => [init?.method, url, init?.body])).toEqual([
+      ["GET", "/api/projects/p1/cuts", undefined],
+      ["POST", "/api/projects/p1/cuts", JSON.stringify({ id: "k", chapterId: "c1", body: " Kept. " })],
+      ["PATCH", "/api/cuts/k", JSON.stringify({ putBack: true })],
+      ["DELETE", "/api/cuts/k", undefined],
+    ]);
+    fetchMock.mockImplementation(async () => json([{ ...cut, body: null }]));
+    expect((await failure(api.cuts("p1"))).data).toMatchObject({ code: INVALID_RESPONSE });
+  });
+
   it("uses the checked attachment API and sends uploads as multipart data", async () => {
     const attachment = {
       id: "a1", project_id: "p1", entry_id: "e1", scene_id: null, name: "Map.jpg", caption: "Map",

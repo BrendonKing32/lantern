@@ -342,6 +342,42 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores cuts, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c', 'p', 'Chapter', 0, '2026', '2026');
+      INSERT INTO cuts (id, project_id, chapter_id, chapter_title, body, word_count, note, put_back_at, created_at, updated_at) VALUES
+        ('k1', 'p', 'c', 'Chapter', 'The writer''s "cut";\n\n  kept exactly. ', 5, 'Later', '2026', '2026', '2026'),
+        ('k2', 'p', NULL, 'Gone', 'Loose.', 1, '', NULL, '2026', '2026');
+    `);
+    const cuts = () => db.raw.prepare("SELECT * FROM cuts ORDER BY id").all();
+    const exported = async () => {
+      const backups = fakeBucket();
+      await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+      return [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    };
+    const original = cuts();
+    const sql = await exported();
+    db.raw.exec("UPDATE cuts SET body = 'changed', chapter_id = NULL");
+    db.raw.exec(sql);
+    expect(cuts()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the table neither clears nor names it.
+    db.raw.exec("DELETE FROM cuts");
+    const older = (await exported()).split("\n").filter((line) => !line.includes('"cuts"')).join("\n");
+    expect(older).not.toContain("cuts");
+    db.raw.exec(sql);
+    expect(cuts()).toHaveLength(2);
+    db.raw.exec(older);
+    expect(cuts()).toEqual([]);
+    expect(db.raw.prepare("SELECT id FROM chapters").all()).toEqual([{ id: "c" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores open and resolved margin notes with foreign keys enabled", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

@@ -33,6 +33,7 @@ import {
 import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/acts";
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
 import { createCapture } from "./handlers/captures";
+import { createCut, deleteCut, listCuts, updateCut } from "./handlers/cuts";
 import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
 import { addReply, createSubmission, deleteReply, deleteSubmission, listSubmissions, submissionsDue, updateSubmission } from "./handlers/submissions";
@@ -157,6 +158,10 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/bible/:id", updateEntry],
   ["DELETE", "/api/bible/:id", deleteEntry],
   ["POST", "/api/projects/:id/captures", createCapture],
+  ["GET", "/api/projects/:id/cuts", listCuts],
+  ["POST", "/api/projects/:id/cuts", createCut],
+  ["PATCH", "/api/cuts/:id", updateCut],
+  ["DELETE", "/api/cuts/:id", deleteCut],
   ["GET", "/api/projects/:id/tasks", listTasks],
   ["POST", "/api/projects/:id/tasks", createTask],
   ["PATCH", "/api/tasks/:id", updateTask],

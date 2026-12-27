@@ -152,6 +152,13 @@ export const api = {
   /** Quick capture: one request makes the whole note or card; the same captureId and text again returns it. */
   capture: (projectId: string, input: { captureId: string; kind: CaptureKind; title: string; text: string }) =>
     request(schema.captureResult, "POST", `/api/projects/${projectId}/captures`, input),
+  /** The novel's cuts, newest first. */
+  cuts: (projectId: string) => request(array(schema.cut), "GET", `/api/projects/${projectId}/cuts`),
+  /** Keep a passage as a cut. The page makes the id (a UUID); the same id, chapter and body again returns the same cut. */
+  createCut: (projectId: string, input: { id: string; chapterId: string; body: string }) =>
+    request(schema.cut, "POST", `/api/projects/${projectId}/cuts`, input),
+  updateCut: (id: string, input: { note?: string; putBack?: boolean }) => request(schema.cut, "PATCH", `/api/cuts/${id}`, input),
+  deleteCut: (id: string) => request(schema.ok, "DELETE", `/api/cuts/${id}`),
   listAttachments: (projectId: string) =>
     request(array(schema.attachment), "GET", `/api/projects/${projectId}/attachments`),
   attachmentUsage: () => request(schema.attachmentUsage, "GET", "/api/attachments/usage"),

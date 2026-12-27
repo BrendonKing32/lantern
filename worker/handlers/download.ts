@@ -4,6 +4,7 @@
 //   <novel>/<novel>.md and <novel>/chapters/…   the same Markdown files as Export → Markdown
 //   <novel>/story-guide/<kind>/<name>.md         one file per Story Guide entry
 //   <novel>/scenes.md, <novel>/margin-notes.md   readable lists
+//   <novel>/cuts.md                              passages set aside, with their chapter and date
 //   <novel>/letters/NN <name>.md                 query letters, synopses and other letters
 //   <novel>/attachments/<file>                   pictures and files, under their own names
 //   <novel>/lantern.json                         everything above as data, with the file for each
@@ -50,6 +51,9 @@ const QUERIES = {
     FROM project_tasks WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
   notes: `SELECT id, project_id, chapter_id, quote, prefix, suffix, body, author, reader_name, resolved_at, created_at, updated_at
     FROM margin_notes WHERE chapter_id IN (${LIVE_CHAPTERS}) ORDER BY created_at, id`,
+  cuts: `SELECT id, project_id, CASE WHEN chapter_id IN (${LIVE_CHAPTERS}) THEN chapter_id ELSE NULL END AS chapter_id,
+      chapter_title, body, word_count, note, put_back_at, created_at, updated_at
+    FROM cuts WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
   attachments: `SELECT id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, position, created_at, updated_at
     FROM attachments WHERE project_id IN (${LIVE_PROJECTS})
       AND (entry_id IS NULL OR entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
@@ -180,6 +184,19 @@ function notesFile(title: string, chapters: Row[], notes: Row[]): string {
   return `${out.join("\n\n")}\n`;
 }
 
+function cutsFile(title: string, cuts: Row[]): string {
+  const out = [`# Cuts from ${title}`];
+  const day = (at: unknown) => str(at).slice(0, 10);
+  for (const cut of cuts) {
+    out.push(`## ${str(cut.chapter_title)}, ${day(cut.created_at)}`);
+    if (cut.put_back_at) out.push(`**Put back:** ${day(cut.put_back_at)}`);
+    if (str(cut.note).trim()) out.push(`**Note:** ${str(cut.note).trim()}`);
+    out.push(str(cut.body));
+  }
+  if (out.length === 1) out.push("No cuts.");
+  return `${out.join("\n\n")}\n`;
+}
+
 const README = (day: string) => `Lantern: everything on the shelf, downloaded ${day}
 
 Each folder is one novel:
@@ -189,6 +206,7 @@ Each folder is one novel:
 - story-guide/ has one file per Story Guide entry: characters, places, things and notes.
 - scenes.md lists the scene cards, chapter by chapter.
 - margin-notes.md lists the margin notes, with the passage each one is on.
+- cuts.md has the passages set aside from the book, each with its chapter and date.
 - letters/ has query letters, synopses and other letters.
 - attachments/ has the pictures and files attached to entries and scenes.
 - lantern.json holds all of it as data, with the file each chapter, letter and attachment is in.
@@ -292,6 +310,7 @@ async function writeNovel(
   const entries = byProject(shelf.entries, id);
   const scenes = byProject(shelf.scenes, id);
   const notes = byProject(shelf.notes, id);
+  const cuts = byProject(shelf.cuts, id);
   const attachments = byProject(shelf.attachments, id);
   const letters = byProject(shelf.letters, id);
   const recipients = byProject(shelf.recipients, id);
@@ -320,6 +339,7 @@ async function writeNovel(
 
   await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes));
   await sink.text(`${dir}/margin-notes.md`, notesFile(title, chapters, notes));
+  await sink.text(`${dir}/cuts.md`, cutsFile(title, cuts));
 
   const letterFiles = new Map<unknown, string>();
   const letterLengths = new Map<unknown, number>();
@@ -371,6 +391,7 @@ async function writeNovel(
     scenes,
     tasks: byProject(shelf.tasks, id),
     margin_notes: notes,
+    cuts,
     letters: letters.map((l) => ({
       ...l, file: inDir(letterFiles.get(l.id)), content_length: letterLengths.get(l.id), text_missing: missingLetters.has(l.id),
     })),

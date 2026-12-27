@@ -665,6 +665,24 @@ export interface MarginNote {
   share_label: string | null;
 }
 
+/** A passage the writer set aside from a chapter (docs/design/cuts.md). Private, and outside the book. */
+export interface Cut {
+  id: string;
+  project_id: string;
+  /** The chapter it was cut from, which may be in Recently deleted; null once that chapter is gone for good. */
+  chapter_id: string | null;
+  /** The chapter's title when the passage was cut. */
+  chapter_title: string;
+  /** The selected characters, exactly. */
+  body: string;
+  word_count: number;
+  note: string;
+  /** When it was last put back in the book, or null. */
+  put_back_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SaveResult {
   version: number;
   word_count: number;
