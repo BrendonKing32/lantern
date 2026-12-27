@@ -6,6 +6,7 @@
 // nothing and Lantern behaves as it does online-only.
 
 import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, NovelSeriesGuide, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import { movedWordsToSend } from "../shared/wordcount";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
 export interface Draft {
@@ -16,6 +17,8 @@ export interface Draft {
   savedAt: number;
   /** Missing in drafts saved by older versions. */
   revised?: number;
+  /** Words moved out of (negative) or into the chapter and not yet saved. Missing means 0. */
+  moved?: number;
   snapshot?: "restore" | "conflict";
   /** Text to save first without revision credit before subsequent author edits. */
   replacementBase?: string;
@@ -26,8 +29,10 @@ export interface Draft {
 /** The portion of a draft sent by the next save. */
 export function draftToSave(draft: Draft): Draft {
   return draft.snapshot
-    ? { ...draft, content: draft.replacementBase ?? draft.content, revised: 0 }
-    : draft;
+    ? { ...draft, content: draft.replacementBase ?? draft.content, revised: 0, moved: 0 }
+    : draft.moved === undefined || draft.moved === movedWordsToSend(draft.moved)
+      ? draft
+      : { ...draft, moved: movedWordsToSend(draft.moved) };
 }
 
 const DB_NAME = "lantern";
@@ -141,7 +146,7 @@ async function run<T>(
   });
 }
 
-async function writeDraft(chapterId: string, content: string, baseVersion: number, revised: number, snapshot?: Draft["snapshot"], generation?: string, replacementBase?: string, revisionToken?: string): Promise<void> {
+async function writeDraft(chapterId: string, content: string, baseVersion: number, revised: number, snapshot?: Draft["snapshot"], generation?: string, replacementBase?: string, revisionToken?: string, moved = 0): Promise<void> {
   const db = await open();
   if (!db) throw new DraftStorageError();
   await new Promise<void>((resolve, reject) => {
@@ -155,7 +160,7 @@ async function writeDraft(chapterId: string, content: string, baseVersion: numbe
         if (generation !== undefined && current && current.generation !== generation) {
           ownershipConflict = true;
         } else {
-          store.put({ chapterId, content, baseVersion, revised, snapshot, generation, replacementBase, revisionToken, savedAt: Date.now() });
+          store.put({ chapterId, content, baseVersion, revised, snapshot, generation, replacementBase, revisionToken, moved, savedAt: Date.now() });
         }
       };
       tx.oncomplete = () => ownershipConflict ? reject(new DraftOwnershipError()) : resolve();
@@ -239,7 +244,7 @@ async function migrateLegacyDrafts(db: IDBDatabase) {
 export const drafts = {
   read: readDraft,
   all: allDrafts,
-  write: (id: string, content: string, baseVersion: number, revised = 0, snapshot?: Draft["snapshot"], generation?: string, replacementBase?: string, revisionToken?: string) => trackChapterActivity(id, writeDraft(id, content, baseVersion, revised, snapshot, generation, replacementBase, revisionToken).then(
+  write: (id: string, content: string, baseVersion: number, revised = 0, snapshot?: Draft["snapshot"], generation?: string, replacementBase?: string, revisionToken?: string, moved = 0) => trackChapterActivity(id, writeDraft(id, content, baseVersion, revised, snapshot, generation, replacementBase, revisionToken, moved).then(
     () => draftWriteSucceeded(id),
     (error) => { draftWriteFailed(id, content); throw error; },
   )),
@@ -251,8 +256,10 @@ export const drafts = {
         const current = req.result as Draft | undefined;
         if (!current || current.baseVersion !== sent.baseVersion || current.generation !== sent.generation || current.revisionToken !== sent.revisionToken) return;
         const remaining = Math.max(0, (current.revised ?? 0) - (sent.revised ?? 0));
-        if (current.content === sent.content && remaining === 0) s.delete(sent.chapterId);
-        else s.put({ ...current, baseVersion: newVersion, revised: remaining, snapshot: undefined, replacementBase: undefined });
+        // Moved words can be negative, so what's left isn't held at 0.
+        const moved = (current.moved ?? 0) - (sent.moved ?? 0);
+        if (current.content === sent.content && remaining === 0 && moved === 0) s.delete(sent.chapterId);
+        else s.put({ ...current, baseVersion: newVersion, revised: remaining, moved, snapshot: undefined, replacementBase: undefined });
       };
     })),
   /** Claim an unchanged recovered draft for this editor, without taking a newer tab's work. */
@@ -268,7 +275,7 @@ export const drafts = {
         req.onsuccess = () => {
           const current = req.result as Draft | undefined;
           if (current && current.content === draft.content && current.baseVersion === draft.baseVersion &&
-            current.savedAt === draft.savedAt && current.revised === draft.revised &&
+            current.savedAt === draft.savedAt && current.revised === draft.revised && current.moved === draft.moved &&
             current.snapshot === draft.snapshot && current.replacementBase === draft.replacementBase &&
             current.generation === draft.generation && current.revisionToken === draft.revisionToken) {
             store.put({ ...current, generation });

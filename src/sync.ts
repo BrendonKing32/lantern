@@ -325,7 +325,7 @@ export async function syncDrafts(): Promise<SyncOutcome> {
           for (let pass = 0; pending && pass < 2; pass++) {
             if (offline || openEditors.has(pending.chapterId)) break;
             const sent: Draft = draftToSave(pending);
-            const res = await api.saveChapter(sent.chapterId, sent.content, sent.baseVersion, { writtenAt: sent.savedAt, revised: sent.revised ?? 0, ...(sent.snapshot ? { snapshot: sent.snapshot } : {}) });
+            const res = await api.saveChapter(sent.chapterId, sent.content, sent.baseVersion, { writtenAt: sent.savedAt, revised: sent.revised ?? 0, ...(sent.moved ? { moved: sent.moved } : {}), ...(sent.snapshot ? { snapshot: sent.snapshot } : {}) });
             await drafts.acknowledge(sent, res.version);
             await rememberSaved(sent.chapterId, sent.content, res);
             if (!sent.snapshot) break;

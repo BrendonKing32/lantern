@@ -292,6 +292,60 @@ describe("draft storage", () => {
     expect(await drafts.read("c")).toBeNull();
   });
 
+  it("carries moved words, either way from 0, through a save's acknowledgement", async () => {
+    const { drafts } = await import("./local");
+    await drafts.write("c", "one", 1, 4, undefined, undefined, undefined, undefined, -300);
+    const sent = (await drafts.read("c"))!;
+    expect(sent).toMatchObject({ revised: 4, moved: -300 });
+    await drafts.write("c", "one", 1, 4, undefined, undefined, undefined, undefined, -500);
+    await drafts.acknowledge(sent, 2);
+    expect(await drafts.read("c")).toMatchObject({ content: "one", baseVersion: 2, revised: 0, moved: -200 });
+    await drafts.write("c", "one", 2, 0, undefined, undefined, undefined, undefined, 100);
+    await drafts.acknowledge({ ...sent, baseVersion: 2, moved: -200 }, 3);
+    expect(await drafts.read("c")).toMatchObject({ baseVersion: 3, moved: 300 });
+    await drafts.acknowledge((await drafts.read("c"))!, 4);
+    expect(await drafts.read("c")).toBeNull();
+  });
+
+  it("sends no moved words with replacement text, and at most what one save can carry", async () => {
+    const { draftToSave } = await import("./local");
+    const draft = { chapterId: "c", content: "later", baseVersion: 1, savedAt: 1, revised: 2, moved: -70_000 };
+    expect(draftToSave({ ...draft, snapshot: "restore", replacementBase: "restored" })).toMatchObject({ content: "restored", revised: 0, moved: 0 });
+    expect(draftToSave(draft)).toMatchObject({ content: "later", revised: 2, moved: -50_000 });
+    const { moved: _, ...older } = draft;
+    expect(draftToSave(older)).toBe(older);
+  });
+
+  it("does not let a tab claim a draft whose moved words have changed", async () => {
+    const { drafts } = await import("./local");
+    await drafts.write("c", "one", 1, 0, undefined, "tab", undefined, undefined, -3);
+    const seen = (await drafts.read("c"))!;
+    expect(await drafts.adopt({ ...seen, moved: 0 }, "other")).toBe(false);
+    expect(await drafts.adopt(seen, "other")).toBe(true);
+    expect(await drafts.read("c")).toMatchObject({ moved: -3, generation: "other" });
+  });
+
+  it("syncs a closed chapter's moved words once, after a failure and behind a restore", async () => {
+    const { drafts } = await import("./local");
+    const { syncDrafts } = await import("./sync");
+    const saved = (version: number) => new Response(JSON.stringify({ version, word_count: 1, updated_at: "now" }));
+    const fetcher = vi.fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(saved(3)).mockResolvedValueOnce(saved(4)).mockResolvedValueOnce(saved(5));
+    vi.stubGlobal("fetch", fetcher);
+    await drafts.write("c", "restored less a passage", 2, 0, "restore", "tab", "restored", undefined, -8);
+    expect(await syncDrafts()).toBe("offline");
+    expect(await drafts.read("c")).toMatchObject({ moved: -8, snapshot: "restore" });
+    expect(await syncDrafts()).toBe("done");
+    expect(await drafts.read("c")).toBeNull();
+    await drafts.write("c", "typed", 4, 1);
+    await syncDrafts();
+    const bodies = fetcher.mock.calls.slice(1).map(([, options]) => JSON.parse(options.body));
+    expect(bodies[0]).toMatchObject({ content: "restored", snapshot: "restore" });
+    expect(bodies[1]).toMatchObject({ content: "restored less a passage", baseVersion: 3, moved: -8 });
+    expect(bodies.map((body) => "moved" in body)).toEqual([false, true, false]);
+  });
+
   it("rejects instead of claiming a draft was stored when IndexedDB is unavailable", async () => {
     vi.stubGlobal("indexedDB", { open: () => { throw new Error("blocked"); } });
     const { DraftStorageError, drafts } = await import("./local");

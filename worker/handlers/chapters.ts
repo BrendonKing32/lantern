@@ -1,4 +1,4 @@
-import { countWords } from "../../shared/wordcount";
+import { countWords, MAX_MOVED_WORDS } from "../../shared/wordcount";
 import type { ChapterMeta, ChapterVersion, DeletedChapter, SnapshotReason } from "../../shared/types";
 import { assertChapterUnlocked, chapterMoveToken, chapterPut, getChapterRow, insertChapter, lastActId, MAX_CHAPTER_BYTES, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
@@ -155,6 +155,7 @@ export const saveChapter: Handler = async (req, env, p) => {
     snapshotContent?: unknown;
     day?: unknown;
     revised?: unknown;
+    moved?: unknown;
     writtenAt?: unknown;
     localHour?: unknown;
     localWeekday?: unknown;
@@ -165,6 +166,9 @@ export const saveChapter: Handler = async (req, env, p) => {
   if (typeof b.baseVersion !== "number") throw new HttpError(400, "baseVersion must be a number");
   if (b.revised !== undefined && (!Number.isSafeInteger(b.revised) || (b.revised as number) < 0)) {
     throw new HttpError(400, "revised must be a non-negative whole number");
+  }
+  if (b.moved !== undefined && (!Number.isSafeInteger(b.moved) || Math.abs(b.moved as number) > MAX_MOVED_WORDS)) {
+    throw new HttpError(400, `moved must be a whole number from -${MAX_MOVED_WORDS} to ${MAX_MOVED_WORDS}`);
   }
   if (b.snapshotContent !== undefined && typeof b.snapshotContent !== "string") {
     throw new HttpError(400, "snapshotContent must be text");
@@ -184,12 +188,13 @@ export const saveChapter: Handler = async (req, env, p) => {
   await afterChapterWrite(env, row, b.content, b.baseVersion + 1);
   // Count the words this save added (or removed) toward the writer's day.
   // Putting back an old version from History isn't writing, so it doesn't count.
+  // Nor are words an ordinary save says were moved out of or into the chapter.
   const day = isDay(b.day) ? b.day : ts.slice(0, 10);
   const delta = reason === "restore"
     ? 0
     : reason === "replace"
       ? (typeof b.snapshotContent === "string" ? countWords(b.snapshotContent) : row.word_count) - row.word_count
-      : words - row.word_count;
+      : words - row.word_count - (reason === "auto" ? (b.moved as number | undefined) ?? 0 : 0);
   const writtenAt = typeof b.writtenAt === "number" && Number.isFinite(b.writtenAt)
     ? new Date(Math.max(0, b.writtenAt)).toISOString()
     : ts;
