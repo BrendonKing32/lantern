@@ -104,6 +104,16 @@ describe("moving scenes", () => {
     expect(mocks.acknowledge).toHaveBeenCalledWith(draft, 2);
   });
 
+  it("saves a draft with moved words before moving scenes, even when its text is already saved", async () => {
+    const same = { ...draft, moved: -7 };
+    mocks.readDraft.mockResolvedValueOnce(same).mockResolvedValue(null);
+    mocks.getChapter.mockResolvedValueOnce(server(1, "new")).mockResolvedValue(server(2, "new"));
+    mocks.saveChapter.mockResolvedValue({ ...result, version: 2 });
+    await arrangeChapterScenes(chapter, ["b", "a"]);
+    expect(mocks.saveChapter).toHaveBeenCalledWith("c", "new", 1, { writtenAt: 123, revised: 0, moved: -7 });
+    expect(mocks.acknowledge).toHaveBeenCalledWith(same, 2);
+  });
+
   it("saves revisions when a draft returns to the server text", async () => {
     const same = { ...draft, revised: 7 };
     mocks.readDraft.mockResolvedValueOnce(same).mockResolvedValue(null);

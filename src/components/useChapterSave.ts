@@ -4,10 +4,10 @@ import { api, ApiError, describeError } from "../api";
 import { DraftOwnershipError, drafts } from "../local";
 import { isNetworkError, loadChapter, moveRetryDelay, openEditors, rememberSaved } from "../sync";
 import { refreshChapter } from "../chapterRefresh";
-import { countWords } from "../../shared/wordcount";
+import { countWords, movedWordsToSend } from "../../shared/wordcount";
 import { replayDraft } from "../../shared/draftReplay";
 import { minimalChange } from "../minimalChange";
-import { revisedWords } from "../revisedWords";
+import { wordsChanged } from "../movedWords";
 import { EditorWordCount } from "../editorWordCount";
 import { waitForChapterActivity } from "../chapterActivity";
 import type { AcceptMode, AcceptProblem } from "./useClaudeDraftReview";
@@ -61,6 +61,8 @@ export function useChapterSave({
   const version = useRef(0);
   const dirty = useRef(false);
   const pendingRevised = useRef(0);
+  const pendingMoved = useRef(0); // words moved, not written, since the last save; negative when taken out
+  const unreportedMoved = useRef(0); // the part of them `onWords` hasn't been told about
   const revisionEpoch = useRef(0);
   const draftGeneration = useRef(crypto.randomUUID());
   const revisionToken = useRef<string | undefined>(undefined);
@@ -82,16 +84,21 @@ export function useChapterSave({
   // Keep the latest callbacks without re-running effects.
   const cb = useRef({ onWords, onSaved, onStatus });
   cb.current = { onWords, onSaved, onStatus };
+  const reportWords = () => {
+    const moved = unreportedMoved.current;
+    unreportedMoved.current = 0;
+    cb.current.onWords(chapterId, wordCount.current?.count() ?? countWords(text.current), false, moved);
+  };
   const flushWordCount = () => {
     window.clearTimeout(wordCountTimer.current);
     wordCountTimer.current = undefined;
-    cb.current.onWords(chapterId, wordCount.current?.count() ?? countWords(text.current), false);
+    reportWords();
   };
   const scheduleWordCount = () => {
     window.clearTimeout(wordCountTimer.current);
     wordCountTimer.current = window.setTimeout(() => {
       wordCountTimer.current = undefined;
-      cb.current.onWords(chapterId, wordCount.current?.count() ?? countWords(text.current), false);
+      reportWords();
     }, WORD_COUNT_DELAY);
   };
   const status = (s: SaveState, detail?: string) => {
@@ -108,7 +115,7 @@ export function useChapterSave({
   }, []);
 
   const persistDraft = (content: string, baseVersion: number) => {
-    void drafts.write(chapterId, content, baseVersion, pendingRevised.current, keepCopy.current, draftGeneration.current, replacementBase.current, revisionToken.current).then(
+    void drafts.write(chapterId, content, baseVersion, pendingRevised.current, keepCopy.current, draftGeneration.current, replacementBase.current, revisionToken.current, pendingMoved.current).then(
       () => {
         draftStorageFailed.current = false;
       },
@@ -147,6 +154,7 @@ export function useChapterSave({
     const replaced = !!keepCopy.current;
     const content = replaced ? (replacementBase.current ?? text.current) : text.current;
     const sentRevised = replaced ? 0 : pendingRevised.current;
+    const sentMoved = replaced ? 0 : movedWordsToSend(pendingMoved.current);
     const sentSerial = editSerial.current;
     const sentEpoch = revisionEpoch.current;
     const sentReason = keepCopy.current;
@@ -154,19 +162,22 @@ export function useChapterSave({
     const sentToken = revisionToken.current;
     const baseVersion = version.current;
     try {
-      const res = await api.saveChapter(chapterId, content, baseVersion, { snapshot: sentReason, revised: sentRevised, keepalive: !alive.current });
+      const res = await api.saveChapter(chapterId, content, baseVersion, { snapshot: sentReason, revised: sentRevised, moved: sentMoved || undefined, keepalive: !alive.current });
       if (revisionEpoch.current === sentEpoch) {
         keepCopy.current = undefined;
         replacementBase.current = undefined;
       }
       version.current = res.version;
-      if (revisionEpoch.current === sentEpoch) pendingRevised.current = Math.max(0, pendingRevised.current - sentRevised);
+      if (revisionEpoch.current === sentEpoch) {
+        pendingRevised.current = Math.max(0, pendingRevised.current - sentRevised);
+        pendingMoved.current -= sentMoved;
+      }
       draftStorageFailed.current = false;
       cb.current.onSaved(chapterId, res, replaced);
       void rememberSaved(chapterId, content, res);
-      if (revisionEpoch.current === sentEpoch) void drafts.acknowledge({ chapterId, content, baseVersion, revised: sentRevised, savedAt: 0, generation: sentGeneration, revisionToken: sentToken }, res.version);
+      if (revisionEpoch.current === sentEpoch) void drafts.acknowledge({ chapterId, content, baseVersion, revised: sentRevised, moved: sentMoved, savedAt: 0, generation: sentGeneration, revisionToken: sentToken }, res.version);
       if (editSerial.current === sentSerial && revisionEpoch.current === sentEpoch && keepCopy.current === undefined &&
-        text.current === content && pendingRevised.current === 0) {
+        text.current === content && pendingRevised.current === 0 && pendingMoved.current === 0) {
         dirty.current = false;
         status("saved");
       } else {
@@ -265,6 +276,7 @@ export function useChapterSave({
           text.current = draft.content;
           wordCount.current = null;
           pendingRevised.current = draft.revised ?? 0;
+          pendingMoved.current = draft.moved ?? 0;
           keepCopy.current = draft.snapshot;
           replacementBase.current = draft.replacementBase;
           revisionToken.current = draft.revisionToken;
@@ -289,9 +301,10 @@ export function useChapterSave({
       }
       version.current = ch.version;
       let content = ch.content;
-      if (draft && (draft.content !== ch.content || (draft.revised ?? 0) > 0 || draft.snapshot)) {
+      if (draft && (draft.content !== ch.content || (draft.revised ?? 0) > 0 || (draft.moved ?? 0) !== 0 || draft.snapshot)) {
         content = draft.content;
         pendingRevised.current = draft.revised ?? 0;
+        pendingMoved.current = draft.moved ?? 0;
         keepCopy.current = draft.snapshot;
         replacementBase.current = draft.replacementBase;
         revisionToken.current = draft.revisionToken;
@@ -310,8 +323,10 @@ export function useChapterSave({
       text.current = content;
       wordCount.current = null;
       setInitialDoc(content);
-      cb.current.onWords(chapterId, countWords(ch.content), true);
-      if (content !== ch.content) cb.current.onWords(chapterId, countWords(content), false);
+      // Words the draft moved aren't this session's writing, so the session starts from the count
+      // without them. Reopened in the same session, the chapter keeps the start it already has.
+      cb.current.onWords(chapterId, countWords(ch.content) + pendingMoved.current, true);
+      if (content !== ch.content || pendingMoved.current !== 0) cb.current.onWords(chapterId, countWords(content), false);
       if (blocked.current) status("conflict");
       else if (offline) {
         status("offline");
@@ -404,7 +419,10 @@ export function useChapterSave({
   const handleChange = useCallback(
     (value: string, update: ViewUpdate) => {
       if (applyingRemote.current) return; // already saved; not the writer's typing
-      pendingRevised.current += revisedWords(update.changes, update.startState.doc);
+      const { revised, moved } = wordsChanged(update);
+      pendingRevised.current += revised;
+      pendingMoved.current += moved;
+      unreportedMoved.current += moved;
       editSerial.current++;
       text.current = value;
       if (wordCount.current?.doc === update.startState.doc) {
@@ -431,6 +449,7 @@ export function useChapterSave({
     keepCopy.current = "conflict"; // the other device's text goes into history
     replacementBase.current = text.current;
     pendingRevised.current = 0;
+    pendingMoved.current = 0;
     revisionEpoch.current++;
     revisionToken.current = crypto.randomUUID();
     persistDraft(text.current, version.current);
@@ -446,6 +465,9 @@ export function useChapterSave({
     wordCount.current = null;
     dirty.current = false;
     pendingRevised.current = 0;
+    // The moves that weren't saved go with the text they were in, so the session count drops them too.
+    unreportedMoved.current -= pendingMoved.current;
+    pendingMoved.current = 0;
     revisionEpoch.current++;
     revisionToken.current = crypto.randomUUID();
     keepCopy.current = undefined;
@@ -472,6 +494,7 @@ export function useChapterSave({
     wordCount.current = null;
     dirty.current = true;
     pendingRevised.current = 0;
+    pendingMoved.current = 0;
     revisionEpoch.current++;
     revisionToken.current = crypto.randomUUID();
     keepCopy.current = "restore";
@@ -543,7 +566,8 @@ export function useChapterSave({
     window.clearTimeout(wordCountTimer.current);
     wordCountTimer.current = undefined;
     const words = countWords(res.content);
-    cb.current.onWords(chapterId, words, false, words - countWords(before));
+    cb.current.onWords(chapterId, words, false, words - countWords(before) + unreportedMoved.current);
+    unreportedMoved.current = 0;
     status("saved");
   };
 

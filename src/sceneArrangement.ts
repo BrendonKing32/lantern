@@ -1,10 +1,13 @@
 import { api, ApiError, describeError } from "./api";
-import { chapters, draftToSave, drafts, reopenStorage } from "./local";
+import { chapters, draftToSave, drafts, reopenStorage, type Draft } from "./local";
 import { forgetChapter, openEditors, rememberSaved } from "./sync";
 import type { ChapterMeta, ChapterWithContent, SaveResult } from "../shared/types";
 import { failedDraft, waitForChapterActivity } from "./chapterActivity";
 
 export class SceneMoveError extends Error {}
+
+/** Whether a draft holds revised or moved words that still have to be counted, even if its text is already saved. */
+const hasUncounted = (draft: Draft) => (draft.revised ?? 0) > 0 || (draft.moved ?? 0) !== 0;
 
 /** Save this device's draft before asking the server to move any passage. */
 export async function flushForSceneMove(chapter: ChapterMeta): Promise<ChapterWithContent> {
@@ -20,20 +23,20 @@ export async function flushForSceneMove(chapter: ChapterMeta): Promise<ChapterWi
       throw new Error("The latest draft wasn't saved on this device. Open the chapter and save it first.");
     }
     while (draft) {
-      if (draft.baseVersion !== current.version && ((draft.revised ?? 0) > 0 || draft.snapshot)) {
+      if (draft.baseVersion !== current.version && (hasUncounted(draft) || draft.snapshot)) {
         throw new Error("This chapter changed elsewhere. Open it and resolve the conflict.");
       }
       const sent = draftToSave(draft);
-      if (draft.content !== current.content || (((draft.revised ?? 0) > 0 || draft.snapshot) && draft.baseVersion === current.version)) {
+      if (draft.content !== current.content || ((hasUncounted(draft) || draft.snapshot) && draft.baseVersion === current.version)) {
         try {
-          const saved = await api.saveChapter(chapter.id, sent.content, sent.baseVersion, { writtenAt: sent.savedAt, revised: sent.revised ?? 0, ...(sent.snapshot ? { snapshot: sent.snapshot } : {}) });
+          const saved = await api.saveChapter(chapter.id, sent.content, sent.baseVersion, { writtenAt: sent.savedAt, revised: sent.revised ?? 0, ...(sent.moved ? { moved: sent.moved } : {}), ...(sent.snapshot ? { snapshot: sent.snapshot } : {}) });
           await rememberSaved(chapter.id, sent.content, saved);
           await drafts.acknowledge(sent, saved.version);
         } catch (e) {
           // An editor's final save or the sync queue may have saved this exact draft.
           if (!(e instanceof ApiError && e.status === 409)) throw e;
           current = await api.getChapter(chapter.id);
-          if (current.content !== draft.content || (draft.revised ?? 0) > 0 || draft.snapshot) throw e;
+          if (current.content !== draft.content || hasUncounted(draft) || draft.snapshot) throw e;
           await drafts.acknowledge(draft, current.version);
         }
       }

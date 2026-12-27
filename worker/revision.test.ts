@@ -55,6 +55,46 @@ describe("revision status and statistics", () => {
     expect((await request("PUT", "/api/chapters/c", { content: "bad", baseVersion: 4, revised: -1 })).status).toBe(400);
   });
 
+  describe("moved words", () => {
+    const save = (content: string, baseVersion: number, extra: Record<string, unknown>) =>
+      request("PUT", "/api/chapters/c", { content, baseVersion, day: "2026-11-24", ...extra });
+    const daily = () => db.raw.prepare("SELECT words, revised FROM daily_words WHERE day = '2026-11-24'").get();
+    const activity = () => db.raw.prepare("SELECT words, revised FROM writing_activity ORDER BY rowid").all();
+
+    it("leaves words moved out and back in out of the day and the activity, and counts what was typed with them", async () => {
+      await save("one two three four five", 0, {});
+      const out = await save("four five six", 1, { moved: -3, revised: 1 });
+      expect(await out.json()).toMatchObject({ version: 2, word_count: 3, today_words: 6 });
+      expect((await save("one two three four five six seven", 2, { moved: 3, revised: 1 })).status).toBe(200);
+      expect((await save("four five six seven", 3, { moved: -3 })).status).toBe(200);
+      expect(activity()).toEqual([
+        { words: 5, revised: 0 }, { words: 1, revised: 1 }, { words: 1, revised: 1 }, { words: 0, revised: 0 },
+      ]);
+      expect(daily()).toEqual({ words: 7, revised: 2 });
+    });
+
+    it("ignores moved words on a restore, a replacement and a version choice", async () => {
+      await save("one two three", 0, {});
+      const words = (snapshot: string, version: number, content: string, moved?: number) =>
+        save(content, version, { snapshot, moved }).then(async (res) => (await res.json() as { today_words: number }).today_words);
+      expect(await words("restore", 1, "one", -2)).toBe(3);
+      expect(await words("replace", 2, "one two", 1)).toBe(3);
+      expect(await words("conflict", 3, "one two three four", 2)).toBe(5);
+      expect(activity()).toHaveLength(1);
+    });
+
+    it("refuses moved words that aren't a whole number within 50,000 either way, saving nothing", async () => {
+      await save("one", 0, {});
+      const before = [daily(), activity()];
+      for (const moved of [50_001, -50_001, 1.5, "3", null]) expect((await save("changed", 1, { moved })).status).toBe(400);
+      expect([daily(), activity()]).toEqual(before);
+      expect(await (await request("GET", "/api/chapters/c")).json()).toMatchObject({ content: "one", version: 1 });
+      expect((await save("two", 1, { moved: -50_000 })).status).toBe(200);
+      expect((await save("three", 2, { moved: 50_000 })).status).toBe(200);
+      expect(daily()).toEqual({ words: 1, revised: 0 });
+    });
+  });
+
   it("calculates current and best streaks with revision off and on", async () => {
     db.raw.exec("INSERT INTO settings (key, value) VALUES ('daily_goal', '10')");
     db.raw.exec("INSERT INTO daily_words (day, project_id, words, revised) VALUES ('2026-11-20','p',12,0), ('2026-11-21','p',0,11), ('2026-11-22','p',10,0), ('2026-11-23','p',0,15), ('2026-11-24','p',0,12)");

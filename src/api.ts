@@ -326,6 +326,8 @@ export const api = {
       snapshotContent?: string;
       writtenAt?: number;
       revised?: number;
+      /** How much of the change in word count was moved, not written. Negative when words were taken out. */
+      moved?: number;
     } = {},
   ) =>
     trackChapterActivity(id, request(
@@ -339,6 +341,7 @@ export const api = {
         snapshot: opts.snapshot,
         snapshotContent: opts.snapshotContent,
         revised: opts.revised,
+        moved: opts.moved,
         day: localDay(opts.writtenAt),
         writtenAt: opts.writtenAt ?? Date.now(),
         localHour: new Date(opts.writtenAt ?? Date.now()).getHours(),

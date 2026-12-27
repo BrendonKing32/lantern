@@ -10,6 +10,7 @@ import { noteExtensions } from "../noteDecorations";
 import { followVisibleViewport, keyboardScrollMargin, plainTextPresentation } from "../phoneWriting";
 import { paragraphDimming, typewriterScrolling } from "../focusMode";
 import { lensExtensions, type LensConfig } from "../proseLensEditor";
+import { movedWordsHistory } from "../movedWords";
 import type { GuideEntry, Dialect, MarginNote, SceneMeta } from "../../shared/types";
 
 /** The margin notes the note markers show, and what choosing one does. Read when needed. */
@@ -156,6 +157,7 @@ export function useEditorConfig({
   const [extensions] = useState(() => [
     ...leading,
     ...proseBehaviour,
+    movedWordsHistory,
     presentationParts.links,
     sceneBreakKeymap,
     presentationParts.notes,
