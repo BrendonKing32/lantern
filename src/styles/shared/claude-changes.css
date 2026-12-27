@@ -40,7 +40,7 @@
   font: 600 0.8125rem/1.4 var(--font-ui);
   letter-spacing: 0.02em;
 }
-.claude-changes-day ol {
+.claude-changes-day > ol {
   display: grid;
   gap: 0.5rem;
   margin: 0;
@@ -66,17 +66,37 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.claude-change-text span {
+.claude-change-text span,
+.claude-change-text details {
   color: var(--text-faint);
   font-size: 0.8125rem;
+}
+.claude-change-text summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.claude-change-text summary:hover {
+  color: var(--text-soft);
+}
+.claude-change-text details ol {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.35rem 0 0;
+  padding: 0 0 0 1rem;
+  list-style: none;
 }
 .claude-change-actions {
   display: flex;
   flex-shrink: 0;
   gap: 0.25rem;
 }
+/* An open list of repeats grows downwards; the buttons stay beside the summary. */
+.claude-change:has(details[open]) {
+  align-items: flex-start;
+}
 @media (max-width: 600px) {
-  .claude-change {
+  .claude-change,
+  .claude-change:has(details[open]) {
     flex-direction: column;
     align-items: stretch;
   }

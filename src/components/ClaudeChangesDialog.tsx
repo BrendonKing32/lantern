@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "../api";
+import { changesByDay } from "../claudeChanges";
 import { useModalDialog } from "../modalDialog";
 import { localDay } from "../when";
 import type { ClaudeChange } from "../../shared/types";
@@ -26,7 +27,13 @@ function dayHeading(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const time = (iso: string) => clock.format(new Date(iso));
+/** "8:23 – 8:37 PM", or one time when both fall in the same minute. */
+const timeRange = (from: string, to: string) => clock.formatRange(new Date(from), new Date(to));
+
+/** When a change was made and what it touched. */
+const when = (c: ClaudeChange) => `${time(c.created_at)}${c.detail ? ` · ${c.detail}` : ""}`;
 
 export function ClaudeChangesDialog({
   projectId,
@@ -62,13 +69,6 @@ export function ClaudeChangesDialog({
       live = false;
     };
   }, [projectId]);
-
-  const groups: { heading: string; items: ClaudeChange[] }[] = [];
-  for (const change of changes ?? []) {
-    const heading = dayHeading(change.created_at);
-    if (groups.at(-1)?.heading === heading) groups.at(-1)!.items.push(change);
-    else groups.push({ heading, items: [change] });
-  }
 
   const actions = (c: ClaudeChange) => {
     if (c.target_kind === "entry") {
@@ -129,25 +129,39 @@ export function ClaudeChangesDialog({
             Read and edit.
           </p>
         )}
-        {groups.map((group) => (
-          <section key={group.heading} className="claude-changes-day" aria-label={group.heading}>
-            <h3>{group.heading}</h3>
-            <ol>
-              {group.items.map((c) => (
-                <li key={c.id} className="claude-change">
-                  <div className="claude-change-text">
-                    <strong>{c.summary}</strong>
-                    <span>
-                      {time(c.created_at)}
-                      {c.detail ? ` · ${c.detail}` : ""}
-                    </span>
-                  </div>
-                  <div className="claude-change-actions">{actions(c)}</div>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ))}
+        {changesByDay(changes ?? []).map(({ day, rows }) => {
+          const heading = dayHeading(rows[0][0].created_at);
+          return (
+            <section key={day} className="claude-changes-day" aria-label={heading}>
+              <h3>{heading}</h3>
+              <ol>
+                {rows.map((row) => {
+                  const newest = row[0];
+                  return (
+                    <li key={newest.id} className="claude-change">
+                      <div className="claude-change-text">
+                        <strong>{newest.summary}</strong>
+                        {row.length === 1 ? (
+                          <span>{when(newest)}</span>
+                        ) : (
+                          <details>
+                            <summary>
+                              {row.length} times, {timeRange(row.at(-1)!.created_at, newest.created_at)}
+                            </summary>
+                            <ol>
+                              {row.map((c) => <li key={c.id}>{when(c)}</li>)}
+                            </ol>
+                          </details>
+                        )}
+                      </div>
+                      <div className="claude-change-actions">{actions(newest)}</div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          );
+        })}
       </div>
     </dialog>
   );
