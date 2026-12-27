@@ -34,6 +34,23 @@
   line-height: 1.3rem;
   text-align: center;
 }
+/* The heading and close button stay put while the changes scroll under them, edge to edge. */
+.claude-changes .share-head {
+  position: sticky;
+  z-index: 1;
+  top: -1.3rem; /* measured from inside the padding */
+  align-items: center;
+  margin: -1.3rem -1.3rem 0;
+  padding: 0.9rem 1.3rem 0.5rem;
+  background: var(--shade);
+}
+.claude-changes .share-head h2 {
+  margin: 0;
+}
+/* Tabbing to a button brings it into view below the heading, not behind it. */
+.claude-changes .share-dialog-body {
+  scroll-padding-top: 4rem;
+}
 .claude-changes-day h3 {
   margin: 1rem 0 0.5rem;
   color: var(--text-soft);
