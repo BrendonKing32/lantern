@@ -268,7 +268,7 @@ describe("a card's threads", () => {
 });
 
 describe("outside planning", () => {
-  it("stays out of review links and the connector, whose answers are as they were", async () => {
+  it("stays out of review links and the book's structure, and connector changes leave the tags alone", async () => {
     await ok(call("PUT", "/api/chapters/a", { content: TEXT, baseVersion: 0 }));
     const SECRET = "zanzibar";
     const secret = await thread(SECRET, "p", `${SECRET} note`);
@@ -289,18 +289,23 @@ describe("outside planning", () => {
       expect(result.isError, `${name}: ${text}`).toBeFalsy();
       return text;
     };
-    const outline = await tool("get_outline", { novel_id: "p" });
     for (const s of [first, second]) await ok(patch(s.id, { threads: [{ id: secret.id, resolves: true }] }));
-    expect(await tool("get_outline", { novel_id: "p" })).toBe(outline);
 
     const answers = [
       await tool("get_book_structure", { novel_id: "p" }),
       await tool("create_scene", { novel_id: "p", title: "Made" }),
+    ];
+    // What these say about the card's threads is in worker/mcp-threads.test.ts.
+    const changes = [
       await tool("update_scene", { scene_id: first.id, title: "Renamed" }),
       await tool("link_scene", { scene_id: first.id, chapter_id: "a", passage_index: 0, base_version: 1 }),
       await tool("link_scene", { scene_id: second.id, chapter_id: "a", passage_index: 1, base_version: 1 }),
       await tool("move_scene", { scene_id: second.id, from_chapter_id: "a", from_passage_index: 1, to_chapter_id: "b", before_passage_index: null, base_versions: { from: 1, to: 0 } }),
     ];
+    for (const change of changes) {
+      expect(change).toContain(SECRET);
+      expect(change).not.toContain(secret.id);
+    }
     for (const path of [`/api/share/${token}`, `/api/share/${token}/chapters/a`]) answers.push(JSON.stringify(await ok(call("GET", path))));
     for (const answer of answers) {
       expect(answer).not.toContain(SECRET);

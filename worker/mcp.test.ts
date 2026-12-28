@@ -58,6 +58,7 @@ function fakeDb() {
     if (q.includes("FROM chapters WHERE project_id = ?")) return chapterRows.filter((c) => c.project_id === args[0]);
     if (q.includes("FROM scenes")) return scenes;
     if (q.includes("FROM acts")) return [];
+    if (q.includes("FROM plot_threads")) return [];
     if (q.includes("FROM bible_entries")) {
       return entries.filter((e) => e.project_id === args[0] && (args.length < 2 || e.kind === args[1]));
     }

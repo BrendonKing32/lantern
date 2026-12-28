@@ -17,7 +17,8 @@ In chapter text, [[Name]] and [[Name|shown words]] link to story guide entries: 
 then, for a novel in a series, the series' shared guide, which is read-only through this connection; \
 ***, --- or a lone # on its own line marks a scene break. Scene cards can be tied to passages between breaks. \
 Start with list_novels, then get_outline for chapter ids. For a novel in a series, search_series searches \
-every novel in it and get_series_timeline lines up their scene cards by story time.`;
+every novel in it and get_series_timeline lines up their scene cards by story time. get_outline also names \
+the author's plot threads, story lines tagged on scene cards; they are read-only through this connection.`;
 
 const MILESTONE_INSTRUCTIONS = "Milestones are read-only through this connection.";
 

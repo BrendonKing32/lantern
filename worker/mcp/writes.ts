@@ -28,18 +28,17 @@ import { commitDraftVersion, draftRow, readClaudeDraft } from "../handlers/claud
 import { captureNoteChapter, createChapterNote, updateNote } from "../handlers/notes";
 import { arrangeScenes, createSceneCard, moveScene, sceneListing, updateScene } from "../handlers/scenes";
 import { insertTask, updateTask } from "../handlers/tasks";
+import { threadsOf } from "../handlers/threads";
 import { cleanTitle, HttpError, newId, now, type Handler, type Params } from "../http";
 import { once, operationFor, receiptStatement } from "./operations";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
+import { cardThreads, shownScene } from "./threads";
 
 const EDITS = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
 const ADDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 const data = dataResult;
-
-/** A scene card as the connector shows it. Plot threads aren't read through it (docs/design/plot-threads.md, step 3). */
-const shownScene = ({ project_id: _p, created_at: _c, updated_at: _u, threads: _t, ...rest }: SceneMeta) => rest;
 
 /** Run one of the app's handlers with a JSON body, as if the app had called it. */
 async function viaApp<T>(handler: Handler, params: Params, method: string, payload: unknown, env: Env): Promise<T> {
@@ -758,14 +757,15 @@ export function registerWriteTools(server: McpServer, env: Env) {
         const op = await operationFor("create_scene", projectId, args);
         const { result } = await once(env, op, async () => {
           const scene = await createSceneCard(env, projectId, chapter_id ?? null, fields,
-            op ? (created) => receiptStatement(env, op, "scenes", created.id, shownScene(created)) : undefined);
+            op ? (created) => receiptStatement(env, op, "scenes", created.id, shownScene(created, [])) : undefined);
           const chapter = scene.chapter_id ? await getChapterRow(env, scene.chapter_id) : null;
           await logClaudeChange(env, {
             project_id: scene.project_id, action: "create_scene", target_kind: "scene", target_id: scene.id,
             chapter_id: scene.chapter_id, summary: `Added the scene “${scene.title}”`,
             detail: chapter ? `In “${chapter.title}”` : "Not in a chapter yet",
           });
-          return shownScene(scene);
+          // A new card carries no threads.
+          return shownScene(scene, []);
         });
         return data(result);
       }),
@@ -818,13 +818,15 @@ export function registerWriteTools(server: McpServer, env: Env) {
           if (to_chapter_id !== undefined) {
             if (base_versions.to === undefined) throw new HttpError(400, "Give the destination chapter version");
             destination = to_chapter_id;
+            // Read before the move, so nothing can fail between the move and its answer.
+            const threads = await threadsOf(env, found.project_id);
             const moved = await viaApp<{ scene: SceneMeta }>(moveScene, { id: scene_id }, "POST", {
               toChapterId: destination, expectedFromChapterId: from_chapter_id,
               expectedFromPassageIndex: from_passage_index,
               beforePassageIndex: before_passage_index ?? null, baseVersions: base_versions,
             }, env);
-            const { threads: _t, ...card } = moved.scene;
-            result = { ...moved, scene: card };
+            const { threads: tags, ...card } = moved.scene;
+            result = { ...moved, scene: { ...card, ...cardThreads(threads, tags) } };
           } else {
             const cards = listing.scenes.filter((s) => s.chapter_id === from.chapter.id).sort((a, b) => a.position - b.position);
             const before = before_passage_index ?? null;
@@ -897,6 +899,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
             "use move_scene to move an in-text scene.");
         }
         if (chapter.version !== base_version) throw conflict(chapter.version);
+        const threads = await threadsOf(env, card.project_id);
         let linked: SceneMeta;
         try {
           linked = await viaApp<SceneMeta>(updateScene, { id: scene_id }, "PATCH",
@@ -922,7 +925,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
           chapter_id: chapter.id, summary: `Tied the scene “${linked.title}” to a passage`,
           detail: `In “${chapter.title}”, passage ${passage_index + 1}`,
         });
-        return data(shownScene(linked));
+        return data(shownScene(linked, threads));
       }),
   );
 
@@ -961,7 +964,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
             ...moved,
           ]),
         });
-        return data(shownScene(s));
+        return data(shownScene(s, s.threads.length ? await threadsOf(env, s.project_id) : []));
       }),
   );
 }

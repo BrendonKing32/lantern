@@ -83,6 +83,10 @@ When you connect, you choose what it may do:
   says whether the search reached the end of the novel and what its match count covers. If a
   chapter is saved again or the chapters are reordered while a search is paged, the client is
   told to start the search again.
+  The outline (`get_outline`) also lists the novel's plot **Threads**, in your order, each with its
+  note and whether any scene resolves it, and names the threads each scene card carries. If the notes
+  come to more than 10,000 characters together, the long ones are cut short and marked, so they can't
+  crowd out the outline. The client can't add, change, tick or delete a thread.
   `list_tasks` reads the novel's **To-do** list in pages using `next_offset`. Completed tasks are
   included unless the client asks for open tasks only.
   **History** lists come 100 versions at a time, newest first; the client continues from
@@ -144,6 +148,7 @@ When you connect, you choose what it may do:
   chapter, as **Scenes** does when you choose a passage for a card. Series entries can't be changed through the
   connector; you edit them in the series' **Story Guide**. Linking needs the chapter
   version the client read, never changes the text, and never moves a card to another chapter.
+  When the client changes, moves or links a card, the card keeps its **Threads**.
   `update_margin_note` changes the text of a margin note the client added, or resolves or
   reopens it, and shows up under **More → AI changes**. Your own notes and readers' comments are
   refused: only you can change those. The client can't delete margin notes or add readers'
@@ -432,8 +437,9 @@ app and private API protected.
   its scenes with the words between them. **Threads** in **By thread** adds, renames, reorders
   (**Up** and **Down**) and deletes threads; deleting one takes it off its scene cards, which stay.
   **By thread** works offline from the cards and threads kept on this device, but changing threads
-  needs a connection. Threads are for planning: they aren't in exports, review links or word counts,
-  and neither Claude nor an MCP connection can read them.
+  needs a connection. Threads are for planning: they aren't in exports, review links or word counts.
+  An [MCP connection](#connect-an-ai-client-optional) can read them but not change them; the
+  built-in **Claude** panel and checks don't see them.
   **Edit** on a card also shows its **Attachments**, which work as they do in the Story Guide.
   A card with an image shows its first image at its top right; select it to see the card's
   images full size. A card with only PDFs shows a paperclip and count, as do scenes on the
