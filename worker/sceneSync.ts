@@ -23,7 +23,8 @@ export function matchCards(rows: SceneSyncRow[]): MatchCard[] {
 /** Match a chapter's scene cards to text just written. Never throws. */
 export async function afterChapterWrite(
   env: Env, chapter: ChapterMeta, text: string, version: number,
-  arrangement?: { snapshot: string; pairs: Map<string, number> },
+  /** `leftText` names cards that were in the text and no longer have a passage of their own. */
+  arrangement?: { snapshot: string; pairs: Map<string, number>; leftText?: string[] },
 ): Promise<void> {
   try {
     const state = await env.DB.prepare(
@@ -50,7 +51,7 @@ export async function afterChapterWrite(
     // The supplied mapping is valid only for the exact cards read before the write.
     if (arrangement && snapshot !== arrangement.snapshot) return;
     const match = arrangement
-      ? { pairs: arrangement.pairs, placeholders: passages.map((p) => p.index).filter((i) => ![...arrangement.pairs.values()].includes(i)), leftText: [] as string[] }
+      ? { pairs: arrangement.pairs, placeholders: passages.map((p) => p.index).filter((i) => ![...arrangement.pairs.values()].includes(i)), leftText: arrangement.leftText ?? [] }
       : initial
       ? { pairs: new Map(rows.map((row, i) => [row.id, i])), placeholders: [] as number[], leftText: [] as string[] }
       : matchScenes(text.trim() ? passages : [], cards);

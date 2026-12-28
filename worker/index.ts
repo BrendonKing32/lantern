@@ -81,6 +81,7 @@ import { importManuscript } from "./handlers/imports";
 import { restoreNovel } from "./handlers/restore";
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
 import { splitChapter } from "./handlers/splitChapter";
+import { joinChapters } from "./handlers/joinChapters";
 import { arrangeScenes, chapterSceneLabels, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
   createPassageComment,
@@ -255,6 +256,7 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/chapters/:id", getChapter],
   ["GET", "/api/chapters/:id/version", getChapterVersion],
   ["POST", "/api/chapters/:id/split", splitChapter],
+  ["POST", "/api/chapters/:id/join", joinChapters],
   ["PUT", "/api/chapters/:id", saveChapter],
   ["PATCH", "/api/chapters/:id", updateChapter],
   ["DELETE", "/api/chapters/:id", deleteChapter],
