@@ -12,7 +12,8 @@ const COLS = "id, project_id, name, note, position, created_at, updated_at";
 const LIVE_PROJECT = "project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)";
 const LIST_ERROR = "The thread list is out of date. Reload and try again.";
 
-async function threadsOf(env: Env, projectId: string): Promise<PlotThread[]> {
+/** The novel's threads in order. The caller checks the novel exists. */
+export async function threadsOf(env: Env, projectId: string): Promise<PlotThread[]> {
   const { results } = await env.DB.prepare(`SELECT ${COLS} FROM plot_threads WHERE project_id = ? ORDER BY position, id`)
     .bind(projectId).all<PlotThread>();
   return results;

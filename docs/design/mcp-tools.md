@@ -24,6 +24,15 @@ chapters, scene cards, Story Guide entries and margin notes, update chapter
 details and move in-text scenes. Chapter text edits remain drafts for the
 writer to accept in Lantern.
 
+Added since, by [`plot-threads.md`](plot-threads.md) step 3: `get_outline` also
+returns `threads`, the novel's plot threads in the writer's order, each
+`{ name, note, resolved }`. A scene card that carries any has
+`threads: [{ name, resolves }]`, in the outline and in the replies of
+`update_scene`, `link_scene` and a `move_scene` to another chapter; a card with
+none has no `threads` field. Notes past 10,000 characters together are cut to an
+equal share each and marked `note_truncated`. Threads are read-only: no tool
+adds, changes, tags or deletes one.
+
 Several edges can make a client report incomplete or inconsistent information:
 
 - Draft metadata is versioned in D1 while its text is stored in R2. A draft

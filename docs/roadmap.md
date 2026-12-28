@@ -178,18 +178,21 @@ filter words, echoes, the rhythm of its sentences, or adverbs. A bar steps throu
 of a chapter and keeps it in the novel's **Cuts**, to read, copy or put back anywhere later. Moving
 a passage either way adds nothing to the day's words.
 
+**Plot threads** shipped in #384, #388 and #389 ([spec](design/plot-threads.md)). The writer names
+the novel's threads, such as a subplot or a secret, and ticks them on scene cards. **By thread** in
+**Scenes** shows where each appears, where it goes quiet and whether it is resolved, and an MCP
+client can read the threads in the outline.
+
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the
 order can change.
 
-1. **Plot threads** ([spec](design/plot-threads.md)). Name the story's threads, tick them on scene
-   cards, and see where each appears, goes quiet and is resolved. Three steps.
-2. **Reference pane** ([spec](design/reference-pane.md)). Another chapter or a **Story Guide** entry,
+1. **Reference pane** ([spec](design/reference-pane.md)). Another chapter or a **Story Guide** entry,
    read-only, beside the one being written. Two steps.
-3. **Dialogue lens** ([spec](design/dialogue-lens.md)). A fifth **Prose lens**, for dialogue tags and
+2. **Dialogue lens** ([spec](design/dialogue-lens.md)). A fifth **Prose lens**, for dialogue tags and
    long exchanges with no speaker named. One step.
-4. **Story Guide relationships** ([spec](design/relationships.md)). Join two entries with a few words
+3. **Story Guide relationships** ([spec](design/relationships.md)). Join two entries with a few words
    that show on both, in a novel or across a series. Three steps.
 
 ## Not planned

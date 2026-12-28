@@ -1,6 +1,7 @@
 # Plot threads: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #384](https://github.com/BrendonKing32/lantern/pull/384), [PR #388](https://github.com/BrendonKing32/lantern/pull/388) and [PR #389](https://github.com/BrendonKing32/lantern/pull/389) implement the three steps.
+> This is the original spec; use the current code and README for shipped behavior.
 
 A **thread** is a line of story that runs through a novel: a romance, a debt, a missing brother. The
 writer names threads and marks which scene cards carry each one. Lantern then shows where each

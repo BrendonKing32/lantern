@@ -21,6 +21,7 @@ import { getGrammarLists } from "../handlers/grammar";
 import { getPublication } from "../handlers/publication";
 import { lastChapterCheck } from "../handlers/revisionPass";
 import { letterText, liveLetters, requireLetter } from "../handlers/letters";
+import { threadsOf } from "../handlers/threads";
 import { listRows as liveRecipients } from "../handlers/recipients";
 import { liveSubmissions } from "../handlers/submissions";
 import { describeSample } from "../../shared/submissions";
@@ -31,6 +32,7 @@ import { HttpError, isDay } from "../http";
 import { readViaApp } from "./appRead";
 import { asSearchCursor, decodeCursor, encodeCursor, findMatches, lineExcerpt, searchFingerprint, searchPage, SEARCH_CHAPTER_LIMIT, SEARCH_LIMIT, type SearchCursor } from "../search";
 import { registerSeriesTools } from "./seriesTools";
+import { cardThreads, outlineThreads } from "./threads";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 /** Longest text slice returned by one chapter or history read. */
@@ -670,22 +672,27 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         "it's in, if any) with each chapter's scene cards, the novel's acts in order (the author's " +
         "groupings of chapters, such as acts or parts), the scene cards not yet placed in any " +
         "chapter (unassigned_scenes), " +
-        "plus the novel's target length and English dialect.",
+        "plus the novel's target length and English dialect. threads lists the author's plot threads " +
+        "(story lines such as a subplot or a secret) in their order, each with its note and whether any " +
+        "scene resolves it; a scene card names the threads it carries, with resolves true where that scene " +
+        "resolves one, and has no threads field when it carries none. If the notes are long together, long " +
+        "ones are cut and marked note_truncated. Threads are read-only here: the author changes them in Lantern.",
       inputSchema: { novel_id: z.string().describe("From list_novels") },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
     },
     async ({ novel_id }) => {
       const project = await requireProject(env, novel_id);
-      const [acts, { listing, chapters: snapshots }] = await Promise.all([
+      const [acts, { listing, chapters: snapshots }, threads] = await Promise.all([
         listActs(env, novel_id),
         sceneListing(env, novel_id),
+        threadsOf(env, novel_id),
       ]);
       const list = snapshots.map(({ chapter }) => chapter);
       const scenesByChapter = new Map<string | null, unknown[]>();
-      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration } of listing.scenes) {
+      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, threads: tags } of listing.scenes) {
         const list = scenesByChapter.get(chapter_id) ?? [];
-        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration });
+        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, ...cardThreads(threads, tags) });
         scenesByChapter.set(chapter_id, list);
       }
       const actTitle = new Map(acts.map((a) => [a.id, a.title]));
@@ -715,6 +722,8 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
           chapter_ids: list.filter((c) => c.act_id === a.id).map((c) => c.id),
         })),
         unassigned_scenes: scenesByChapter.get(null) ?? [],
+        // Last, so a client that cuts a long reply short loses these before any chapter.
+        threads: outlineThreads(threads, listing, list),
       });
     },
   );
