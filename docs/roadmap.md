@@ -190,13 +190,13 @@ the chapter in the pane with the one being written, each at the place it was.
 **Dialogue lens** shipped in #395 ([spec](design/dialogue-lens.md)). A fifth **Prose lens** marks
 dialogue tags other than *said* and *asked*, and long exchanges with no speaker named.
 
+**Story Guide relationships** shipped in #396, #399 and #400 ([spec](design/relationships.md)). The
+writer joins two entries with a few words that show on both, in a novel or across a series, and an MCP
+client can read them.
+
 ## Next
 
-In order. Each has a spec and ships one pull request per step. None depends on another, so the
-order can change.
-
-1. **Story Guide relationships** ([spec](design/relationships.md)). Join two entries with a few words
-   that show on both, in a novel or across a series. Three steps.
+Nothing is planned yet.
 
 ## Not planned
 

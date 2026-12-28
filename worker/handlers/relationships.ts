@@ -129,14 +129,22 @@ function hasRoom({ table, owner, to, live }: Guide): string {
        AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.from_id = n.from_id AND ${to("o")} = n.to_id AND o.label = n.label COLLATE NOCASE)`;
 }
 
-/** GET /api/projects/:id/relationships — the novel's in the order they were made, then its series'. */
+/**
+ * What a novel shows: its own in the order they were made, then its series'. For a novel already
+ * known to exist. The connector reads it too.
+ */
+export async function relationshipsInNovel(env: Env, projectId: string): Promise<EntryRelationship[]> {
+  const series = await env.DB.prepare("SELECT series_id FROM series_books WHERE project_id = ?").bind(projectId).first<{ series_id: string }>();
+  return [
+    ...await relationshipsOf(env, NOVEL, projectId),
+    ...series ? await relationshipsOf(env, SERIES, series.series_id) : [],
+  ];
+}
+
+/** GET /api/projects/:id/relationships */
 export const listRelationships: Handler = async (_req, env, p) => {
   await requireProject(env, p.id);
-  const series = await env.DB.prepare("SELECT series_id FROM series_books WHERE project_id = ?").bind(p.id).first<{ series_id: string }>();
-  return json([
-    ...await relationshipsOf(env, NOVEL, p.id),
-    ...series ? await relationshipsOf(env, SERIES, series.series_id) : [],
-  ]);
+  return json(await relationshipsInNovel(env, p.id));
 };
 
 /** POST /api/projects/:id/relationships — `{ from, to, label, backLabel? }`. */

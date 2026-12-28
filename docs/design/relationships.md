@@ -1,6 +1,6 @@
 # Story Guide relationships: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #396](https://github.com/BrendonKing32/lantern/pull/396), [PR #399](https://github.com/BrendonKing32/lantern/pull/399) and [PR #400](https://github.com/BrendonKing32/lantern/pull/400) implement the three steps.
 
 **Story Guide** entries stand alone: that Mara is Tom's sister is written in her notes, his notes,
 both or neither. A **relationship** joins two entries with a few words and shows on both.

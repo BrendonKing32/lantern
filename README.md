@@ -95,7 +95,9 @@ When you connect, you choose what it may do:
   In a novel that belongs to a series, the story guide also lists the series' shared **Story Guide**
   entries, each marked as the novel's or the series' (with the series' name). A `[[Name]]` link reaches
   the novel's own entry first, as in Lantern, so the client is told when a novel entry hides a series
-  entry of the same name. `list_novels` names each novel's series and its place in it. `search_series` searches the saved
+  entry of the same name. `get_story_entry` reads one entry in full with its **Relationships**, each worded
+  as on the entry's card and marked as this novel's or the series'. The client can't add, change or remove
+  a relationship. `list_novels` names each novel's series and its place in it. `search_series` searches the saved
   chapters of every novel in a series, in book order, with the same limits and continuation as novel
   search; each match names its novel, book number and chapter. `get_series_timeline` lines up the
   series' scene cards as **Timeline** does: calendar dates in one list across the books, day numbers
