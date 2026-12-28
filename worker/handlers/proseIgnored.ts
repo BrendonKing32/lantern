@@ -8,7 +8,7 @@ async function readIgnored(env: Env, projectId: string): Promise<ProseIgnored> {
   const { results } = await env.DB.prepare("SELECT lens, word FROM prose_ignored WHERE project_id = ? ORDER BY word")
     .bind(projectId)
     .all<{ lens: IgnoringLens; word: string }>();
-  const lists: ProseIgnored = { filter: [], echoes: [], adverbs: [] };
+  const lists: ProseIgnored = { filter: [], echoes: [], adverbs: [], dialogue: [] };
   for (const { lens, word } of results) lists[lens]?.push(word);
   return lists;
 }

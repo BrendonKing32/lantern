@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "./api";
 import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "./proseIgnored";
 
-const NONE = { filter: [], echoes: [], adverbs: [] };
+const NONE = { filter: [], echoes: [], adverbs: [], dialogue: [] };
 const LAMP = { ...NONE, echoes: ["lamp"] };
 
 beforeEach(() => {
@@ -28,6 +28,21 @@ describe("ignored words on this device", () => {
       localStorage.setItem("lantern-prose-ignored:p", bad);
       expect(savedProseIgnored("p")).toEqual(NONE);
     }
+  });
+
+  it("reads a copy from before Dialogue could ignore words", () => {
+    localStorage.setItem("lantern-prose-ignored:p", '{"filter":[],"echoes":["lamp"],"adverbs":[]}');
+    expect(savedProseIgnored("p")).toEqual(LAMP);
+  });
+
+  it("accepts an older Worker's answer without Dialogue, and keeps lists it doesn't know", async () => {
+    const answer = (body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => Response.json(body)));
+    answer({ filter: [], echoes: ["lamp"], adverbs: [] });
+    expect(await fetchProseIgnored("p")).toEqual(LAMP);
+    // As a page from before this change gets one it doesn't know.
+    answer({ ...LAMP, later: ["word"] });
+    expect(await fetchProseIgnored("p")).toMatchObject(LAMP);
+    expect(savedProseIgnored("p")).toEqual(LAMP);
   });
 
   it("says a change needs a connection, and keeps nothing for later", async () => {

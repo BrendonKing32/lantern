@@ -9,7 +9,7 @@ import { grammarLists, onGrammarListsChange } from "../grammarLists";
 import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "../proseIgnored";
 import { lensField, showFinding, stepFinding, type LensConfig, type LensState } from "../proseLensEditor";
 import { lensById, type LensId } from "../proseLens";
-import type { LensOptions } from "../proseLens/types";
+import type { Lens, LensOptions } from "../proseLens/types";
 import { readLensOptions, saveLensOptions } from "../proseLensSettings";
 import { ReviewBar } from "./ReviewBar";
 
@@ -45,7 +45,15 @@ export function lensPlace(state: LensState | null): { count: number; current: nu
   return { count: stops.length, current: index < 0 ? null : index, note: index < 0 ? "" : stops[index].note };
 }
 
-const placeKey = (state: LensState | null) => (state ? JSON.stringify(lensPlace(state)) : "");
+/** What the lens says of its marks before one is chosen, if it doesn't leave that to the bar. */
+const tallyOf = (lens: Lens | null, state: LensState, count: number) => lens?.tally?.(count, state.findings);
+
+/** Everything the bar shows of the marks. The tally may count some that aren't stops. */
+const placeKey = (lens: Lens | null, state: LensState | null) => {
+  if (!state) return "";
+  const place = lensPlace(state);
+  return JSON.stringify([place, tallyOf(lens, state, place.count)]);
+};
 
 /** The prose lens: its settings for the editor, and its bar at the foot of the page. */
 export function useProseLens({ view, lens: id, entries, onOff, readOnly, projectId, offline }: Options): ProseLensParts {
@@ -54,6 +62,8 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
   /** What the bar last drew, so it is drawn again only when that changes. */
   const drawn = useRef("");
   const lens = lensById(id);
+  const lensNow = useRef(lens);
+  lensNow.current = lens;
   const ignoringLens = isIgnoringLens(id) ? id : null;
   const [ignoredLists, setIgnoredLists] = useState(() => savedProseIgnored(projectId));
   const ignored = ignoringLens ? ignoredLists[ignoringLens] : NONE;
@@ -87,7 +97,7 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
   const [extensions] = useState<Extension[]>(() => [
     EditorView.updateListener.of((u) => {
       // Moving the marks along with each keystroke changes nothing in the bar.
-      if (placeKey(u.state.field(lensField, false) ?? null) !== drawn.current) redraw((n) => n + 1);
+      if (placeKey(lensNow.current, u.state.field(lensField, false) ?? null) !== drawn.current) redraw((n) => n + 1);
       const after = u.state.field(lensField, false);
       if (!moveOn.current || after?.findings === u.startState.field(lensField, false)?.findings) return;
       moveOn.current = false;
@@ -110,7 +120,12 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
       const lists = await changeProseIgnored(projectId, ignoringLens, word, ignore, offline);
       if (ignore) moveOn.current = true;
       // Its Mark again button is about to go.
-      else if (bar.current?.contains(document.activeElement)) bar.current.querySelector<HTMLElement>(".review-bar-options summary")?.focus();
+      else if (bar.current?.contains(document.activeElement)) {
+        // So is Options, when this was the last thing in it.
+        const stays = lens?.options.length || lists[ignoringLens].length;
+        const next = bar.current.querySelector<HTMLElement>(stays ? ".review-bar-options summary" : ".review-bar-next:enabled");
+        (next ?? bar.current.querySelector<HTMLElement>(".review-bar-close"))?.focus();
+      }
       setIgnoredLists(lists);
     } catch (e) {
       setError((e as Error).message);
@@ -132,7 +147,7 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
   };
 
   const state = view.current?.state.field(lensField, false) ?? null;
-  drawn.current = placeKey(state);
+  drawn.current = placeKey(lens, state);
   const { count, current, note } = lensPlace(state);
   const word = current === null ? undefined : state?.current?.word;
   const element = lens && state && (
@@ -143,9 +158,9 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
       label={lens.label}
       current={current}
       count={count}
-      tally={lens.tally?.(count)}
+      tally={tallyOf(lens, state, count)}
       empty={lens.none ?? "None in this chapter."}
-      options={lens.options.length > 0 && (
+      options={(lens.options.length > 0 || ignored.length > 0) && (
         <>
           {lens.options.includes("skipDialogue") && (
             <label>

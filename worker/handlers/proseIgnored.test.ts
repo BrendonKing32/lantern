@@ -7,7 +7,7 @@ import { memoryR2, sqliteD1 } from "../testing/d1";
 let db: ReturnType<typeof sqliteD1>;
 let env: Env;
 const ts = "2026-01-01T00:00:00.000Z";
-const NONE = { filter: [], echoes: [], adverbs: [] };
+const NONE = { filter: [], echoes: [], adverbs: [], dialogue: [] };
 
 beforeEach(() => {
   db = sqliteD1();
@@ -36,6 +36,8 @@ describe("words a prose lens ignores", () => {
     await send("POST", { lens: "echoes", word: "softly" });
     await send("POST", { lens: "adverbs", word: "softly" });
     expect(await send("DELETE", { lens: "echoes", word: "Softly" })).toEqual({ status: 200, body: { ...NONE, adverbs: ["softly"] } });
+    expect((await send("POST", { lens: "dialogue", word: "Whispered" })).body).toEqual({ ...NONE, adverbs: ["softly"], dialogue: ["whispered"] });
+    expect((await send("DELETE", { lens: "dialogue", word: "whispered" })).body).toEqual({ ...NONE, adverbs: ["softly"] });
     // One that isn't there, perhaps removed on another device, is no error.
     expect((await send("DELETE", { lens: "echoes", word: "softly" })).status).toBe(200);
   });

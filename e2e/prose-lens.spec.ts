@@ -239,6 +239,62 @@ test("ignores a word in this novel, on every device, until it's marked again", a
   expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: text, version: 1 });
 });
 
+test("marks how speech is tagged, and ignores a verb until it's marked again", async ({ page, request }) => {
+  const dialogue = page.getByRole("region", { name: "Dialogue" });
+  const act = (name: string) => dialogue.getByRole("button", { name, exact: true });
+  const run = ["“Where?”", "“Here.”", "“Now?”", "“Soon.”", "“How?”", "“Wait.”"];
+  const text = `“Come in,” she murmured.\n\n“No,” said Tom.\n\n${run.join("\n\n")}\n\n“Go,” he said.`;
+  const chapter = await newChapter(request, text);
+  const editor = await openChapter(page, chapter);
+  await chooseLens(page, "Lens: Dialogue");
+  await expect(marks(page)).toHaveText(["murmured"]);
+  await expect(page.locator(".cm-lens-quiet")).toHaveText(["said", "said"]);
+  await expect(dialogue).toContainText("1 other tag, 1 run, 2 said or asked");
+  await expect(dialogue.getByText("Options")).toHaveCount(0); // nothing to put in it yet
+
+  // Clicking a tint chooses nothing. Next and Previous pass over it.
+  await page.locator(".cm-lens-quiet").first().click();
+  await expect(current(page)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Home");
+  await act("Next").click();
+  await expect(dialogue).toContainText("1 of 2");
+  await expect(dialogue).toContainText("“murmured”");
+  await expect(current(page)).toHaveText("murmured");
+  await act("Next").click();
+  await expect(dialogue).toContainText("2 of 2");
+  await expect(dialogue).toContainText("6 lines of speech with no speaker named");
+  await expect(current(page)).toHaveText(run);
+  await expect(act("Ignore")).toHaveCount(0);
+  await act("Next").click();
+  await expect(current(page)).toHaveText("murmured");
+
+  await act("Ignore").click();
+  await expect(marks(page)).toHaveCount(0);
+  await expect(dialogue).toContainText("1 run, 2 said or asked");
+  await page.reload();
+  await expect(dialogue).toContainText("1 run, 2 said or asked", { timeout: 15_000 });
+  await expect(marks(page)).toHaveCount(0);
+  await dialogue.getByText("Options").click();
+  await act("Mark again: murmured").click();
+  await expect(marks(page)).toHaveText(["murmured"]);
+  await expect(dialogue.getByText("Options")).toHaveCount(0);
+  await expect(act("Next")).toBeFocused(); // Options went with its last word
+  expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: text, version: 1 });
+
+  // The count keeps up with said, though it isn't a stop.
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" “Now,” he said.");
+  await expect(dialogue).toContainText("1 other tag, 1 run, 3 said or asked");
+});
+
+test("says there are no other tags or runs, though said is tinted", async ({ page, request }) => {
+  await openChapter(page, await newChapter(request, "“No,” she said."));
+  await chooseLens(page, "Lens: Dialogue");
+  await expect(page.getByRole("region", { name: "Dialogue" })).toContainText("No other tags or long runs in this chapter.");
+  await expect(page.locator(".cm-lens-quiet")).toHaveText("said");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

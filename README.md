@@ -655,12 +655,16 @@ app and private API protected.
   stronger for 9 to 20, and strongest for 21 or more. It underlines a run of four or more sentences
   in one paragraph that are all within three words of the same length, and **Next** goes from run to
   run. **Lens: Adverbs** marks adverbs ending in *-ly*, but not words like *only*, *family* and
-  *friendly*, or words in the novel's dictionary. A mark means "look here", not "this is wrong". A bar at the
+  *friendly*, or words in the novel's dictionary. **Lens: Dialogue** underlines dialogue tags other
+  than *said* and *asked* (*murmured*, *snapped*), and runs of six or more lines of speech with no
+  speaker named. *Said*, *says*, *asked* and *asks* are only tinted, so you can see how thick they
+  are; **Next** passes over them. It goes by the verb's place beside the speech, so now and then it marks
+  an action, such as *offered* in "“No?” He offered his hand." A mark means "look here", not "this is wrong". A bar at the
   foot of the page counts them; **Previous** and **Next** select each in turn, so **Add note** goes
   on it, and clicking a mark goes to it. **Options → Skip dialogue** leaves out what characters say (a
   sentence that is only partly speech still counts in Rhythm); it's on to begin with. Each device remembers its options. Story guide names aren't marked. To
   keep a word you repeat on purpose, go to its mark and choose **Ignore**: that lens stops marking it
-  in this novel, on every device (in Echoes, in all its forms). **Options** lists the ignored words,
+  in this novel, on every device (in Echoes, in all its forms; in Dialogue, only the form you ignored). **Options** lists the ignored words,
   each with **Mark again**. Both need a connection. **Close**, or
   Escape in the bar, turns the lens off. The marks never change your text, and are put away in Focus
   mode and, on a phone, while you're editing. The lenses run on

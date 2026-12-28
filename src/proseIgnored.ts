@@ -11,7 +11,7 @@ let changes = 0;
 
 /** The lists as this device last knew them. */
 export function savedProseIgnored(projectId: string): ProseIgnored {
-  const lists: ProseIgnored = { filter: [], echoes: [], adverbs: [] };
+  const lists: ProseIgnored = { filter: [], echoes: [], adverbs: [], dialogue: [] };
   try {
     const raw = JSON.parse(localStorage.getItem(PREFIX + projectId) ?? "{}") as Record<string, unknown> | null;
     for (const lens of IGNORING_LENSES) {

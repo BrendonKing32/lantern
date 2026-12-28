@@ -7,7 +7,8 @@
   text-underline-offset: 0.25em;
 }
 /* Sentence lengths. The text must keep 4.5:1 on the strongest in every theme; e2e/prose-lens.spec.ts checks. */
-.cm-editor .cm-lens-short {
+.cm-editor .cm-lens-short,
+.cm-editor .cm-lens-quiet {
   background: color-mix(in srgb, var(--sage) 8%, transparent);
 }
 .cm-editor .cm-lens-medium {
