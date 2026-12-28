@@ -1,0 +1,142 @@
+# Questions for readers: implementation spec
+
+> **Status: Proposed.** Nothing here is built.
+
+A review link gives a reader the book and an empty comment box. Writers usually have particular
+questions: "Where did you guess the ending?", "Did you believe Tom in this chapter?" This lets a
+link ask them at the right point, and shows everyone's answers together.
+
+Do **one numbered step per pull request**, in order. Each must leave `main` working: `npm test`,
+`npm run typecheck` and `npx vite build` pass, and so do the browser tests the step names. Update
+the README's **Using it** section as each step says. If the code no longer matches this spec, say so
+in the pull request rather than redesigning. Conventions are in
+[`.github/copilot-instructions.md`](../../.github/copilot-instructions.md).
+
+## 1. Decisions
+
+1. **Questions belong to a link.** Different readers can be asked different things. **Copy questions
+   from…** brings them from another link of the same novel.
+2. **Each is asked after a chapter,** or at the end of the book. The reader sees it below that
+   chapter's text.
+3. **No spoilers.** A question can give the story away, so the page only receives those for the
+   chapter it has opened. Opening the book doesn't send the rest.
+4. **Answering is optional,** and nothing stops a reader who doesn't. Answers are plain text.
+5. **Private, as comments are.** A reader never sees another's answers, or the author's note of who
+   has answered.
+6. **An answer can be changed** from the same browser while the link works.
+7. **A question's words are fixed once someone has answered it,** or the answers would be to a
+   different question. It can still be moved, or removed with its answers after a confirmation.
+8. **Answers aren't tied to reading progress.** That is recorded as "Reader 2", and an answer may
+   have a name on it. Joining the two would identify the reader.
+9. **Limits:** 20 questions a link, 300 characters a question, 2,000 characters an answer.
+
+## 2. Storage
+
+Take the next free migration number.
+
+```sql
+-- Questions a review link asks its readers, and what they answered.
+CREATE TABLE share_questions (
+  id         TEXT PRIMARY KEY,
+  share_id   TEXT NOT NULL REFERENCES project_shares(id) ON DELETE CASCADE,
+  chapter_id TEXT REFERENCES chapters(id) ON DELETE CASCADE,  -- NULL: the end of the book
+  body       TEXT NOT NULL,
+  position   INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_share_questions_share ON share_questions(share_id, position);
+
+CREATE TABLE share_answers (
+  question_id  TEXT NOT NULL REFERENCES share_questions(id) ON DELETE CASCADE,
+  answer_key   TEXT NOT NULL,             -- random, made by the reader's browser for answers only
+  display_name TEXT NOT NULL DEFAULT '',
+  body         TEXT NOT NULL,
+  resolved_at  TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  PRIMARY KEY (question_id, answer_key)
+);
+```
+
+- Add both to `TABLES` in `worker/backups.ts` after `project_shares` and `chapters`, and to the
+  `DELETE` list before them.
+- **Download everything** leaves out review links, so it leaves these out too.
+- Revoking a link keeps its questions and answers for the author, as it keeps comments.
+
+## 3. API
+
+For the author, checked with `ownedShare`:
+
+| Route | Does |
+|---|---|
+| `GET /api/shares/:id/questions` | The questions in order, each with its answers |
+| `POST /api/shares/:id/questions` | `{ chapterId, body }` |
+| `POST /api/shares/:id/questions/copy` | `{ fromShareId }`. Skips those already there word for word |
+| `PATCH /api/share-questions/:id` | `{ body?, chapterId? }`. `409` for `body` once answered |
+| `DELETE /api/share-questions/:id` | With its answers |
+| `PATCH /api/share-questions/:id/answers/:key` | `{ resolved }` |
+| `DELETE /api/share-questions/:id/answers/:key` | One answer |
+
+For the reader:
+
+- `GET /api/share/:token/chapters/:chapterId` gains `questions: { id, body }[]`. The last chapter
+  also gives those for the end of the book. A question whose chapter this link doesn't have is never
+  sent, and the author's list says so.
+- `PUT /api/share/:token/questions/:id/answer` takes `{ key, displayName, body }`. The same `key`
+  replaces the earlier answer. Answers count toward the link's limit of 50 comments an hour, in the
+  same check, and a changed answer counts again.
+- The answer says only `{ ok: true }`. The page keeps the reader's own answers in its local storage
+  to show them again, by token and question.
+- Each write checks the link is still active in the same statement. Never log an answer or a name.
+
+If chapters are split or joined ([`split-join-chapters.md`](split-join-chapters.md)), questions on
+the second chapter of a join move to the first. Whichever of the two ships second does this.
+
+## 4. In the app
+
+**Share.** Each link gets **Questions**, beside **Reading**, with a count.
+
+- Add one with its words and a chapter list, which starts on **The end of the book**. They are in
+  reading order, and can be moved to another chapter, edited or removed. Editing gives way to
+  "Answered, so its words can't change" once it has an answer.
+- Under each question are its answers side by side, one card each: the name or "No name", the date,
+  the text, **Mark done** and **Delete**. On a phone they are one below another.
+- **By reader** groups the same answers by reader instead, so one person's view reads through.
+  Answers with the same `answer_key` are one reader.
+- "No answers yet" where there are none. A revoked link that has answers stays listed under
+  **Revoked links with answers**, for reading only.
+
+**The reader's page.** Below the chapter's text, before **I stopped here**: a heading, "The author
+asks", each question with a box, one optional name for all of them, and **Send answer** on each.
+After sending: "Sent to the author. You can change it here." The page keeps what was typed but not
+sent while the reader moves between chapters. The privacy line says that answers go only to the
+author with the name given, and aren't joined to reading progress.
+
+**Revision pass** and the connector's `list_reader_feedback` include open answers as reader
+feedback, with the question before the answer.
+
+## 5. Steps
+
+### Step 1: Keep questions and answers (Worker)
+
+Sections 2 and 3. Worker tests: someone else's link, a revoked link, a milestone link, a chapter not
+in it, a question about a later chapter never being sent, changing an answer, the shared hourly
+limit, the wording lock, an older backup, and copying.
+
+### Step 2: Ask and answer
+
+Section 4 except **Revision pass** and the connector. New `e2e/reader-questions.spec.ts`: write
+questions, answer as two readers, change an answer, see them side by side and by reader, at phone
+width and by keyboard. README: extend **Review links**.
+
+### Step 3: Answers in Revision pass and the connector
+
+README: extend **Revision pass** and the connector's section. Update [`mcp-tools.md`](mcp-tools.md).
+
+## 6. Out of scope
+
+- Ratings, tick boxes and other kinds of question.
+- Totals or charts of answers.
+- Telling the author by email when an answer arrives.
+- Making a reader answer before the next chapter.
+- A set of questions kept apart from any link. **Copy questions from…** covers it.
