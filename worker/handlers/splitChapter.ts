@@ -24,7 +24,7 @@ const inBoth = () => new HttpError(500, "The second half is now in both chapters
 const unsure = () => new HttpError(500, "The split may have completed. Reload and check both chapters.");
 const notSplit = () => new HttpError(500, "The chapter could not be split. Try again.");
 const reused = () => new HttpError(409, "This split was already used for something else. Reload and split the chapter again.", { code: "split_reused" });
-const draftWaiting = () => new HttpError(409, "This chapter has an AI draft waiting. Accept or discard it, then try again.", { code: "draft_waiting" });
+export const draftWaiting = () => new HttpError(409, "This chapter has an AI draft waiting. Accept or discard it, then try again.", { code: "draft_waiting" });
 
 interface SplitRequest {
   newId: string;
@@ -46,8 +46,18 @@ function parse(raw: unknown): SplitRequest {
   };
 }
 
-async function hasDraft(env: Env, chapterId: string): Promise<boolean> {
+export async function hasDraft(env: Env, chapterId: string): Promise<boolean> {
   return !!await env.DB.prepare("SELECT 1 AS n FROM claude_drafts WHERE chapter_id = ?").bind(chapterId).first();
+}
+
+/** Match the cards to the saved text first if that hasn't happened yet, so none is left behind. */
+export async function matchSavedCards(env: Env, chapter: ChapterMeta): Promise<void> {
+  const synced = await env.DB.prepare("SELECT scenes_version FROM chapters WHERE id = ?")
+    .bind(chapter.id).first<{ scenes_version: number }>();
+  if (synced && synced.scenes_version < chapter.version) {
+    const read = await readChapter(env, chapter);
+    if (read.textVersion !== null) await afterChapterWrite(env, read.row, read.text, read.textVersion);
+  }
 }
 
 /** What an earlier request with this id did, as both chapters are now, or null if it made no chapter. */
@@ -77,7 +87,7 @@ async function earlier(env: Env, chapter: ChapterMeta, split: SplitRequest): Pro
  * Pair the cards of one half with its passages, by where each passage's text now starts.
  * Null when two cards fall in one passage: a cut through a code block can change what counts as a break.
  */
-function placeCards(cards: Array<[string, number]>, before: Passage[], shift: number, after: Passage[]): Map<string, number> | null {
+export function placeCards(cards: Array<[string, number]>, before: Passage[], shift: number, after: Passage[]): Map<string, number> | null {
   const pairs = new Map<string, number>();
   for (const [id, index] of cards) {
     const start = Math.max(0, before[index].start - shift);
@@ -123,13 +133,7 @@ export const splitChapter: Handler = async (req, env, p) => {
   first = await reconcileChapter(env, first);
   if (first.version !== split.baseVersion) throw new HttpError(409, "conflict", { version: first.version });
   if (await hasDraft(env, first.id)) throw draftWaiting();
-  // Match the cards to the saved text first if that hasn't happened yet, so none is left behind.
-  const synced = await env.DB.prepare("SELECT scenes_version FROM chapters WHERE id = ?")
-    .bind(first.id).first<{ scenes_version: number }>();
-  if (synced && synced.scenes_version < first.version) {
-    const read = await readChapter(env, first);
-    if (read.textVersion !== null) await afterChapterWrite(env, read.row, read.text, read.textVersion);
-  }
+  await matchSavedCards(env, first);
 
   const token = await chapterMoveToken(env, first.id);
   const lockUntil = new Date(Date.now() + MOVE_LOCK_MS).toISOString();
