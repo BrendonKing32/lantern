@@ -218,8 +218,10 @@ Anthropic; this connector doesn't change them.
   come back to the window.
 - Story guide, scene, chapter-detail, chapter-order and act changes follow the same rules as edits in the app.
 - **See every AI change** under **More → AI changes**: one line per change,
-  newest first, with links to the chapter (where its draft waits) or its History, the story guide entry or the
-  scenes. A dot on **More** and a count show changes this device hasn't shown you yet.
+  newest first. When the same thing was changed the same way more than once in a day, those changes share
+  one line with a count and the times; click the count to see each one. Lines link to the chapter (where
+  its draft waits) or its History, the story guide entry or the scenes. A dot on **More** and a count show
+  changes this device hasn't shown you yet.
   The list keeps 180 days.
 
 All clients share one pending **AI draft** per chapter and the same change log.

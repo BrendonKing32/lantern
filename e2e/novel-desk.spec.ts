@@ -478,6 +478,28 @@ test.describe("side panels", () => {
     await expectOnly(page, null);
   });
 
+  test("AI changes puts repeated edits to an entry on one line", async ({ page, request }) => {
+    const chapter = await newChapter(request, "It was a dark night.");
+    const call = await connectClient();
+    const add = async (name: string) =>
+      (await call("create_story_entry", { novel_id: chapter.projectId, kind: "character", name }) as { id: string }).id;
+    const [elyra, virexus] = [await add("Elyra"), await add("Virexus")];
+    await call("update_story_entry", { entry_id: elyra, notes: "A seer." });
+    await call("update_story_entry", { entry_id: virexus, notes: "A dragon." });
+    await call("update_story_entry", { entry_id: elyra, add_to_notes: "She fears the sea." });
+
+    await openChapter(page, chapter);
+    await page.locator(".desk-more > summary", { hasText: "More" }).click();
+    await page.locator(".desk-more-menu").getByRole("button", { name: /^AI changes/ }).click();
+    const row = page.locator(".claude-change", { hasText: "Changed the story guide entry “Elyra”" });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText("Added to the notes")).toBeHidden();
+    await row.getByText(/^2 times, /).click();
+    await expect(row.getByRole("listitem")).toHaveText([/Added to the notes$/, /Notes$/]);
+    await row.getByRole("button", { name: "Open entry" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   test("changing view closes them all", async ({ page, request }) => {
     await openNovel(page, request);
     for (const which of PANELS) {
