@@ -579,9 +579,9 @@ test("a swap opens both chapters where they were, and swapping back returns to b
   await expect.poll(() => topOf(page, "pane")).toBe(birch);
   await expect(chapterText(page)).toBeFocused();
   expect(await caretParagraph(page)).toBe(written);
+  await expect.poll(async () => Math.abs((await places()).page - before.page)).toBeLessThan(40);
+  await expect.poll(async () => Math.abs((await places()).pane - before.pane)).toBeLessThan(40);
   const after = await places();
-  expect(Math.abs(after.page - before.page)).toBeLessThan(40);
-  expect(Math.abs(after.pane - before.pane)).toBeLessThan(40);
   for (const title of ["The birches", "Chapter 1", "The birches", "Chapter 1"]) {
     await swapButton(page).click();
     await expect(page.locator(".page-title")).toHaveText(title);

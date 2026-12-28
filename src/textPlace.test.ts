@@ -9,7 +9,7 @@ const TOP = 100;
  * An editor whose text is `lines` lines of `width` characters, 20 pixels high, in a window 200
  * pixels high: what these functions ask of a real one.
  */
-function editor({ width, lines, scroll = 0, room = 0, caret = 0 }: { width: number; lines: number; scroll?: number; room?: number; caret?: number }) {
+function editor({ width, lines, scroll = 0, room = 0, caret = 0, guessedOut = 0 }: { width: number; lines: number; scroll?: number; room?: number; caret?: number; guessedOut?: number }) {
   const scroller = { scrollTop: scroll, clientHeight: 200, scrollHeight: lines * LINE + room, getBoundingClientRect: () => ({ top: TOP }) };
   const lineAt = (pos: number) => Math.min(lines - 1, Math.floor(pos / width));
   const view = {
@@ -19,15 +19,17 @@ function editor({ width, lines, scroll = 0, room = 0, caret = 0 }: { width: numb
     state: { doc: { length: width * lines }, selection: { main: { anchor: caret, head: caret } } },
     coordsAtPos(pos: number) {
       const top = TOP - scroller.scrollTop + lineAt(pos) * LINE;
+      if (Math.abs(top - TOP) > 1000) return null; // only the text near the screen is drawn
       return { top, bottom: top + LINE };
     },
     posAtCoords: ({ y }: { y: number }) => Math.floor((y - TOP + scroller.scrollTop) / LINE) * width,
-    dispatch: vi.fn(({ effects }: { effects?: { value: { range: { head: number } } } }) => {
-      if (effects) scroller.scrollTop = Math.min(lineAt(effects.value.range.head) * LINE, Math.max(0, scroller.scrollHeight - 200));
-    }),
+    // A guess that's a few lines out, for text that isn't drawn yet.
+    lineBlockAt: (pos: number) => ({ top: lineAt(pos) * LINE + guessedOut }),
+    requestMeasure: () => undefined,
+    dispatch: vi.fn(),
   };
   const frame = { scroller, top: TOP, bottom: TOP + 200 } as unknown as TextFrame;
-  return { view: view as unknown as EditorView, frame, scroller, dispatch: view.dispatch };
+  return { view: view as unknown as EditorView, frame, scroller };
 }
 
 describe("reading a place", () => {
@@ -100,6 +102,12 @@ describe("showing a place", () => {
     scroller.scrollTop = 900;
     run(1);
     expect(scroller.scrollTop).toBe(900);
+  });
+
+  it("goes by a guess until the text is drawn, then exactly, before the next frame", () => {
+    const { view, frame, scroller } = editor({ width: 50, lines: 500, guessedOut: 130 });
+    showPlace(view, () => frame, { top: 20_000, caret: { anchor: 0, head: 0 } });
+    expect(scroller.scrollTop).toBe(8000);
   });
 
   it("lets go as soon as the writer scrolls", () => {

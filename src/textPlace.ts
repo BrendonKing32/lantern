@@ -2,7 +2,7 @@
 // page and the reference pane. They have different widths, so a scroll offset would mean nothing.
 
 import { EditorSelection } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import type { EditorView } from "@codemirror/view";
 import type { EditorPlace } from "./components/editorControls";
 
 export interface TextPlace {
@@ -76,6 +76,7 @@ export const caretIn = (length: number, { anchor, head }: EditorPlace) =>
 
 const STEADY_FRAMES = 10;
 const HOLD_AT_MOST = 2000;
+const TRIES_A_FRAME = 8;
 const TAKES_OVER = ["wheel", "pointerdown", "touchstart", "keydown"] as const;
 
 export interface HeldPlace {
@@ -106,12 +107,9 @@ export function showPlace(v: EditorView, frame: () => TextFrame | null, place: T
     }
     const line = v.coordsAtPos(top, 1);
     if (line && (Math.abs(line.top - at.top) <= 1.5 || (line.top > at.top && atEnd(scroller)))) return true;
-    v.dispatch({
-      effects: EditorView.scrollIntoView(EditorSelection.cursor(top, 1), {
-        y: "start",
-        yMargin: at.top - scroller.getBoundingClientRect().top,
-      }),
-    });
+    // Until its line is drawn, go by the editor's own guess at where that is.
+    scroller.scrollTop += (line ? line.top : v.documentTop + v.lineBlockAt(top).top) - at.top;
+    v.requestMeasure();
     return false;
   };
 
@@ -125,7 +123,11 @@ export function showPlace(v: EditorView, frame: () => TextFrame | null, place: T
     for (const event of TAKES_OVER) window.removeEventListener(event, stop, true);
   };
   const again = () => {
-    steady = settle() ? steady + 1 : 0;
+    // Asking where a line is makes the editor measure what it has just drawn, so a few tries
+    // usually get there before anything is painted.
+    let there = settle();
+    steady = there ? steady + 1 : 0;
+    for (let tries = 1; !there && tries < TRIES_A_FRAME; tries++) there = settle();
     if (steady >= STEADY_FRAMES || Date.now() - started > HOLD_AT_MOST) stop();
     else next = requestAnimationFrame(again);
   };
