@@ -84,6 +84,70 @@ test("asks before leaving Scenes with an unsaved card, and only then", async ({ 
   expect(unexpected).toEqual([]);
 });
 
+test("closes a saved card, and lets the writer leave, while the cards are still reloading", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const novel = await newChapter(request, "The ferry left at dusk.");
+  const project = `${API}/api/projects/${novel.projectId}`;
+  const scene = await (await request.post(`${project}/scenes`, { data: { chapterId: null } })).json();
+  expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data: { title: "The ferry" } })).ok()).toBe(true);
+  await openChapter(page, novel);
+  await view(page, "Scenes").click();
+  await page.locator(".scene-card").getByRole("button", { name: "Edit", exact: true }).click();
+  const summary = page.getByLabel("Summary");
+  await summary.fill("Mara leaves.");
+  // Lantern trims the names, so the saved card differs from what was typed.
+  await page.getByLabel("Characters").fill("Mara, Tom ");
+  const unexpected: string[] = [];
+  page.on("dialog", (dialog) => { unexpected.push(dialog.message()); void dialog.accept(); });
+  // The card saves, but the reload after it doesn't answer until the writer has gone.
+  let answer = () => {};
+  const gone = new Promise<void>((resolve) => { answer = resolve; });
+  let reloading = false;
+  await page.route(`**/api/projects/${novel.projectId}/scenes`, async (route) => { reloading = true; await gone; await route.continue(); });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(summary).toHaveCount(0);
+  await expect(page.locator(".scene-summary")).toHaveText("Mara leaves.");
+  await expect.poll(() => reloading).toBe(true);
+  await page.locator(".home-link").click();
+  await expect(page.locator(".desk")).toHaveCount(0);
+  expect(unexpected).toEqual([]);
+  const kept = await (await request.get(`${project}/scenes`)).json();
+  expect(kept.scenes[0].summary).toBe("Mara leaves.");
+  answer();
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("closes a saved thread, and lets the writer leave, while the threads are still reloading", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const novel = await newChapter(request, "The ferry left at dusk.");
+  const threads = `${API}/api/projects/${novel.projectId}/threads`;
+  expect((await request.post(threads, { data: { name: "The debt" } })).ok()).toBe(true);
+  await openChapter(page, novel);
+  await view(page, "Scenes").click();
+  await page.getByRole("button", { name: "By thread", exact: true }).click();
+  await page.getByRole("button", { name: "Threads", exact: true }).click();
+  await page.getByRole("button", { name: "Edit The debt" }).click();
+  const note = page.getByLabel("Note on The debt");
+  await note.fill("Paid in the last chapter.");
+  const unexpected: string[] = [];
+  page.on("dialog", (dialog) => { unexpected.push(dialog.message()); void dialog.accept(); });
+  let answer = () => {};
+  const gone = new Promise<void>((resolve) => { answer = resolve; });
+  let reloading = false;
+  await page.route(`**/api/projects/${novel.projectId}/threads`, async (route) => { reloading = true; await gone; await route.continue(); });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(note).toHaveCount(0);
+  await expect(page.locator(".thread-note")).toHaveText("Paid in the last chapter.");
+  await expect.poll(() => reloading).toBe(true);
+  await page.locator(".home-link").click();
+  await expect(page.locator(".desk")).toHaveCount(0);
+  expect(unexpected).toEqual([]);
+  const kept = await (await request.get(threads)).json();
+  expect(kept[0].note).toBe("Paid in the last chapter.");
+  answer();
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("keeps the card and the way back when the browser's Back is refused", async ({ page, request }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   const novel = await newChapter(request, "The ferry left at dusk.");

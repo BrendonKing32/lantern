@@ -35,7 +35,8 @@ interface Props {
   offline: boolean;
   /** Add a scene to a chapter, or with null, a scene that isn't in any chapter yet. */
   onAdd: (chapterId: string | null) => Promise<SceneMeta | null>;
-  onUpdate: (scene: SceneMeta, patch: ScenePatch) => Promise<void>;
+  /** `onSaved` runs once the change is saved, before the cards reload. */
+  onUpdate: (scene: SceneMeta, patch: ScenePatch, onSaved?: () => void) => Promise<void>;
   onDelete: (scene: SceneMeta) => void;
   onMove: (chapterId: string | null, sceneIds: string[], movedId: string) => void;
   onMoveAcross: (scene: SceneMeta, chapterId: string, beforePassageIndex: number | null) => void;
@@ -187,8 +188,8 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
   const save = async (scene: SceneMeta) => {
     setBusy(true);
     try {
-      await onUpdate(scene, draft);
-      setEditing(null);
+      // Close the form as soon as the card is saved, so leaving while the cards reload doesn't ask.
+      await onUpdate(scene, draft, () => setEditing((current) => current === scene.id ? null : current));
     } catch {
       // The parent surfaces the API error; keep the draft open for correction or retry.
     } finally {

@@ -70,7 +70,7 @@ export function useSceneListing(projectId: string, view: View) {
     setPlaceholders(listing.placeholders);
   };
 
-  return { scenes, setScenes, placeholders, threads, threadsFailed, threadsChanged, threadAdded, threadDeleted, scenesError, setScenesError, scenesOffline, reloadScenes };
+  return { scenes, setScenes, placeholders, threads, setThreads, threadsFailed, threadsChanged, threadAdded, threadDeleted, scenesError, setScenesError, scenesOffline, reloadScenes };
 }
 
 export type SceneListing = ReturnType<typeof useSceneListing>;
@@ -107,7 +107,7 @@ interface SceneBoardInputs {
 export function useSceneBoard({
   projectId, listing, chapters, offline, attachments, setOwnerAttachments, onSaved, setLive, setDetail, reload, initialScene,
 }: SceneBoardInputs) {
-  const { scenes, setScenes, setScenesError, reloadScenes, threadsChanged, threadAdded, threadDeleted } = listing;
+  const { scenes, setScenes, setThreads, setScenesError, reloadScenes, threadsChanged, threadAdded, threadDeleted } = listing;
   const [selectedScene, setSelectedScene] = useState<string | null>(initialScene);
   const [sceneMove, setSceneMove] = useState<SceneMove | null>(null);
   const [movingScene, setMovingScene] = useState(false);
@@ -124,9 +124,15 @@ export function useSceneBoard({
     }
   };
 
-  const updateScene = async (scene: SceneMeta, patch: ScenePatch) => {
+  /** Change a card. With `onSaved`, the saved card shows and `onSaved` runs before the listing reloads. */
+  const updateScene = async (scene: SceneMeta, patch: ScenePatch, onSaved?: () => void) => {
     try {
-      await api.updateScene(scene.id, patch);
+      const saved = await api.updateScene(scene.id, patch);
+      if (onSaved) {
+        // Only the whole listing knows which card this one's passage was merged into.
+        setScenes((list) => list && list.map((card) => card.id === saved.id ? { ...saved, merged_into: card.merged_into } : card));
+        onSaved();
+      }
       await reloadScenes();
     } catch (e) {
       alert(describeError(e));
@@ -154,8 +160,14 @@ export function useSceneBoard({
     await threadsChanged(change);
   };
 
-  const editThread = (id: string, patch: { name?: string; note?: string }) =>
-    changeThreads(api.updateThread(id, patch), (list) => list.map((thread) => thread.id === id ? { ...thread, ...patch } : thread));
+  /** Rename a thread or change its note. `onSaved` runs once the server has the change, before the list reloads. */
+  const editThread = (id: string, patch: { name?: string; note?: string }, onSaved?: () => void) => {
+    const change = (list: PlotThread[]) => list.map((thread) => thread.id === id ? { ...thread, ...patch } : thread);
+    return changeThreads(api.updateThread(id, patch).then(() => {
+      setThreads((list) => list && change(list));
+      onSaved?.();
+    }), change);
+  };
 
   /** `ids` is every thread, in its new order. */
   const reorderThreads = (ids: string[]) =>

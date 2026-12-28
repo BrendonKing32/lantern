@@ -9,7 +9,8 @@ import { AddThread } from "./SceneThreads";
 /** Each rejects with the reason when it can't. */
 export interface ThreadActions {
   onAddThread: (name: string) => Promise<unknown>;
-  onEditThread: (id: string, patch: { name?: string; note?: string }) => Promise<void>;
+  /** `onSaved` runs once the change is saved, before the list reloads. */
+  onEditThread: (id: string, patch: { name?: string; note?: string }, onSaved?: () => void) => Promise<void>;
   /** Every thread, in its new order. */
   onReorderThreads: (ids: string[]) => Promise<void>;
   onDeleteThread: (id: string) => Promise<void>;
@@ -83,10 +84,7 @@ export function ThreadManager({ threads, scenes, offline, onAddThread, onEditThr
     // Only what changed, so an edit made elsewhere to the other field stays.
     const patch = { ...(name === edited.name ? {} : { name }), ...(note === edited.note ? {} : { note }) };
     if (!Object.keys(patch).length) return stopEditing(id);
-    await change(id, async () => {
-      await onEditThread(id, patch);
-      setEditing(null);
-    }, [`${id}:edit`]);
+    await change(id, () => onEditThread(id, patch, () => setEditing((current) => current?.id === id ? null : current)), [`${id}:edit`]);
   };
   const stopEditing = (id: string) => {
     refocus.current = [`${id}:edit`];
