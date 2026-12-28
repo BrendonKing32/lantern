@@ -163,6 +163,62 @@ describe("get_story_entry", () => {
   });
 });
 
+describe("get_story_entry relationships", () => {
+  const between = (id: string, project: string, from: string, to: string, toSeries: boolean, label: string, back = "") =>
+    db.raw.prepare(`INSERT INTO entry_relationships (id, project_id, from_id, ${toSeries ? "to_series_entry_id" : "to_entry_id"}, label, back_label, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, project, from, to, label, back, ts, ts);
+  const inSeries = (id: string, from: string, to: string, label: string, back = "") =>
+    db.raw.prepare(`INSERT INTO series_entry_relationships (id, series_id, from_id, to_id, label, back_label, created_at, updated_at)
+      VALUES (?, 'lamps', ?, ?, ?, ?, ?, ?)`).run(id, from, to, label, back, ts, ts);
+  const read = async (novel_id: string, entry: string) => (await call("get_story_entry", { novel_id, entry })).relationships;
+
+  beforeEach(() => {
+    novelEntry("n-mara", "one", "Mara");
+    novelEntry("n-tom", "one", "Tom");
+    seriesEntry("s-oren", "lamps", "Oren");
+    seriesEntry("s-forge", "lamps", "The Forge", [], "", "place");
+    // The series' first, to show the novel's own still lead.
+    inSeries("r0", "s-oren", "s-forge", "works at", "workplace of");
+    between("r1", "one", "n-mara", "n-tom", false, "sister of");
+    between("r2", "one", "n-mara", "s-oren", true, "apprentice of", "teacher of");
+  });
+
+  it("lists them by name from either end, and says which belong to the series", async () => {
+    const [mara, tom, oren] = [["n-mara", "Mara", "novel"], ["n-tom", "Tom", "novel"], ["s-oren", "Oren", "series"]]
+      .map(([id, name, source]) => ({ id, name, source }));
+    const forge = { id: "s-forge", name: "The Forge", source: "series" };
+    expect(await read("one", "Mara")).toEqual([
+      { text: "sister of Tom", entry: tom, source: "novel" }, { text: "apprentice of Oren", entry: oren, source: "novel" },
+    ]);
+    expect(await read("one", "Tom")).toEqual([{ text: "Mara: sister of Tom", entry: mara, source: "novel" }]);
+    expect(await read("one", "Oren")).toEqual([
+      { text: "teacher of Mara", entry: mara, source: "novel" }, { text: "works at The Forge", entry: forge, source: "series" },
+    ]);
+    // Another novel of the series has the series' only.
+    expect(await read("two", "Oren")).toEqual([{ text: "works at The Forge", entry: forge, source: "series" }]);
+    expect(await read("two", "The Forge")).toEqual([{ text: "workplace of Oren", entry: oren, source: "series" }]);
+  });
+
+  it("leaves out those with a deleted end, and the series' once the novel has left it", async () => {
+    db.raw.prepare("UPDATE bible_entries SET deleted_at = ? WHERE id = 'n-tom'").run(ts);
+    expect((await read("one", "Mara")).map((r: { text: string }) => r.text)).toEqual(["apprentice of Oren"]);
+    db.raw.prepare("DELETE FROM series_books WHERE project_id = 'one'").run();
+    expect(await read("one", "Mara")).toEqual([]);
+  });
+
+  it("never logs them", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await read("one", "Mara");
+      const logged = log.mock.calls.map((c) => String(c[0])).join("\n");
+      expect(logged).toContain("get_story_entry");
+      for (const secret of ["sister of", "apprentice", "Oren"]) expect(logged).not.toContain(secret);
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
 describe("story guide writes", () => {
   it("refuses to change a series entry and leaves it alone", async () => {
     seriesEntry("s-oren", "lamps", "Oren", [], "Forges lamp-iron.");

@@ -6,6 +6,7 @@ import { splitScenes } from "../../shared/scenes";
 import type { BibleEntry, BookCheckResult, ChapterMeta, CheckResult, ClaudeChange, GuideEntry, Publication, SeriesEntry, Snapshot } from "../../shared/types";
 import { MATTER_PAGES, PRINT_TRIMS } from "../../shared/types";
 import type { GrammarLists } from "../../shared/grammarLists";
+import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
 import { guideIndex, isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS } from "../../shared/types";
 import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
@@ -14,6 +15,7 @@ import { listActs } from "../handlers/acts";
 import { BIBLE_COLS, toEntry, type BibleRow } from "../handlers/bible";
 import { draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { sceneListing } from "../handlers/scenes";
+import { relationshipsInNovel } from "../handlers/relationships";
 import { seriesGuideOf } from "../handlers/seriesGuide";
 import { bookStructure, trimStructure } from "../handlers/structure";
 import { lastBookCheck } from "../handlers/claude";
@@ -1071,7 +1073,11 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       description:
         "One story guide entry in full, found by its id or by its name or one of its other names. A name resolves " +
         "as a [[Name]] link in the novel does: the novel's own entry first, then its series' entry. source says " +
-        "which; a novel entry that hides a series entry of the same name says so in hides_series_entries.",
+        "which; a novel entry that hides a series entry of the same name says so in hides_series_entries. " +
+        "relationships lists how the author says it relates to other entries: text is the line as its card shows it " +
+        "(\"sister of Tom\", or \"Mara: sister of Tom\" when the words are written from Mara's side), and entry is the " +
+        "other one, with the guide it's in. A relationship's own source is \"series\" when it belongs to the series and " +
+        "every novel in it, \"novel\" when only this novel has it. They are the author's private notes and read-only here.",
       inputSchema: {
         novel_id: z.string(),
         entry: z.string().describe("The entry's id, name or alias"),
@@ -1085,9 +1091,16 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       const found: GuideEntry | undefined =
         local.find((e) => e.id === entry) ?? series.entries.find((e) => e.id === entry) ?? index.get(linkKey(entry));
       if (!found) throw new HttpError(404, `No story guide entry is called “${entry}”`);
+      const inSeries = new Set(series.entries.map((e) => e.id));
+      const relationships = relationshipLines(found.id, await relationshipsInNovel(env, novel_id), entryNames([...local, ...series.entries]))
+        .map((line) => ({
+          text: lineText(line),
+          entry: { ...line.other, source: inSeries.has(line.other.id) ? "series" : "novel" },
+          source: line.relationship.owner,
+        }));
       if (isSeriesEntry(found)) {
         const { series_id: _, ...rest } = found;
-        return data({ ...rest, source: "series", series_title: series.series!.title, ...shadowing(found, index) });
+        return data({ ...rest, source: "series", series_title: series.series!.title, ...shadowing(found, index), relationships });
       }
       const { project_id: _, ...rest } = found;
       const names = new Set([found.name, ...found.aliases].map(linkKey));
@@ -1098,6 +1111,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         ...(hidden.length
           ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series.series!.title })) }
           : {}),
+        relationships,
       });
     },
   );

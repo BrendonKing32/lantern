@@ -33,6 +33,13 @@ none has no `threads` field. Notes past 10,000 characters together are cut to an
 equal share each and marked `note_truncated`. Threads are read-only: no tool
 adds, changes, tags or deletes one.
 
+Added since, by [`relationships.md`](relationships.md) step 3: `get_story_entry`
+also returns `relationships`, the entry's lines as its card shows them, each
+`{ text, entry: { id, name, source }, source }`. The outer `source` is `series`
+for one that belongs to the series, and `entry.source` is the guide the other
+entry is in. An entry with none has an empty list. Reading only: no tool adds,
+changes or removes one.
+
 Several edges can make a client report incomplete or inconsistent information:
 
 - Draft metadata is versioned in D1 while its text is stored in R2. A draft
