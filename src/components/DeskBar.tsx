@@ -44,6 +44,8 @@ interface Props {
     open: NonNullable<DeskPanel>["kind"] | undefined;
     onToggle: (kind: ToolPanel) => void;
   };
+  /** The chapter or entry kept open beside the page. `fits` is false where the window is too narrow. */
+  reference: { open: boolean; fits: boolean; onToggle: () => void };
   grammar: { on: boolean; dialect: Dialect; onChange: (next: Dialect | "off") => void };
   sceneLabels: { on: boolean; onToggle: () => void };
   /** The prose lens in use, or null. */
@@ -61,7 +63,7 @@ interface Props {
 export function DeskBar({
   barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
   view, onView, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
-  controls, readAloudBlocked, panels, grammar, sceneLabels, lens,
+  controls, readAloudBlocked, panels, reference, grammar, sceneLabels, lens,
   onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
 }: Props) {
   const { phone, viewMenu, themeInMore } = layout;
@@ -69,6 +71,7 @@ export function DeskBar({
   const notesOpen = panels.open === "notes";
   const checkOpen = panels.open === "check";
   const cutsOpen = panels.open === "cuts";
+  const referenceOpen = reference.open && reference.fits;
   const viewButtons = VIEW_LABELS.map(([v, label]) => (
     <button
       key={v}
@@ -140,6 +143,20 @@ export function DeskBar({
       >
         Cuts
       </button>
+      {!phone && (
+        <button
+          className={`btn btn-quiet${referenceOpen ? " is-on" : ""}`}
+          aria-pressed={referenceOpen}
+          disabled={!hasChapter || !reference.fits}
+          title={reference.fits ? "Keep another chapter or a guide entry open beside the page" : "Reference needs a wider window"}
+          onClick={() => {
+            closeMenus();
+            reference.onToggle();
+          }}
+        >
+          Reference
+        </button>
+      )}
       <button
         className="btn btn-quiet"
         disabled={!hasChapter || phoneEditing.readOnly}
@@ -276,7 +293,7 @@ export function DeskBar({
         {!phone && focusButton}
         {view === "write" && !phone && (
           <details className="desk-more" ref={menuRefs.tools} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
-            <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || cutsOpen || grammar.on || lens.id ? " is-on" : ""}`}>
+            <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || cutsOpen || referenceOpen || grammar.on || lens.id ? " is-on" : ""}`}>
               Tools
             </summary>
             <div className="desk-more-menu">{toolItems}</div>

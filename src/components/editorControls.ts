@@ -23,6 +23,8 @@ export interface EditorControls {
   place: () => EditorPlace | null;
   /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
   returnTo: (place: EditorPlace) => boolean;
+  /** Put the keyboard back in the chapter, leaving the caret and the scroll where they are. */
+  focus?: () => void;
   addNote?: () => void;
   /** Move the selected passage out of the chapter and into the novel's cuts. */
   setAside?: () => void;

@@ -17,6 +17,8 @@ const NO_SERIES: NovelSeriesGuide = { series: null, entries: [] };
 export function useStoryGuideEntries(projectId: string) {
   const [entries, setEntriesState] = useState<BibleEntry[]>([]);
   const [seriesGuide, setSeriesGuide] = useState<NovelSeriesGuide>(NO_SERIES);
+  // Which guides have loaded, so an entry that isn't there yet isn't taken for a deleted one.
+  const [loaded, setLoaded] = useState({ novel: false, series: false });
   const setEntries = useCallback(
     (update: (list: BibleEntry[]) => BibleEntry[]) =>
       setEntriesState((list) => {
@@ -29,14 +31,18 @@ export function useStoryGuideEntries(projectId: string) {
   useEffect(() => {
     let live = true;
     setSeriesGuide(NO_SERIES);
+    setLoaded({ novel: false, series: false });
     loadBible(projectId)
-      .then(({ data }) => { if (live) setEntriesState(data); })
+      .then(({ data }) => { if (live) { setEntriesState(data); setLoaded((l) => ({ ...l, novel: true })); } })
       .catch(() => {});
-    const stop = watchSeriesGuide(projectId, (guide) => setSeriesGuide((old) => (sameSeriesGuide(old, guide) ? old : guide)));
+    const stop = watchSeriesGuide(projectId, (guide) => {
+      setSeriesGuide((old) => (sameSeriesGuide(old, guide) ? old : guide));
+      setLoaded((l) => (l.series ? l : { ...l, series: true }));
+    });
     return () => { live = false; stop(); };
   }, [projectId]);
   const { index, linkEntries } = useMemo(() => storyGuideLinks(entries, seriesGuide), [entries, seriesGuide]);
-  return { entries, setEntries, index, seriesGuide, linkEntries };
+  return { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded: loaded.novel && loaded.series };
 }
 
 /** The name lookup and the editor's list for a novel's entries and its series guide. */

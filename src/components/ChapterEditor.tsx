@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorView } from "@codemirror/view";
 import { chapterHistory, HistoryPanel } from "./HistoryPanel";
@@ -69,6 +69,8 @@ interface Props {
   /** The lens's bar was closed: turn the lens off. */
   onLensOff?: () => void;
   onCloseHistory: () => void;
+  /** What to keep open beside the page. An AI draft shown side by side takes its place. */
+  beside?: ReactNode;
   /** Filled in by the editor so other panels can read the text and point into it. */
   controls?: { current: EditorControls | null };
 }
@@ -102,6 +104,7 @@ export function ChapterEditor({
   dimming = false,
   lens = null,
   onLensOff = () => {},
+  beside,
   controls,
 }: Props) {
   const view = useRef<EditorView | null>(null);
@@ -171,6 +174,7 @@ export function ChapterEditor({
         return sel ? { anchor: sel.anchor, head: sel.head } : null;
       },
       returnTo: (place) => returnToPlace(view.current, place, readOnlyRef.current),
+      focus: () => view.current?.focus(),
       addNote: () => chapterNotes.host.current.add(),
       setAside: setAside.actions.setAside,
       putBack: setAside.actions.putBack,
@@ -246,7 +250,7 @@ export function ChapterEditor({
     {initialDoc !== null && chapterNotes.panel}
     {!draftReview.splitView && draftReview.panel}
     {/* Always here, so switching to side by side doesn't remount the editor; it lays out as nothing until then. */}
-    <div className={`chapter-pane${draftReview.splitView ? " is-split" : ""}`}>
+    <div className={`chapter-pane${draftReview.splitView || beside ? " is-split" : ""}`}>
     <article className={`page${readOnly ? " page-reading" : ""}${plainText ? " page-writing" : ""}`}>
       {conflict && <ConflictNotice conflict={conflict} onKeepMine={keepMine} onUseTheirs={useTheirs} />}
       {draftReview.notice}
@@ -272,7 +276,7 @@ export function ChapterEditor({
         />
       )}
     </article>
-    {draftReview.splitView && draftReview.panel}
+    {draftReview.splitView ? draftReview.panel : beside}
     </div>
     {(reviewBar || readAloud.player) && (
       <div className="page-foot">

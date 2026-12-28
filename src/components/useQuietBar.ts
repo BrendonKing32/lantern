@@ -10,7 +10,7 @@ export function useQuietBar(active: boolean): boolean {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key === "Escape" || e.key === "Shift") return;
-      if (e.target instanceof Element && e.target.closest(".cm-editor")) setTyping(true);
+      if (e.target instanceof Element && e.target.closest(".cm-editor") && !e.target.closest(".reference")) setTyping(true);
     };
     const wake = (e: PointerEvent) => {
       if (e.type === "pointermove" && e.pointerType !== "mouse") return;
