@@ -74,9 +74,13 @@ test("asks before leaving Scenes with an unsaved card, and only then", async ({ 
   await summary.fill("Mara leaves.");
   page.on("dialog", count);
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The form closes once the save is done. Its own text would match before that.
+  await expect(summary).toHaveCount(0);
   await expect(page.locator(".scene-card").getByText("Mara leaves.", { exact: true })).toBeVisible();
   await page.locator(".home-link").click();
   await expect(page).toHaveURL(/#\/$/);
+  // The address changes before Lantern would ask, so wait for the novel to close.
+  await expect(page.locator(".desk")).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });
 
