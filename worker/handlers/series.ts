@@ -137,7 +137,8 @@ export const setProjectSeries: Handler = async (req, env, p) => {
 
 /**
  * Remove a series: its novels leave it and stay on the shelf; the series and its own Story
- * Guide entries are deleted. Novels, chapters and novel Story Guides are untouched.
+ * Guide entries are deleted, and with the entries (by cascade) every relationship to them, the
+ * series' own and its novels'. Novels, chapters and the novels' own entries are untouched.
  */
 export const deleteSeries: Handler = async (_req, env, p) => {
   await requireSeries(env, p.id);

@@ -450,6 +450,39 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores a series' relationships, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '2026', '2026');
+      INSERT INTO series_entries (id, series_id, kind, name, created_at, updated_at) VALUES
+        ('sea', 's', 'place', 'The Sea', '2026', '2026'), ('crown', 's', 'thing', 'The Crown', '2026', '2026');
+      INSERT INTO series_entry_relationships (id, series_id, from_id, to_id, label, back_label, created_at, updated_at)
+        VALUES ('r', 's', 'crown', 'sea', 'the Sea''s "own";', 'home of', '2026', '2026');
+    `);
+    const rows = () => db.raw.prepare("SELECT * FROM series_entry_relationships").all();
+    const original = rows();
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    db.raw.exec("DELETE FROM series_entries");
+    expect(rows()).toEqual([]);
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    db.raw.exec("UPDATE series_entry_relationships SET label = 'changed'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the table doesn't name it: clearing the entries clears it.
+    const older = sql.split("\n").filter((line) => !line.includes('"series_entry_relationships"')).join("\n");
+    expect(older).not.toBe(sql);
+    db.raw.exec(older);
+    expect(rows()).toEqual([]);
+    expect(db.raw.prepare("SELECT id FROM series_entries ORDER BY id").all()).toEqual([{ id: "crown" }, { id: "sea" }]);
+    db.raw.close();
+  });
+
   it("restores open and resolved margin notes with foreign keys enabled", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

@@ -23,7 +23,7 @@ export function useStoryGuideEntries(projectId: string) {
   const [seriesGuide, setSeriesGuide] = useState<NovelSeriesGuide>(NO_SERIES);
   // Which guides have loaded, so an entry that isn't there yet isn't taken for a deleted one.
   const [loaded, setLoaded] = useState({ novel: false, series: false });
-  const { relationships, actions: relationshipActions, refresh: refreshRelationships } = useRelationships(projectId);
+  const { relationships, actions: relationshipActions, refresh: refreshRelationships } = useRelationships("novel", projectId);
   const setEntries = useCallback(
     (update: (list: BibleEntry[]) => BibleEntry[]) =>
       setEntriesState((list) => {

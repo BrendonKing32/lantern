@@ -343,7 +343,22 @@ const SAVE_DELAY = 800;
 /** The confirm before deleting an entry, naming its attachments and relationships when it has any. */
 export const entryDeleteConfirm = (name: string, attachments: number, relationships = 0) =>
   deleteConfirm(`Delete “${name}” from the story guide? Links to it in chapters stay as plain [[text]].`, attachments) +
-  (relationships === 0 ? "" : relationships === 1 ? " Its relationship goes with it." : ` Its ${relationships} relationships go with it.`);
+  relationshipsGo(relationships);
+
+/** What a delete question adds for an entry's relationships. */
+const relationshipsGo = (count: number) =>
+  count === 0 ? "" : count === 1 ? " Its relationship goes with it." : ` Its ${count} relationships go with it.`;
+
+/**
+ * The confirm before deleting a series entry. The series guide doesn't show what the novels say about
+ * it, so the question can't count those, but they go out of sight too. `relationships` is null when
+ * the series' own couldn't be read.
+ */
+export const seriesEntryDeleteConfirm = (name: string, relationships: number | null) =>
+  `Delete “${name}” from the series Story Guide? Links to it in the series' novels stay as plain [[text]], ` +
+  "or reach a novel's own entry of that name." +
+  (relationships ? `${relationshipsGo(relationships)} So does any relationship made to it in a novel.`
+    : relationships === 0 ? " Any relationship made to it in a novel goes with it." : " Any relationships it has go with it.");
 
 type EntryField = keyof EntryPatch;
 type EntryStatus = { state: "saved" | "saving" | "editing" } | { state: "error"; detail: string };

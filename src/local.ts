@@ -387,6 +387,10 @@ export const cache = {
     run<SeriesEntry[]>("cache", "readonly", (s) => s.get(`seriesEntries:${seriesId}`)).then((v) => v ?? null),
   setSeriesEntries: (seriesId: string, list: SeriesEntry[]) =>
     run("cache", "readwrite", (s) => s.put(list, `seriesEntries:${seriesId}`)),
+  seriesRelationships: (seriesId: string) =>
+    run<EntryRelationship[]>("cache", "readonly", (s) => s.get(`seriesRelationships:${seriesId}`)).then((v) => v ?? null),
+  setSeriesRelationships: (seriesId: string, list: EntryRelationship[]) =>
+    run("cache", "readwrite", (s) => s.put(list, `seriesRelationships:${seriesId}`)),
   /** A series timeline as last loaded, with or without archived novels, for reading offline. */
   seriesTimeline: (seriesId: string, archived: boolean) =>
     run<SeriesTimeline>("cache", "readonly", (s) => s.get(`seriesTimeline:${seriesId}:${archived ? 1 : 0}`)).then((v) => v ?? null),

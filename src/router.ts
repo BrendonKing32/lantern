@@ -151,20 +151,24 @@ export function navigate(projectId?: string, chapterId?: string, replace = false
   }
 }
 
+/** The page a route opens, as far as edits in it go: a novel, or a series guide at the entry it opened with. */
+const editingIn = ({ projectId, seriesGuide }: Route) =>
+  projectId ?? (seriesGuide && `${seriesGuide.seriesId}/guide/${seriesGuide.entryId ?? ""}`);
+
 export function useRoute(): Route {
   const currentRoute = () => parseRoute(window.location.pathname, window.location.hash);
   const [route, setRoute] = useState(currentRoute);
-  const shown = useRef({ projectId: route.projectId, hash: window.location.hash });
+  const shown = useRef({ page: editingIn(route), hash: window.location.hash });
   useEffect(() => {
     const onChange = () => {
       const next = currentRoute();
-      // Leaving the novel closes whatever is being edited in it. Staying puts its address back; a new
+      // Leaving the novel or series guide closes whatever is being edited in it. Staying puts its address back; a new
       // entry, as the browser's Back would otherwise have lost the page it was going to.
-      if (next.projectId !== shown.current.projectId && !mayLeave()) {
+      if (editingIn(next) !== shown.current.page && !mayLeave()) {
         history.pushState(null, "", shown.current.hash || "#/");
         return;
       }
-      shown.current = { projectId: next.projectId, hash: window.location.hash };
+      shown.current = { page: editingIn(next), hash: window.location.hash };
       setRoute(next);
     };
     window.addEventListener("hashchange", onChange);

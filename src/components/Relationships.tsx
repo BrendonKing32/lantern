@@ -22,6 +22,9 @@ function LineText({ line, onShow }: { line: Line; onShow: (entryId: string) => v
   );
 }
 
+/** Marks a series' line in a novel, where it's read-only. */
+const FromSeries = () => <span className="relationship-owner"> series</span>;
+
 /** An entry's relationships to read, for the link peek and the reference pane. */
 export function PeekRelationships({ entryId, relationships, entries, onShow, onMore }: {
   entryId: string;
@@ -38,7 +41,10 @@ export function PeekRelationships({ entryId, relationships, entries, onShow, onM
     <>
       <ul className="relationship-list peek-relationships" aria-label="Relationships">
         {lines.slice(0, PEEK_LINES).map((line) => (
-          <li key={line.relationship.id}><span className="relationship-text"><LineText line={line} onShow={onShow} /></span></li>
+          <li key={line.relationship.id}><span className="relationship-text">
+            <LineText line={line} onShow={onShow} />
+            {line.relationship.owner === "series" && <FromSeries />}
+          </span></li>
         ))}
       </ul>
       {lines.length > PEEK_LINES && (
@@ -217,7 +223,7 @@ export function Relationships({ entry, guide, relationships, actions, entries, s
               <li key={id}>
                 <span className="relationship-text">
                   <LineText line={line} onShow={onShow} />
-                  {owner !== guide && <span className="relationship-owner"> series</span>}
+                  {owner !== guide && <FromSeries />}
                 </span>
                 {owner === guide && (
                   <span className="relationship-actions">

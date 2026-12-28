@@ -4,7 +4,11 @@ import { loadSeries, loadSeriesEntries, loadShelf } from "../sync";
 import { linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS, type BibleKind, type Series, type SeriesEntry } from "../../shared/types";
 import type { SeriesGuideRoute } from "../router";
-import { EntryEditor, EntryGroups, KIND_ONE } from "./BibleView";
+import { mayLeave } from "../leaveGuard";
+import { entryNames, relationshipLines } from "../../shared/relationships";
+import { EntryEditor, EntryGroups, KIND_ONE, seriesEntryDeleteConfirm } from "./BibleView";
+import { Relationships } from "./Relationships";
+import { useRelationships } from "./useRelationships";
 import { SeriesEntryMentions } from "./SeriesEntryMentions";
 import { SeriesNav } from "./SeriesNav";
 
@@ -41,6 +45,7 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const offline = useOffline(fromCache);
+  const { relationships, loaded: relationshipsLoaded, actions } = useRelationships("series", seriesId);
 
   useEffect(() => {
     let live = true;
@@ -88,11 +93,17 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
   }, [entries, query]);
   const selected = entries.find((e) => e.id === selectedId) ?? null;
 
+  /** Another entry, unless the writer stays with a relationship they haven't saved. */
+  const select = (id: string | null) => {
+    if (id === selectedId || mayLeave()) setSelectedId(id);
+  };
+
   const create = async (kind: BibleKind) => {
     if (offline) {
       setError("Changing the series guide needs a connection. Go online and try again.");
       return;
     }
+    if (!mayLeave()) return;
     const base = `New ${KIND_ONE[kind].toLowerCase()}`;
     const taken = new Set(entries.flatMap((e) => [e.name, ...e.aliases].map(linkKey)));
     let name = base;
@@ -160,13 +171,13 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
                   series can link to them by typing <code>[[</code> and a name.
                 </p>
               )}
-              <EntryGroups entries={shown} selectedId={selectedId} onSelect={setSelectedId} />
+              <EntryGroups entries={shown} selectedId={selectedId} onSelect={select} />
               {query && shown.length === 0 && <p className="bible-note">No entries match “{query}”.</p>}
             </div>
 
             <div className="bible-detail">
               {selected && (
-                <button className="btn btn-quiet bible-back" onClick={() => setSelectedId(null)}>
+                <button className="btn btn-quiet bible-back" onClick={() => select(null)}>
                   ← All entries
                 </button>
               )}
@@ -177,15 +188,36 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
                   offline={offline}
                   save={api.updateSeriesEntry}
                   remove={api.deleteSeriesEntry}
-                  confirmDelete={(name) =>
-                    `Delete “${name}” from the series Story Guide? Links to it in the series' novels stay as plain [[text]], ` +
-                    "or reach a novel's own entry of that name."}
+                  confirmDelete={(name) => seriesEntryDeleteConfirm(name,
+                    relationshipsLoaded ? relationshipLines(selected.id, relationships, entryNames(entries)).length : null)}
                   onSaved={(e) => setEntries((list) => list.map((x) => (x.id === e.id ? e : x)))}
                   onDeleted={() => {
                     setEntries((list) => list.filter((x) => x.id !== selected.id));
                     setSelectedId(null);
                   }}
-                  extras={<SeriesEntryMentions entry={selected} offline={offline} />}
+                  extras={
+                    <>
+                      {relationshipsLoaded === false ? (
+                        <p className="bible-note">
+                          {offline
+                            ? "Relationships in this series guide aren't on this device yet. Connect to the internet to read them."
+                            : "The relationships in this series guide didn't load. Reload the page to try again."}
+                        </p>
+                      ) : (
+                        <Relationships
+                          key={selected.id}
+                          entry={selected}
+                          guide="series"
+                          relationships={relationships}
+                          actions={actions}
+                          entries={entries}
+                          offline={offline}
+                          onShow={select}
+                        />
+                      )}
+                      <SeriesEntryMentions entry={selected} offline={offline} />
+                    </>
+                  }
                 />
               ) : (
                 <p className="bible-empty">
