@@ -43,6 +43,17 @@ describe("dialogue tags", () => {
     expect(tags("She muttered and then whispered, “No.”")).toEqual(["whispered"]);
   });
 
+  it("are found past the full stop in a title or an initial", () => {
+    for (const name of ["Mr. Hale", "Mrs. Hale", "old Dr. Hale", "J. Hale", "J.R. Hale", "[[Mr. Hale]]", "Mr. [[Tom Hale|Hale]]"]) {
+      expect(tags(`“No,” ${name} said.`), name).toEqual(["(said)"]);
+      expect(tags(`“No?” ${name} growled.`), name).toEqual(["growled"]);
+      expect(tags(`Mara whispered to ${name}, “No.”`), name).toEqual(["whispered"]);
+    }
+    expect(tags("“No?” She saw Mr. Hale. He sighed.")).toEqual([]);
+    expect(tags("“Who?” It was I. She sighed.")).toEqual([]);
+    expect(tags("“No?” She took it from him. Mara sighed.")).toEqual([]);
+  });
+
   it("are found once between two halves of a sentence", () => {
     expect(tags("“If you go,” she murmured, “I go.”")).toEqual(["murmured"]);
     expect(tags("“If you go,” said Mara, and whispered, “I go.”")).toEqual(["(said)"]);
