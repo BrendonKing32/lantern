@@ -37,6 +37,8 @@ interface Props {
   onRename: (id: string, title: string) => void;
   onDelete: (c: ChapterMeta) => void;
   onStartAct: (chapterId: string) => void;
+  /** Join the chapter after this one to it. */
+  onJoin: (c: ChapterMeta) => void;
   onStatus: (id: string, status: ChapterRevisionStatus) => void;
   offline?: boolean;
   onRenameAct: (id: string, title: string) => void;
@@ -110,6 +112,7 @@ export function ChapterList(props: Props) {
                 onRename={onRename}
                 onDelete={onDelete}
                 onStartAct={onStartAct}
+                onJoin={c.id === chapters.at(-1)?.id ? undefined : props.onJoin}
                 onStatus={props.onStatus}
                 offline={props.offline}
               />
@@ -122,7 +125,7 @@ export function ChapterList(props: Props) {
 }
 
 /** A "⋯" menu that closes on Escape, on a click or focus elsewhere, and when another opens. */
-function ActionsMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+function ActionsMenu({ label, children }: { label: string; children: (close: (returnFocus?: boolean) => void) => ReactNode }) {
   const actionsRef = useRef<HTMLDetailsElement>(null);
   const toggleRef = useRef<HTMLElement>(null);
 
@@ -171,7 +174,11 @@ function ActionsMenu({ label, children }: { label: string; children: (close: () 
       >
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r=".75" /><circle cx="8" cy="8" r=".75" /><circle cx="13" cy="8" r=".75" /></svg>
       </summary>
-      <div className="chapter-actions-menu">{children(() => actionsRef.current?.removeAttribute("open"))}</div>
+      <div className="chapter-actions-menu">{children((returnFocus) => {
+        actionsRef.current?.removeAttribute("open");
+        // For a dialog, which gives focus back to what had it before.
+        if (returnFocus) toggleRef.current?.focus();
+      })}</div>
     </details>
   );
 }
@@ -302,13 +309,15 @@ interface RowProps {
   onRename: (id: string, title: string) => void;
   onDelete: (c: ChapterMeta) => void;
   onStartAct: (chapterId: string) => void;
+  /** Absent for the last chapter, which has none after it. */
+  onJoin?: (c: ChapterMeta) => void;
   onStatus: (id: string, status: ChapterRevisionStatus) => void;
   offline?: boolean;
 }
 
 // Memoized so typing in one chapter doesn't re-render every row. That needs every callback here to
 // keep its identity: see useNovelOutline.
-const ChapterRow = memo(function ChapterRow({ chapter, number, words, selected, onSelect, onRename, onDelete, onStartAct, onStatus, offline }: RowProps) {
+const ChapterRow = memo(function ChapterRow({ chapter, number, words, selected, onSelect, onRename, onDelete, onStartAct, onJoin, onStatus, offline }: RowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: chapter.id,
   });
@@ -370,6 +379,11 @@ const ChapterRow = memo(function ChapterRow({ chapter, number, words, selected, 
               <button type="button" onClick={() => { close(); onStartAct(chapter.id); }}>
                 Start an act here
               </button>
+              {onJoin && (
+                <button type="button" onClick={() => { close(true); onJoin(chapter); }}>
+                  Join to next chapter
+                </button>
+              )}
               <button type="button" onClick={() => { close(); onDelete(chapter); }}>
                 Delete
               </button>

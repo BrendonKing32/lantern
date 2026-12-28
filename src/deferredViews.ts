@@ -1,4 +1,5 @@
 import { deferredView, retryable } from "./deferred";
+import { chapterSplitterLoader } from "./chapterSplitter";
 import { sceneParserLoader } from "./sceneParser";
 
 // The secondary views, each its own dynamic entry point. Nothing may import these modules
@@ -15,8 +16,8 @@ export const seriesSearchLoader = retryable(() => import("./components/SeriesSea
 /** A series' timeline, opened from the shelf or another series page. */
 export const seriesTimelineLoader = retryable(() => import("./components/SeriesTimelineView"));
 
-/** Every deferred view, and the scene parser the editor loads on its own, for warming in the background (src/warm.ts). */
-export const deferredLoaders = [submissionsLoader, timelineLoader, analyticsLoader, themeDesignerLoader, seriesGuideLoader, seriesSearchLoader, seriesTimelineLoader, sceneParserLoader];
+/** Every deferred view, and the code the editor and chapter list load on their own, for warming in the background (src/warm.ts). */
+export const deferredLoaders = [submissionsLoader, timelineLoader, analyticsLoader, themeDesignerLoader, seriesGuideLoader, seriesSearchLoader, seriesTimelineLoader, sceneParserLoader, chapterSplitterLoader];
 
 export const SubmissionsView = deferredView(submissionsLoader, (m) => m.SubmissionsView);
 export const TimelineView = deferredView(timelineLoader, (m) => m.TimelineView);

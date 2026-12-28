@@ -6,8 +6,8 @@ import type { Cut } from "../../shared/types";
 
 /** What the chapter editor needs from the novel's cuts. The same object for as long as the novel is open. */
 export interface CutsHost {
-  /** Say why nothing was set aside. */
-  say: (message: ReactNode) => void;
+  /** Show a message, such as why nothing was set aside. A passing one goes by itself. */
+  say: (message: ReactNode, passing?: boolean) => void;
   /** Start setting a passage aside. False while another is still being saved. */
   begin: () => boolean;
   store: (chapterId: string, body: string) => Promise<Cut>;
@@ -88,7 +88,7 @@ export function useCuts(projectId: string, open: boolean, offline: boolean) {
   };
 
   const [host] = useState<CutsHost>(() => ({
-    say: (message) => setNotice({ message }),
+    say: (message, passing) => setNotice({ message, passing }),
     begin: () => {
       if (saving.current) return false;
       saving.current = true;

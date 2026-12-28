@@ -62,6 +62,7 @@ import {
   type BookStructure,
   type SaveResult,
   type SceneMeta,
+  type SplitResult,
   type SceneListing,
   type PlotThread,
   type ShareComment,
@@ -173,6 +174,9 @@ const chapterFields = {
 };
 
 export const chapterMeta: Check<ChapterMeta> = object(chapterFields);
+
+/** `POST /api/chapters/:id/split`. A join answers with one `chapterMeta`. */
+export const splitResult: Check<SplitResult> = object({ first: chapterMeta, second: chapterMeta });
 
 export const act: Check<Act> = object({ id: string, project_id: string, title: string, position: number });
 

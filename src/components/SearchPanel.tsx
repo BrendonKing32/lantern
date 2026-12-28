@@ -23,6 +23,8 @@ interface ReplaceItem {
 interface Props {
   chapters: ChapterMeta[];
   currentChapter?: { id: string; content: string; version: number } | null;
+  /** Changes when chapters were split or joined, which leaves the results out of date. */
+  refresh?: number;
   onOpen: (chapterId: string, quote: string, occurrence: number) => void;
   onReplaced: (chapterId: string, result: SaveResult, content: string) => void;
 }
@@ -32,7 +34,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : describeError(error);
 }
 
-export function SearchPanel({ chapters, currentChapter, onOpen, onReplaced }: Props) {
+export function SearchPanel({ chapters, currentChapter, refresh, onOpen, onReplaced }: Props) {
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -41,6 +43,14 @@ export function SearchPanel({ chapters, currentChapter, onOpen, onReplaced }: Pr
   const [busy, setBusy] = useState(false);
   const [replaceStatus, setReplaceStatus] = useState("");
   const [plan, setPlan] = useState<ReplaceItem[] | null>(null);
+  const [searchedAt, setSearchedAt] = useState(refresh);
+  if (searchedAt !== refresh) {
+    setSearchedAt(refresh);
+    setMatches([]);
+    setPlan(null);
+    setReplaceStatus("");
+    setStatus(status && "The chapters have changed. Search again.");
+  }
 
   const search = async () => {
     const term = query.trim();

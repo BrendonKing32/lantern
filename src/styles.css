@@ -41,6 +41,7 @@
 @import "./styles/shared/desk-bar-stacking.css";
 @import "./styles/shared/import-dialog.css";
 @import "./styles/shared/quick-capture.css";
+@import "./styles/shared/split-join.css";
 @import "./styles/shared/read-aloud.css";
 @import "./styles/shared/prose-lens.css";
 @import "./styles/shared/attachments.css";

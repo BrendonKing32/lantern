@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isJoinedText, joinChapterText } from "./joinChapters";
+import { isJoinedText, joinChapterText, openingHeading } from "./joinChapters";
 import { splitChapterText } from "./splitChapter";
 
 describe("joinChapterText", () => {
@@ -37,5 +37,18 @@ describe("joinChapterText", () => {
       const parts = splitChapterText(text, text.indexOf(cut))!;
       expect(joinChapterText(parts.first, parts.second, breakLine).text).toBe(text);
     }
+  });
+});
+
+describe("openingHeading", () => {
+  it.each([
+    ["a heading", "# The tide\n\nMara waited.", "The tide"],
+    ["blank lines first and a link in it", "\r\n\r\n## At [[Mara|her]] door ##\r\nShe knocked.", "At her door"],
+    ["an underlined heading", "The tide\n===\n\nMara waited.", "The tide"],
+    ["writing before the heading", "Mara waited.\n\n# The tide", null],
+    ["a scene break", "#\n\nMara waited.", null],
+    ["no text", " \n", null],
+  ])("finds the heading a chapter opens with: %s", (_what, text, heading) => {
+    expect(openingHeading(text)).toBe(heading);
   });
 });

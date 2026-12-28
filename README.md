@@ -334,7 +334,7 @@ app and private API protected.
   capturing it again.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
-  **Notes**, **Add note**, **Cuts**, **Reference**, **Set aside**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar checking and the **Prose lens**); **More**
+  **Notes**, **Add note**, **Cuts**, **Reference**, **Set aside**, **Split chapter here**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar checking and the **Prose lens**); **More**
   keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).
@@ -406,6 +406,15 @@ app and private API protected.
   shows the view you're in, and a dot on it means submission replies are overdue.
 - **Rename** a chapter or the novel: double-click its title, or use the pencil button.
 - **Reorder** chapters: drag the handle beside a chapter, or focus the handle and use Space plus the arrow keys.
+- **Split or join chapters:** put the caret where a new chapter should start and choose **Tools →
+  Split chapter here** (under **More** on phones, once you've chosen **Edit**). Lantern shows the
+  text on each side of the cut and asks for a title, then opens the new chapter. To put two chapters
+  together, choose **Join to next chapter** in the first one's ⋯ menu. The second goes to **Recently
+  deleted**, and a scene break goes between them unless you untick it. Without the break, the scenes
+  on either side become one: if both had a card, the second card stays in **Scenes** but leaves the
+  text. Scene cards, margin notes and to-do items move with their text, **History** keeps a copy
+  from before, and neither changes your daily words. Both need a connection, save your writing
+  first, and wait until any AI draft of the chapter is accepted or discarded.
 - **Acts:** group chapters into acts, parts or any buckets you like. **Add act** puts every
   chapter into a first act, then adds empty acts at the end; **Start an act here** (in a
   chapter's ⋯ menu, or its hover tools) begins a new act at that chapter. Drag a chapter under
