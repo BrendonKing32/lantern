@@ -262,3 +262,144 @@ test("can be read offline from this device, but not changed", async ({ page, con
   await expect(lines(section(page))).toHaveText(["Mara: sister of Tom Hale"]);
   await expect(section(page).getByRole("button", { name: "Add a relationship" })).toBeDisabled();
 });
+
+const seriesGuide = (page: Page) => page.getByRole("region", { name: "Series Story Guide", exact: true });
+const seriesSection = (page: Page) => seriesGuide(page).getByRole("region", { name: "Relationships" });
+const chooseSeries = (page: Page, name: string) => seriesGuide(page).locator(".bible-list .bible-item", { hasText: name }).click();
+
+/** Two novels in a series with The Sea and The Crown, neither novel having entries of its own by those names. */
+async function saga(request: APIRequestContext) {
+  const first = await novel(request, "[[The Sea]] rose.");
+  const second = await novel(request, "[[The Sea]] fell.");
+  const { seriesId, title } = await inSeries(request, first.projectId);
+  await join(request, second.projectId, seriesId);
+  const sea = await made(request, `/api/series/${seriesId}/entries`, { name: "The Sea", kind: "place" });
+  const crown = await made(request, `/api/series/${seriesId}/entries`, { name: "The Crown", kind: "thing" });
+  const relateSeries = (from: string, to: string, label: string, backLabel = "") =>
+    made(request, `/api/series/${seriesId}/relationships`, { from, to, label, backLabel });
+  return { first, second, seriesId, title, sea, crown, relateSeries };
+}
+
+test("joins two entries in the series guide, and shows it read-only in both novels", async ({ page, request }) => {
+  const { first, second, seriesId, sea } = await saga(request);
+  await relate(request, first.projectId, first.mara, sea, "afraid of");
+  await page.goto(`/#/series/${seriesId}/guide`);
+  await chooseSeries(page, "The Sea");
+  await seriesSection(page).getByRole("button", { name: "Add a relationship" }).click();
+  // Only the series' own entries are offered.
+  await expect(seriesSection(page).getByLabel("Related entry").locator("option")).toHaveText(["Choose an entry…", "The Crown"]);
+  await seriesSection(page).getByLabel("How The Sea is related").fill("hides");
+  await seriesSection(page).getByLabel("Related entry").selectOption({ label: "The Crown" });
+  await seriesSection(page).getByLabel("On The Crown's card (optional)").fill("lost in");
+  await seriesSection(page).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(lines(seriesSection(page))).toHaveText(["hides The Crown"]);
+  await seriesSection(page).getByRole("button", { name: "The Crown", exact: true }).click();
+  await expect(lines(seriesSection(page))).toHaveText(["lost in The Sea"]);
+
+  // It's changed, removed and put back there.
+  await seriesSection(page).getByRole("button", { name: "Edit lost in The Sea" }).click();
+  await seriesSection(page).getByLabel("On The Crown's card (optional)").fill("sunk in");
+  await seriesSection(page).getByRole("button", { name: "Save" }).click();
+  await expect(lines(seriesSection(page))).toHaveText(["sunk in The Sea"]);
+  await seriesSection(page).getByRole("button", { name: "Remove sunk in The Sea" }).click();
+  await expect(lines(seriesSection(page).locator("ul"))).toHaveCount(0);
+  await seriesSection(page).getByRole("button", { name: "Undo removing sunk in The Sea" }).click();
+  await expect(lines(seriesSection(page))).toHaveText(["sunk in The Sea"]);
+
+  for (const [book, shown] of [[first, ["Mara: afraid of The Sea", "hides The Crown series"]], [second, ["hides The Crown series"]]] as const) {
+    await openChapter(page, book);
+    await link(page, "The Sea").click();
+    await expect(lines(peek(page))).toHaveText([...shown]);
+    await peek(page).getByRole("button", { name: "Keep open beside the page" }).click();
+    await expect(lines(pane(page))).toHaveText([...shown]);
+    await openGuide(page, "The Sea");
+    await expect(lines(section(page))).toHaveText([...shown]);
+    await expect(section(page).getByRole("button", { name: /^(Edit|Remove) hides/ })).toHaveCount(0);
+    await section(page).getByRole("button", { name: "The Crown", exact: true }).click();
+    await expect(lines(section(page))).toHaveText(["sunk in The Sea series"]);
+    await expect(section(page).getByRole("button", { name: /^(Edit|Remove|Add)/ })).toHaveCount(0);
+  }
+});
+
+test("asks before the series guide drops what's written, whichever way out", async ({ page, request }) => {
+  const { first, seriesId, sea } = await saga(request);
+  // Opened from the shelf, then from the novel at an entry, so Back has a page to go to.
+  await page.goto("/#/");
+  await expect(page.getByRole("link", { name: /^Story Guide for/ }).first()).toBeVisible();
+  await page.goto(`/#/series/${seriesId}/guide?entry=${sea}&from=${first.projectId}`);
+  const form = seriesSection(page).getByLabel("How The Sea is related");
+  await seriesSection(page).getByRole("button", { name: "Add a relationship" }).click();
+  await form.fill("hides");
+  const here = page.url();
+
+  let asked = 0;
+  let answer = false;
+  page.on("dialog", (dialog) => {
+    asked++;
+    expect(dialog.message()).toBe("Leave without saving? What you wrote about how “The Sea” is related will be lost.");
+    void (answer ? dialog.accept() : dialog.dismiss());
+  });
+  const nav = page.getByRole("navigation", { name: "This series" });
+  const ways = [
+    () => chooseSeries(page, "The Crown"),
+    () => page.getByRole("group", { name: "New series entry" }).getByRole("button", { name: "+ Character" }).click(),
+    () => nav.getByRole("link", { name: "Story Guide" }).click(),
+    () => nav.getByRole("link", { name: "Search series" }).click(),
+    () => nav.getByRole("link", { name: "Timeline" }).click(),
+    () => page.getByRole("link", { name: "Back to shelf" }).click(),
+    () => page.getByRole("link", { name: /^← Back to/ }).click(),
+    () => page.evaluate(() => history.back()),
+  ];
+  for (const [i, leave] of ways.entries()) {
+    await leave();
+    await expect.poll(() => asked, `way ${i}`).toBe(i + 1);
+    await expect(form).toHaveValue("hides");
+    await expect(page).toHaveURL(here);
+  }
+  answer = true;
+  await nav.getByRole("link", { name: "Timeline" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page).toHaveURL(/timeline/);
+  expect(asked).toBe(ways.length + 1);
+});
+
+test("counts them in the question before a series entry is deleted, and says a novel's go too", async ({ page, request }) => {
+  const { first, seriesId, sea, crown, relateSeries } = await saga(request);
+  await relateSeries(sea, crown, "hides");
+  await relateSeries(crown, sea, "calls to");
+  await relate(request, first.projectId, first.mara, sea, "afraid of");
+  await page.goto(`/#/series/${seriesId}/guide?entry=${sea}`);
+  await expect(lines(seriesSection(page))).toHaveCount(2);
+  let asked = "";
+  page.once("dialog", (dialog) => { asked = dialog.message(); void dialog.accept(); });
+  await seriesGuide(page).getByRole("button", { name: "Delete" }).click();
+  await chooseSeries(page, "The Crown");
+  expect(asked).toContain("Its 2 relationships go with it. So does any relationship made to it in a novel.");
+  await expect(seriesSection(page).getByText("Add another entry to say how the two are related.")).toBeVisible();
+  await expect(lines(seriesSection(page))).toHaveCount(0);
+  expect(await saved(request, first.projectId)).toEqual([]);
+});
+
+test("a series guide's can be read offline from this device, but not changed, and it says when they aren't there", async ({ page, context, request }) => {
+  const { seriesId, sea, crown, relateSeries } = await saga(request);
+  await relateSeries(sea, crown, "hides");
+  await page.goto(`/#/series/${seriesId}/guide?entry=${sea}`);
+  await expect(lines(seriesSection(page))).toHaveText(["hides The Crown"]);
+  await context.setOffline(true);
+  for (const name of ["Edit hides The Crown", "Remove hides The Crown", "Add a relationship"]) {
+    await expect(seriesSection(page).getByRole("button", { name })).toBeDisabled();
+  }
+  await context.setOffline(false);
+  await page.route("**/api/**", (route) => route.abort());
+  await page.reload();
+  await expect(lines(seriesSection(page))).toHaveText(["hides The Crown"]);
+  await expect(seriesSection(page).getByRole("button", { name: "Add a relationship" })).toBeDisabled();
+
+  // The entries can be here without them, from one of the series' novels.
+  await page.unroute("**/api/**");
+  await page.route("**/api/series/*/relationships", (route) => route.abort());
+  const { seriesId: other, sea: otherSea } = await saga(request);
+  await page.goto(`/#/series/${other}/guide?entry=${otherSea}`);
+  await expect(seriesGuide(page).getByText("The relationships in this series guide didn't load. Reload the page to try again.")).toBeVisible();
+  await expect(seriesSection(page)).toHaveCount(0);
+});

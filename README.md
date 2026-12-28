@@ -566,7 +566,9 @@ app and private API protected.
   a name to open that entry. Either card can **Edit** or **Remove** it, and **Undo** stays until you
   leave the entry. In a series, you can also join one of the novel's entries to one of the series',
   starting from the novel's own; only this novel shows it, and if the novel leaves the series it's
-  hidden until the novel comes back. Removing the series removes it. The link peek and the **Reference** pane list an entry's
+  hidden until the novel comes back. Removing the series removes it. Relationships between two of the
+  series' entries belong to the series' own guide (see **Series** below) and are read-only here, marked
+  **series**, after the novel's own. The link peek and the **Reference** pane list an entry's
   relationships too, and choosing a name there shows that entry in its place. A label can be 60
   characters and an entry can have 100 relationships. Renaming an entry keeps its relationships;
   deleting it takes them out of sight. They're never in exports or review links, or sent to the
@@ -877,7 +879,14 @@ app and private API protected.
   private: they're never in exports, review links, checks or word counts, and removing the series
   deletes them. Like a novel's guide, a series guide can be read offline once opened, but
   changing it needs a connection.
-  Under a series entry's notes, **Mentioned in** lists the chapters across the series' novels
+  **Relationships** under a series entry's notes join it to other entries of the series, as they do in a
+  novel's guide. Every novel in the series shows them on its series entries, marked **series** and
+  read-only; change them here. A novel can also join its own entries to the series', and the
+  series guide doesn't show those: they belong to that novel. Each guide counts its own toward the
+  100 an entry can have. Deleting a series entry takes all its relationships out of sight, the
+  novels' included, and removing the series deletes them. They're in the nightly backup but not in
+  **Download everything**, which leaves out series guides.
+  Under them, **Mentioned in** lists the chapters across the series' novels
   that mention it, linked or not, grouped by book, as "2 links, 1 unlinked"; open one to go to that
   chapter in its novel. It counts saved chapters only, not changes still on this device, and leaves
   archived novels out unless you tick **Include archived novels**. In a novel whose own entry uses

@@ -97,6 +97,14 @@ export const loadSeriesEntries = (seriesId: string): Promise<Loaded<SeriesEntry[
     () => cache.seriesEntries(seriesId),
   );
 
+/** How a series' own entries relate, kept on this device beside them. */
+export const loadSeriesRelationships = (seriesId: string): Promise<Loaded<EntryRelationship[]>> =>
+  withFallback(
+    () => api.seriesRelationships(seriesId),
+    (list) => cache.setSeriesRelationships(seriesId, list),
+    () => cache.seriesRelationships(seriesId),
+  );
+
 /** A series timeline, kept on this device so it can be read offline like a novel's. */
 export const loadSeriesTimeline = (seriesId: string, archived: boolean): Promise<Loaded<SeriesTimeline>> =>
   withFallback(

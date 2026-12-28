@@ -98,7 +98,7 @@ function SeriesSection({ group, first, last, busy, run, onMove, candidates, seri
     const novels = members === 1 ? "Its novel stays" : members ? `Its ${members} novels stay` : "Nothing else changes";
     if (!confirm(
       `Remove the series “${series.title}”? ${novels}${members ? " on the shelf, outside any series" : ""}. ` +
-      "The series and its own Story Guide entries are deleted.",
+      "The series and its own Story Guide entries are deleted, with every relationship to those entries.",
     )) return;
     void run(() => api.deleteSeries(series.id));
   };

@@ -1,48 +1,76 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { cache } from "../local";
-import { loadRelationships } from "../sync";
+import { loadRelationships, loadSeriesRelationships } from "../sync";
 import type { EntryRelationship } from "../../shared/types";
+
+interface NewRelationship { from: string; to: string; label: string; backLabel: string }
+interface LabelPatch { label?: string; backLabel?: string }
 
 /** Changes to a guide's relationships. Each rejects with the reason when it can't. */
 export interface RelationshipActions {
-  add: (input: { from: string; to: string; label: string; backLabel: string }) => Promise<EntryRelationship>;
-  edit: (id: string, patch: { label?: string; backLabel?: string }) => Promise<void>;
+  add: (input: NewRelationship) => Promise<EntryRelationship>;
+  edit: (id: string, patch: LabelPatch) => Promise<void>;
   /** One that's already gone counts as removed. */
   remove: (id: string) => Promise<void>;
 }
 
+/** Where each kind of guide's relationships are read, kept and changed. */
+const GUIDES = {
+  novel: {
+    load: (id: string) => loadRelationships(id),
+    keep: (id: string, list: EntryRelationship[]) => cache.setRelationships(id, list),
+    create: (id: string, input: NewRelationship) => api.createRelationship(id, input),
+    update: (id: string, patch: LabelPatch) => api.updateRelationship(id, patch),
+    remove: (id: string) => api.deleteRelationship(id),
+  },
+  series: {
+    load: (id: string) => loadSeriesRelationships(id),
+    keep: (id: string, list: EntryRelationship[]) => cache.setSeriesRelationships(id, list),
+    create: (id: string, input: NewRelationship) => api.createSeriesRelationship(id, input),
+    update: (id: string, patch: LabelPatch) => api.updateSeriesRelationship(id, patch),
+    remove: (id: string) => api.deleteSeriesRelationship(id),
+  },
+};
+
 const same = (a: EntryRelationship[], b: EntryRelationship[]) => JSON.stringify(a) === JSON.stringify(b);
 
-/** How the novel's Story Guide entries relate, kept for offline. The same list object until something changes. */
-export function useRelationships(projectId: string) {
+/**
+ * How the entries of a novel's or a series' Story Guide relate, kept for offline. The same list
+ * object until something changes. `loaded` is null until it's known whether the list could be read.
+ */
+export function useRelationships(owner: EntryRelationship["owner"], guideId: string) {
+  const guide = GUIDES[owner];
   const [relationships, setRelationships] = useState<EntryRelationship[]>([]);
-  const project = useRef(projectId);
-  project.current = projectId;
+  const [loaded, setLoaded] = useState<boolean | null>(null);
+  const current = useRef(guideId);
+  current.current = guideId;
   // Counts changes made here, so a list asked for before one of them isn't taken for the latest.
   const changes = useRef(0);
 
   const refresh = useCallback(async () => {
     for (;;) {
       const before = changes.current;
-      const { data } = await loadRelationships(projectId);
-      if (project.current !== projectId) return;
+      const { data } = await guide.load(guideId);
+      if (current.current !== guideId) return;
       if (changes.current !== before) continue;
+      setLoaded(true);
       return setRelationships((now) => (same(now, data) ? now : data));
     }
-  }, [projectId]);
+  }, [guide, guideId]);
   useEffect(() => {
     setRelationships([]);
-    refresh().catch(() => {});
-  }, [refresh]);
+    setLoaded(null);
+    refresh().catch(() => { if (current.current === guideId) setLoaded(false); });
+  }, [refresh, guideId]);
 
   const actions = useMemo((): RelationshipActions => {
     const change = (update: (list: EntryRelationship[]) => EntryRelationship[]) => {
-      if (project.current !== projectId) return;
+      if (current.current !== guideId) return;
       changes.current++;
       setRelationships((list) => {
         const next = update(list);
-        void cache.setRelationships(projectId, next);
+        void guide.keep(guideId, next);
         return next;
       });
     };
@@ -57,24 +85,24 @@ export function useRelationships(projectId: string) {
     };
     return {
       add: (input) => attempt(async () => {
-        const made = await api.createRelationship(projectId, input);
+        const made = await guide.create(guideId, input);
         change((list) => [...list.filter((r) => r.id !== made.id), made]);
         return made;
       }),
       edit: (id, patch) => attempt(async () => {
-        const saved = await api.updateRelationship(id, patch);
+        const saved = await guide.update(id, patch);
         change((list) => list.map((r) => (r.id === id ? saved : r)));
       }),
       remove: (id) => attempt(async () => {
         try {
-          await api.deleteRelationship(id);
+          await guide.remove(id);
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 404)) throw e;
         }
         change((list) => list.filter((r) => r.id !== id));
       }),
     };
-  }, [projectId, refresh]);
+  }, [guide, guideId, refresh]);
 
-  return { relationships, actions, refresh };
+  return { relationships, loaded, actions, refresh };
 }

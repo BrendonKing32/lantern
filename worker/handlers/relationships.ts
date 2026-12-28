@@ -3,11 +3,13 @@ import type { EntryRelationship } from "../../shared/types";
 import { requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
+import { requireSeries } from "./series";
 import { seriesGuideOf } from "./seriesGuide";
 
 // Relationships between Story Guide entries (docs/design/relationships.md). They are private notes:
 // never in the book, a share or a check. A novel's relationship starts at one of its own entries and
-// ends at another of them or at an entry of its series.
+// ends at another of them or at an entry of its series. One between two entries of a series belongs to
+// the series: it's changed in the series guide, and every novel in the series shows it.
 
 /**
  * Whether a novel's relationship can be seen: the novel and both ends are live, and a series entry
@@ -20,17 +22,49 @@ export const liveRelationship = (r: string) => `EXISTS (SELECT 1 FROM projects W
     OR EXISTS (SELECT 1 FROM series_entries e JOIN series_books b ON b.series_id = e.series_id
       WHERE e.id = ${r}.to_series_entry_id AND e.deleted_at IS NULL AND b.project_id = ${r}.project_id))`;
 
-const TABLE = "entry_relationships";
-/** A novel's row as the page sees it. */
-const SHOWN = `id, 'novel' AS owner, from_id AS "from", COALESCE(to_entry_id, to_series_entry_id) AS "to", label, back_label`;
-const NOT_FOUND = "That relationship wasn't found. Reload the Story Guide and try again.";
-const OUT_OF_DATE = "The Story Guide changed while this was being saved. Reload and try again.";
+/** Whether a series' relationship can be seen: the series is there, and both ends are live entries of it. */
+const liveSeriesRelationship = (r: string) => `EXISTS (SELECT 1 FROM series WHERE id = ${r}.series_id)
+  AND EXISTS (SELECT 1 FROM series_entries WHERE id = ${r}.from_id AND series_id = ${r}.series_id AND deleted_at IS NULL)
+  AND EXISTS (SELECT 1 FROM series_entries WHERE id = ${r}.to_id AND series_id = ${r}.series_id AND deleted_at IS NULL)`;
 
-/** A novel's own relationships, in the order they were made. The caller checks the novel exists. */
-async function novelRelationships(env: Env, projectId: string): Promise<EntryRelationship[]> {
+/** One kind of guide's relationships. Each keeps its own table, limits and labels. */
+interface Guide {
+  table: string;
+  /** The column naming the novel or series a row belongs to. */
+  owner: string;
+  /** The second entry of the row `r`. */
+  to: (r: string) => string;
+  live: (r: string) => string;
+  /** A row as the page sees it. */
+  shown: string;
+  notFound: string;
+  outOfDate: string;
+}
+
+const NOVEL: Guide = {
+  table: "entry_relationships",
+  owner: "project_id",
+  to: (r) => `COALESCE(${r}.to_entry_id, ${r}.to_series_entry_id)`,
+  live: liveRelationship,
+  shown: `id, 'novel' AS owner, from_id AS "from", COALESCE(to_entry_id, to_series_entry_id) AS "to", label, back_label`,
+  notFound: "That relationship wasn't found. Reload the Story Guide and try again.",
+  outOfDate: "The Story Guide changed while this was being saved. Reload and try again.",
+};
+const SERIES: Guide = {
+  table: "series_entry_relationships",
+  owner: "series_id",
+  to: (r) => `${r}.to_id`,
+  live: liveSeriesRelationship,
+  shown: `id, 'series' AS owner, from_id AS "from", to_id AS "to", label, back_label`,
+  notFound: "That relationship wasn't found. Reload the series guide and try again.",
+  outOfDate: "The series guide changed while this was being saved. Reload and try again.",
+};
+
+/** A novel's or a series' own relationships, in the order they were made. The caller checks it exists. */
+async function relationshipsOf(env: Env, { table, owner, live, shown }: Guide, ownerId: string): Promise<EntryRelationship[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${SHOWN} FROM ${TABLE} WHERE project_id = ? AND ${liveRelationship(TABLE)} ORDER BY created_at, rowid`,
-  ).bind(projectId).all<EntryRelationship>();
+    `SELECT ${shown} FROM ${table} WHERE ${owner} = ? AND ${live(table)} ORDER BY created_at, rowid`,
+  ).bind(ownerId).all<EntryRelationship>();
   return results;
 }
 
@@ -62,21 +96,53 @@ function assertLabelFree(list: EntryRelationship[], from: string, to: string, la
   }
 }
 
-/** GET /api/projects/:id/relationships — in the order they were made. */
-export const listRelationships: Handler = async (_req, env, p) => {
-  await requireProject(env, p.id);
-  return json(await novelRelationships(env, p.id));
-};
+interface NewRelationship { from: string; to: string; label: string; backLabel: string }
 
-/** POST /api/projects/:id/relationships — `{ from, to, label, backLabel? }`. */
-export const createRelationship: Handler = async (req, env, p) => {
+async function newRelationship(req: Request): Promise<NewRelationship> {
   const b = await relationshipInput(req);
   const { from, to } = b;
   if (typeof from !== "string" || typeof to !== "string" || !from || !to) throw new HttpError(400, "Choose the two entries to relate.");
   if (from === to) throw new HttpError(400, "An entry can't be related to itself. Choose another entry.");
   const label = firstLabel(b.label);
-  const backLabel = b.backLabel === undefined ? "" : labelText(b.backLabel);
+  return { from, to, label, backLabel: b.backLabel === undefined ? "" : labelText(b.backLabel) };
+}
 
+/** Refuse words the two already have, or one more for an entry that's full. `names` has both entries'. */
+async function assertRoom(env: Env, guide: Guide, ownerId: string, { from, to, label }: NewRelationship, names: ReadonlyMap<string, string>) {
+  const list = await relationshipsOf(env, guide, ownerId);
+  assertLabelFree(list, from, to, label, null);
+  for (const id of [from, to]) {
+    if (list.filter((r) => r.from === id || r.to === id).length >= MAX_ENTRY_RELATIONSHIPS) {
+      throw new HttpError(409, `“${names.get(id)}” has ${MAX_ENTRY_RELATIONSHIPS} relationships, the most an entry can have. Remove one first.`, { code: "relationships_full" });
+    }
+  }
+}
+
+/** The row being added, as `n`, for the statement that adds it. */
+const NEW_ROW = "(SELECT ? AS id, ? AS owner_id, ? AS from_id, ? AS to_id, ? AS label, ? AS back_label, ? AS ts) n";
+const newRow = (ownerId: string, { from, to, label, backLabel }: NewRelationship) => [newId(), ownerId, from, to, label, backLabel, now()];
+
+/** What assertRoom checks, for the statement that adds the row `n`. */
+function hasRoom({ table, owner, to, live }: Guide): string {
+  const count = (id: string) => `(SELECT COUNT(*) FROM ${table} r WHERE r.${owner} = n.owner_id AND ${id} IN (r.from_id, ${to("r")}) AND ${live("r")})`;
+  return `${count("n.from_id")} < ${MAX_ENTRY_RELATIONSHIPS} AND ${count("n.to_id")} < ${MAX_ENTRY_RELATIONSHIPS}
+       AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.from_id = n.from_id AND ${to("o")} = n.to_id AND o.label = n.label COLLATE NOCASE)`;
+}
+
+/** GET /api/projects/:id/relationships — the novel's in the order they were made, then its series'. */
+export const listRelationships: Handler = async (_req, env, p) => {
+  await requireProject(env, p.id);
+  const series = await env.DB.prepare("SELECT series_id FROM series_books WHERE project_id = ?").bind(p.id).first<{ series_id: string }>();
+  return json([
+    ...await relationshipsOf(env, NOVEL, p.id),
+    ...series ? await relationshipsOf(env, SERIES, series.series_id) : [],
+  ]);
+};
+
+/** POST /api/projects/:id/relationships — `{ from, to, label, backLabel? }`. */
+export const createRelationship: Handler = async (req, env, p) => {
+  const input = await newRelationship(req);
+  const { from, to } = input;
   const check = async () => {
     await requireProject(env, p.id);
     const { results: own } = await env.DB.prepare(
@@ -90,43 +156,65 @@ export const createRelationship: Handler = async (req, env, p) => {
     if (!names.has(from) || !names.has(to)) {
       throw new HttpError(404, "One of those entries isn't in this novel's Story Guide or its series'. Reload the Story Guide and try again.");
     }
-    const list = await novelRelationships(env, p.id);
-    assertLabelFree(list, from, to, label, null);
-    for (const id of [from, to]) {
-      if (list.filter((r) => r.from === id || r.to === id).length >= MAX_ENTRY_RELATIONSHIPS) {
-        throw new HttpError(409, `“${names.get(id)}” has ${MAX_ENTRY_RELATIONSHIPS} relationships, the most an entry can have. Remove one first.`, { code: "relationships_full" });
-      }
-    }
+    await assertRoom(env, NOVEL, p.id, input, names);
   };
   await check();
-
-  const ts = now();
-  const count = (id: string) => `(SELECT COUNT(*) FROM ${TABLE} r WHERE r.project_id = p.id
-    AND ${id} IN (r.from_id, r.to_entry_id, r.to_series_entry_id) AND ${liveRelationship("r")})`;
   // Everything checked above is checked again in the statement that adds it.
   const created = await env.DB.prepare(
-    `INSERT INTO ${TABLE} (id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at)
+    `INSERT INTO ${NOVEL.table} (id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at)
      SELECT n.id, p.id, f.id, t.id, s.id, n.label, n.back_label, n.ts, n.ts
-     FROM (SELECT ? AS id, ? AS project_id, ? AS from_id, ? AS to_id, ? AS label, ? AS back_label, ? AS ts) n
-     JOIN projects p ON p.id = n.project_id AND p.deleted_at IS NULL
+     FROM ${NEW_ROW}
+     JOIN projects p ON p.id = n.owner_id AND p.deleted_at IS NULL
      JOIN bible_entries f ON f.id = n.from_id AND f.project_id = p.id AND f.deleted_at IS NULL
      LEFT JOIN bible_entries t ON t.id = n.to_id AND t.project_id = p.id AND t.deleted_at IS NULL
      LEFT JOIN series_entries s ON s.id = n.to_id AND s.deleted_at IS NULL
        AND s.series_id = (SELECT series_id FROM series_books WHERE project_id = p.id)
-     WHERE (t.id IS NOT NULL OR s.id IS NOT NULL)
-       AND ${count("n.from_id")} < ${MAX_ENTRY_RELATIONSHIPS} AND ${count("n.to_id")} < ${MAX_ENTRY_RELATIONSHIPS}
-       AND NOT EXISTS (SELECT 1 FROM ${TABLE} o WHERE o.from_id = n.from_id
-         AND COALESCE(o.to_entry_id, o.to_series_entry_id) = n.to_id AND o.label = n.label COLLATE NOCASE)
-     RETURNING ${SHOWN}`,
-  ).bind(newId(), p.id, from, to, label, backLabel, ts).first<EntryRelationship>();
+     WHERE (t.id IS NOT NULL OR s.id IS NOT NULL) AND ${hasRoom(NOVEL)}
+     RETURNING ${NOVEL.shown}`,
+  ).bind(...newRow(p.id, input)).first<EntryRelationship>();
   if (created) return json(created, 201);
   // Another request got there first: say which check it now fails.
   await check();
-  throw new HttpError(409, OUT_OF_DATE);
+  throw new HttpError(409, NOVEL.outOfDate);
 };
 
-/** PATCH /api/relationships/:id — `{ label?, backLabel? }`. The two entries stay as they are. */
-export const updateRelationship: Handler = async (req, env, p) => {
+/** GET /api/series/:id/relationships — in the order they were made. The novels' own aren't here. */
+export const listSeriesRelationships: Handler = async (_req, env, p) => {
+  await requireSeries(env, p.id);
+  return json(await relationshipsOf(env, SERIES, p.id));
+};
+
+/** POST /api/series/:id/relationships — `{ from, to, label, backLabel? }`, both entries of the series. */
+export const createSeriesRelationship: Handler = async (req, env, p) => {
+  const input = await newRelationship(req);
+  const check = async () => {
+    await requireSeries(env, p.id);
+    const { results } = await env.DB.prepare(
+      "SELECT id, name FROM series_entries WHERE series_id = ? AND id IN (?, ?) AND deleted_at IS NULL",
+    ).bind(p.id, input.from, input.to).all<{ id: string; name: string }>();
+    if (results.length < 2) throw new HttpError(404, "One of those entries isn't in this series' Story Guide. Reload the series guide and try again.");
+    await assertRoom(env, SERIES, p.id, input, new Map(results.map((e) => [e.id, e.name])));
+  };
+  await check();
+  // As for a novel's, everything checked above is checked again here.
+  const created = await env.DB.prepare(
+    `INSERT INTO ${SERIES.table} (id, series_id, from_id, to_id, label, back_label, created_at, updated_at)
+     SELECT n.id, s.id, f.id, t.id, n.label, n.back_label, n.ts, n.ts
+     FROM ${NEW_ROW}
+     JOIN series s ON s.id = n.owner_id
+     JOIN series_entries f ON f.id = n.from_id AND f.series_id = s.id AND f.deleted_at IS NULL
+     JOIN series_entries t ON t.id = n.to_id AND t.series_id = s.id AND t.deleted_at IS NULL
+     WHERE ${hasRoom(SERIES)}
+     RETURNING ${SERIES.shown}`,
+  ).bind(...newRow(p.id, input)).first<EntryRelationship>();
+  if (created) return json(created, 201);
+  await check();
+  throw new HttpError(409, SERIES.outOfDate);
+};
+
+/** `{ label?, backLabel? }`. The two entries stay as they are. */
+const updateIn = (guide: Guide): Handler => async (req, env, p) => {
+  const { table, owner, to, live, shown } = guide;
   const b = await relationshipInput(req);
   if (b.label === undefined && b.backLabel === undefined) throw new HttpError(400, "Choose a change to the relationship.");
   const sets = ["updated_at = ?"];
@@ -136,25 +224,31 @@ export const updateRelationship: Handler = async (req, env, p) => {
   if (b.backLabel !== undefined) { sets.push("back_label = ?"); values.push(labelText(b.backLabel)); }
 
   const check = async () => {
-    const found = await env.DB.prepare(`SELECT project_id, ${SHOWN} FROM ${TABLE} WHERE id = ? AND ${liveRelationship(TABLE)}`)
-      .bind(p.id).first<EntryRelationship & { project_id: string }>();
-    if (!found) throw new HttpError(404, NOT_FOUND);
-    if (label !== null) assertLabelFree(await novelRelationships(env, found.project_id), found.from, found.to, label, p.id);
+    const found = await env.DB.prepare(`SELECT ${owner} AS owner_id, ${shown} FROM ${table} WHERE id = ? AND ${live(table)}`)
+      .bind(p.id).first<EntryRelationship & { owner_id: string }>();
+    if (!found) throw new HttpError(404, guide.notFound);
+    if (label !== null) assertLabelFree(await relationshipsOf(env, guide, found.owner_id), found.from, found.to, label, p.id);
   };
   await check();
-  const taken = label === null ? "" : `AND NOT EXISTS (SELECT 1 FROM ${TABLE} o WHERE o.id <> ${TABLE}.id AND o.from_id = ${TABLE}.from_id
-    AND COALESCE(o.to_entry_id, o.to_series_entry_id) = COALESCE(${TABLE}.to_entry_id, ${TABLE}.to_series_entry_id) AND o.label = ? COLLATE NOCASE)`;
+  const taken = label === null ? "" : `AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.id <> ${table}.id AND o.from_id = ${table}.from_id
+    AND ${to("o")} = ${to(table)} AND o.label = ? COLLATE NOCASE)`;
   const updated = await env.DB.prepare(
-    `UPDATE ${TABLE} SET ${sets.join(", ")} WHERE id = ? AND ${liveRelationship(TABLE)} ${taken} RETURNING ${SHOWN}`,
+    `UPDATE ${table} SET ${sets.join(", ")} WHERE id = ? AND ${live(table)} ${taken} RETURNING ${shown}`,
   ).bind(...values, p.id, ...(label === null ? [] : [label])).first<EntryRelationship>();
   if (updated) return json(updated);
   await check();
-  throw new HttpError(409, OUT_OF_DATE);
+  throw new HttpError(409, guide.outOfDate);
 };
 
-/** DELETE /api/relationships/:id */
-export const deleteRelationship: Handler = async (_req, env, p) => {
-  const gone = await env.DB.prepare(`DELETE FROM ${TABLE} WHERE id = ? AND ${liveRelationship(TABLE)}`).bind(p.id).run();
-  if (!gone.meta.changes) throw new HttpError(404, NOT_FOUND);
+const deleteIn = ({ table, live, notFound }: Guide): Handler => async (_req, env, p) => {
+  const gone = await env.DB.prepare(`DELETE FROM ${table} WHERE id = ? AND ${live(table)}`).bind(p.id).run();
+  if (!gone.meta.changes) throw new HttpError(404, notFound);
   return json({ ok: true });
 };
+
+/** PATCH and DELETE /api/relationships/:id — a novel's own. */
+export const updateRelationship = updateIn(NOVEL);
+export const deleteRelationship = deleteIn(NOVEL);
+/** PATCH and DELETE /api/series-relationships/:id — a series'. */
+export const updateSeriesRelationship = updateIn(SERIES);
+export const deleteSeriesRelationship = deleteIn(SERIES);

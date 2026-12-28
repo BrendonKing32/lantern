@@ -234,7 +234,7 @@ export const api = {
   updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>
     request(schema.bibleEntry, "PATCH", `/api/bible/${id}`, patch),
   deleteEntry: (id: string) => request(schema.ok, "DELETE", `/api/bible/${id}`),
-  /** How the novel's Story Guide entries relate, in the order they were made. */
+  /** How the novel's Story Guide entries relate, in the order they were made, then its series'. */
   relationships: (projectId: string) => request(array(schema.entryRelationship), "GET", `/api/projects/${projectId}/relationships`),
   createRelationship: (projectId: string, input: { from: string; to: string; label: string; backLabel?: string }) =>
     request(schema.entryRelationship, "POST", `/api/projects/${projectId}/relationships`, input),
@@ -292,6 +292,13 @@ export const api = {
   updateSeriesEntry: (id: string, patch: Partial<Pick<SeriesEntry, "name" | "kind" | "aliases" | "body">>) =>
     request(schema.seriesEntry, "PATCH", `/api/series-entries/${id}`, patch),
   deleteSeriesEntry: (id: string) => request(schema.ok, "DELETE", `/api/series-entries/${id}`),
+  /** How the series' own entries relate. What its novels say about them isn't included. */
+  seriesRelationships: (seriesId: string) => request(array(schema.entryRelationship), "GET", `/api/series/${seriesId}/relationships`),
+  createSeriesRelationship: (seriesId: string, input: { from: string; to: string; label: string; backLabel?: string }) =>
+    request(schema.entryRelationship, "POST", `/api/series/${seriesId}/relationships`, input),
+  updateSeriesRelationship: (id: string, patch: { label?: string; backLabel?: string }) =>
+    request(schema.entryRelationship, "PATCH", `/api/series-relationships/${id}`, patch),
+  deleteSeriesRelationship: (id: string) => request(schema.ok, "DELETE", `/api/series-relationships/${id}`),
   /** One page of a search through the saved chapter text of a series' novels. */
   searchSeries: (seriesId: string, search: { query: string; matchCase?: boolean; archived?: boolean; cursor?: string }) => {
     const query = new URLSearchParams({ q: search.query });

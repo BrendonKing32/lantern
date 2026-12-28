@@ -34,7 +34,10 @@ import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/act
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
 import { createCapture } from "./handlers/captures";
 import { createCut, deleteCut, listCuts, updateCut } from "./handlers/cuts";
-import { createRelationship, deleteRelationship, listRelationships, updateRelationship } from "./handlers/relationships";
+import {
+  createRelationship, createSeriesRelationship, deleteRelationship, deleteSeriesRelationship, listRelationships, listSeriesRelationships,
+  updateRelationship, updateSeriesRelationship,
+} from "./handlers/relationships";
 import { createThread, deleteThread, listThreads, reorderThreads, updateThread } from "./handlers/threads";
 import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
@@ -226,6 +229,10 @@ const routes: Array<[string, string, Handler]> = [
   ["PATCH", "/api/series-entries/:id", updateSeriesEntry],
   ["DELETE", "/api/series-entries/:id", deleteSeriesEntry],
   ["GET", "/api/series-entries/:id/mentions", seriesEntryMentions],
+  ["GET", "/api/series/:id/relationships", listSeriesRelationships],
+  ["POST", "/api/series/:id/relationships", createSeriesRelationship],
+  ["PATCH", "/api/series-relationships/:id", updateSeriesRelationship],
+  ["DELETE", "/api/series-relationships/:id", deleteSeriesRelationship],
   ["GET", "/api/projects/:id/series-guide", novelSeriesGuide],
   ["GET", "/api/series/:id/search", searchSeries],
   ["GET", "/api/series/:id/timeline", seriesTimeline],
