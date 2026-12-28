@@ -7,7 +7,7 @@ import { memoryR2, sqliteD1 } from "../testing/d1";
 let db: ReturnType<typeof sqliteD1>;
 let env: Env;
 const ts = "2026-01-01T00:00:00.000Z";
-const NONE = { filter: [], echoes: [], adverbs: [], dialogue: [] };
+const NONE = { filter: [], echoes: [], adverbs: [], dialogue: [], phrases: [] };
 
 beforeEach(() => {
   db = sqliteD1();
@@ -40,6 +40,15 @@ describe("words a prose lens ignores", () => {
     expect((await send("DELETE", { lens: "dialogue", word: "whispered" })).body).toEqual({ ...NONE, adverbs: ["softly"] });
     // One that isn't there, perhaps removed on another device, is no error.
     expect((await send("DELETE", { lens: "echoes", word: "softly" })).status).toBe(200);
+  });
+
+  it("can be phrases for Habits, which have spaces", async () => {
+    const phrase = "Didn't let out their breath for 3 long-drawn days";
+    expect(await send("POST", { lens: "phrases", word: phrase })).toEqual({ status: 200, body: { ...NONE, phrases: [phrase.toLowerCase()] } });
+    for (const word of ["breath", "", " let out", "let  out", "let out ", "let\nout", "let, out", "a ".repeat(300) + "a", 7]) {
+      expect((await send("POST", { lens: "phrases", word })).status, JSON.stringify(word)).toBe(400);
+    }
+    expect((await send("DELETE", { lens: "phrases", word: phrase })).body).toEqual(NONE);
   });
 
   it("refuse other lenses, things that aren't words, and unknown novels", async () => {

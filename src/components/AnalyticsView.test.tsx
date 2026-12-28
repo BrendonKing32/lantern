@@ -85,7 +85,7 @@ describe("Analytics → Writing", () => {
     hooks.index = 0;
     hooks.dirty = false;
     tree = expand(AnalyticsView({
-      projectId: "p", onOpenChapter, onOpenPassage: () => {}, onOpenNotes: () => {},
+      projectId: "p", chapters: [], entries: [], onOpenChapter, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenNotes: () => {},
       milestones: [], milestonesError: null, onCompareMilestone: () => {}, offline: false,
     }));
     for (const effect of hooks.effects.splice(0)) effect();
