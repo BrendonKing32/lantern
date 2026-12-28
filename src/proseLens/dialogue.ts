@@ -35,6 +35,12 @@ const leftOpen = (text: string, { from, to }: TextRange) => to - from < 2 || tex
 /** Whether speech ends in a full stop inside its closing mark. An ellipsis, "..." too, isn't one. */
 const endsInFullStop = (speech: string) => /(?:^|[^.])\.[\s”"’']*$/.test(speech);
 
+/**
+ * The full stop after a title or an initial, with a name to follow: "Mr. Hale", "J. Hale". It doesn't
+ * end the sentence. "I" is left out, as it's more often the word.
+ */
+const NAME_STOP = /(?<![\p{L}\p{N}])(?:Mrs?|Ms|Mx|Dr|Prof|St|Rev|Fr|Capt|Lt|Sgt|Cpl|Col|Maj|Gen|(?!I)\p{Lu})\.(?=\s*\p{Lu})/gu;
+
 /** The words outside speech between two pieces of it, or between one and an end of the paragraph. */
 interface Narration extends TextRange {
   words: Word[];
@@ -44,7 +50,7 @@ interface Narration extends TextRange {
 
 /** The verb that attributes the speech on either side. Speech before it has first claim. */
 function tagIn({ from, to, words, after, before }: Narration, readable: string): Word | undefined {
-  const narration = readable.slice(from, to);
+  const narration = readable.slice(from, to).replace(NAME_STOP, (name) => `${name.slice(0, -1)} `);
   if (after && !endsInFullStop(readable.slice(after.from, after.to))) {
     const stop = narration.search(/[.!?;:]/);
     const end = stop < 0 ? to : from + stop;

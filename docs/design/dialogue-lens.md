@@ -49,6 +49,8 @@ wondered, teased, joked, lied, quipped.
 2. **Before speech.** The narration just before the opening mark ends in a comma or colon, and the
    verb is one of its last six words, in the same sentence. So "Mara whispered, “No.”" has one.
 
+The full stop after a title or an initial before a name ("Mr. Hale", "J. Hale") doesn't end a sentence.
+
 Take the first verb that fits after speech, and the last that fits before it. One piece of narration
 between two pieces of speech gives at most one tag.
 
