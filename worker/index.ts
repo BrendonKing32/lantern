@@ -80,6 +80,7 @@ import { createSeries, deleteSeries, listSeries, renameSeries, reorderSeries, re
 import { importManuscript } from "./handlers/imports";
 import { restoreNovel } from "./handlers/restore";
 import { getChapterStops, getShareProgress, recordProgress, recordStop } from "./handlers/readingProgress";
+import { splitChapter } from "./handlers/splitChapter";
 import { arrangeScenes, chapterSceneLabels, createProjectScene, createScene, deleteScene, listScenes, moveScene, reorderScenes, updateScene } from "./handlers/scenes";
 import {
   createPassageComment,
@@ -253,6 +254,7 @@ const routes: Array<[string, string, Handler]> = [
   ["DELETE", "/api/acts/:id", deleteAct],
   ["GET", "/api/chapters/:id", getChapter],
   ["GET", "/api/chapters/:id/version", getChapterVersion],
+  ["POST", "/api/chapters/:id/split", splitChapter],
   ["PUT", "/api/chapters/:id", saveChapter],
   ["PATCH", "/api/chapters/:id", updateChapter],
   ["DELETE", "/api/chapters/:id", deleteChapter],

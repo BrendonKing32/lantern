@@ -1,12 +1,12 @@
 import { parseDuration, parseStoryTime } from "../../shared/storyTime";
-import { createAnchorMatcher } from "../../shared/anchors";
-import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, splitScenes, takePassage } from "../../shared/scenes";
+import { arrangeText, insertPassage, matchScenes, normalizeAnchor, normalizeText, rawOffset, splitScenes, takePassage } from "../../shared/scenes";
 import { MAX_THREADS } from "../../shared/plotThreads";
 import type { ChapterMeta, ChapterSceneLabels, SceneListing, SceneMeta, ScenePlaceholder, SceneThread } from "../../shared/types";
 import { countWords } from "../../shared/wordcount";
 import { assertChapterUnlocked, CHAPTER_COLS, chapterKey, chapterMoveToken, chapterPut, chapterTextVersion, getChapterRow, MAX_CHAPTER_BYTES, MOVE_LOCK_MS, readChapter, reconcileChapter, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, json, newId, now, type Handler } from "../http";
+import { reanchorNotes, type AnchoredNote } from "../noteAnchors";
 import { afterChapterWrite, matchCards, type SceneSyncRow } from "../sceneSync";
 import { writeChapter } from "./chapters";
 import { snapshotBeforeSave } from "./history";
@@ -544,7 +544,8 @@ export const reorderScenes: Handler = async (req, env, p) => {
 };
 
 const sceneListError = "Scene list is out of date; reload and try again";
-const sceneSnapshot = (rows: SceneSyncRow[]) => JSON.stringify([...rows]
+/** The scene list as SQL guards compare it, so a change can refuse a list edited since it was read. */
+export const sceneSnapshot = (rows: SceneSyncRow[]) => JSON.stringify([...rows]
   .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   .map((row) => [row.id, row.position, row.in_text, row.anchor_head, row.anchor_tail]));
 
@@ -734,40 +735,23 @@ export const moveScene: Handler = async (req, env, p) => {
     const finalTo = updatedCards(orderedTo, toPairs, newToPassages, to.id);
     const updates = JSON.stringify([...finalFrom, ...finalTo]);
     // Passage offsets use normalized line endings, whereas note anchors use the original text.
-    const rawOffset = (offset: number) => {
-      let raw = offset;
-      for (const match of fromText.matchAll(/\r\n/g)) {
-        if (match.index >= raw) break;
-        raw++;
-      }
-      return raw;
-    };
     const passage = fromPassages[fromIndex];
-    const passageStart = rawOffset(fromIndex === 0 ? passage.lead : passage.start);
-    const passageEnd = rawOffset(passage.end);
+    const passageStart = rawOffset(fromText, fromIndex === 0 ? passage.lead : passage.start);
+    const passageEnd = rawOffset(fromText, passage.end);
     const sourceBody = normalizeText(fromText.slice(passageStart, passageEnd));
     const leading = sourceBody.length - sourceBody.replace(/^(?:[ \t]*\n)+/, "").length;
     const destinationPassage = newToPassages[insertion];
     const destinationBodyStart = movedBody ? destination.indexOf(movedBody, destinationPassage.start) : -1;
     const notes = await env.DB.prepare(
       "SELECT id, quote, prefix, suffix FROM margin_notes WHERE chapter_id = ? AND resolved_at IS NULL",
-    ).bind(from.id).all<{ id: string; quote: string; prefix: string; suffix: string }>();
-    const matchAnchor = createAnchorMatcher(fromText);
-    const movingNotes = JSON.stringify(notes.results.flatMap((note) => {
-      const match = matchAnchor(note);
-      if (!match || match.from < passageStart || match.to > passageEnd) return [];
+    ).bind(from.id).all<AnchoredNote>();
+    const movingNotes = JSON.stringify(reanchorNotes(notes.results, fromText, { from: passageStart, to: passageEnd }, destination, (match) => {
       const start = normalizeText(fromText.slice(passageStart, match.from)).length - leading;
       const end = normalizeText(fromText.slice(passageStart, match.to)).length - leading;
       const canReanchor = destinationBodyStart >= 0 &&
         destinationBodyStart + movedBody.length <= destinationPassage.end &&
         start >= 0 && start < end && end <= movedBody.length;
-      const targetFrom = destinationBodyStart + start;
-      const targetTo = destinationBodyStart + end;
-      const anchor = canReanchor ? {
-        prefix: destination.slice(Math.max(0, targetFrom - 32), targetFrom),
-        suffix: destination.slice(targetTo, targetTo + 32),
-      } : note;
-      return [{ id: note.id, prefix: anchor.prefix, suffix: anchor.suffix }];
+      return canReanchor ? { from: destinationBodyStart + start, to: destinationBodyStart + end } : null;
     }));
     const ts = now();
     const snapshotGuard = `(SELECT json_group_array(json_array(id, position, in_text, anchor_head, anchor_tail))

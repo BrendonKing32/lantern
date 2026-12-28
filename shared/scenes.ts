@@ -54,6 +54,16 @@ export function normalizeText(markdown: string): string {
   return markdown.replace(/\r\n?/g, "\n");
 }
 
+/** Turn an offset in normalizeText(text) into the same place in `text` as written. */
+export function rawOffset(text: string, offset: number): number {
+  let raw = offset;
+  for (const match of text.matchAll(/\r\n/g)) {
+    if (match.index >= raw) break;
+    raw++;
+  }
+  return raw;
+}
+
 /** Compare plain heading text using the same rule as chapter export. */
 export function isChapterTitle(headingText: string, chapterTitle: string): boolean {
   return stripLinks(headingText).trim().toLowerCase() === chapterTitle.trim().toLowerCase();
