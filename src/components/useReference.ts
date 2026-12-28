@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SPLIT_MEDIA } from "../draftSplit";
-import { keepReference, readKeptReference, referenceOutline, type KeptReference, type OutlineGroup, type Reference, type ReferenceText } from "../reference";
-import type { EditorControls } from "./editorControls";
+import { keepReference, readKeptReference, referenceOutline, referenceValue, type KeptReference, type OutlineGroup, type Reference, type ReferenceText } from "../reference";
+import type { TextPlace } from "../textPlace";
+import type { EditorControls, EditorPlace } from "./editorControls";
 import { useMediaQuery } from "./useMediaQuery";
 import type { ReferenceScroll } from "./ReferencePane";
 import type { GuideEntry, ProjectDetail } from "../../shared/types";
@@ -15,7 +16,14 @@ export interface ReferenceMemory {
   key: string;
   text?: ReferenceText;
   scroll?: ReferenceScroll;
+  /** The caret or selection, for a chapter. */
+  caret?: EditorPlace;
+  /** Where Swap put this chapter. */
+  swapped?: TextPlace;
 }
+
+/** How long Swap waits for the chapter to open before leaving it at the top. */
+const OPENING = 30_000;
 
 interface Options {
   projectId: string;
@@ -92,7 +100,51 @@ export function useReference({ projectId, detail, writingId, focus, controls, ac
     return lastOutline.current;
   }, [chapters, acts]);
 
+  // Swap. The address changes a moment after it's asked to, so the pane turns to the chapter being
+  // left only as the other one opens: never two of one chapter, and nothing drawn in between.
+  const paneChapter = useRef<(() => TextPlace) | null>(null);
+  const [swapping, setSwapping] = useState<{ from: string; to: string; place: TextPlace } | null>(null);
+  if (swapping && writingId !== swapping.from) {
+    setSwapping(null);
+    if (writingId === swapping.to) {
+      const next: Reference = { kind: "chapter", id: swapping.from };
+      memory.current = { key: referenceValue(next), swapped: swapping.place };
+      setKept({ open: true, reference: next });
+    }
+  }
+  // Where the chapter coming to the page is to open, until it has, and then where it did.
+  const arriving = useRef<{ id: string; place: TextPlace } | null>(null);
+  const arrived = useRef<{ id: string; top: number | null } | null>(null);
+  useEffect(() => {
+    const next = arriving.current;
+    if (next?.id !== writingId) arriving.current = null;
+    if (!next || next.id !== writingId) return;
+    const started = Date.now();
+    let frame = 0;
+    const attempt = () => {
+      if (controls.current?.showAt?.(next.place)) {
+        arrived.current = { id: next.id, top: next.place.top };
+        arriving.current = null;
+        // The button pressed went with the old pane. Ready to write, unless the writer has moved on.
+        if (!document.activeElement || document.activeElement === document.body) controls.current.focus?.();
+      } else if (Date.now() - started < OPENING) frame = requestAnimationFrame(attempt);
+      else arriving.current = null;
+    };
+    attempt();
+    return () => cancelAnimationFrame(frame);
+  }, [writingId, controls]);
+
   const { reference } = kept;
+  const swap = useCallback(() => {
+    const toWrite = paneChapter.current?.();
+    if (!toWrite || reference?.kind !== "chapter" || !writingId || reference.id === writingId) return;
+    const opened = arrived.current?.id === writingId ? arrived.current.top : undefined;
+    const place = (arriving.current?.id === writingId ? arriving.current.place : controls.current?.onScreen?.(opened))
+      ?? { top: null, caret: { anchor: 0, head: 0 } };
+    arriving.current = { id: reference.id, place: toWrite };
+    setSwapping({ from: writingId, to: reference.id, place });
+    latest.current.openChapter(reference.id);
+  }, [reference, writingId, controls]);
   const chapterId = reference?.kind === "chapter" ? reference.id : undefined;
   return {
     /** Whether the window is wide enough for two columns. */
@@ -112,6 +164,8 @@ export function useReference({ projectId, detail, writingId, focus, controls, ac
       focusPicker,
       opened,
       onChoose: choose,
+      chapterPlace: paneChapter,
+      onSwap: swap,
       onOpenChapter: openChapter,
       onEditEntry: editEntry,
       onOpenLink: openLink,

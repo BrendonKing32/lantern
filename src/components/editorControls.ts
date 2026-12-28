@@ -1,3 +1,5 @@
+import type { TextPlace } from "../textPlace";
+
 export type SaveState =
   | "loading"
   | "saved"
@@ -23,6 +25,13 @@ export interface EditorControls {
   place: () => EditorPlace | null;
   /** Put the selection back where it was and bring it into view. False if the editor isn't ready. */
   returnTo: (place: EditorPlace) => boolean;
+  /**
+   * What is on screen and the caret, for **Swap**. `kept` is the top it was last opened at, if it
+   * was. Null if the editor isn't ready.
+   */
+  onScreen?: (kept?: number | null) => TextPlace | null;
+  /** Show the chapter as `onScreen` gave it. False if the editor isn't ready. */
+  showAt?: (place: TextPlace) => boolean;
   /** Put the keyboard back in the chapter, leaving the caret and the scroll where they are. */
   focus?: () => void;
   addNote?: () => void;

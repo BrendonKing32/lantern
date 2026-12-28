@@ -1,6 +1,7 @@
 # Reference pane: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #390](https://github.com/BrendonKing32/lantern/pull/390) and [PR #392](https://github.com/BrendonKing32/lantern/pull/392) implement the two steps.
+> This is the original spec; use the current code and README for shipped behavior.
 
 A writer often needs to look at one thing while writing another: how chapter 3 described the house,
 or what the **Story Guide** says about Mara. Today that means leaving the chapter, or a small link
