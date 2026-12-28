@@ -145,8 +145,13 @@ test("stays as the writer moves between chapters and reloads, at the same place,
     const top = el.getBoundingClientRect().top;
     return [...el.querySelectorAll(".cm-line")].find((line) => line.textContent && line.getBoundingClientRect().bottom > top + 1)?.textContent;
   });
-  const before = await topLine();
-  expect(before).not.toContain("Paragraph 1 of");
+  // The editor draws the lines scrolled to a moment later: wait until the top one settles.
+  let before: string | null | undefined;
+  await expect.poll(async () => {
+    const last = before;
+    before = await topLine();
+    return Boolean(before) && before === last && !before!.includes("Paragraph 1 of");
+  }).toBe(true);
 
   await openFromList(page, "The house");
   await expect(page.locator(".page-title")).toHaveText("The house");
@@ -383,9 +388,16 @@ test("steps aside in a narrow window and in Focus mode, and isn't offered on a p
   await expect(item).toBeDisabled();
   await expect(item).toHaveAttribute("title", "Reference needs a wider window");
   await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(pane(page)).toHaveCount(0);
+  await page.locator(".desk-more > summary", { hasText: "More" }).click();
+  await expect(page.locator(".desk-more-menu").getByRole("button", { name: "Cuts", exact: true })).toBeVisible();
+  await expect(page.locator(".desk-more-menu").getByRole("button", { name: "Reference", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1025, height: 800 });
   await expect(reading(page)).toHaveText(HOUSE);
 
+  // Last, as the browser goes full screen for Focus mode and can't be resized until it's out of it.
   await chapterText(page).click();
   await page.keyboard.press("Control+Alt+KeyF");
   await expect(page.locator(".workspace")).toHaveClass(/focus-mode/);
@@ -393,12 +405,6 @@ test("steps aside in a narrow window and in Focus mode, and isn't offered on a p
   await page.keyboard.press("Escape");
   await expect(page.locator(".workspace")).not.toHaveClass(/focus-mode/);
   await expect(reading(page)).toHaveText(HOUSE);
-
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(pane(page)).toHaveCount(0);
-  await page.locator(".desk-more > summary", { hasText: "More" }).click();
-  await expect(page.locator(".desk-more-menu").getByRole("button", { name: "Cuts", exact: true })).toBeVisible();
-  await expect(page.locator(".desk-more-menu").getByRole("button", { name: "Reference", exact: true })).toHaveCount(0);
 });
 
 test("one Escape closes one thing, and only from inside the pane", async ({ page, request }) => {
