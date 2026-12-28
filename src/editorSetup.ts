@@ -198,7 +198,8 @@ const proseStyle = HighlightStyle.define([
   { tag: t.monospace, fontFamily: "var(--font-mono)", fontSize: "0.9em" },
 ]);
 
-const proseTheme = EditorView.theme({
+/** The page's type: its font, size, spacing and colours. */
+export const proseTheme = EditorView.theme({
   "&": {
     backgroundColor: "transparent",
     color: "var(--page-text)",
@@ -248,9 +249,12 @@ const proseTheme = EditorView.theme({
   ".cm-placeholder": { color: "var(--text-faint)", fontStyle: "italic" },
 });
 
+/** How chapter text is parsed. */
+export const proseLanguage = markdown({ base: markdownLanguage });
+
 /** What the editor does, whichever way the text is shown. */
 export const proseBehaviour = [
-  markdown({ base: markdownLanguage }),
+  proseLanguage,
   formattingCommands,
   caretAnimation,
   EditorView.lineWrapping,

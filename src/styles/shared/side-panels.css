@@ -8,7 +8,7 @@
   }
 }
 
-/* The AI draft side by side with the chapter. The pane lays out as nothing until then,
+/* The AI draft or a reference side by side with the chapter. The pane lays out as nothing until then,
    so the page sits in the desk as it always does. */
 .chapter-pane {
   display: contents;
@@ -24,9 +24,9 @@
     align-items: start;
     flex: 1;
   }
-  /* The chapter scrolls with the desk as usual; the draft stays in view beside it
+  /* The chapter scrolls with the desk as usual; the draft or reference stays in view beside it
      and scrolls on its own, between the desk bar and the word count. */
-  .history.draft-split {
+  .history.beside-page {
     position: sticky;
     top: var(--split-top, 3.9rem);
     width: auto;
@@ -37,10 +37,67 @@
     background: rgb(var(--tint-rgb) / 0.02);
     animation-name: fade-in;
   }
-  .draft-split .history-preview {
+  .beside-page .history-preview {
     padding: 1.25rem clamp(1.5rem, 6%, 3rem);
   }
-  .draft-split .history-text {
+  .beside-page .history-text {
     font-size: var(--prose-size);
   }
+}
+
+/* A chapter or guide entry to read beside the page. History, Notes and the other panels open over
+   it, so it sits below them, and below the bars at the foot of the page. */
+.history.reference {
+  z-index: 1;
+}
+.reference-picker {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--shade);
+  color: var(--wick);
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+}
+.reference-text {
+  flex: 1;
+  min-height: 0;
+}
+.beside-page .history-body {
+  padding: 1.25rem clamp(1.5rem, 6%, 3rem);
+}
+.reference .peek-body {
+  font-size: var(--prose-size);
+}
+.reference-note {
+  margin: 0;
+  padding: 0.6rem clamp(1.5rem, 6%, 3rem);
+  border-bottom: 1px solid var(--rule);
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+.reference-message {
+  margin: 0;
+  flex: 1;
+  padding: 1.25rem clamp(1.5rem, 6%, 3rem);
+  color: var(--text-soft);
+}
+.peek-keep {
+  display: block;
+  margin-top: 0.6rem;
+}
+.reference-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--rule);
+}
+/* The grammar, lens and read aloud bars stay under the page rather than over the reference. */
+.desk:has(.reference) .view-stage .page-foot {
+  width: auto;
+  max-width: 40rem;
+  margin-left: 1rem;
+  margin-right: calc(max(50%, 26rem) + 1rem);
 }

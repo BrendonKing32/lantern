@@ -299,6 +299,17 @@ app and private API protected.
   backticks around the text instead.
 
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
+- **Reference:** choose **Tools → Reference** to keep another chapter or a guide entry open beside the
+  page while you write. Pick from the novel's chapters, its **Story Guide** and, in a series, the series'
+  entries; or click a `[[link]]` in your chapter and choose **Keep open beside the page** on its card. A
+  link in the pane opens that entry there. The pane is for reading: you can scroll, select, copy and
+  find in it (click its text, then Cmd/Ctrl+F), but not change it. **Open in Write**, **Edit in the
+  Story Guide** and **Edit in the series guide** take you to where you can. It shows writing on this
+  device that isn't saved yet, and says so; for the chapter you're writing in, it shows the last saved
+  copy. It stays as you move between chapters and after a reload, for each novel in that tab, and works
+  offline with chapters already on the device. Close it with **Tools → Reference**, its close button, or
+  Escape while you're in the pane. An AI draft shown **Side by side** takes its place until you close the
+  draft, and Focus mode hides it. It needs a window at least 1,025 pixels wide, and isn't offered on phones.
 - **Quick capture:** on the shelf, at any screen size, **Quick capture** saves an idea straight into
   a novel without opening it. Choose the novel (it never picks one for you; archived novels aren't
   offered), then **Note** or **Scene card**, a title and optional text. A **Note** becomes a note in
@@ -318,7 +329,7 @@ app and private API protected.
   capturing it again.
 - **A quieter desk:** while you type, the bar along the top fades out. Move the pointer to the top
   of the window, click, or press Tab to bring it back. **Tools** holds the writing tools (**History**,
-  **Notes**, **Add note**, **Cuts**, **Set aside**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar checking and the **Prose lens**); **More**
+  **Notes**, **Add note**, **Cuts**, **Reference**, **Set aside**, **Read aloud**, **Pomodoro timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar checking and the **Prose lens**); **More**
   keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock settings**. In the sidebar, click the word
   count to show the target and your change since the latest milestone. The line at the bottom is
   one row: save state, chapter words, and today's goal (or this session's words if you have no goal).

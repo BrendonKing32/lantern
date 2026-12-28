@@ -2,9 +2,7 @@ import { useEffect, useState } from "react";
 import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type GuideEntry, type SeriesEntry } from "../../shared/types";
 import { isSeriesEntry } from "../../shared/wikilinks";
 import { KIND_ONE } from "./BibleView";
-import { attachmentThumbUrl, attachmentUrl } from "../api";
-import { describeAttachment, peekAttachments } from "../attachments";
-import { AttachmentViewer } from "./AttachmentViewer";
+import { EntryPeekBody } from "./EntryPeekBody";
 
 interface Props {
   name: string;
@@ -19,15 +17,16 @@ interface Props {
   /** Series entries are edited in the series guide, not the novel's. */
   onEditSeries?: (entry: SeriesEntry) => void;
   onCreate: (name: string, kind: BibleKind) => Promise<void>;
+  /** Move the entry to the reference pane. Left out where the pane doesn't fit. */
+  onKeepOpen?: (entry: GuideEntry) => void;
   onClose: () => void;
 }
 
 /** The story guide entry behind a [[link]], shown beside the page while writing. */
-export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], onEdit, onEditSeries, onCreate, onClose }: Props) {
+export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], onEdit, onEditSeries, onCreate, onKeepOpen, onClose }: Props) {
   const [kind, setKind] = useState<BibleKind>("character");
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
-  const shown = peekAttachments(attachments);
   const fromSeries = entry && isSeriesEntry(entry) ? entry : null;
   const edit = () => {
     if (!entry) return;
@@ -59,46 +58,14 @@ export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], 
       <div className="history-body">
         {entry ? (
           <>
-            <h3 className="peek-name">{entry.name}</h3>
-            {fromSeries && (
-              <p className="peek-series">From the series{seriesTitle ? ` “${seriesTitle}”` : ""} Story Guide</p>
-            )}
-            {entry.aliases.length > 0 && <p className="peek-aka">Also called {entry.aliases.join(", ")}</p>}
-            <div className="peek-body">{entry.body.trim() || <span className="peek-empty">No notes yet.</span>}</div>
-            {shown.images.length > 0 && (
-              <ul className="peek-images" aria-label="Images">
-                {shown.images.map((a) => (
-                  <li key={a.id}>
-                    <button type="button" className="attachment-open" onClick={() => setViewing(a.id)} title={describeAttachment(a)}>
-                      <img src={a.has_thumb ? attachmentThumbUrl(a.id) : attachmentUrl(a.id)} alt={describeAttachment(a)} loading="lazy" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {shown.more > 0 && (
-              <button type="button" className="btn btn-quiet peek-more" onClick={edit}>
-                and {shown.more} more
-              </button>
-            )}
-            {shown.pdfs.length > 0 && (
-              <ul className="peek-pdfs" aria-label="Documents">
-                {shown.pdfs.map((a) => (
-                  <li key={a.id}>
-                    <a href={attachmentUrl(a.id)} target="_blank" rel="noopener" title="Opens in a new tab">
-                      {a.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {viewing && (
-              <AttachmentViewer
-                attachments={attachments.filter((a) => a.kind === "image")}
-                startId={viewing}
-                onClose={() => setViewing(null)}
-              />
-            )}
+            <EntryPeekBody
+              entry={entry}
+              seriesTitle={seriesTitle}
+              attachments={attachments}
+              viewing={viewing}
+              onViewing={setViewing}
+              onEdit={edit}
+            />
             {fromSeries ? (
               onEditSeries && (
                 <button className="btn btn-lamp" onClick={edit}>
@@ -108,6 +75,11 @@ export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], 
             ) : (
               <button className="btn btn-lamp" onClick={edit}>
                 Edit in the story guide
+              </button>
+            )}
+            {onKeepOpen && (
+              <button className="btn peek-keep" onClick={() => onKeepOpen(entry)}>
+                Keep open beside the page
               </button>
             )}
           </>

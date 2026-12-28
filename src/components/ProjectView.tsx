@@ -26,7 +26,7 @@ import { DeskStatus, FocusBar } from "./DeskStatus";
 import { followDeskBar } from "../phoneWriting";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
-import { linkKey } from "../../shared/wikilinks";
+import { isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { CutsPanel } from "./CutsPanel";
@@ -53,6 +53,8 @@ import { useFocusMode } from "./useFocusMode";
 import { useMediaQuery } from "./useMediaQuery";
 import { usePanelRequest } from "./usePanelRequest";
 import { useQuietBar } from "./useQuietBar";
+import { useReference } from "./useReference";
+import { ReferencePane } from "./ReferencePane";
 
 // The scene-label snapshot moved beside its hook; its tests still import it from here.
 export { peekScene, useLabelSnapshot };
@@ -189,7 +191,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const board = view === "board";
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
-  const { entries, setEntries, index, seriesGuide, linkEntries } = useStoryGuideEntries(projectId);
+  const { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded } = useStoryGuideEntries(projectId);
   const openSeriesEntry = (entryId: string) =>
     seriesGuide.series && openSeriesGuide({ seriesId: seriesGuide.series.id, entryId, fromProjectId: projectId });
   const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
@@ -525,6 +527,26 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     controls: editorControls,
   });
 
+  const reference = useReference({
+    projectId,
+    detail,
+    writingId: selected?.id,
+    focus,
+    controls: editorControls,
+    actions: {
+      openChapter: select,
+      editEntry: (entry) => {
+        if (isSeriesEntry(entry)) openSeriesEntry(entry.id);
+        else {
+          setEntryId(entry.id);
+          setView("bible");
+        }
+      },
+      linked: (name) => index.get(linkKey(name)),
+      offerEntry: openLink,
+    },
+  });
+
   const quietBar = useQuietBar(view === "write" && !focus && !phone);
 
   /** Why a cut can't go back in the open chapter now, or null. */
@@ -665,6 +687,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           controls={editorControls}
           readAloudBlocked={readAloudUnavailable(voiceList)}
           panels={{ open: panel?.kind, onToggle: togglePanel }}
+          reference={{ open: reference.open, fits: reference.fits, onToggle: reference.toggle }}
           grammar={{ on: grammarOn, dialect, onChange: changeGrammar }}
           sceneLabels={{ on: sceneLabelsOn, onToggle: () => setSceneLabelsOn((on) => !on) }}
           lens={{ id: lens, onChange: setLens }}
@@ -845,6 +868,18 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             // For revising, so out of the way in Focus mode and while writing on a phone.
             lens={focus || (phone && !readOnly) ? null : lens}
             onLensOff={() => setLens(null)}
+            beside={reference.shown && (
+              <ReferencePane
+                {...reference.pane}
+                entries={entries}
+                seriesEntries={seriesGuide.entries}
+                seriesTitle={seriesGuide.series?.title}
+                linkEntries={linkEntries}
+                entriesLoaded={entriesLoaded}
+                attachments={attachments}
+                covered={panel !== null}
+              />
+            )}
             controls={editorControls}
           />
         )}
@@ -897,6 +932,10 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               setView("bible");
             }}
             onCreate={createFromLink}
+            onKeepOpen={reference.fits && !focus ? (e) => {
+              closePeek();
+              reference.show({ kind: "entry", id: e.id });
+            } : undefined}
             onClose={closePeek}
           />
         )}

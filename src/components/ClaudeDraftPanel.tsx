@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef } from "react";
 import type { ClaudeDraft } from "../../shared/types";
 import { replayDraft } from "../../shared/draftReplay";
 import { ComparisonRows, useComparison } from "./HistoryComparison";
+import { useFitInDesk } from "../splitPane";
 
 interface Props {
   title: string;
@@ -26,33 +27,6 @@ interface Props {
 }
 
 export type DraftView = "original" | "current" | "read";
-
-/**
- * Side by side, the draft stays in view while the chapter scrolls beside it: it fits between
- * the desk bar and the word count at the foot of the desk, however many rows the bar wraps to.
- */
-function useFitInDesk(aside: RefObject<HTMLElement | null>, on: boolean) {
-  useLayoutEffect(() => {
-    const el = aside.current;
-    const desk = el?.closest(".desk");
-    if (!on || !el || !desk) return;
-    const bar = desk.querySelector<HTMLElement>(".desk-bar");
-    const status = desk.querySelector<HTMLElement>(".desk-status");
-    const update = () => {
-      const top = bar?.getBoundingClientRect().height ?? 0;
-      el.style.setProperty("--split-top", `${top}px`);
-      el.style.setProperty("--split-height", `${Math.max(0, desk.clientHeight - top - (status?.getBoundingClientRect().height ?? 0))}px`);
-    };
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    for (const target of [desk, bar, status]) if (target) observer?.observe(target);
-    window.addEventListener("resize", update);
-    update();
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [aside, on]);
-}
 
 function Comparison({ before, after, original }: { before: string; after: string; original: boolean }) {
   const result = useComparison(before, after);
@@ -102,7 +76,7 @@ export function ClaudeDraftPanel({
   };
 
   return (
-    <aside ref={aside} className={`history${split ? " draft-split" : ""}`} aria-label={`AI draft of ${title}`}>
+    <aside ref={aside} className={`history${split ? " beside-page" : ""}`} aria-label={`AI draft of ${title}`}>
       <header className="history-head">
         <h2 className="history-title">AI draft</h2>
         <span className="desk-spacer" />
