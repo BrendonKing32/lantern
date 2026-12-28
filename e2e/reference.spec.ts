@@ -1,4 +1,4 @@
-// Reference: a chapter or guide entry kept open beside the page (docs/design/reference-pane.md, step 1).
+// Reference: a chapter or guide entry kept open beside the page (docs/design/reference-pane.md).
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { connectClient } from "./connector";
 import { API, newChapter, openChapter, saveState, serverChapter, unique, type Chapter } from "./lantern";
@@ -448,4 +448,249 @@ test("one Escape closes one thing, and only from inside the pane", async ({ page
   await page.keyboard.press("Escape");
   await expect(pane(page)).toHaveCount(0);
   await expect(chapterText(page)).toBeFocused();
+});
+
+// ---------- Swap (step 2) ----------
+
+const swapButton = (page: Page) => pane(page).getByRole("button", { name: "Swap", exact: true });
+
+/** Long enough to scroll, in paragraphs that wrap differently in the page and the pane. */
+const longText = (name: string) => Array.from({ length: 120 }, (_, i) =>
+  `${name} ${i + 1} begins. ${"The rain went on over the harbour and the lamps along the wall. ".repeat(3 + (i % 4))}`.trim()).join("\n\n");
+
+/** The first paragraph in sight, in the page (under the desk bar) or the pane. */
+const topOf = (page: Page, where: "page" | "pane") => page.evaluate((where) => {
+  const top = where === "page"
+    ? document.querySelector(".desk-bar")!.getBoundingClientRect().bottom
+    : document.querySelector(".reference .cm-scroller")!.getBoundingClientRect().top;
+  const lines = [...document.querySelectorAll(where === "page" ? ".page .cm-line" : ".reference .cm-line")];
+  return lines.find((line) => line.textContent && line.getBoundingClientRect().bottom > top + 12)?.textContent?.split(" begins")[0];
+}, where);
+
+const scrollOf = (page: Page, where: "page" | "pane") =>
+  page.locator(where === "page" ? ".desk" : ".reference .cm-scroller").evaluate((el) => el.scrollTop);
+
+/** How far a paragraph is below the top of what can be read, in pixels. */
+const offsetOf = (page: Page, where: "page" | "pane", paragraph: string) => page.evaluate(([where, paragraph]) => {
+  const top = where === "page"
+    ? document.querySelector(".desk-bar")!.getBoundingClientRect().bottom
+    : document.querySelector(".reference .cm-scroller")!.getBoundingClientRect().top;
+  const lines = [...document.querySelectorAll(where === "page" ? ".page .cm-line" : ".reference .cm-line")];
+  const line = lines.find((line) => line.textContent?.startsWith(`${paragraph} begins`));
+  return line ? line.getBoundingClientRect().top - top : NaN;
+}, [where, paragraph]);
+
+/** Scroll the page or the pane, and wait until what's drawn settles. */
+async function scrollTo(page: Page, where: "page" | "pane", top: number): Promise<string> {
+  // As the writer would, so the page knows it's them.
+  const box = (await (where === "page" ? page.locator(".page") : reading(page)).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, 450);
+  await page.mouse.wheel(0, 1);
+  await page.locator(where === "page" ? ".desk" : ".reference .cm-scroller").evaluate((el, top) => { el.scrollTop = top; }, top);
+  let last: string | undefined;
+  await expect.poll(async () => {
+    const before = last;
+    last = await topOf(page, where);
+    return last !== undefined && last === before;
+  }).toBe(true);
+  return last!;
+}
+
+const caretParagraph = (page: Page) => page.evaluate(() => {
+  const node = getSelection()?.focusNode;
+  const line = (node instanceof Element ? node : node?.parentElement)?.closest(".page .cm-line");
+  return line?.textContent?.split(" begins")[0];
+});
+
+/** A novel with two long chapters, the second in the pane. */
+async function twoLong(page: Page, request: APIRequestContext) {
+  const book = await newChapter(request, longText("Ash"));
+  const other = await addChapter(request, book.projectId, "The birches", longText("Birch"));
+  await openWith(page, book, "2. The birches");
+  await expect(reading(page)).toContainText("Birch 1 begins");
+  return { ...book, other };
+}
+
+test("swaps the two chapters, and unsaved writing is kept and saved", async ({ page, request }) => {
+  const book = await novel(request);
+  await openWith(page, book, "2. The house");
+  await expect(reading(page)).toHaveText(HOUSE);
+
+  // Saves are held, so what's typed is still unsaved at the swap.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/api/chapters/${book.chapterId}`, async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  await type(page, " Rain came.");
+  await swapButton(page).click();
+
+  await expect(page.locator(".page-title")).toHaveText("The house");
+  await expect(chapterText(page)).toContainText(HOUSE);
+  await expect(page.getByRole("complementary", { name: "Reference: Chapter 1", exact: true })).toBeVisible();
+  await expect(reading(page)).toHaveText("It was a dark night. Rain came.");
+  await expect(note(page)).toHaveText("Includes writing not saved yet.");
+
+  // The keyboard is in the chapter to write in, and that is saved as usual.
+  await expect(chapterText(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" It was cold.");
+  await expect.poll(async () => (await serverChapter(request, book.house)).content).toBe(`${HOUSE} It was cold.`);
+
+  release();
+  await expect(note(page)).toHaveCount(0);
+  await expect(reading(page)).toHaveText("It was a dark night. Rain came.");
+  expect((await serverChapter(request, book.chapterId)).content).toBe("It was a dark night. Rain came.");
+
+  await swapButton(page).click();
+  await expect(page.locator(".page-title")).toHaveText("Chapter 1");
+  await expect(chapterText(page)).toContainText("It was a dark night. Rain came.");
+  await expect(reading(page)).toHaveText(`${HOUSE} It was cold.`);
+  await expect(saveState(page)).toHaveText("Saved");
+  expect((await serverChapter(request, book.house)).content).toBe(`${HOUSE} It was cold.`);
+});
+
+test("a swap opens both chapters where they were, and swapping back returns to both places", async ({ page, request }) => {
+  await twoLong(page, request);
+  const ash = await scrollTo(page, "page", 5000);
+  const birch = await scrollTo(page, "pane", 7000);
+  expect([ash, birch]).not.toContain("Ash 1");
+  // A caret in sight, a few lines down.
+  const box = (await chapterText(page).boundingBox())!;
+  await page.mouse.click(box.x + 120, 500);
+  const written = await caretParagraph(page);
+  expect(written).toMatch(/^Ash \d+$/);
+  const places = async () => ({ page: await offsetOf(page, "page", ash), pane: await offsetOf(page, "pane", birch) });
+  const before = await places();
+
+  await swapButton(page).click();
+  await expect(page.locator(".page-title")).toHaveText("The birches");
+  await expect.poll(() => topOf(page, "page")).toBe(birch);
+  await expect.poll(() => topOf(page, "pane")).toBe(ash);
+  // It had no caret, so writing starts at what was being read.
+  await expect(chapterText(page)).toBeFocused();
+  expect(await caretParagraph(page)).toBe(birch);
+
+  // Back and forth: each is within a line of where it was, and doesn't creep.
+  await swapButton(page).click();
+  await expect(page.locator(".page-title")).toHaveText("Chapter 1");
+  await expect.poll(() => topOf(page, "page")).toBe(ash);
+  await expect.poll(() => topOf(page, "pane")).toBe(birch);
+  await expect(chapterText(page)).toBeFocused();
+  expect(await caretParagraph(page)).toBe(written);
+  await expect.poll(async () => Math.abs((await places()).page - before.page)).toBeLessThan(40);
+  await expect.poll(async () => Math.abs((await places()).pane - before.pane)).toBeLessThan(40);
+  const after = await places();
+  for (const title of ["The birches", "Chapter 1", "The birches", "Chapter 1"]) {
+    await swapButton(page).click();
+    await expect(page.locator(".page-title")).toHaveText(title);
+    await expect(chapterText(page)).toBeFocused();
+  }
+  await expect.poll(async () => Math.abs((await places()).page - after.page)).toBeLessThan(3);
+  await expect.poll(async () => Math.abs((await places()).pane - after.pane)).toBeLessThan(3);
+  expect(await caretParagraph(page)).toBe(written);
+});
+
+test("a swap keeps the end and the beginning of a chapter, and follows a pane that's been scrolled", async ({ page, request }) => {
+  await twoLong(page, request);
+  const end = await scrollTo(page, "page", 1_000_000);
+  const pageEnd = await offsetOf(page, "page", end);
+  await swapButton(page).click();
+  // The pane was at its beginning, so the page shows the chapter's title.
+  await expect(page.locator(".page-title")).toHaveText("The birches");
+  await expect(chapterText(page)).toBeFocused();
+  await expect.poll(() => scrollOf(page, "page")).toBe(0);
+  await expect(reading(page)).toContainText("Ash 120 begins");
+  // The pane can't scroll as far as the page does, and still gives the place back.
+  await swapButton(page).click();
+  await expect(page.locator(".page-title")).toHaveText("Chapter 1");
+  await expect.poll(() => topOf(page, "page")).toBe(end);
+  await expect.poll(async () => Math.abs((await offsetOf(page, "page", end)) - pageEnd)).toBeLessThan(40);
+  await expect.poll(() => scrollOf(page, "pane")).toBe(0);
+
+  await swapButton(page).click();
+  await expect(page.locator(".page-title")).toHaveText("The birches");
+  await expect(chapterText(page)).toBeFocused();
+  const read = await scrollTo(page, "pane", 3000);
+  await swapButton(page).click();
+  await expect.poll(() => topOf(page, "page")).toBe(read);
+  await expect(chapterText(page)).toBeFocused();
+  expect(await caretParagraph(page)).toBe(read);
+});
+
+test("the chapter moved into the pane keeps its place when its writing is saved", async ({ page, request }) => {
+  const book = await twoLong(page, request);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/api/chapters/${book.chapterId}`, async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  const ash = await scrollTo(page, "page", 5000);
+  const box = (await chapterText(page).boundingBox())!;
+  await page.mouse.click(box.x + 120, 500);
+  await page.keyboard.type("LIGHTHOUSE ");
+  await swapButton(page).click();
+  await expect(note(page)).toHaveText("Includes writing not saved yet.");
+  await expect.poll(() => topOf(page, "pane")).toBe(ash);
+  await expect(reading(page)).toContainText("LIGHTHOUSE");
+  release();
+  await expect(note(page)).toHaveCount(0);
+  expect((await serverChapter(request, book.chapterId)).content).toContain("LIGHTHOUSE");
+  expect(await topOf(page, "pane")).toBe(ash);
+  await swapButton(page).click();
+  await expect.poll(() => topOf(page, "page")).toBe(ash);
+  await expect(chapterText(page)).toBeFocused();
+  await page.keyboard.type("keeper ");
+  await expect(chapterText(page)).toContainText("LIGHTHOUSE keeper ");
+});
+
+test("swaps offline between chapters on this device, and saves both once back online", async ({ page, request, context }) => {
+  const book = await novel(request);
+  const missing = await addChapter(request, book.projectId, "The missing one", "Never downloaded.");
+  await page.route(`**/api/chapters/${missing}`, (route) => route.abort());
+  await openWith(page, book, "2. The house");
+  await expect(reading(page)).toHaveText(HOUSE);
+  await context.setOffline(true);
+  await type(page, " Offline words.");
+  await swapButton(page).click();
+  await expect(chapterText(page)).toContainText(HOUSE);
+  await expect(reading(page)).toHaveText("It was a dark night. Offline words.");
+  await expect(note(page)).toHaveText("Includes writing not saved yet.");
+  await expect(chapterText(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" More offline.");
+  await swapButton(page).click();
+  await expect(chapterText(page)).toContainText("It was a dark night. Offline words.");
+  await expect(reading(page)).toHaveText(`${HOUSE} More offline.`);
+
+  // A chapter that can't be read here isn't put in Write.
+  await picker(page).selectOption({ label: "3. The missing one" });
+  await expect(pane(page).getByRole("alert")).toContainText("This chapter didn't open.");
+  await expect(swapButton(page)).toBeDisabled();
+
+  await context.setOffline(false);
+  await expect.poll(async () => (await serverChapter(request, book.chapterId)).content, { timeout: 20_000 }).toBe("It was a dark night. Offline words.");
+  await expect.poll(async () => (await serverChapter(request, book.house)).content, { timeout: 20_000 }).toBe(`${HOUSE} More offline.`);
+});
+
+test("offers Swap only for another chapter, and works from the keyboard", async ({ page, request }) => {
+  const book = await novel(request);
+  await openWith(page, book, "Mara");
+  await expect(pane(page).getByRole("button", { name: "Edit in the Story Guide" })).toBeVisible();
+  await expect(swapButton(page)).toHaveCount(0);
+  await picker(page).selectOption({ label: "1. Chapter 1" });
+  await expect(note(page)).toBeVisible();
+  await expect(swapButton(page)).toHaveCount(0);
+  await picker(page).selectOption({ label: "2. The house" });
+  await expect(swapButton(page)).toBeEnabled();
+  await swapButton(page).press("Enter");
+  await expect(page.locator(".page-title")).toHaveText("The house");
+  await expect(chapterText(page)).toBeFocused();
+  await expect(chapterText(page)).toContainText(HOUSE);
+  await expect(picker(page)).toHaveValue(`chapter:${book.chapterId}`);
+  await page.reload();
+  await expect(page.locator(".page-title")).toHaveText("The house");
+  await expect(reading(page)).toHaveText("It was a dark night.");
 });

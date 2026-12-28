@@ -183,16 +183,18 @@ the novel's threads, such as a subplot or a secret, and ticks them on scene card
 **Scenes** shows where each appears, where it goes quiet and whether it is resolved, and an MCP
 client can read the threads in the outline.
 
+**Reference pane** shipped in #390 and #392 ([spec](design/reference-pane.md)). **Tools → Reference**
+keeps another chapter or a **Story Guide** entry open, read-only, beside the page. **Swap** trades
+the chapter in the pane with the one being written, each at the place it was.
+
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the
 order can change.
 
-1. **Reference pane** ([spec](design/reference-pane.md)). Another chapter or a **Story Guide** entry,
-   read-only, beside the one being written. Two steps.
-2. **Dialogue lens** ([spec](design/dialogue-lens.md)). A fifth **Prose lens**, for dialogue tags and
+1. **Dialogue lens** ([spec](design/dialogue-lens.md)). A fifth **Prose lens**, for dialogue tags and
    long exchanges with no speaker named. One step.
-3. **Story Guide relationships** ([spec](design/relationships.md)). Join two entries with a few words
+2. **Story Guide relationships** ([spec](design/relationships.md)). Join two entries with a few words
    that show on both, in a novel or across a series. Three steps.
 
 ## Not planned

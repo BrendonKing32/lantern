@@ -7,6 +7,7 @@ import { basicSetup, proseLanguage, prosePresentation, proseTheme } from "../edi
 import { entriesChanged, wikilinkMarks } from "../wikilinkEditor";
 import { minimalChange } from "../minimalChange";
 import { ownerAttachments } from "../attachments";
+import { caretIn, paneFrame, readPlace, showPlace, type TextPlace } from "../textPlace";
 import { useFitInDesk } from "../splitPane";
 import {
   findReference, parseReference, readReferenceChapter, referenceLabel, referenceValue, unsavedMoved,
@@ -46,6 +47,9 @@ interface Props {
   focusPicker: MutableRefObject<boolean>;
   /** Counts the times something was opened here, so opening what's already showing moves focus too. */
   opened: number;
+  /** Filled in while a chapter's text is showing: where it is, for Swap. */
+  chapterPlace: MutableRefObject<(() => TextPlace) | null>;
+  onSwap: () => void;
   onChoose: (reference: Reference | null) => void;
   onOpenChapter: (id: string) => void;
   onEditEntry: (entry: GuideEntry) => void;
@@ -56,7 +60,7 @@ interface Props {
 /** A chapter or guide entry to read beside the page. Nothing here changes it. */
 export const ReferencePane = memo(function ReferencePane({
   reference, outline, version, writing, entries, seriesEntries, seriesTitle, linkEntries, entriesLoaded, attachments,
-  covered, memory, focusPicker, opened, onChoose, onOpenChapter, onEditEntry, onOpenLink, onClose,
+  covered, memory, focusPicker, opened, chapterPlace, onSwap, onChoose, onOpenChapter, onEditEntry, onOpenLink, onClose,
 }: Props) {
   const aside = useRef<HTMLElement>(null);
   useFitInDesk(aside, true);
@@ -69,6 +73,8 @@ export const ReferencePane = memo(function ReferencePane({
 
   const found = findReference(reference, outline, linkEntries, entriesLoaded);
   const { state } = found;
+  // A chapter that hasn't opened here may not open in Write either, so Swap waits for its text.
+  const [readable, setReadable] = useState(false);
   return (
     <aside
       ref={aside}
@@ -115,6 +121,8 @@ export const ReferencePane = memo(function ReferencePane({
           writing={writing}
           entries={linkEntries}
           memory={memory}
+          place={chapterPlace}
+          onReadable={setReadable}
           onOpenLink={onOpenLink}
         />
       )}
@@ -137,7 +145,12 @@ export const ReferencePane = memo(function ReferencePane({
       {((state === "chapter" && !writing) || state === "entry") && (
         <footer className="reference-foot">
           {state === "chapter" ? (
-            <button className="btn" onClick={() => onOpenChapter(found.chapter.id)}>Open in Write</button>
+            <>
+              <button className="btn" disabled={!readable} title="Write in this chapter, and keep the one you're writing here" onClick={onSwap}>
+                Swap
+              </button>
+              <button className="btn" onClick={() => onOpenChapter(found.chapter.id)}>Open in Write</button>
+            </>
           ) : (
             <button className="btn" onClick={() => onEditEntry(found.entry)}>
               {isSeriesEntry(found.entry) ? "Edit in the series guide" : "Edit in the Story Guide"}
@@ -194,12 +207,14 @@ function ReferenceEntry({ entry, seriesTitle, attachments, memory, onEdit }: {
 /** How often to see whether unsaved writing on screen has been saved in the background. */
 const UNSAVED_CHECK = 3000;
 
-function ReferenceChapter({ id, version, writing, entries, memory, onOpenLink }: {
+function ReferenceChapter({ id, version, writing, entries, memory, place, onReadable, onOpenLink }: {
   id: string;
   version: number;
   writing: boolean;
   entries: GuideEntry[];
   memory: Memory;
+  place: Props["chapterPlace"];
+  onReadable: (readable: boolean) => void;
   onOpenLink: (name: string) => void;
 }) {
   const key = `chapter:${id}`;
@@ -235,6 +250,12 @@ function ReferenceChapter({ id, version, writing, entries, memory, onOpenLink }:
     return () => { live = false; window.clearInterval(timer); };
   }, [id, unsaved, writing]);
 
+  const readable = text !== null && !failed;
+  useLayoutEffect(() => {
+    onReadable(readable);
+    return () => onReadable(false);
+  }, [readable, onReadable]);
+
   if (failed) {
     return (
       <div className="reference-message" role="alert">
@@ -253,7 +274,7 @@ function ReferenceChapter({ id, version, writing, entries, memory, onOpenLink }:
           {text.unsaved ? "Includes writing not saved yet." : "You're writing in this chapter. This is the last saved copy."}
         </p>
       )}
-      <ReadingPage text={text.content} entries={entries} onOpenLink={onOpenLink} memory={memory} memoryKey={key} />
+      <ReadingPage text={text.content} entries={entries} onOpenLink={onOpenLink} memory={memory} memoryKey={key} place={place} />
     </>
   );
 }
@@ -268,12 +289,13 @@ const readingTheme = EditorView.theme({
 });
 
 /** A chapter's text as the page shows it, to read, search and copy. */
-function ReadingPage({ text, entries, onOpenLink, memory, memoryKey }: {
+function ReadingPage({ text, entries, onOpenLink, memory, memoryKey, place }: {
   text: string;
   entries: GuideEntry[];
   onOpenLink: (name: string) => void;
   memory: Memory;
   memoryKey: string;
+  place: Props["chapterPlace"];
 }) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -281,7 +303,7 @@ function ReadingPage({ text, entries, onOpenLink, memory, memoryKey }: {
   latest.current = { text, entries, onOpenLink };
 
   useLayoutEffect(() => {
-    const kept = memory.current;
+    const kept = memory.current?.key === memoryKey ? memory.current : null;
     const v = new EditorView({
       parent: parent.current!,
       state: EditorState.create({
@@ -297,23 +319,37 @@ function ReadingPage({ text, entries, onOpenLink, memory, memoryKey }: {
           wikilinkMarks({ entries: () => latest.current.entries, open: (name) => latest.current.onOpenLink(name) }),
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),
+          EditorView.updateListener.of(({ selectionSet, docChanged, state }) => {
+            if ((!selectionSet && !docChanged) || memory.current?.key !== memoryKey) return;
+            const { anchor, head } = state.selection.main;
+            memory.current = { ...memory.current, caret: { anchor, head } };
+          }),
           // Text that isn't editable can't take focus by itself, and find needs it to.
           EditorView.contentAttributes.of({ tabindex: "0", "aria-label": "Reference text", "aria-readonly": "true" }),
         ],
       }),
-      scrollTo: kept?.key === memoryKey && typeof kept.scroll === "object" ? (kept.scroll as ReturnType<EditorView["scrollSnapshot"]>) : undefined,
+      scrollTo: typeof kept?.scroll === "object" ? (kept.scroll as ReturnType<EditorView["scrollSnapshot"]>) : undefined,
     });
     view.current = v;
     const remember = () => {
       if (memory.current?.key === memoryKey) memory.current = { ...memory.current, scroll: v.scrollSnapshot() };
     };
     v.scrollDOM.addEventListener("scroll", remember, { passive: true });
+    // After a swap the chapter opens where it was in the page; after that, where it was here.
+    const swapped = kept?.swapped;
+    const caret = kept?.caret ?? swapped?.caret;
+    const held = swapped && caret && !kept?.scroll ? showPlace(v, () => paneFrame(v), { top: swapped.top, caret }) : null;
+    if (!held && caret) v.dispatch({ selection: caretIn(v.state.doc.length, caret) });
+    place.current = () => held?.current()
+      ?? readPlace(v, paneFrame(v), memory.current?.key === memoryKey ? memory.current.swapped?.top : undefined, true);
     return () => {
       v.scrollDOM.removeEventListener("scroll", remember);
       view.current = null;
+      place.current = null;
+      held?.stop();
       v.destroy();
     };
-  }, [memory, memoryKey]);
+  }, [memory, memoryKey, place]);
 
   // Newer text replaces only what changed, so the scroll and selection stay put.
   useEffect(() => {

@@ -16,6 +16,7 @@ import { useChapterSave } from "./useChapterSave";
 import { useClaudeDraftReview } from "./useClaudeDraftReview";
 import { ConflictNotice } from "./ConflictNotice";
 import { revealQuote, revealSceneAt, returnToPlace } from "../editorPassage";
+import { pageFrame, readPlace, showPlace, type HeldPlace } from "../textPlace";
 import type { GuideEntry, Dialect, SaveResult, SceneMeta } from "../../shared/types";
 import type { EditorControls, SaveState } from "./editorControls";
 
@@ -163,6 +164,7 @@ export function ChapterEditor({
   // session moved into its hook.
   useEffect(() => {
     if (!controls) return;
+    let held: HeldPlace | null = null;
     controls.current = {
       text: session.text,
       saveForMilestone: session.saveForMilestone,
@@ -174,6 +176,17 @@ export function ChapterEditor({
         return sel ? { anchor: sel.anchor, head: sel.head } : null;
       },
       returnTo: (place) => returnToPlace(view.current, place, readOnlyRef.current),
+      onScreen: (kept) => {
+        const frame = view.current && pageFrame(view.current);
+        return held?.current() ?? (view.current && frame ? readPlace(view.current, frame, kept, false) : null);
+      },
+      showAt: (place) => {
+        const v = view.current;
+        if (!v) return false;
+        held?.stop();
+        held = showPlace(v, () => (view.current === v ? pageFrame(v) : null), place);
+        return true;
+      },
       focus: () => view.current?.focus(),
       addNote: () => chapterNotes.host.current.add(),
       setAside: setAside.actions.setAside,
@@ -183,6 +196,7 @@ export function ChapterEditor({
       grammarProblems: grammarBar.start,
     };
     return () => {
+      held?.stop();
       controls.current = null;
     };
   }, [controls]);

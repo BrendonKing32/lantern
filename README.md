@@ -300,16 +300,19 @@ app and private API protected.
 
 - **Write:** opening a chapter leaves the text unfocused. Click where you want to write to place the caret.
 - **Reference:** choose **Tools → Reference** to keep another chapter or a guide entry open beside the
-  page while you write. Pick from the novel's chapters, its **Story Guide** and, in a series, the series'
-  entries; or click a `[[link]]` in your chapter and choose **Keep open beside the page** on its card. A
-  link in the pane opens that entry there. The pane is for reading: you can scroll, select, copy and
-  find in it (click its text, then Cmd/Ctrl+F), but not change it. **Open in Write**, **Edit in the
-  Story Guide** and **Edit in the series guide** take you to where you can. It shows writing on this
-  device that isn't saved yet, and says so; for the chapter you're writing in, it shows the last saved
-  copy. It stays as you move between chapters and after a reload, for each novel in that tab, and works
-  offline with chapters already on the device. Close it with **Tools → Reference**, its close button, or
-  Escape while you're in the pane. An AI draft shown **Side by side** takes its place until you close the
-  draft, and Focus mode hides it. It needs a window at least 1,025 pixels wide, and isn't offered on phones.
+  page while you write. Pick from the novel's chapters, its **Story Guide** and, in a series, the
+  series' entries; or click a `[[link]]` in your chapter and choose **Keep open beside the page** on
+  its card. A link in the pane opens that entry there. The pane is for reading: you can scroll, select,
+  copy and find in it (click its text, then Cmd/Ctrl+F), but not change it. **Open in Write**, **Edit
+  in the Story Guide** and **Edit in the series guide** take you to where you can. **Swap** puts the
+  chapter in the pane into **Write** and the one you're writing into the pane, each at the place it
+  was, ready to type; **Swap** again to go back. Unsaved writing is kept and saved as when you move
+  between chapters. The pane shows writing on this device that isn't saved yet, and says so; for the
+  chapter you're writing in, it shows the last saved copy. It stays as you move between chapters and
+  after a reload, for each novel in that tab, and works offline with chapters already on the device.
+  Close it with **Tools → Reference**, its close button, or Escape while you're in the pane. An AI
+  draft shown **Side by side** takes its place until you close the draft, and Focus mode hides it. It
+  needs a window at least 1,025 pixels wide, and isn't offered on phones.
 - **Quick capture:** on the shelf, at any screen size, **Quick capture** saves an idea straight into
   a novel without opening it. Choose the novel (it never picks one for you; archived novels aren't
   offered), then **Note** or **Scene card**, a title and optional text. A **Note** becomes a note in
