@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Compartment, EditorState } from "@codemirror/state";
-import { lensExtensions, lensField, lookAgain, showFinding, stepFinding, type LensConfig } from "./proseLensEditor";
+import { lensExtensions, lensField, lookAgain, showFinding, stepFinding, stopAt, type LensConfig } from "./proseLensEditor";
+import { dialogue } from "./proseLens/dialogue";
 import { filterWords } from "./proseLens/filterWords";
 import { DEFAULT_LENS_OPTIONS } from "./proseLensSettings";
 import { lensPlace } from "./components/useProseLens";
@@ -63,6 +64,17 @@ describe("the lens bar", () => {
 
   it("doesn't stay on the current mark when the caret is at its start", () => {
     expect(step(show(begin(), 0), at(4), 1)).toBe("felt");
+  });
+
+  it("passes over marks that only tint, and never makes one current", () => {
+    const doc = "“No,” she said. “No,” he muttered. “No,” she said.";
+    const state = EditorState.create({ doc, extensions: slot.of(lensExtensions({ ...config, lens: dialogue })) });
+    const { findings } = state.field(lensField);
+    expect(findings.map((f) => f.mark)).toEqual(["quiet", "word", "quiet"]);
+    expect(lensPlace(state.field(lensField)).count).toBe(1);
+    for (const by of [1, -1] as const) for (const pos of [0, 12, 28, doc.length]) expect(step(state, at(pos), by)).toBe("muttered");
+    expect(stopAt(findings, findings[0].from + 1)).toBeNull();
+    expect(stopAt(findings, findings[1].from + 1)).toBe(findings[1]);
   });
 
   it("counts, says which is current, and has nowhere to go with none", () => {

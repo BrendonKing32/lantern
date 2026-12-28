@@ -2,7 +2,7 @@
 // the same values.
 
 /** The lenses whose marks can be ignored. Rhythm marks sentences, so there's no word to ignore. */
-export const IGNORING_LENSES = ["filter", "echoes", "adverbs"] as const;
+export const IGNORING_LENSES = ["filter", "echoes", "adverbs", "dialogue"] as const;
 export type IgnoringLens = (typeof IGNORING_LENSES)[number];
 
 /** Lowercased words, in order, for each lens. */

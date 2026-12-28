@@ -10,7 +10,7 @@ export interface Finding {
   to: number;
   /** Shown in the bar. */
   note: string;
-  mark: "word" | "short" | "medium" | "long" | "run";
+  mark: "word" | "short" | "medium" | "long" | "run" | "quiet";
   /** False for marks that only colour the page: not counted, and Next passes over them. */
   stop: boolean;
   /** The word Ignore would add, or absent if this can't be ignored. */
@@ -38,14 +38,14 @@ export interface LensInput {
 }
 
 export interface Lens {
-  id: "filter" | "echoes" | "rhythm" | "adverbs";
+  id: "filter" | "echoes" | "rhythm" | "adverbs" | "dialogue";
   label: string;
   /** Which options its bar shows. */
   options: (keyof LensOptions)[];
   /** Whether the novel's dictionary words join its names, so they aren't marked either. */
   skipsDictionary?: boolean;
-  /** What the bar says before a stop is chosen, if not "14 marked". */
-  tally?: (count: number) => string;
+  /** What the bar says before a stop is chosen, if not "14 marked". Gets the stops' count, and every finding. */
+  tally?: (count: number, findings: Finding[]) => string;
   /** What the bar says when there are no stops, if not "None in this chapter." */
   none?: string;
   /** Findings in order of `from`. */

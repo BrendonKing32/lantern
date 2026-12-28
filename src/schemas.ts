@@ -70,6 +70,7 @@ import {
   type SnapshotWithContent,
   type Stats,
 } from "../shared/types";
+import type { ProseIgnored } from "../shared/proseIgnored";
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
 export const ok = object({ ok: literal(true) });
@@ -641,7 +642,13 @@ export const dialectSetting = object({ dialect });
 
 export const grammarLists = object({ words: array(string), ignored: array(string) });
 
-export const proseIgnored = object({ filter: array(string), echoes: array(string), adverbs: array(string) });
+export const proseIgnored: Check<ProseIgnored> = object({
+  filter: array(string),
+  echoes: array(string),
+  adverbs: array(string),
+  // An older Worker, during a deploy, doesn't send it.
+  dialogue: withDefault(array(string), () => []),
+});
 
 export const deletedProject: Check<DeletedProject> = object({
   id: string,

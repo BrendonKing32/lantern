@@ -1,6 +1,7 @@
 # Dialogue lens: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #395](https://github.com/BrendonKing32/lantern/pull/395) implements the one step.
+> This is the original spec; use the current code and README for shipped behavior.
 
 A fifth [prose lens](prose-lens.md). **Dialogue** marks how speech is attributed in the open
 chapter: tags other than *said* and *asked*, and long exchanges where nobody is named.
