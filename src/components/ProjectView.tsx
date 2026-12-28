@@ -195,10 +195,18 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const board = view === "board";
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
-  const { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded } = useStoryGuideEntries(projectId);
+  const { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded, relationships, relationshipActions } = useStoryGuideEntries(projectId);
   const openSeriesEntry = (entryId: string) =>
     seriesGuide.series && openSeriesGuide({ seriesId: seriesGuide.series.id, entryId, fromProjectId: projectId });
   const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
+  /** Show an entry in the Story Guide. False if the writer chose to stay with unsaved edits. */
+  const openEntry = (id: string): boolean => {
+    // setView asks only when it changes the view.
+    if (view === "bible" && id !== entryId && !mayLeave()) return false;
+    if (!setView("bible")) return false;
+    setEntryId(id);
+    return true;
+  };
   // Attachments on story guide entries and scene cards: one list per novel, kept for offline.
   const [attachments, setAttachmentsState] = useState<Attachment[]>([]);
   const setOwnerAttachments = useCallback(
@@ -276,9 +284,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     const key = `${open.view}:${open.id}`;
     if (openedItem.current === key) return;
     openedItem.current = key;
-    if (!setView(open.view)) return;
-    if (open.view === "bible") setEntryId(open.id);
-    else sceneBoard.setSelectedScene(open.id);
+    if (open.view === "bible") return void openEntry(open.id);
+    if (setView(open.view)) sceneBoard.setSelectedScene(open.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open?.view, open?.id]);
   // Words written today across all novels, and the daily goal (null: none).
@@ -396,6 +403,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   // History, Notes, Check, Cuts, a link's card or a scene's card: one at a time.
   const { panel, openPanel, togglePanel, closePanel } = useDeskPanel(selected?.id);
   const peek = panel?.kind === "link" ? panel.name : null;
+  const peekEntry = panel?.kind !== "link" ? null
+    : linkEntries.find((e) => e.id === panel.entryId) ?? index.get(linkKey(panel.name)) ?? null;
   const scenePeek = panel?.kind === "scene" ? panel.id : null;
   const openLink = useCallback((name: string) => openPanel({ kind: "link", name }), [openPanel]);
   const closeHistory = useCallback(() => closePanel("history"), [closePanel]);
@@ -547,6 +556,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           setView("bible");
         }
       },
+      openEntry,
       linked: (name) => index.get(linkKey(name)),
       offerEntry: openLink,
     },
@@ -763,6 +773,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             offline={offline}
             attachments={attachments}
             onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
+            relationships={relationships}
+            relationshipActions={relationshipActions}
+            disconnected={disconnected}
             series={seriesGuide}
             onOpenSeriesEntry={openSeriesEntry}
             archived={!!detail?.project.archived_at}
@@ -880,6 +893,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
                 seriesTitle={seriesGuide.series?.title}
                 linkEntries={linkEntries}
                 entriesLoaded={entriesLoaded}
+                relationships={relationships}
                 attachments={attachments}
                 covered={panel !== null}
               />
@@ -923,14 +937,20 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         {view === "write" && peek !== null && (
           <LinkPeek
             name={peek}
-            entry={index.get(linkKey(peek)) ?? null}
+            entry={peekEntry}
             seriesTitle={seriesGuide.series?.title}
             onEditSeries={(e) => openSeriesEntry(e.id)}
             offline={offline}
-            attachments={(() => {
-              const entry = index.get(linkKey(peek));
-              return entry ? ownerAttachments(attachments, { entry_id: entry.id }) : [];
-            })()}
+            attachments={peekEntry ? ownerAttachments(attachments, { entry_id: peekEntry.id }) : []}
+            related={{
+              relationships,
+              entries: linkEntries,
+              onShowEntry: (id) => {
+                const entry = linkEntries.find((e) => e.id === id);
+                if (entry) openPanel({ kind: "link", name: entry.name, entryId: id });
+              },
+              onOpenEntry: openEntry,
+            }}
             onEdit={(e) => {
               setEntryId(e.id);
               setView("bible");
@@ -979,9 +999,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               if (withHistory && showing) openPanel({ kind: "history" });
             }}
             onOpenEntry={(id) => {
-              if (!setView("bible")) return;
-              setChangesOpen(false);
-              setEntryId(id);
+              if (openEntry(id)) setChangesOpen(false);
             }}
             onOpenScenes={() => {
               setChangesOpen(false);

@@ -4,7 +4,7 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, EntryRelationship, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
 
@@ -67,6 +67,14 @@ export const loadBible = (projectId: string): Promise<Loaded<BibleEntry[]>> =>
     () => api.bible(projectId),
     (list) => cache.setBible(projectId, list),
     () => cache.bible(projectId),
+  );
+
+/** How the novel's Story Guide entries relate, kept on this device beside them. */
+export const loadRelationships = (projectId: string): Promise<Loaded<EntryRelationship[]>> =>
+  withFallback(
+    () => api.relationships(projectId),
+    (list) => cache.setRelationships(projectId, list),
+    () => cache.relationships(projectId),
   );
 
 /** The series guide behind a novel's [[links]], kept on this device for offline reading. */

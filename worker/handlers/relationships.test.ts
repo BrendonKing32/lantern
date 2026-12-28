@@ -1,0 +1,174 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { MAX_ENTRY_RELATIONSHIPS, MAX_RELATIONSHIP_LABEL_CHARS } from "../../shared/relationships";
+import type { EntryRelationship } from "../../shared/types";
+import * as schema from "../../src/schemas";
+import worker, { type Env } from "../index";
+import { memoryR2, sqliteD1 } from "../testing/d1";
+
+let db: ReturnType<typeof sqliteD1>;
+let env: Env;
+const ts = "2026-01-01T00:00:00.000Z";
+
+/** Novel p (Mara, Tom, House) is in series s (The Sea, The Crown); q (Else) is in none; series z has Zed. */
+beforeEach(() => {
+  db = sqliteD1();
+  env = { DB: db, BUCKET: memoryR2(), ASSETS: { fetch: async () => new Response() }, DEV_BYPASS: "true" } as unknown as Env;
+  db.raw.exec(`
+    PRAGMA foreign_keys = ON;
+    INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '${ts}', '${ts}'), ('q', 'Other', '${ts}', '${ts}');
+    INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES
+      ('mara', 'p', 'character', 'Mara', '${ts}', '${ts}'), ('tom', 'p', 'character', 'Tom', '${ts}', '${ts}'),
+      ('house', 'p', 'place', 'House', '${ts}', '${ts}'), ('else', 'q', 'character', 'Else', '${ts}', '${ts}');
+    INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '${ts}', '${ts}'), ('z', 'Zone', 1, '${ts}', '${ts}');
+    INSERT INTO series_books (project_id, series_id, position, added_at) VALUES ('p', 's', 0, '${ts}');
+    INSERT INTO series_entries (id, series_id, kind, name, created_at, updated_at) VALUES
+      ('sea', 's', 'place', 'The Sea', '${ts}', '${ts}'), ('crown', 's', 'thing', 'The Crown', '${ts}', '${ts}'), ('zed', 'z', 'character', 'Zed', '${ts}', '${ts}');
+  `);
+});
+
+const call = (method: string, path: string, input?: unknown) => worker.fetch(new Request(`https://lantern.test${path}`, {
+  method,
+  headers: input === undefined ? {} : { "content-type": "application/json" },
+  body: input === undefined ? undefined : JSON.stringify(input),
+}), env);
+const ok = async <T>(res: Promise<Response>): Promise<T> => {
+  const answer = await res;
+  const text = await answer.text();
+  expect(answer.ok, text).toBe(true);
+  return JSON.parse(text) as T;
+};
+const post = (from: unknown, to: unknown, label: unknown = "sister of", backLabel?: unknown, project = "p") =>
+  call("POST", `/api/projects/${project}/relationships`, { from, to, label, backLabel });
+const relate = (from: string, to: string, label?: string, backLabel?: string) => ok<EntryRelationship>(post(from, to, label, backLabel));
+const list = (project = "p") => ok<EntryRelationship[]>(call("GET", `/api/projects/${project}/relationships`));
+const ids = async (project?: string) => (await list(project)).map((r) => r.id);
+const refused = async (res: Promise<Response>, status: number, says?: string) => {
+  const answer = await res;
+  expect(answer.status).toBe(status);
+  if (says) expect((await answer.json() as { error: string }).error).toContain(says);
+};
+const stored = () => (db.raw.prepare("SELECT COUNT(*) AS n FROM entry_relationships").get() as { n: number }).n;
+/** Fill an entry's relationships to `n`, each to the House. */
+const fill = (n: number) => {
+  const add = db.raw.prepare("INSERT INTO entry_relationships (id, project_id, from_id, to_entry_id, label, created_at, updated_at) VALUES (?, 'p', 'mara', 'house', ?, ?, ?)");
+  for (let i = 0; i < n; i++) add.run(`r${i}`, `label ${i}`, ts, ts);
+};
+
+describe("a novel's relationships", () => {
+  it("joins two of its entries, or one to its series', and lists them in the order they were made", async () => {
+    expect(await list()).toEqual([]);
+    const sister = await relate("mara", "tom", "  sister of ", " brother of ");
+    expect(sister).toEqual({ id: sister.id, owner: "novel", from: "mara", to: "tom", label: "sister of", back_label: "brother of" });
+    const sea = await relate("tom", "sea", "afraid of");
+    expect(sea).toMatchObject({ owner: "novel", from: "tom", to: "sea", back_label: "" });
+    expect(await list()).toEqual([sister, sea]);
+    expect((await list()).map((r) => schema.entryRelationship(r, "relationship"))).toEqual([sister, sea]);
+    expect(await list("q")).toEqual([]);
+    expect(db.raw.prepare("SELECT to_entry_id, to_series_entry_id FROM entry_relationships ORDER BY rowid").all()).toEqual([
+      { to_entry_id: "tom", to_series_entry_id: null }, { to_entry_id: null, to_series_entry_id: "sea" },
+    ]);
+  });
+
+  it("refuses missing, long, malformed or many-line words", async () => {
+    for (const label of [undefined, null, "", "  ", 5, "a\nb", "a\r\nb", "a\u2028b", "x".repeat(MAX_RELATIONSHIP_LABEL_CHARS + 1)]) {
+      expect((await call("POST", "/api/projects/p/relationships", { from: "mara", to: "tom", label })).status, JSON.stringify(label)).toBe(400);
+    }
+    for (const back of [null, 5, "a\nb", "x".repeat(MAX_RELATIONSHIP_LABEL_CHARS + 1)]) await refused(post("mara", "tom", "sister of", back), 400);
+    for (const input of [null, [], {}, { from: "mara", label: "x" }, { from: 1, to: "tom", label: "x" }]) {
+      expect((await call("POST", "/api/projects/p/relationships", input)).status, JSON.stringify(input)).toBe(400);
+    }
+    expect(stored()).toBe(0);
+    await relate("mara", "tom", "x".repeat(MAX_RELATIONSHIP_LABEL_CHARS), "y".repeat(MAX_RELATIONSHIP_LABEL_CHARS));
+  });
+
+  it("refuses an entry with itself, a series entry as the first, and entries of another guide", async () => {
+    await refused(post("mara", "mara"), 400, "itself");
+    await refused(post("sea", "mara"), 400, "its own entries");
+    await refused(post("sea", "crown"), 400, "its own entries");
+    for (const [from, to] of [["mara", "else"], ["else", "mara"], ["mara", "zed"], ["mara", "missing"], ["missing", "tom"]]) await refused(post(from, to), 404);
+    await refused(post("else", "sea", "near", "", "q"), 404);
+    await refused(post("mara", "tom", "near", "", "missing"), 404);
+    db.raw.exec(`UPDATE bible_entries SET deleted_at = '${ts}' WHERE id = 'tom'; UPDATE series_entries SET deleted_at = '${ts}' WHERE id = 'sea'`);
+    for (const [from, to] of [["mara", "tom"], ["tom", "mara"], ["mara", "sea"]]) await refused(post(from, to), 404);
+    db.raw.exec(`UPDATE projects SET deleted_at = '${ts}' WHERE id = 'p'`);
+    await refused(post("mara", "house"), 404);
+    await refused(call("GET", "/api/projects/p/relationships"), 404);
+    expect(stored()).toBe(0);
+  });
+
+  it("keeps one of each first label in a direction, whatever its case", async () => {
+    await relate("mara", "tom", "sister of", "brother of");
+    await refused(post("mara", "tom", "Sister Of"), 409, "already have");
+    await relate("mara", "tom", "employer of");
+    await relate("tom", "mara", "sister of");
+    const [first, second] = await list();
+    await refused(call("PATCH", `/api/relationships/${second.id}`, { label: "SISTER OF" }), 409);
+    expect(await ok(call("PATCH", `/api/relationships/${first.id}`, { label: "Sister of" }))).toMatchObject({ label: "Sister of", back_label: "brother of" });
+    const results = await Promise.all([post("mara", "house", "lives at"), post("mara", "house", "Lives at")]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
+  it("holds 100 for an entry, at either end, counting only those that can be seen", async () => {
+    fill(MAX_ENTRY_RELATIONSHIPS - 1);
+    const results = await Promise.all([post("mara", "tom", "one"), post("mara", "tom", "two")]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    await refused(post("tom", "mara", "three"), 409, "“Mara” has 100 relationships");
+    await relate("tom", "sea");
+    db.raw.exec(`UPDATE bible_entries SET deleted_at = '${ts}' WHERE id = 'house'`);
+    await relate("tom", "mara", "three");
+  });
+
+  it("changes either label, and leaves the entries as they are", async () => {
+    const r = await relate("mara", "tom", "sister of", "brother of");
+    expect(await ok(call("PATCH", `/api/relationships/${r.id}`, { label: " twin of " }))).toEqual({ ...r, label: "twin of" });
+    expect(await ok(call("PATCH", `/api/relationships/${r.id}`, { backLabel: "" }))).toEqual({ ...r, label: "twin of", back_label: "" });
+    for (const input of [{}, null, { label: "" }, { label: 1 }, { backLabel: null }, { to: "house" }]) {
+      expect((await call("PATCH", `/api/relationships/${r.id}`, input)).status, JSON.stringify(input)).toBe(400);
+    }
+    await refused(call("PATCH", "/api/relationships/missing", { label: "x" }), 404);
+  });
+
+  it("removes one, once", async () => {
+    const r = await relate("mara", "tom");
+    const kept = await relate("mara", "house", "lives at");
+    expect(await ok(call("DELETE", `/api/relationships/${r.id}`))).toEqual({ ok: true });
+    await refused(call("DELETE", `/api/relationships/${r.id}`), 404);
+    expect(await list()).toEqual([kept]);
+  });
+
+  it("is out of sight and reach while either end is deleted, and back when it's restored", async () => {
+    const own = await relate("mara", "tom");
+    const far = await relate("house", "sea", "beside");
+    for (const [table, id, r, other] of [["bible_entries", "tom", own, far], ["bible_entries", "mara", own, far], ["bible_entries", "house", far, own], ["series_entries", "sea", far, own]] as const) {
+      await ok(call("DELETE", table === "bible_entries" ? `/api/bible/${id}` : `/api/series-entries/${id}`));
+      expect(await ids(), id).toEqual([other.id]);
+      await refused(call("PATCH", `/api/relationships/${r.id}`, { label: "x" }), 404);
+      await refused(call("DELETE", `/api/relationships/${r.id}`), 404);
+      db.raw.prepare(`UPDATE ${table} SET deleted_at = NULL WHERE id = ?`).run(id);
+      expect(await ids(), id).toEqual([own.id, far.id]);
+    }
+    db.raw.exec(`UPDATE projects SET deleted_at = '${ts}' WHERE id = 'p'`);
+    await refused(call("PATCH", `/api/relationships/${own.id}`, { label: "x" }), 404);
+    await refused(call("DELETE", `/api/relationships/${own.id}`), 404);
+  });
+
+  it("hides those to series entries while the novel is out of the series, and removes them with the series", async () => {
+    const own = await relate("mara", "tom");
+    const far = await relate("mara", "sea", "afraid of");
+    const move = (series_id: string | null) => ok(call("PUT", "/api/projects/p/series", { series_id }));
+    for (const elsewhere of [null, "z"]) {
+      await move(elsewhere);
+      expect(await ids()).toEqual([own.id]);
+      await refused(call("PATCH", `/api/relationships/${far.id}`, { label: "x" }), 404);
+      await refused(post("mara", "sea", "near"), 404);
+      await move("s");
+      expect(await list()).toEqual([own, far]);
+    }
+    // Another novel in the series doesn't see it.
+    await ok(call("PUT", "/api/projects/q/series", { series_id: "s" }));
+    expect(await list("q")).toEqual([]);
+    await ok(call("DELETE", "/api/series/s"));
+    expect(await list()).toEqual([own]);
+    expect(stored()).toBe(1);
+  });
+});

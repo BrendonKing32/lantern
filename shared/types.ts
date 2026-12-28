@@ -92,6 +92,19 @@ export interface NovelSeriesGuide {
   entries: SeriesEntry[];
 }
 
+/** Two Story Guide entries joined by a few of the writer's words (docs/design/relationships.md). */
+export interface EntryRelationship {
+  id: string;
+  /** Which guide it belongs to, and so where it can be changed. */
+  owner: "novel" | "series";
+  /** The entries' ids. `label` reads from the first: Mara is "sister of" Tom. */
+  from: string;
+  to: string;
+  label: string;
+  /** The words read from the second entry, or "" for none. */
+  back_label: string;
+}
+
 /** A novel as series search and the series timeline see it. */
 export interface SeriesBook {
   id: string;

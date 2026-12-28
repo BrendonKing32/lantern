@@ -1,8 +1,9 @@
-import type { Attachment, GuideEntry } from "../../shared/types";
+import type { Attachment, EntryRelationship, GuideEntry } from "../../shared/types";
 import { isSeriesEntry } from "../../shared/wikilinks";
 import { attachmentThumbUrl, attachmentUrl } from "../api";
 import { describeAttachment, peekAttachments } from "../attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
+import { PeekRelationships } from "./Relationships";
 
 interface Props {
   entry: GuideEntry;
@@ -15,10 +16,21 @@ interface Props {
   onViewing: (id: string | null) => void;
   /** Open the entry where it's edited, which shows all of its attachments. */
   onEdit: () => void;
+  /** How the guide's entries relate, and what following one does. Left out, none are shown. */
+  related?: PeekRelated;
+}
+
+export interface PeekRelated {
+  relationships: EntryRelationship[];
+  entries: GuideEntry[];
+  /** Show another entry in this one's place. */
+  onShowEntry: (id: string) => void;
+  /** Open an entry in the novel's Story Guide, a series entry's card included. */
+  onOpenEntry: (id: string) => void;
 }
 
 /** A guide entry to read: its names, notes, pictures and PDFs. For the link peek and the reference pane. */
-export function EntryPeekBody({ entry, seriesTitle, attachments, viewing, onViewing, onEdit }: Props) {
+export function EntryPeekBody({ entry, seriesTitle, attachments, viewing, onViewing, onEdit, related }: Props) {
   const shown = peekAttachments(attachments);
   return (
     <>
@@ -28,6 +40,15 @@ export function EntryPeekBody({ entry, seriesTitle, attachments, viewing, onView
       )}
       {entry.aliases.length > 0 && <p className="peek-aka">Also called {entry.aliases.join(", ")}</p>}
       <div className="peek-body">{entry.body.trim() || <span className="peek-empty">No notes yet.</span>}</div>
+      {related && (
+        <PeekRelationships
+          entryId={entry.id}
+          relationships={related.relationships}
+          entries={related.entries}
+          onShow={related.onShowEntry}
+          onMore={() => related.onOpenEntry(entry.id)}
+        />
+      )}
       {shown.images.length > 0 && (
         <ul className="peek-images" aria-label="Images">
           {shown.images.map((a) => (

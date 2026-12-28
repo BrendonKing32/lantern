@@ -1,0 +1,264 @@
+// Relationships between Story Guide entries (docs/design/relationships.md).
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { API, newChapter, openChapter, unique } from "./lantern";
+
+const WIDE = { width: 1440, height: 900 };
+test.use({ viewport: WIDE });
+
+type Kind = "character" | "place" | "thing";
+async function made(request: APIRequestContext, path: string, data: object): Promise<string> {
+  const res = await request.post(`${API}${path}`, { data });
+  expect(res.ok(), await res.text()).toBe(true);
+  return (await res.json()).id;
+}
+const addEntry = (request: APIRequestContext, projectId: string, name: string, kind: Kind = "character") =>
+  made(request, `/api/projects/${projectId}/bible`, { name, kind });
+const relate = (request: APIRequestContext, projectId: string, from: string, to: string, label: string, backLabel = "") =>
+  made(request, `/api/projects/${projectId}/relationships`, { from, to, label, backLabel });
+const saved = async (request: APIRequestContext, projectId: string): Promise<{ label: string; back_label: string }[]> =>
+  (await request.get(`${API}/api/projects/${projectId}/relationships`)).json();
+
+async function novel(request: APIRequestContext, text = "[[Mara]] saw [[Tom Hale]].") {
+  const chapter = await newChapter(request, text);
+  const mara = await addEntry(request, chapter.projectId, "Mara");
+  const tom = await addEntry(request, chapter.projectId, "Tom Hale");
+  const house = await addEntry(request, chapter.projectId, "Mill House", "place");
+  return { ...chapter, mara, tom, house };
+}
+async function inSeries(request: APIRequestContext, projectId: string) {
+  const title = `Saga ${unique()}`;
+  const list: { id: string; title: string }[] = await (await request.post(`${API}/api/series`, { data: { title } })).json();
+  const seriesId = list.find((s) => s.title === title)!.id;
+  await join(request, projectId, seriesId);
+  return { seriesId, title };
+}
+async function join(request: APIRequestContext, projectId: string, series_id: string | null) {
+  expect((await request.put(`${API}/api/projects/${projectId}/series`, { data: { series_id } })).ok()).toBe(true);
+}
+
+const guide = (page: Page) => page.getByRole("region", { name: "Story Guide", exact: true });
+const section = (page: Page) => guide(page).getByRole("region", { name: "Relationships" });
+const lines = (within: Locator) => within.locator(".relationship-list .relationship-text");
+const choose = (page: Page, name: string) => guide(page).locator(".bible-list .bible-item", { hasText: name }).click();
+async function openGuide(page: Page, entry?: string) {
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Story Guide", exact: true }).click();
+  if (entry) await choose(page, entry);
+}
+const words = (page: Page, name: string) => section(page).getByLabel(`How ${name} is related`);
+const link = (page: Page, name: string) => page.locator(".page .cm-content").getByText(name, { exact: true });
+const peek = (page: Page) => page.locator("aside.peek");
+const pane = (page: Page) => page.locator("aside.reference");
+
+test("joins two entries, and shows it on both and in the link peek, by the entries' names now", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page, "Mara");
+  await section(page).getByRole("button", { name: "Add a relationship" }).click();
+  await expect(words(page, "Mara")).toBeFocused();
+  await expect(section(page).locator("optgroup")).toHaveCount(2);
+  await page.keyboard.type("sister of");
+  await section(page).getByLabel("Related entry").selectOption({ label: "Tom Hale" });
+  await expect(section(page).getByLabel("On Tom Hale's card (optional)")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await section(page).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(lines(section(page))).toHaveText(["sister of Tom Hale"]);
+  await expect(section(page).getByRole("button", { name: "Add a relationship" })).toBeFocused();
+
+  // Between the notes and the attachments.
+  expect(await guide(page).locator(".entry").evaluate((el) =>
+    [...el.querySelectorAll(".entry-body, .relationships, .entry-attachments")].map((e) => e.classList[0]))).toEqual(["entry-body", "relationships", "entry-attachments"]);
+
+  await section(page).getByRole("button", { name: "Tom Hale", exact: true }).click();
+  await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("Tom Hale");
+  await expect(lines(section(page))).toHaveText(["Mara: sister of Tom Hale"]);
+  await guide(page).getByLabel("Name", { exact: true }).fill("Tom Vell");
+  await page.keyboard.press("Enter");
+  await expect(lines(section(page))).toHaveText(["Mara: sister of Tom Vell"]);
+  await choose(page, "Mara");
+  await expect(lines(section(page))).toHaveText(["sister of Tom Vell"]);
+
+  await page.getByRole("button", { name: /Back to/ }).click();
+  await link(page, "Mara").click();
+  await expect(lines(peek(page))).toHaveText(["sister of Tom Vell"]);
+  await peek(page).getByRole("button", { name: "Tom Vell" }).click();
+  await expect(page.getByRole("complementary", { name: "Story Guide: Tom Vell" })).toBeFocused();
+  await expect(lines(peek(page))).toHaveText(["Mara: sister of Tom Vell"]);
+  await page.keyboard.press("Escape");
+  await expect(peek(page)).toHaveCount(0);
+});
+
+test("changes a relationship from its other end, removes it and undoes that", async ({ page, request }) => {
+  const book = await novel(request);
+  await relate(request, book.projectId, book.mara, book.tom, "sister of");
+  await relate(request, book.projectId, book.mara, book.house, "lives at");
+  await openChapter(page, book);
+  await openGuide(page, "Tom Hale");
+  await section(page).getByRole("button", { name: "Edit Mara: sister of Tom Hale" }).click();
+  await expect(words(page, "Mara")).toHaveValue("sister of");
+  await words(page, "Mara").fill("twin of");
+  await section(page).getByLabel("On Tom Hale's card (optional)").fill("brother of");
+  await page.keyboard.press("Enter");
+  await expect(lines(section(page))).toHaveText(["brother of Mara"]);
+  await expect(section(page).getByRole("button", { name: "Edit brother of Mara" })).toBeFocused();
+  await choose(page, "Mara");
+  await expect(lines(section(page))).toHaveText(["twin of Tom Hale", "lives at Mill House"]);
+
+  await section(page).getByRole("button", { name: "Remove twin of Tom Hale" }).click();
+  await expect(lines(section(page))).toHaveText(["lives at Mill House"]);
+  await expect(section(page).getByText("Removed “twin of Tom Hale”.")).toBeVisible();
+  const undo = section(page).getByRole("button", { name: "Undo removing twin of Tom Hale" });
+  await expect(undo).toBeFocused();
+  expect(await saved(request, book.projectId)).toHaveLength(1);
+  await undo.click();
+  await expect(lines(section(page))).toHaveText(["lives at Mill House", "twin of Tom Hale"]);
+  await expect(undo).toHaveCount(0);
+  expect((await saved(request, book.projectId))[1]).toMatchObject({ label: "twin of", back_label: "brother of" });
+
+  // Undo goes when the writer leaves the entry.
+  await section(page).getByRole("button", { name: "Remove lives at Mill House" }).click();
+  await expect(section(page).getByRole("button", { name: /^Undo/ })).toBeVisible();
+  await choose(page, "Mill House");
+  await choose(page, "Mara");
+  await expect(lines(section(page))).toHaveText(["twin of Tom Hale"]);
+  await expect(section(page).getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+});
+
+test("says why one can't be added, and asks before dropping what's written", async ({ page, request }) => {
+  const book = await novel(request);
+  await relate(request, book.projectId, book.mara, book.tom, "sister of");
+  await openChapter(page, book);
+  await openGuide(page, "Mara");
+  const add = section(page).getByRole("button", { name: "Add", exact: true });
+  await section(page).getByRole("button", { name: "Add a relationship" }).click();
+  await expect(add).toBeDisabled();
+  await words(page, "Mara").fill("Sister of");
+  await section(page).getByLabel("Related entry").selectOption({ label: "Tom Hale" });
+  await add.click();
+  await expect(section(page).getByRole("alert")).toContainText("already have the relationship “Sister of”");
+
+  const asked: string[] = [];
+  let answer = false;
+  page.on("dialog", (dialog) => { asked.push(dialog.message()); void (answer ? dialog.accept() : dialog.dismiss()); });
+  await choose(page, "Tom Hale");
+  await page.getByRole("button", { name: /Back to/ }).click();
+  await expect(words(page, "Mara")).toHaveValue("Sister of");
+  expect(asked).toEqual(Array(2).fill("Leave without saving? What you wrote about how “Mara” is related will be lost."));
+  answer = true;
+  await choose(page, "Tom Hale");
+  await expect(lines(section(page))).toHaveText(["Mara: sister of Tom Hale"]);
+  expect(asked).toHaveLength(3);
+  await choose(page, "Mara");
+  await expect(section(page).getByRole("form")).toHaveCount(0);
+  expect(asked).toHaveLength(3);
+});
+
+test("goes with a deleted entry, whose question counts them", async ({ page, request }) => {
+  const book = await novel(request);
+  await relate(request, book.projectId, book.mara, book.tom, "sister of");
+  await relate(request, book.projectId, book.house, book.tom, "built by");
+  await openChapter(page, book);
+  await openGuide(page, "Tom Hale");
+  let asked = "";
+  page.once("dialog", (dialog) => { asked = dialog.message(); void dialog.accept(); });
+  await guide(page).getByRole("button", { name: "Delete" }).click();
+  await choose(page, "Mara");
+  expect(asked).toContain("Its 2 relationships go with it.");
+  await expect(section(page).getByRole("button", { name: "Add a relationship" })).toBeVisible();
+  await expect(lines(section(page))).toHaveCount(0);
+});
+
+test("joins a novel's entry to one of its series, which comes and goes with the series", async ({ page, request }) => {
+  const book = await novel(request);
+  const { seriesId, title } = await inSeries(request, book.projectId);
+  // The series has a Mara too, which the novel's own hides in links.
+  await made(request, `/api/series/${seriesId}/entries`, { name: "Mara", kind: "character" });
+  await openChapter(page, book);
+  await openGuide(page, "Tom Hale");
+  await section(page).getByRole("button", { name: "Add a relationship" }).click();
+  await words(page, "Tom Hale").fill("named after");
+  const theirs = section(page).getByLabel("Related entry").locator(`optgroup[label="From the series “${title}”"] option`, { hasText: "Mara" });
+  await section(page).getByLabel("Related entry").selectOption((await theirs.getAttribute("value"))!);
+  await section(page).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(lines(section(page))).toHaveText(["named after Mara"]);
+
+  // The series entry's card shows it, and it can be changed there but not added to.
+  await section(page).getByRole("button", { name: "Mara", exact: true }).click();
+  await expect(guide(page).getByRole("article", { name: "Series entry Mara" })).toBeVisible();
+  await expect(lines(section(page))).toHaveText(["Tom Hale: named after Mara"]);
+  await expect(section(page).getByRole("button", { name: "Add a relationship" })).toHaveCount(0);
+  await section(page).getByRole("button", { name: /^Edit/ }).click();
+  await section(page).getByLabel("On Mara's card (optional)").fill("namesake of");
+  await section(page).getByRole("button", { name: "Save" }).click();
+  await expect(lines(section(page))).toHaveText(["namesake of Tom Hale"]);
+
+  // In the peek the name shows the series' Mara, not the novel's.
+  await page.getByRole("button", { name: /Back to/ }).click();
+  await link(page, "Tom Hale").click();
+  await peek(page).getByRole("button", { name: "Mara", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Series Story Guide: Mara" })).toBeVisible();
+  await peek(page).getByRole("button", { name: "Tom Hale" }).click();
+
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await join(request, book.projectId, null);
+  await comeBack();
+  await expect(lines(peek(page))).toHaveCount(0);
+  await join(request, book.projectId, seriesId);
+  await comeBack();
+  await expect(lines(peek(page))).toHaveText(["named after Mara"]);
+});
+
+test("shows six in the link peek and the reference pane, where a name opens in the pane", async ({ page, request }) => {
+  const book = await novel(request);
+  for (let i = 1; i <= 8; i++) await relate(request, book.projectId, book.mara, book.tom, `reason ${i} for`);
+  await openChapter(page, book);
+  await link(page, "Mara").click();
+  await expect(lines(peek(page))).toHaveCount(6);
+  await peek(page).getByRole("button", { name: "Keep open beside the page" }).click();
+  await expect(lines(pane(page))).toHaveCount(6);
+  await expect(pane(page).getByRole("button", { name: "and 2 more" })).toBeVisible();
+
+  // Typing in the chapter leaves the pane alone.
+  const drawn = () => pane(page).evaluate((el) => {
+    const props = Object.entries(el).find(([key]) => key.startsWith("__reactProps$"))?.[1];
+    const w = window as unknown as { was?: unknown };
+    const same = props !== undefined && w.was === props;
+    w.was = props;
+    return same;
+  });
+  await page.locator(".page .cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" One");
+  await expect(page.locator(".save-state").first()).toHaveText("Saved");
+  await drawn();
+  await page.keyboard.type(" two.");
+  expect(await drawn()).toBe(true);
+
+  await pane(page).getByRole("button", { name: "Tom Hale" }).first().click();
+  await expect(page.getByRole("complementary", { name: "Reference: Tom Hale" })).toBeVisible();
+  await expect(pane(page).getByLabel("Reference", { exact: true })).toBeFocused();
+  await expect(lines(pane(page)).first()).toHaveText("Mara: reason 1 for Tom Hale");
+  await pane(page).getByRole("button", { name: "and 2 more" }).click();
+  await expect(lines(section(page))).toHaveCount(8);
+  await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("Tom Hale");
+});
+
+test("can be read offline from this device, but not changed", async ({ page, context, request }) => {
+  const book = await novel(request);
+  await relate(request, book.projectId, book.mara, book.tom, "sister of");
+  await openChapter(page, book);
+  await openGuide(page, "Mara");
+  await expect(lines(section(page))).toHaveText(["sister of Tom Hale"]);
+  await context.setOffline(true);
+  await expect(section(page).getByText("Offline: relationships can be read but not changed.")).toBeVisible();
+  for (const name of ["Edit sister of Tom Hale", "Remove sister of Tom Hale", "Add a relationship"]) {
+    await expect(section(page).getByRole("button", { name })).toBeDisabled();
+  }
+  await context.setOffline(false);
+
+  // Opened with nothing but this device's copy: everything the page asks Lantern for fails.
+  await page.route("**/api/**", (route) => route.abort());
+  await page.reload();
+  await choose(page, "Tom Hale");
+  await expect(lines(section(page))).toHaveText(["Mara: sister of Tom Hale"]);
+  await expect(section(page).getByRole("button", { name: "Add a relationship" })).toBeDisabled();
+});

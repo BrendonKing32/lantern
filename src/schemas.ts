@@ -16,6 +16,7 @@ import {
   type OffsiteRun,
   type OffsiteStatus,
   type BibleEntry,
+  type EntryRelationship,
   type NovelSeriesGuide,
   type SeriesEntry,
   type SeriesSearchPage,
@@ -221,6 +222,15 @@ export const seriesEntry: Check<SeriesEntry> = object({
 export const novelSeriesGuide: Check<NovelSeriesGuide> = object({
   series: nullable(object({ id: string, title: string })),
   entries: array(seriesEntry),
+});
+
+export const entryRelationship: Check<EntryRelationship> = object({
+  id: string,
+  owner: literal("novel", "series"),
+  from: string,
+  to: string,
+  label: string,
+  back_label: string,
 });
 
 const seriesBook = object({ id: string, title: string, book: number, archived: boolean });

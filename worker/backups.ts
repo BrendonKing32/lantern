@@ -52,6 +52,8 @@ export const TABLES = [
   "series",
   "series_books",
   "series_entries",
+  // Rows point at both kinds of entry, so they come after them.
+  "entry_relationships",
 ] as const;
 
 /** D1 tables the nightly backup leaves out on purpose, each with the reason. */
@@ -100,6 +102,7 @@ async function exportDatabase(env: BackupEnv): Promise<DatabaseExport> {
 
   const sql = [
     "-- Lantern D1 backup. Restore only after downloading and reviewing this file.",
+    "DELETE FROM \"entry_relationships\";",
     "DELETE FROM \"series_entries\";",
     "DELETE FROM \"series_books\";",
     "DELETE FROM \"series\";",

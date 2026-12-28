@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cache } from "../local";
 import { loadBible, loadNovelSeriesGuide } from "../sync";
+import { useRelationships } from "./useRelationships";
 import { guideIndex } from "../../shared/wikilinks";
 import type { BibleEntry, GuideEntry, NovelSeriesGuide } from "../../shared/types";
 
@@ -13,12 +14,16 @@ const NO_SERIES: NovelSeriesGuide = { series: null, entries: [] };
  * When the novel is in a series, its links also reach the series' guide: `index` looks a name
  * up in the novel's own entries first, then the series'. `linkEntries` is both lists, novel
  * first, for the editor. Series entries are read here only; they're edited from the series.
+ *
+ * How the entries relate comes with them, and is read again on each return to the novel: it may have
+ * joined or left a series since.
  */
 export function useStoryGuideEntries(projectId: string) {
   const [entries, setEntriesState] = useState<BibleEntry[]>([]);
   const [seriesGuide, setSeriesGuide] = useState<NovelSeriesGuide>(NO_SERIES);
   // Which guides have loaded, so an entry that isn't there yet isn't taken for a deleted one.
   const [loaded, setLoaded] = useState({ novel: false, series: false });
+  const { relationships, actions: relationshipActions, refresh: refreshRelationships } = useRelationships(projectId);
   const setEntries = useCallback(
     (update: (list: BibleEntry[]) => BibleEntry[]) =>
       setEntriesState((list) => {
@@ -35,14 +40,17 @@ export function useStoryGuideEntries(projectId: string) {
     loadBible(projectId)
       .then(({ data }) => { if (live) { setEntriesState(data); setLoaded((l) => ({ ...l, novel: true })); } })
       .catch(() => {});
+    let first = true;
     const stop = watchSeriesGuide(projectId, (guide) => {
+      if (!first) refreshRelationships().catch(() => {});
+      first = false;
       setSeriesGuide((old) => (sameSeriesGuide(old, guide) ? old : guide));
       setLoaded((l) => (l.series ? l : { ...l, series: true }));
     });
     return () => { live = false; stop(); };
-  }, [projectId]);
+  }, [projectId, refreshRelationships]);
   const { index, linkEntries } = useMemo(() => storyGuideLinks(entries, seriesGuide), [entries, seriesGuide]);
-  return { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded: loaded.novel && loaded.series };
+  return { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded: loaded.novel && loaded.series, relationships, relationshipActions };
 }
 
 /** The name lookup and the editor's list for a novel's entries and its series guide. */

@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { movedWordsToSend } from "../shared/wordcount";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
@@ -373,6 +373,11 @@ export const cache = {
   bible: (projectId: string) =>
     run<BibleEntry[]>("cache", "readonly", (s) => s.get(`bible:${projectId}`)).then((v) => v ?? null),
   setBible: (projectId: string, list: BibleEntry[]) => run("cache", "readwrite", (s) => s.put(list, `bible:${projectId}`)),
+  /** How the novel's Story Guide entries relate, for reading beside them offline. */
+  relationships: (projectId: string) =>
+    run<EntryRelationship[]>("cache", "readonly", (s) => s.get(`relationships:${projectId}`)).then((v) => v ?? null),
+  setRelationships: (projectId: string, list: EntryRelationship[]) =>
+    run("cache", "readwrite", (s) => s.put(list, `relationships:${projectId}`)),
   /** The series guide a novel's links last fell back to, for reading offline. */
   novelSeriesGuide: (projectId: string) =>
     run<NovelSeriesGuide>("cache", "readonly", (s) => s.get(`seriesGuide:${projectId}`)).then((v) => v ?? null),

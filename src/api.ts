@@ -234,6 +234,13 @@ export const api = {
   updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>
     request(schema.bibleEntry, "PATCH", `/api/bible/${id}`, patch),
   deleteEntry: (id: string) => request(schema.ok, "DELETE", `/api/bible/${id}`),
+  /** How the novel's Story Guide entries relate, in the order they were made. */
+  relationships: (projectId: string) => request(array(schema.entryRelationship), "GET", `/api/projects/${projectId}/relationships`),
+  createRelationship: (projectId: string, input: { from: string; to: string; label: string; backLabel?: string }) =>
+    request(schema.entryRelationship, "POST", `/api/projects/${projectId}/relationships`, input),
+  updateRelationship: (id: string, patch: { label?: string; backLabel?: string }) =>
+    request(schema.entryRelationship, "PATCH", `/api/relationships/${id}`, patch),
+  deleteRelationship: (id: string) => request(schema.ok, "DELETE", `/api/relationships/${id}`),
   checkChapter: (chapterId: string, content: string) =>
     request(schema.checkResult, "POST", `/api/chapters/${chapterId}/check`, { content }),
   lastChapterCheck: (chapterId: string) =>

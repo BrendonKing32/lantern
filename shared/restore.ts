@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_CUT_CHARS, MAX_CUT_NOTE_CHARS, MAX_CUTS } from "./cuts";
 import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS, MAX_THREADS } from "./plotThreads";
+import { MAX_RELATIONSHIP_LABEL_CHARS } from "./relationships";
 import { PRINT_TRIMS } from "./types";
 
 /**
@@ -68,6 +69,11 @@ export const novelBackupSchema = z.object({
     ...row, kind: z.enum(["character", "place", "thing", "note"]), name: text,
     aliases: z.array(z.string().max(200)).max(1000), body: text,
   })),
+  /** Between two of the novel's entries; absent from ZIPs made before they existed. */
+  relationships: list(z.object({
+    ...row, from_id: id, to_entry_id: id,
+    label: z.string().min(1).max(MAX_RELATIONSHIP_LABEL_CHARS), back_label: z.string().max(MAX_RELATIONSHIP_LABEL_CHARS),
+  }).refine((r) => r.from_id !== r.to_entry_id, "An entry can't be related to itself.")).default([]),
   scenes: list(z.object({
     ...row, chapter_id: id.nullable(), title: text, summary: text, pov: text, location: text,
     characters: text.default(""), status: z.enum(["planned", "drafted", "revising", "done"]), position,
@@ -145,6 +151,8 @@ export function checkBackupReferences(b: NovelBackup): void {
   };
   b.chapters.forEach((c) => ref(c.act_id, acts));
   b.scenes.forEach((s) => ref(s.chapter_id, chapters));
+  ids(b.relationships);
+  b.relationships.forEach((r) => { ref(r.from_id, entries); ref(r.to_entry_id, entries); });
   ids(b.threads);
   // Names differ as the database compares them, which folds only A to Z.
   if (new Set(b.threads.map((t) => t.name.replace(/[A-Z]/g, (c) => c.toLowerCase()))).size !== b.threads.length) {

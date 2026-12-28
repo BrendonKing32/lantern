@@ -376,6 +376,78 @@ describe("Download everything", () => {
       });
     });
 
+    describe("with relationships", () => {
+      beforeEach(() => {
+        db.raw.exec(`
+          INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at, deleted_at) VALUES
+            ('e3', 'p', 'character', 'Tom Hale', '${ts}', '${ts}', NULL), ('ex', 'p', 'character', 'Deleted', '${ts}', '${ts}', '${ts}');
+          INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '${ts}', '${ts}'), ('left', 'Left', 1, '${ts}', '${ts}');
+          INSERT INTO series_books (project_id, series_id, position, added_at) VALUES ('p', 's', 0, '${ts}');
+          INSERT INTO series_entries (id, series_id, kind, name, created_at, updated_at) VALUES
+            ('sea', 's', 'place', 'The Sea', '${ts}', '${ts}'), ('far', 'left', 'place', 'Far Away', '${ts}', '${ts}');
+          INSERT INTO entry_relationships (id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at) VALUES
+            ('r1', 'p', 'e1', 'e3', NULL, 'sister of', 'brother of', '2026-12-01', '${ts}'),
+            ('r2', 'p', 'e1', 'e2', NULL, 'lives at', '', '2026-12-02', '${ts}'),
+            ('r3', 'p', 'e1', NULL, 'sea', 'afraid of', '', '2026-12-03', '${ts}'),
+            ('r4', 'p', 'e1', 'ex', NULL, 'enemy of', '', '2026-12-04', '${ts}'),
+            ('r5', 'p', 'e1', NULL, 'far', 'exile from', '', '2026-12-05', '${ts}');
+        `);
+      });
+
+      it("lists them all by name in each entry's file, and those between the novel's entries in lantern.json", async () => {
+        const zip = await files(await download());
+        const file = (path: string) => strFromU8(zip[`The Lamplighter/story-guide/${path}`]);
+        expect(file("characters/Mara Vell.md")).toBe(
+          "# Mara Vell\n\nAlso called: Mara\n\nKeeps the lamps.\n\n## Relationships\n\n- sister of Tom Hale\n- lives at The Harbour\n- afraid of The Sea\n",
+        );
+        expect(file("characters/Tom Hale.md")).toBe("# Tom Hale\n\n## Relationships\n\n- brother of Mara Vell\n");
+        expect(file("places/The Harbour.md")).toBe("# The Harbour\n\nCold.\n\n## Relationships\n\n- Mara Vell: lives at The Harbour\n");
+        const data = JSON.parse(strFromU8(zip["The Lamplighter/lantern.json"]));
+        expect(data.format_version).toBe(2);
+        expect(data.relationships).toEqual([
+          { id: "r1", project_id: "p", from_id: "e1", to_entry_id: "e3", label: "sister of", back_label: "brother of", created_at: "2026-12-01", updated_at: ts },
+          { id: "r2", project_id: "p", from_id: "e1", to_entry_id: "e2", label: "lives at", back_label: "", created_at: "2026-12-02", updated_at: ts },
+        ]);
+        // Nowhere in the book's own files.
+        for (const [path, bytes] of Object.entries(zip)) {
+          if (!/(story-guide\/.*|lantern\.json)$/.test(path)) expect(strFromU8(bytes), path).not.toContain("sister of");
+        }
+      });
+
+      it("brings those between the novel's entries back on the new copy's entries", async () => {
+        db.raw.exec("PRAGMA foreign_keys = ON");
+        const response = await restore(await backup());
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        expect(db.raw.prepare(`SELECT f.name AS "from", t.name AS "to", r.label, r.back_label, r.created_at, f.project_id = r.project_id AND t.project_id = r.project_id AS own
+          FROM entry_relationships r JOIN bible_entries f ON f.id = r.from_id JOIN bible_entries t ON t.id = r.to_entry_id
+          WHERE r.project_id = ? ORDER BY r.created_at`).all(projectId)).toEqual([
+          { from: "Mara Vell", to: "Tom Hale", label: "sister of", back_label: "brother of", created_at: "2026-12-01", own: 1 },
+          { from: "Mara Vell", to: "The Harbour", label: "lives at", back_label: "", created_at: "2026-12-02", own: 1 },
+        ]);
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM entry_relationships WHERE project_id = 'p'").get()).toEqual({ n: 5 });
+      });
+
+      it("still opens a ZIP from before there were relationships, and refuses a damaged list", async () => {
+        const b = await backup();
+        const zip = await files(await download());
+        const path = "The Lamplighter/lantern.json";
+        const { relationships: _relationships, ...older } = JSON.parse(strFromU8(zip[path]));
+        zip[path] = strToU8(JSON.stringify(older));
+        const parsed = readImportFile("older.zip", zipSync(zip));
+        if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+        expect(parsed.restore.relationships).toEqual([]);
+        const { relationships: _none, ...request } = parsed.restore;
+        expect((await restore(request as RestoreBackup)).status).toBe(201);
+
+        const [first] = b.relationships;
+        for (const relationships of [
+          [{ ...first, to_entry_id: "elsewhere" }], [{ ...first, from_id: "elsewhere" }], [{ ...first, to_entry_id: first.from_id }],
+          [first, first], [{ ...first, label: "" }],
+        ]) expect((await restore({ ...b, relationships } as RestoreBackup, crypto.randomUUID())).status).toBe(400);
+      });
+    });
+
     it("carries publication pages and settings, pointing the cover at the restored image", async () => {
       db.raw.exec(`PRAGMA foreign_keys = ON;
         INSERT INTO attachments (id, project_id, scene_id, name, caption, content_type, bytes, position, created_at, updated_at)
