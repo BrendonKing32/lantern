@@ -418,10 +418,20 @@ app and private API protected.
   tick it on the card; from then on every card in the novel offers it. Tick each thread the scene
   carries, and **Resolves it here** where the thread is settled. A saved card lists them in one line:
   "Threads: The debt, Mara and Tom (resolved here)". A novel can have 50 threads, with names of up to
-  80 characters, each used once. A new thread is kept even if you cancel the card, and
-  threads can't be renamed, reordered or deleted in the app yet. Threads stay with a card when it moves. They can be read offline, but changing them needs a connection. They're for
-  planning: they aren't in exports, review links or word counts, and neither Claude nor an MCP
-  connection can read them.
+  80 characters, each used once. A new thread is kept even if you cancel the card, and threads stay
+  with a card when it moves.
+  **By thread** at the top of **Scenes** shows where each thread appears, in reading order: a row for
+  each thread and a column for each scene, under its chapter. A dot marks a scene that carries the
+  thread, and a ring with a tick one that resolves it; select either to go to its card. Passages with
+  no card keep their column, so a gap looks like a gap, planned cards come after their chapter's text,
+  and cards in no chapter are at the end under **Unassigned**. Under each name Lantern gives the
+  thread's longest gap in words, whether it is resolved, and how far from the end of the book it was
+  last seen. Only scenes in the text count toward those words. On a phone each thread is a list of
+  its scenes with the words between them. **Threads** in **By thread** adds, renames, reorders
+  (**Up** and **Down**) and deletes threads; deleting one takes it off its scene cards, which stay.
+  **By thread** works offline from the cards and threads kept on this device, but changing threads
+  needs a connection. Threads are for planning: they aren't in exports, review links or word counts,
+  and neither Claude nor an MCP connection can read them.
   **Edit** on a card also shows its **Attachments**, which work as they do in the Story Guide.
   A card with an image shows its first image at its top right; select it to see the card's
   images full size. A card with only PDFs shows a paperclip and count, as do scenes on the

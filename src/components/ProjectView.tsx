@@ -9,6 +9,7 @@ import { ImportDialog } from "./ImportDialog";
 import { ClaudeChangesDialog } from "./ClaudeChangesDialog";
 import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
+import { ScenePlans } from "./ScenePlans";
 import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
 import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
@@ -768,26 +769,38 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void sceneBoard.undoSceneMove()}>Undo</button>
             </p>}
-            <SceneBoard
+            <ScenePlans
+              listing={sceneListing}
               chapters={chapters}
-              acts={acts}
-              scenes={scenes}
-              placeholders={placeholders}
-              projectId={projectId}
               offline={offline || disconnected || scenesOffline}
               selectedId={selectedScene}
-              moving={movingScene}
-              onAdd={sceneBoard.addScene}
-              onUpdate={sceneBoard.updateScene}
-              threads={threads}
+              onSelect={setSelectedScene}
               onAddThread={sceneBoard.addThread}
-              onDelete={(scene) => void sceneBoard.deleteScene(scene)}
-              onMove={(chapterId, sceneIds, movedId) => void sceneBoard.reorderScenes(chapterId, sceneIds, movedId)}
-              onMoveAcross={(scene, chapterId, beforePassageIndex) => void sceneBoard.moveAcrossChapters(scene, chapterId, beforePassageIndex)}
-              onOpen={openScene}
-              attachments={attachments}
-              onAttachments={(sceneId, next) => setOwnerAttachments({ scene_id: sceneId }, next)}
-            />
+              onRenameThread={sceneBoard.renameThread}
+              onReorderThreads={sceneBoard.reorderThreads}
+              onDeleteThread={sceneBoard.deleteThread}
+            >
+              <SceneBoard
+                chapters={chapters}
+                acts={acts}
+                scenes={scenes}
+                placeholders={placeholders}
+                projectId={projectId}
+                offline={offline || disconnected || scenesOffline}
+                selectedId={selectedScene}
+                moving={movingScene}
+                onAdd={sceneBoard.addScene}
+                onUpdate={sceneBoard.updateScene}
+                threads={threads}
+                onAddThread={sceneBoard.addThread}
+                onDelete={(scene) => void sceneBoard.deleteScene(scene)}
+                onMove={(chapterId, sceneIds, movedId) => void sceneBoard.reorderScenes(chapterId, sceneIds, movedId)}
+                onMoveAcross={(scene, chapterId, beforePassageIndex) => void sceneBoard.moveAcrossChapters(scene, chapterId, beforePassageIndex)}
+                onOpen={openScene}
+                attachments={attachments}
+                onAttachments={(sceneId, next) => setOwnerAttachments({ scene_id: sceneId }, next)}
+              />
+            </ScenePlans>
             </>
           ) : <div className="screen-message">Loading scene plans…</div>
         ) : view === "search" ? (

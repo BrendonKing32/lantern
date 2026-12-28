@@ -18,22 +18,6 @@ interface Props {
 
 /** The card editor's Threads: a tick box for each, Resolves it here beside the ticked ones, and Add a thread. */
 export function SceneThreadsEditor({ threads, tags, offline, busy, onChange, onAdd }: Props) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const full = !!threads && threads.length >= MAX_THREADS;
-  const canAdd = !busy && !offline && !full && !!name.trim();
-
-  const add = async () => {
-    if (!canAdd) return;
-    setError(null);
-    try {
-      await onAdd(name.trim());
-      setName("");
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
-
   return (
     <fieldset className="scene-threads">
       <legend>Threads</legend>
@@ -62,21 +46,55 @@ export function SceneThreadsEditor({ threads, tags, offline, busy, onChange, onA
             })}
           </ul>
         )}
-        {full ? <p className="scene-meta">This novel has {MAX_THREADS} threads, the most it can hold.</p> : (
-          <div className="scene-thread-add">
-            <input aria-label="New thread" placeholder="A subplot or a secret" maxLength={MAX_THREAD_NAME_CHARS} value={name} disabled={offline}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-                e.preventDefault();
-                void add();
-              }} />
-            <button type="button" className="btn btn-quiet" disabled={!canAdd} onClick={() => void add()}>Add a thread</button>
-          </div>
-        )}
-        {offline && <p className="scene-meta">Reconnect to add a thread.</p>}
-        {error && <p className="scene-meta" role="alert">{error}</p>}
+        <AddThread count={threads.length} offline={offline} busy={busy} onAdd={onAdd} />
       </>}
     </fieldset>
+  );
+}
+
+interface AddThreadProps {
+  /** How many threads the novel has now. */
+  count: number;
+  offline: boolean;
+  busy: boolean;
+  /** Make a thread. Rejects with the reason when it can't. */
+  onAdd: (name: string) => Promise<void>;
+}
+
+/** The field that names a new thread, for the card editor and for Threads in By thread. */
+export function AddThread({ count, offline, busy, onAdd }: AddThreadProps) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const full = count >= MAX_THREADS;
+  const canAdd = !busy && !offline && !full && !!name.trim();
+
+  const add = async () => {
+    if (!canAdd) return;
+    setError(null);
+    try {
+      await onAdd(name.trim());
+      setName("");
+    } catch (e) {
+      setError(describeError(e));
+    }
+  };
+
+  return (
+    <>
+      {full ? <p className="scene-meta">This novel has {MAX_THREADS} threads, the most it can hold.</p> : (
+        <div className="scene-thread-add">
+          <input aria-label="New thread" data-control="new" placeholder="A subplot or a secret" maxLength={MAX_THREAD_NAME_CHARS} value={name} disabled={offline}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              void add();
+            }} />
+          <button type="button" className="btn btn-quiet" disabled={!canAdd} onClick={() => void add()}>Add a thread</button>
+        </div>
+      )}
+      {offline && <p className="scene-meta">Reconnect to add a thread.</p>}
+      {error && <p className="scene-meta" role="alert">{error}</p>}
+    </>
   );
 }
