@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -169,6 +169,9 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
   const [viewing, setViewing] = useState<{ sceneId: string; id: string } | null>(null);
   const cardAttachments = (scene: SceneMeta) => ownerAttachments(attachments, { scene_id: scene.id });
   const [draft, setDraft] = useState<ScenePatch>({});
+  // What the form holds now, for a save that is answered after more was typed.
+  const draftNow = useRef(draft);
+  useLayoutEffect(() => { draftNow.current = draft; }, [draft]);
   const [busy, setBusy] = useState(false);
   const [moveHint, setMoveHint] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(`lantern.scene-check.${projectId}`) === "1");
@@ -189,7 +192,10 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
     setBusy(true);
     try {
       // Close the form as soon as the card is saved, so leaving while the cards reload doesn't ask.
-      await onUpdate(scene, draft, () => setEditing((current) => current === scene.id ? null : current));
+      // Anything typed since Save was pressed isn't in the card yet, so then the form stays open.
+      await onUpdate(scene, draft, () => {
+        if (draftNow.current === draft) setEditing((current) => current === scene.id ? null : current);
+      });
     } catch {
       // The parent surfaces the API error; keep the draft open for correction or retry.
     } finally {
