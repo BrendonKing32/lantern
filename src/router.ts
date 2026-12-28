@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { mayLeave } from "./leaveGuard";
 
 export interface Route {
   projectId?: string;
@@ -153,8 +154,19 @@ export function navigate(projectId?: string, chapterId?: string, replace = false
 export function useRoute(): Route {
   const currentRoute = () => parseRoute(window.location.pathname, window.location.hash);
   const [route, setRoute] = useState(currentRoute);
+  const shown = useRef({ projectId: route.projectId, hash: window.location.hash });
   useEffect(() => {
-    const onChange = () => setRoute(currentRoute());
+    const onChange = () => {
+      const next = currentRoute();
+      // Leaving the novel closes whatever is being edited in it. Staying puts its address back; a new
+      // entry, as the browser's Back would otherwise have lost the page it was going to.
+      if (next.projectId !== shown.current.projectId && !mayLeave()) {
+        history.pushState(null, "", shown.current.hash || "#/");
+        return;
+      }
+      shown.current = { projectId: next.projectId, hash: window.location.hash };
+      setRoute(next);
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);

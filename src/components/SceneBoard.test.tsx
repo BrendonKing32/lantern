@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pointerWithin } from "@dnd-kit/core";
 import type { ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
-import { SceneBoard, sceneDragOrder, sceneDrop } from "./SceneBoard";
+import { cardEdited, SceneBoard, sceneDragOrder, sceneDrop } from "./SceneBoard";
 import { api, INVALID_RESPONSE } from "../api";
 
 const chapter: ChapterMeta = {
@@ -23,6 +23,23 @@ const render = (scenes: SceneMeta[], dismissed = false) => {
   />);
 };
 afterEach(() => vi.unstubAllGlobals());
+
+describe("unsaved card edits", () => {
+  const tagged = { ...card, threads: [{ id: "a", resolves: false }, { id: "b", resolves: true }] };
+  const draft = {
+    title: card.title, summary: "", pov: "", location: "", characters: "",
+    story_time: "", story_duration: "", status: card.status, chapter_id: card.chapter_id,
+  };
+
+  it("counts a changed field or thread, and nothing put back as it was", () => {
+    expect(cardEdited(tagged, draft)).toBe(false);
+    expect(cardEdited(tagged, { ...draft, summary: "Tom leaves." })).toBe(true);
+    expect(cardEdited(tagged, { ...draft, chapter_id: null })).toBe(true);
+    expect(cardEdited(tagged, { ...draft, threads: [] })).toBe(true);
+    expect(cardEdited(tagged, { ...draft, threads: [{ id: "a", resolves: true }, { id: "b", resolves: true }] })).toBe(true);
+    expect(cardEdited(tagged, { ...draft, threads: [...tagged.threads].reverse() })).toBe(false);
+  });
+});
 
 describe("scene pairing banner", () => {
   it("does not show for planned cards and placeholders alone", () => {

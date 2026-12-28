@@ -420,6 +420,8 @@ app and private API protected.
   moving needs a connection, and **Undo** or **History** can reverse a move. To take a scene
   out of a chapter without placing it in another, cut its text in the editor. Edit summaries,
   POV and locations without changing chapter text.
+  If you leave **Scenes**, turn on **By thread** or edit another card before saving one, Lantern asks
+  before dropping your changes.
   **Threads** in a card's **Edit** follow a story line, such as a romance, a debt or a missing
   brother, through the scenes that carry it. Type a name and choose **Add a thread** to make one and
   tick it on the card; from then on every card in the novel offers it. Tick each thread the scene
@@ -434,8 +436,10 @@ app and private API protected.
   and cards in no chapter are at the end under **Unassigned**. Under each name Lantern gives the
   thread's longest gap in words, whether it is resolved, and how far from the end of the book it was
   last seen. Only scenes in the text count toward those words. On a phone each thread is a list of
-  its scenes with the words between them. **Threads** in **By thread** adds, renames, reorders
-  (**Up** and **Down**) and deletes threads; deleting one takes it off its scene cards, which stay.
+  its scenes with the words between them. **Threads** in **By thread** adds, reorders (**Up** and
+  **Down**) and deletes threads; deleting one takes it off its scene cards, which stay. **Edit** there
+  renames a thread or gives it a note of up to 2,000 characters, such as what it's about or how it
+  should end. The note shows under the thread's name in that list.
   **By thread** works offline from the cards and threads kept on this device, but changing threads
   needs a connection. Threads are for planning: they aren't in exports, review links or word counts.
   An [MCP connection](#connect-an-ai-client-optional) can read them but not change them; the

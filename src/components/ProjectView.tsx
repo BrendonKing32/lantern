@@ -46,6 +46,7 @@ import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
 import { useOverdueReplies } from "./useOverdueReplies";
 import { useMilestones } from "./useMilestones";
+import { mayLeave } from "../leaveGuard";
 import { useNovelOutline } from "./useNovelOutline";
 import { useDeskPanel } from "./useDeskPanel";
 import { useDrawer } from "./useDrawer";
@@ -167,8 +168,10 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   };
   // Where the writer was when they left the editor, so the story guide can send them back.
   const leftAt = useRef<{ chapterId: string; place: EditorPlace } | null>(null);
-  const setView = (v: View) => {
+  /** Show a view. False if the writer chose to stay with unsaved edits in this one. */
+  const setView = (v: View): boolean => {
     closeDeskMenus();
+    if (v !== view && !mayLeave()) return false;
     if (view === "write" && v !== "write") {
       const place = editorControls.current?.place();
       leftAt.current = place && selected ? { chapterId: selected.id, place } : null;
@@ -185,6 +188,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     } catch {
       /* only a convenience */
     }
+    return true;
   };
   const board = view === "board";
 
@@ -270,7 +274,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     const key = `${open.view}:${open.id}`;
     if (openedItem.current === key) return;
     openedItem.current = key;
-    setView(open.view);
+    if (!setView(open.view)) return;
     if (open.view === "bible") setEntryId(open.id);
     else sceneBoard.setSelectedScene(open.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -434,7 +438,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const loaded = detail !== null;
   useEffect(() => {
     if (!find || !chapterId || !loaded) return;
-    setView("write");
+    if (!setView("write")) return navigate(projectId, chapterId, true);
     void openQuote(chapterId, find, findOccurrence).then(() => navigate(projectId, chapterId, true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [find, findOccurrence, chapterId, loaded]);
@@ -513,12 +517,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     hasChapter: Boolean(selected),
     loaded,
     prepare: () => {
-      if (!selected) return;
-      if (view !== "write") setView("write");
+      if (!selected) return false;
+      if (view !== "write" && !setView("write")) return false;
       closeDeskMenus();
       if (drawerOpen) setDrawerOpen(false);
       closePanel();
       setEditingChapter(selected.id); // on a phone, open the chapter for writing
+      return true;
     },
     cardOpen: peek !== null || scenePeek !== null,
     canReadAloud: view === "write" && Boolean(selected) && readAloudUnavailable(voiceList) === null,
@@ -537,8 +542,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const outline = useNovelOutline({ projectId, detail, setDetail, load, selectedId: selected?.id, wordsFor, select });
 
   const openFromBoard = (id: string) => {
-    setView("write");
-    select(id);
+    if (setView("write")) select(id);
   };
 
   /** From the story guide, back to the chapter being written, where the cursor was. */
@@ -561,7 +565,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   };
   /** Open a chapter in Write at one of its passages. */
   const openPassage = (chapter: string, index: number) => {
-    setView("write");
+    if (!setView("write")) return;
     select(chapter);
     const start = Date.now();
     const attempt = () => {
@@ -776,7 +780,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               selectedId={selectedScene}
               onSelect={setSelectedScene}
               onAddThread={sceneBoard.addThread}
-              onRenameThread={sceneBoard.renameThread}
+              onEditThread={sceneBoard.editThread}
               onReorderThreads={sceneBoard.reorderThreads}
               onDeleteThread={sceneBoard.deleteThread}
             >
@@ -928,16 +932,17 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             chapterIds={new Set(chapters.map((c) => c.id))}
             entryIds={new Set(entries.map((e) => e.id))}
             onOpenChapter={(id, withHistory) => {
+              if (!setView("write")) return;
               setChangesOpen(false);
               const showing = id === selected?.id;
               if (withHistory && !showing) requestPanel(id, "history");
-              openFromBoard(id);
+              select(id);
               if (withHistory && showing) openPanel({ kind: "history" });
             }}
             onOpenEntry={(id) => {
+              if (!setView("bible")) return;
               setChangesOpen(false);
               setEntryId(id);
-              setView("bible");
             }}
             onOpenScenes={() => {
               setChangesOpen(false);

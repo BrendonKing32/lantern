@@ -8,6 +8,7 @@ import { attachmentThumbUrl, attachmentUrl } from "../api";
 import { firstImage, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
 import { AttachmentViewer } from "./AttachmentViewer";
+import { mayLeave, useLeaveGuard } from "../leaveGuard";
 import { SceneThreadsEditor } from "./SceneThreads";
 import { threadLine } from "../../shared/plotThreads";
 import { actRows } from "../acts";
@@ -127,6 +128,28 @@ export function sceneDragOrder(group: SceneMeta[], activeId: string, overId: str
   return arrayMove(group, from, to).map((scene) => scene.id);
 }
 
+/** What the card editor starts with. The threads stay out until one is changed. */
+const cardDraft = (scene: SceneMeta): ScenePatch => ({
+  title: scene.title,
+  summary: scene.summary,
+  pov: scene.pov,
+  location: scene.location,
+  characters: scene.characters ?? "",
+  story_time: scene.story_time,
+  story_duration: scene.story_duration,
+  status: scene.status,
+  chapter_id: scene.chapter_id,
+});
+
+/** Whether the card editor holds anything the card doesn't. The order threads were ticked in doesn't count. */
+export function cardEdited(scene: SceneMeta, draft: ScenePatch): boolean {
+  const saved = cardDraft(scene);
+  if ((Object.keys(saved) as (keyof typeof saved)[]).some((key) => draft[key] !== saved[key])) return true;
+  const tags = draft.threads ?? scene.threads;
+  return tags.length !== scene.threads.length
+    || tags.some((tag) => !scene.threads.some((kept) => kept.id === tag.id && kept.resolves === tag.resolves));
+}
+
 function SortableScene({ scene, disabled, selected, children }: { scene: SceneMeta; disabled: boolean; selected: boolean; children: (handle: ReactNode) => ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: scene.id, disabled: { draggable: disabled || !scene.in_text, droppable: false },
@@ -153,18 +176,11 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
   // The card being edited now, for an answer that arrives after it was closed.
   const editingNow = useRef<string | null>(null);
   useEffect(() => { editingNow.current = editing; }, [editing]);
+  const edited = scenes.find((scene) => scene.id === editing);
+  useLeaveGuard(edited && cardEdited(edited, draft)
+    ? `Leave without saving? Your changes to the scene card “${edited.title}” will be lost.` : null);
   const begin = (scene: SceneMeta) => {
-    setDraft({
-      title: scene.title,
-      summary: scene.summary,
-      pov: scene.pov,
-      location: scene.location,
-      characters: scene.characters ?? "",
-      story_time: scene.story_time,
-      story_duration: scene.story_duration,
-      status: scene.status,
-      chapter_id: scene.chapter_id,
-    });
+    setDraft(cardDraft(scene));
     setEditing(scene.id);
   };
 
@@ -277,6 +293,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
             <header className="scene-group-head">
               <h2>{g.heading}</h2>
               <button className="btn btn-quiet" disabled={offline || moving} onClick={async () => {
+                if (!mayLeave()) return;
                 const scene = await onAdd(g.id);
                 if (scene) begin(scene);
               }}>{g.addLabel}</button>
@@ -406,7 +423,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         <footer className="scene-actions">
                           {scene.in_text && <button className="btn btn-quiet" onClick={() => onOpen(scene)}>Open</button>}
                           {scene.unconfirmed && <><button className="btn btn-quiet" disabled={offline || moving} onClick={() => void onUpdate(scene, { confirm: true }).catch(() => {})}>Looks right</button><button className="btn btn-quiet" disabled={offline || moving} onClick={() => void onUpdate(scene, { unlink: true }).catch(() => {})}>Not this one</button></>}
-                          <button className="btn btn-quiet" disabled={offline || moving} onClick={() => begin(scene)}>Edit</button>
+                          <button className="btn btn-quiet" disabled={offline || moving} onClick={() => { if (mayLeave()) begin(scene); }}>Edit</button>
                           <button className="btn btn-quiet" disabled={offline || moving || i === 0} aria-label={`Move ${scene.title} up`} onClick={() => onMove(g.id, group.map((s, n) => n === i ? group[i - 1].id : n === i - 1 ? scene.id : s.id), scene.id)}>Up</button>
                           <button className="btn btn-quiet" disabled={offline || moving || i === group.length - 1} aria-label={`Move ${scene.title} down`} onClick={() => onMove(g.id, group.map((s, n) => n === i ? group[i + 1].id : n === i + 1 ? scene.id : s.id), scene.id)}>Down</button>
                           <button className="btn btn-quiet scene-delete" disabled={offline || moving} onClick={() => onDelete(scene)}>Delete</button>

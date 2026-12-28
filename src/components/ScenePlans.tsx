@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import type { SceneListing } from "./useScenePlans";
 import type { ChapterMeta } from "../../shared/types";
+import { mayLeave } from "../leaveGuard";
 import { ThreadGrid } from "./ThreadGrid";
 import { ThreadManager, type ThreadActions } from "./ThreadManager";
 
@@ -25,6 +26,7 @@ export function ScenePlans({ listing, chapters, offline, selectedId, onSelect, c
     setByThread(false);
   }
   const openCard = useCallback((sceneId: string) => {
+    if (!mayLeave()) return;
     onSelect(sceneId);
     setByThread(false);
   }, [onSelect]);
@@ -32,7 +34,7 @@ export function ScenePlans({ listing, chapters, offline, selectedId, onSelect, c
   return <>
     <header className="scene-plans-head">
       <h2>Scenes</h2>
-      <button type="button" className="btn btn-quiet" aria-pressed={byThread} onClick={() => setByThread(!byThread)}>By thread</button>
+      <button type="button" className="btn btn-quiet" aria-pressed={byThread} onClick={() => { if (mayLeave()) setByThread(!byThread); }}>By thread</button>
     </header>
     {byThread ? <ThreadsLook listing={listing} chapters={chapters} offline={offline} onCard={openCard} {...actions} /> : children}
   </>;

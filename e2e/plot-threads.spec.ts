@@ -126,7 +126,7 @@ test.describe("on a wide screen", () => {
     await expect(list.getByLabel("New thread")).toBeFocused();
 
     // A name already taken is refused beside the thread, and Escape gives up.
-    await list.getByRole("button", { name: "Rename The lighthouse" }).click();
+    await list.getByRole("button", { name: "Edit The lighthouse" }).click();
     const field = list.getByLabel("New name for The lighthouse");
     await expect(field).toBeFocused();
     await field.fill("the DEBT");
@@ -135,11 +135,26 @@ test.describe("on a wide screen", () => {
     await expect(field).toBeFocused();
     await field.press("Escape");
     await expect(list.getByRole("alert")).toHaveCount(0);
-    await list.getByRole("button", { name: "Rename The lighthouse" }).click();
+    await list.getByRole("button", { name: "Edit The lighthouse" }).click();
     await field.fill("The keeper");
     await list.getByRole("button", { name: "Save", exact: true }).click();
     await expect(names(page)).toHaveText(["The debt", "Mara and Tom", "The keeper", "The storm glass"]);
-    await expect(list.getByRole("button", { name: "Rename The keeper" })).toBeFocused();
+    await expect(list.getByRole("button", { name: "Edit The keeper" })).toBeFocused();
+
+    // A note, which shows under the name. Escape asks before dropping one being written.
+    await list.getByRole("button", { name: "Edit The keeper" }).click();
+    const note = list.getByLabel("Note on The keeper");
+    await note.fill("He knows who lit the lamp.\nTell the reader last.");
+    const colour = (el: HTMLElement) => getComputedStyle(el).color;
+    expect(await note.evaluate(colour)).toBe(await list.getByLabel("New name for The keeper").evaluate(colour));
+    page.once("dialog", (dialog) => void dialog.dismiss());
+    await note.press("Escape");
+    await expect(note).toHaveValue("He knows who lit the lamp.\nTell the reader last.");
+    await list.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(list.locator(".thread-note")).toHaveText("He knows who lit the lamp.\nTell the reader last.");
+    await expect(names(page)).toHaveText(["The debt", "Mara and Tom", "The keeper", "The storm glass"]);
+    const kept = await (await request.get(`${API}/api/projects/${novel.projectId}/threads`)).json();
+    expect(kept.map((thread: { note: string }) => thread.note)).toEqual(["", "", "He knows who lit the lamp.\nTell the reader last.", ""]);
 
     // Up to the top, by keyboard: focus stays on the thread that moved.
     await list.getByRole("button", { name: "Move The keeper up" }).focus();
@@ -158,7 +173,7 @@ test.describe("on a wide screen", () => {
     await list.getByRole("button", { name: "Delete The debt" }).click();
     await expect(names(page)).toHaveText(["The keeper", "Mara and Tom", "The storm glass"]);
     expect(asked).toBe("Delete “The debt”? Its 3 scene cards stay, without this thread.");
-    await expect(list.getByRole("button", { name: "Rename Mara and Tom" })).toBeFocused();
+    await expect(list.getByRole("button", { name: "Edit Mara and Tom" })).toBeFocused();
 
     // Its cards are still there, without it, now and after a reload.
     const letter = page.locator(".scene-card").filter({ hasText: "The letter" });
@@ -220,7 +235,7 @@ test.describe("on a wide screen", () => {
     await expect(look(page).getByText(/^3 scenes\. Longest gap 1,200 words/)).toBeVisible();
     await look(page).getByRole("button", { name: "Threads", exact: true }).click();
     const list = page.getByRole("region", { name: "Threads", exact: true });
-    for (const name of ["Rename The debt", "Move The debt down", "Delete The debt"]) await expect(list.getByRole("button", { name })).toBeDisabled();
+    for (const name of ["Edit The debt", "Move The debt down", "Delete The debt"]) await expect(list.getByRole("button", { name })).toBeDisabled();
     await expect(list.getByLabel("New thread")).toBeDisabled();
     await expect(list.getByText("Reconnect to add a thread.")).toBeVisible();
     await dot(page, "The debt, in The ferry, chapter 1").click();
