@@ -428,6 +428,26 @@ test.describe("side panels", () => {
     }
   });
 
+  test("a long list of AI changes scrolls in one place", async ({ page, request }) => {
+    const chapter = await newChapter(request, "It was a dark night.");
+    const call = await connectClient();
+    for (let i = 1; i <= 12; i++) {
+      await call("create_story_entry", { novel_id: chapter.projectId, kind: "character", name: `Sailor ${i}` });
+    }
+    await openChapter(page, chapter);
+    await page.locator(".desk-more > summary", { hasText: "More" }).click();
+    await page.locator(".desk-more-menu").getByRole("button", { name: /^AI changes/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Open entry" })).toHaveCount(12);
+
+    // The list scrolls inside the dialog; the dialog itself must fit, or it shows a second scrollbar.
+    const overflow = (el: HTMLElement) => el.scrollHeight - el.clientHeight;
+    expect(await dialog.locator(".share-dialog-body").evaluate(overflow)).toBeGreaterThan(0);
+    expect(await dialog.evaluate(overflow)).toBe(0);
+    await dialog.getByRole("button", { name: "Open entry" }).last().scrollIntoViewIfNeeded();
+    await expect(dialog.getByRole("button", { name: "Open entry" }).last()).toBeInViewport({ ratio: 1 });
+  });
+
   test("History opened from AI changes stays open, for the chapter showing or another", async ({ page, request }) => {
     const chapter = await newChapter(request, "It was a dark night.");
     const other = await addChapter(request, chapter.projectId, "The return", "Mara returned.");
