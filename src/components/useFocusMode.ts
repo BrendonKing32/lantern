@@ -10,8 +10,8 @@ interface Options {
   hasChapter: boolean;
   /** Whether the novel has loaded. */
   loaded: boolean;
-  /** Clears the desk before focus mode starts: the view, menus, drawer and panels. */
-  prepare: () => void;
+  /** Clears the desk before focus mode starts: the view, menus, drawer and panels. False to stay as things are. */
+  prepare: () => boolean;
   /** Whether a link's or scene's card is open: Escape closes it before leaving focus mode. */
   cardOpen: boolean;
   canReadAloud: boolean;
@@ -34,7 +34,7 @@ export function useFocusMode({ writing, hasChapter, loaded, prepare, cardOpen, c
   const focusFullscreen = useRef(false);
   const enterFocus = () => {
     if (!hasChapter) return;
-    prepare();
+    if (!prepare()) return;
     setFocus(true);
     const root = document.documentElement;
     if (!document.fullscreenElement && root.requestFullscreen) {

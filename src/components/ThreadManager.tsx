@@ -1,14 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { PlotThread, SceneMeta } from "../../shared/types";
-import { MAX_THREAD_NAME_CHARS } from "../../shared/plotThreads";
+import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS } from "../../shared/plotThreads";
 import { describeError } from "../api";
+import { mayLeave, useLeaveGuard } from "../leaveGuard";
 import { deleteThreadConfirm } from "../threadSummary";
 import { AddThread } from "./SceneThreads";
 
 /** Each rejects with the reason when it can't. */
 export interface ThreadActions {
   onAddThread: (name: string) => Promise<unknown>;
-  onRenameThread: (id: string, name: string) => Promise<void>;
+  onEditThread: (id: string, patch: { name?: string; note?: string }) => Promise<void>;
   /** Every thread, in its new order. */
   onReorderThreads: (ids: string[]) => Promise<void>;
   onDeleteThread: (id: string) => Promise<void>;
@@ -20,10 +21,13 @@ interface Props extends ThreadActions {
   offline: boolean;
 }
 
-/** By thread's Threads: add, rename, reorder and delete the novel's threads. */
-export function ThreadManager({ threads, scenes, offline, onAddThread, onRenameThread, onReorderThreads, onDeleteThread }: Props) {
+/** By thread's Threads: add, rename, reorder and delete the novel's threads, and write a note on each. */
+export function ThreadManager({ threads, scenes, offline, onAddThread, onEditThread, onReorderThreads, onDeleteThread }: Props) {
   const [open, setOpen] = useState(false);
-  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; note: string } | null>(null);
+  const edited = editing && threads.find((thread) => thread.id === editing.id);
+  useLeaveGuard(edited && (editing.name !== edited.name || editing.note !== edited.note)
+    ? `Leave without saving? Your changes to the thread “${edited.name}” will be lost.` : null);
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   const [error, setError] = useState<{ id: string; message: string } | null>(null);
@@ -72,17 +76,21 @@ export function ThreadManager({ threads, scenes, offline, onAddThread, onRenameT
       setBusy(false);
     }
   };
-  const rename = async () => {
-    if (!renaming?.name.trim()) return;
-    const { id, name } = renaming;
+  const save = async () => {
+    if (!edited || !editing.name.trim()) return;
+    const { id, note } = editing;
+    const name = editing.name.trim();
+    // Only what changed, so an edit made elsewhere to the other field stays.
+    const patch = { ...(name === edited.name ? {} : { name }), ...(note === edited.note ? {} : { note }) };
+    if (!Object.keys(patch).length) return stopEditing(id);
     await change(id, async () => {
-      await onRenameThread(id, name.trim());
-      setRenaming(null);
-    }, [`${id}:rename`]);
+      await onEditThread(id, patch);
+      setEditing(null);
+    }, [`${id}:edit`]);
   };
-  const stopRenaming = (id: string) => {
-    refocus.current = [`${id}:rename`];
-    setRenaming(null);
+  const stopEditing = (id: string) => {
+    refocus.current = [`${id}:edit`];
+    setEditing(null);
     setError(null);
   };
   const move = (index: number, by: -1 | 1) => {
@@ -95,7 +103,7 @@ export function ThreadManager({ threads, scenes, offline, onAddThread, onRenameT
     const cards = scenes.filter((scene) => scene.threads.some((tag) => tag.id === thread.id)).length;
     if (!confirm(deleteThreadConfirm(thread.name, cards))) return;
     const next = threads[index + 1] ?? threads[index - 1];
-    void change(thread.id, () => onDeleteThread(thread.id), next ? [`${next.id}:rename`] : ["new"]);
+    void change(thread.id, () => onDeleteThread(thread.id), next ? [`${next.id}:edit`] : ["new"]);
   };
 
   const shown = open || threads.length === 0;
@@ -112,24 +120,35 @@ export function ThreadManager({ threads, scenes, offline, onAddThread, onRenameT
             <ol>
               {threads.map((thread, i) => (
                 <li key={thread.id}>
-                  {renaming?.id === thread.id ? (
-                    <form onSubmit={(e) => { e.preventDefault(); void rename(); }}>
+                  {editing?.id === thread.id ? (
+                    <form onSubmit={(e) => { e.preventDefault(); void save(); }}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape" || e.nativeEvent.isComposing || busy) return;
+                        // A name is quick to type again; a note isn't.
+                        if (editing.note === thread.note || mayLeave()) stopEditing(thread.id);
+                      }}>
                       <input aria-label={`New name for ${thread.name}`} data-control={`${thread.id}:name`} maxLength={MAX_THREAD_NAME_CHARS} autoFocus
-                        value={renaming.name} onChange={(e) => setRenaming({ id: thread.id, name: e.target.value })}
-                        onKeyDown={(e) => { if (e.key === "Escape" && !busy) stopRenaming(thread.id); }} />
-                      <button className="btn btn-quiet" disabled={offline || busy || !renaming.name.trim()}>Save</button>
-                      <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => stopRenaming(thread.id)}>Cancel</button>
+                        value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+                      <textarea aria-label={`Note on ${thread.name}`} placeholder="What it's about, or how it should end (optional)" maxLength={MAX_THREAD_NOTE_CHARS} rows={3}
+                        value={editing.note} onChange={(e) => setEditing({ ...editing, note: e.target.value })} />
+                      <button className="btn btn-quiet" disabled={offline || busy || !editing.name.trim()}>Save</button>
+                      <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => stopEditing(thread.id)}>Cancel</button>
                     </form>
                   ) : <>
                     <span>{thread.name}</span>
-                    <button type="button" className="btn btn-quiet" data-control={`${thread.id}:rename`} disabled={offline || busy} aria-label={`Rename ${thread.name}`}
-                      onClick={() => { setError(null); setRenaming({ id: thread.id, name: thread.name }); }}>Rename</button>
+                    <button type="button" className="btn btn-quiet" data-control={`${thread.id}:edit`} disabled={offline || busy} aria-label={`Edit ${thread.name}`}
+                      onClick={() => {
+                        if (!mayLeave()) return;
+                        setError(null);
+                        setEditing({ id: thread.id, name: thread.name, note: thread.note });
+                      }}>Edit</button>
                     <button type="button" className="btn btn-quiet" data-control={`${thread.id}:up`} disabled={offline || busy || i === 0} aria-label={`Move ${thread.name} up`}
                       onClick={() => move(i, -1)}>Up</button>
                     <button type="button" className="btn btn-quiet" data-control={`${thread.id}:down`} disabled={offline || busy || i === threads.length - 1} aria-label={`Move ${thread.name} down`}
                       onClick={() => move(i, 1)}>Down</button>
                     <button type="button" className="btn btn-quiet" disabled={offline || busy} aria-label={`Delete ${thread.name}`}
                       onClick={() => remove(thread, i)}>Delete</button>
+                    {thread.note && <p className="thread-note">{thread.note}</p>}
                   </>}
                   {error?.id === thread.id && <p className="scene-meta" role="alert">{error.message}</p>}
                 </li>

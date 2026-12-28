@@ -1,0 +1,100 @@
+// A scene card being edited: Lantern asks before dropping what isn't saved.
+import { expect, test, type Page } from "@playwright/test";
+import { API, newChapter, openChapter } from "./lantern";
+
+const view = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).first();
+const QUESTION = "Leave without saving? Your changes to the scene card “The ferry” will be lost.";
+
+/** Do something that asks once, and answer it. */
+async function answering(page: Page, stay: boolean, action: () => Promise<unknown>) {
+  const asked: string[] = [];
+  const answer = (dialog: import("@playwright/test").Dialog) => {
+    asked.push(dialog.message());
+    void (stay ? dialog.dismiss() : dialog.accept());
+  };
+  page.on("dialog", answer);
+  await action();
+  await expect.poll(() => asked).toEqual([QUESTION]);
+  page.off("dialog", answer);
+}
+
+test("asks before leaving Scenes with an unsaved card, and only then", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const novel = await newChapter(request, "The ferry left at dusk.");
+  const project = `${API}/api/projects/${novel.projectId}`;
+  for (const title of ["The ferry", "The storm"]) {
+    const scene = await (await request.post(`${project}/scenes`, { data: { chapterId: null } })).json();
+    expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data: { title } })).ok()).toBe(true);
+  }
+  const unexpected: string[] = [];
+  await page.goto("/");
+  await openChapter(page, novel);
+  await view(page, "Scenes").click();
+  const edit = (title: string) => page.locator(".scene-card").filter({ hasText: title }).getByRole("button", { name: "Edit", exact: true });
+  const summary = page.getByLabel("Summary");
+
+  // Nothing typed: nothing asked.
+  const count = (dialog: import("@playwright/test").Dialog) => { unexpected.push(dialog.message()); void dialog.accept(); };
+  page.on("dialog", count);
+  await edit("The ferry").click();
+  await view(page, "Corkboard").click();
+  await view(page, "Scenes").click();
+  await edit("The ferry").click();
+  await summary.fill("Mara leaves.");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await view(page, "Corkboard").click();
+  await view(page, "Scenes").click();
+  await edit("The ferry").click();
+  page.off("dialog", count);
+  expect(unexpected).toEqual([]);
+
+  // Staying keeps the edit, whichever way out was tried.
+  await summary.fill("Mara leaves without Tom.");
+  const address = page.url();
+  for (const leave of [
+    () => view(page, "Corkboard").click(),
+    () => page.getByRole("button", { name: "By thread", exact: true }).click(),
+    () => edit("The storm").click(),
+    () => page.locator(".home-link").click(),
+    () => page.evaluate(() => { location.hash = "#/changelog"; }),
+  ]) {
+    await answering(page, true, leave);
+    await expect(summary).toHaveValue("Mara leaves without Tom.");
+    expect(page.url()).toBe(address);
+  }
+
+  // Leaving anyway drops it, and asks once.
+  await answering(page, false, () => view(page, "Corkboard").click());
+  await expect(summary).toHaveCount(0);
+  await view(page, "Scenes").click();
+  await edit("The ferry").click();
+  await expect(summary).toHaveValue("");
+
+  // Saved: nothing to ask about.
+  await summary.fill("Mara leaves.");
+  page.on("dialog", count);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".scene-card").getByText("Mara leaves.", { exact: true })).toBeVisible();
+  await page.locator(".home-link").click();
+  await expect(page).toHaveURL(/#\/$/);
+  expect(unexpected).toEqual([]);
+});
+
+test("keeps the card and the way back when the browser's Back is refused", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const novel = await newChapter(request, "The ferry left at dusk.");
+  const scene = await (await request.post(`${API}/api/projects/${novel.projectId}/scenes`, { data: { chapterId: null } })).json();
+  expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data: { title: "The ferry" } })).ok()).toBe(true);
+  await page.goto("/#/");
+  await page.evaluate((hash) => { location.hash = hash; }, `#/p/${novel.projectId}/${novel.chapterId}`);
+  await view(page, "Scenes").click();
+  await page.locator(".scene-card").getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Summary").fill("Mara leaves.");
+  const address = page.url();
+  await answering(page, true, () => page.evaluate(() => history.back()));
+  await expect(page.getByLabel("Summary")).toHaveValue("Mara leaves.");
+  expect(page.url()).toBe(address);
+  await answering(page, false, () => page.evaluate(() => history.back()));
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByLabel("Summary")).toHaveCount(0);
+});

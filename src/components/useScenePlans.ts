@@ -154,8 +154,8 @@ export function useSceneBoard({
     await threadsChanged(change);
   };
 
-  const renameThread = (id: string, name: string) =>
-    changeThreads(api.updateThread(id, { name }), (list) => list.map((thread) => thread.id === id ? { ...thread, name } : thread));
+  const editThread = (id: string, patch: { name?: string; note?: string }) =>
+    changeThreads(api.updateThread(id, patch), (list) => list.map((thread) => thread.id === id ? { ...thread, ...patch } : thread));
 
   /** `ids` is every thread, in its new order. */
   const reorderThreads = (ids: string[]) =>
@@ -279,6 +279,6 @@ export function useSceneBoard({
 
   return {
     selectedScene, setSelectedScene, sceneMove, movingScene,
-    addScene, updateScene, addThread, renameThread, reorderThreads, deleteThread, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
+    addScene, updateScene, addThread, editThread, reorderThreads, deleteThread, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
   };
 }
