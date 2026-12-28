@@ -435,7 +435,8 @@ app and private API protected.
   out of a chapter without placing it in another, cut its text in the editor. Edit summaries,
   POV and locations without changing chapter text.
   If you leave **Scenes**, turn on **By thread** or edit another card before saving one, Lantern asks
-  before dropping your changes.
+  before dropping your changes. If you keep typing while a card saves, it stays open so you can
+  save the rest.
   **Threads** in a card's **Edit** follow a story line, such as a romance, a debt or a missing
   brother, through the scenes that carry it. Type a name and choose **Add a thread** to make one and
   tick it on the card; from then on every card in the novel offers it. Tick each thread the scene

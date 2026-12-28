@@ -1,5 +1,5 @@
 // A scene card being edited: Lantern asks before dropping what isn't saved.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { API, newChapter, openChapter } from "./lantern";
 
 const view = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).first();
@@ -146,6 +146,46 @@ test("closes a saved thread, and lets the writer leave, while the threads are st
   expect(kept[0].note).toBe("Paid in the last chapter.");
   answer();
   await page.unrouteAll({ behavior: "wait" });
+});
+
+test("keeps what is typed while a card or thread is saving", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const novel = await newChapter(request, "The ferry left at dusk.");
+  const project = `${API}/api/projects/${novel.projectId}`;
+  const scene = await (await request.post(`${project}/scenes`, { data: { chapterId: null } })).json();
+  expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data: { title: "The ferry" } })).ok()).toBe(true);
+  expect((await request.post(`${project}/threads`, { data: { name: "The debt" } })).ok()).toBe(true);
+  await openChapter(page, novel);
+  await view(page, "Scenes").click();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+
+  /** Press Save, type more before the save is answered, and save again. */
+  const typeWhileSaving = async (field: Locator, url: string, saved: () => Promise<string>) => {
+    let answer = () => {};
+    const typed = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route(url, async (route) => { await typed; await route.continue(); });
+    await field.fill("Mara leaves.");
+    await save.click();
+    await expect(save).toBeDisabled();
+    await field.fill("Mara leaves without Tom.");
+    answer();
+    // The first save is done, and the form is still open with the rest.
+    await expect(save).toBeEnabled();
+    await expect(field).toHaveValue("Mara leaves without Tom.");
+    expect(await saved()).toBe("Mara leaves.");
+    await save.click();
+    await expect(field).toHaveCount(0);
+    expect(await saved()).toBe("Mara leaves without Tom.");
+  };
+
+  await page.locator(".scene-card").getByRole("button", { name: "Edit", exact: true }).click();
+  const summary = page.getByLabel("Summary");
+  await typeWhileSaving(summary, "**/api/scenes/*", async () => (await (await request.get(`${project}/scenes`)).json()).scenes[0].summary);
+
+  await page.getByRole("button", { name: "By thread", exact: true }).click();
+  await page.getByRole("button", { name: "Threads", exact: true }).click();
+  await page.getByRole("button", { name: "Edit The debt" }).click();
+  await typeWhileSaving(page.getByLabel("Note on The debt"), "**/api/threads/*", async () => (await (await request.get(`${project}/threads`)).json())[0].note);
 });
 
 test("keeps the card and the way back when the browser's Back is refused", async ({ page, request }) => {

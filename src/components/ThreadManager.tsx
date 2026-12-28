@@ -84,7 +84,8 @@ export function ThreadManager({ threads, scenes, offline, onAddThread, onEditThr
     // Only what changed, so an edit made elsewhere to the other field stays.
     const patch = { ...(name === edited.name ? {} : { name }), ...(note === edited.note ? {} : { note }) };
     if (!Object.keys(patch).length) return stopEditing(id);
-    await change(id, () => onEditThread(id, patch, () => setEditing((current) => current?.id === id ? null : current)), [`${id}:edit`]);
+    // Anything typed since Save was pressed isn't saved yet, so then the form stays open.
+    await change(id, () => onEditThread(id, patch, () => setEditing((current) => current === editing ? null : current)), [`${id}:edit`]);
   };
   const stopEditing = (id: string) => {
     refocus.current = [`${id}:edit`];
