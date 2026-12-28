@@ -516,6 +516,36 @@ test.describe("side panels", () => {
       });
     }
   });
+
+  test("the AI changes heading and close button stay in view while the list scrolls", async ({ page, request }) => {
+    const chapter = await newChapter(request, "It was a dark night.");
+    const call = await connectClient();
+    for (let i = 1; i <= 12; i++) {
+      await call("create_story_entry", { novel_id: chapter.projectId, kind: "character", name: `Sailor ${i}` });
+    }
+    await openChapter(page, chapter);
+    await page.locator(".desk-more > summary", { hasText: "More" }).click();
+    await page.locator(".desk-more-menu").getByRole("button", { name: /^AI changes/ }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Open entry" }).last().scrollIntoViewIfNeeded();
+    await expect(dialog.getByText("What AI clients changed")).not.toBeInViewport();
+    await expect(dialog.getByRole("heading", { name: "AI changes" })).toBeInViewport({ ratio: 1 });
+
+    // The heading sits at the very top, so no line shows above it.
+    const head = (await dialog.locator(".share-head").boundingBox())!;
+    expect(head.y).toBeCloseTo((await dialog.locator(".share-dialog-body").boundingBox())!.y, 0);
+
+    // Tabbing back up the list never leaves the focused button behind the heading.
+    await dialog.getByRole("button", { name: "Open entry" }).last().focus();
+    for (let i = 0; i < 11; i++) {
+      await page.keyboard.press("Shift+Tab");
+      expect((await page.locator(":focus").boundingBox())!.y).toBeGreaterThanOrEqual(head.y + head.height);
+    }
+
+    await dialog.locator(".share-dialog-body").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await dialog.getByRole("button", { name: "Close AI changes" }).click();
+    await expect(dialog).toHaveCount(0);
+  });
 });
 
 test.describe("focus mode", () => {

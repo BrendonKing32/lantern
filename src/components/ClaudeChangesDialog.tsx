@@ -108,18 +108,16 @@ export function ClaudeChangesDialog({
     <dialog ref={ref} className="share-dialog claude-changes" onClose={handleClose} aria-labelledby="claude-changes-title">
       <div className="share-dialog-body">
         <header className="share-head">
-          <div>
-            <h2 id="claude-changes-title">AI changes</h2>
-            <p>
-              What AI clients changed in this novel through the connector. Changes to a chapter's text wait in
-              an AI draft of that chapter until you accept them; open the chapter to review it. When you accept
-              a draft, the previous text is kept in the chapter's History, where you can restore it.
-            </p>
-          </div>
+          <h2 id="claude-changes-title">AI changes</h2>
           <button className="icon-btn" aria-label="Close AI changes" onClick={onClose}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </header>
+        <p className="share-note">
+          What AI clients changed in this novel through the connector. Changes to a chapter's text wait in
+          an AI draft of that chapter until you accept them; open the chapter to review it. When you accept
+          a draft, the previous text is kept in the chapter's History, where you can restore it.
+        </p>
 
         {error && <p className="share-error" role="alert">{error}</p>}
         {!error && changes === null && <p className="share-note">Loading…</p>}
