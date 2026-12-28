@@ -44,6 +44,8 @@ import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
 import { useSceneBoard, useSceneListing } from "./useScenePlans";
 import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
+import { useSplitJoin } from "./useSplitJoin";
+import { withNewerSaves } from "../splitJoin";
 import { useOverdueReplies } from "./useOverdueReplies";
 import { useMilestones } from "./useMilestones";
 import { mayLeave } from "../leaveGuard";
@@ -292,16 +294,19 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [today, setToday] = useState<{ words: number; goal: number | null } | null>(null);
   const sessionStart = useRef<Record<string, number>>({});
 
-  const load = useCallback((initial = false) => {
-    Promise.all([loadProject(projectId), initial ? cache.lastChapter(projectId) : Promise.resolve(null)])
-      .then(([{ data, offline }, lastChapter]) => {
-        if (initial) setLastChapterId(lastChapter);
-        setDetail(data);
-        setOffline(offline);
-        setError(null);
-      })
-      .catch((e) => setError(describeError(e)));
+  /** Fetch the novel. False if it came from this device. */
+  const fetchNovel = useCallback(async (initial = false) => {
+    const [{ data, offline }, lastChapter] = await Promise.all([loadProject(projectId), initial ? cache.lastChapter(projectId) : null]);
+    if (initial) setLastChapterId(lastChapter);
+    // A chapter may have been saved here since the list was read.
+    setDetail((d) => (d ? { ...data, chapters: withNewerSaves(data.chapters, d.chapters) } : data));
+    setOffline(offline);
+    setError(null);
+    return !offline;
   }, [projectId]);
+  const load = useCallback((initial = false) => {
+    fetchNovel(initial).catch((e) => setError(describeError(e)));
+  }, [fetchNovel]);
 
   useEffect(() => load(true), [load]);
   // Fetch the export code in the background, so the service worker keeps it
@@ -573,6 +578,31 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
 
   const outline = useNovelOutline({ projectId, detail, setDetail, load, selectedId: selected?.id, wordsFor, select });
 
+  // Goes up after a split or a join, for the views that keep their own lists of what's in chapters.
+  const [rearranged, setRearranged] = useState(0);
+  const splitJoin = useSplitJoin({
+    projectId, detail, setDetail, onWords, onSaved,
+    selectedId: selected?.id,
+    writing: view === "write",
+    controls: editorControls,
+    offline: offline || disconnected,
+    say: cuts.host.say,
+    refresh: async () => {
+      captureSearchText(undefined, undefined);
+      sceneBoard.forgetSceneMove();
+      setRearranged((n) => n + 1);
+      void outline.loadTrash();
+      void sceneListing.reloadScenes().catch(() => cache.forgetList("scenes", projectId));
+      return fetchNovel().catch(() => false);
+    },
+  });
+  const { join: joinToNext } = splitJoin;
+  const onJoin = useCallback((chapter: ChapterMeta) => {
+    // The desk, with the dialog in it, can't be used while the drawer is over it.
+    if (drawerOpen) closeDrawer();
+    joinToNext(chapter);
+  }, [closeDrawer, drawerOpen, joinToNext]);
+
   const openFromBoard = (id: string) => {
     if (setView("write")) select(id);
   };
@@ -657,6 +687,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           onRename: outline.rename,
           onDelete: outline.remove,
           onStartAct: outline.onStartAct,
+          onJoin,
           onStatus: outline.setChapterStatus,
           offline: offline || disconnected,
           onRenameAct: (id, title) => void outline.renameAct(id, title),
@@ -699,6 +730,12 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onToggle: () => setEditingChapter(readOnly && selected ? selected.id : null),
           }}
           controls={editorControls}
+          splitting={{
+            blocked: readOnly ? "Choose Edit to split the chapter"
+              : save.state === "conflict" ? "Choose a version of this chapter before splitting it"
+              : null,
+            onSplit: splitJoin.split,
+          }}
           readAloudBlocked={readAloudUnavailable(voiceList)}
           panels={{ open: panel?.kind, onToggle: togglePanel }}
           reference={{ open: reference.open, fits: reference.fits, onToggle: reference.toggle }}
@@ -720,7 +757,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
         <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
         {view === "tasks" ? (
-          <TasksView projectId={projectId} chapters={chapters} scenes={scenes} scenesError={scenesError} offline={offline || disconnected}
+          <TasksView projectId={projectId} chapters={chapters} scenes={scenes} scenesError={scenesError} offline={offline || disconnected} refresh={rearranged}
             onOpenChapter={openFromBoard} onOpenScene={(id) => { setSelectedScene(id); setView("scenes"); }} />
         ) : view === "submissions" ? (
           <DeferredBoundary name="Submissions" loading="Opening Submissions…" leave={backToWrite}>
@@ -735,6 +772,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           </DeferredBoundary>
         ) : view === "revision" ? (
           <RevisionPass
+            key={rearranged}
             projectId={projectId}
             offline={offline || disconnected}
             onOpenChapter={openFromBoard}
@@ -746,6 +784,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         ) : view === "analytics" ? (
           <DeferredBoundary name="Analytics" loading="Opening Analytics…" leave={backToWrite}>
           <AnalyticsView
+            key={rearranged}
             projectId={projectId}
             offline={offline || disconnected}
             onOpenPassage={openPassage}
@@ -847,6 +886,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           <SearchPanel
             chapters={chapters}
             currentChapter={searchText}
+            refresh={rearranged}
             onReplaced={onSearchReplaced}
             onOpen={(id, quote, occurrence) => {
               setView("write");
@@ -855,7 +895,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           />
         ) : selected && (
           <ChapterEditor
-            key={selected.id}
+            key={`${selected.id}:${splitJoin.reopened}`}
             onOpenReading={(shareId) => { setReadingShareId(shareId); setShareOpen(true); }}
             chapterId={selected.id}
             title={selected.title}
@@ -972,6 +1012,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           />
         )}
 
+        {splitJoin.dialog}
         {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} />}
         {markdownShortcutsOpen && <MarkdownShortcutsDialog onClose={() => setMarkdownShortcutsOpen(false)} />}
         <MilestoneDialogs

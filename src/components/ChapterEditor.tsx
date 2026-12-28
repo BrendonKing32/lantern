@@ -168,6 +168,8 @@ export function ChapterEditor({
     controls.current = {
       text: session.text,
       saveForMilestone: session.saveForMilestone,
+      showing: () => (view.current ? chapterId : null),
+      hold: session.hold,
       restore: (content) => session.restore(content),
       reveal: (quote, occurrence) => revealQuote(view.current, quote, readOnlyRef.current, occurrence),
       revealScene: (index) => revealSceneAt(view.current, index, readOnlyRef.current),

@@ -400,6 +400,12 @@ export const api = {
     request(schema.saveResult, "PUT", `/api/chapters/${chapterId}/scenes/arrangement`, { baseVersion, sceneIds }),
   moveScene: (id: string, toChapterId: string, beforePassageIndex: number | null, baseVersions: { from: number; to: number }, expectedFromChapterId?: string) =>
     request(schema.sceneMoveResult, "POST", `/api/scenes/${id}/move`, { toChapterId, beforePassageIndex, baseVersions, expectedFromChapterId }),
+  /** Split a chapter at `at`, an offset into its saved text. The page makes `newId` (a UUID); sent again, it answers with the first result. */
+  splitChapter: (id: string, input: { newId: string; at: number; title: string; baseVersion: number }) =>
+    request(schema.splitResult, "POST", `/api/chapters/${id}/split`, input),
+  /** Join the next chapter to the end of this one. Answers with the joined chapter's details. */
+  joinChapters: (id: string, input: { nextId: string; separator: "break" | "blank"; baseVersions: { first: number; next: number } }) =>
+    request(schema.chapterMeta, "POST", `/api/chapters/${id}/join`, input),
   deleteChapter: (id: string) => request(schema.ok, "DELETE", `/api/chapters/${id}`),
   notes: (chapterId: string, resolved: boolean) =>
     request(array(schema.marginNote), "GET", `/api/chapters/${chapterId}/notes?resolved=${resolved ? 1 : 0}`),

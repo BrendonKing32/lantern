@@ -1,6 +1,11 @@
 # Splitting and joining chapters: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #402](https://github.com/BrendonKing32/lantern/pull/402), [PR #403](https://github.com/BrendonKing32/lantern/pull/403) and [PR #404](https://github.com/BrendonKing32/lantern/pull/404) implement the three steps.
+> This is the original spec; use the current code and README for shipped behavior. The page differs
+> in a few places. If no answer comes, the dialog stays open and sends the same request again. If a
+> chapter changed somewhere else, the dialog closes and the page loads the chapters again. The join
+> dialog leaves out **Scene break between them** when either chapter is blank, and says when joining
+> without a break takes the second chapter's first card out of the text.
 
 A chapter that has grown too long is split today by making a new chapter, cutting half the text and
 pasting it there. The scene cards and notes stay behind, and the cut takes the words off today's

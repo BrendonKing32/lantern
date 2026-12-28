@@ -723,6 +723,12 @@ export interface SaveResult {
   today_words?: number;
 }
 
+/** Both halves of a chapter that was split, as they are now. */
+export interface SplitResult {
+  first: ChapterMeta;
+  second: ChapterMeta;
+}
+
 export interface DayWords {
   day: string; // YYYY-MM-DD, the writer's local date
   words: number;

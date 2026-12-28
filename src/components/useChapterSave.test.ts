@@ -152,6 +152,49 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe("holding a chapter for a split or a join", () => {
+  it("saves what was typed, then saves nothing more until it's released", async () => {
+    const c = await open();
+    c.type(" Six.");
+    const held = await c.render().hold();
+    expect([held.text, held.version, held.unchanged()]).toEqual([`${PASSAGE}${REST} Six.`, 2, true]);
+    expect(sent()).toHaveLength(1);
+
+    c.type(" Seven.");
+    expect(held.unchanged()).toBe(false);
+    runTimers();
+    await vi.waitFor(async () => expect(await drafts.read("c")).toMatchObject({ content: `${PASSAGE}${REST} Six. Seven.`, baseVersion: 2 }));
+    expect(sent()).toHaveLength(1);
+
+    held.release();
+    runTimers();
+    await vi.waitFor(() => expect(server.content).toBe(`${PASSAGE}${REST} Six. Seven.`));
+  });
+
+  it("keeps words typed meanwhile as a draft, and asks which version to keep when the chapter opens again", async () => {
+    const c = await open();
+    await c.render().hold();
+    c.type(" Typed.");
+    server = { ...server, content: PASSAGE, version: 2 }; // split
+    c.close();
+    runTimers();
+    expect(saveChapter).not.toHaveBeenCalled();
+    const again = await open();
+    await vi.waitFor(() => expect(again.render().conflict).toMatchObject({ content: PASSAGE, version: 2 }));
+    expect(again.render().text()).toBe(`${PASSAGE}${REST} Typed.`);
+    expect(server.content).toBe(PASSAGE);
+  });
+
+  it("refuses while anything can't be saved, and leaves saving as it was", async () => {
+    const c = await open();
+    c.type(" Six.");
+    saveChapter.mockRejectedValueOnce(new TypeError("offline"));
+    await expect(c.render().hold()).rejects.toThrow("Your latest writing isn't saved yet. Try again once it says Saved.");
+    await c.save();
+    expect(server.content).toBe(`${PASSAGE}${REST} Six.`);
+  });
+});
+
 describe("moved words in the save session", () => {
   it("saves ordinary writing without mentioning moved words", async () => {
     const c = await open();

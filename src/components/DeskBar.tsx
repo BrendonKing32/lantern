@@ -37,6 +37,8 @@ interface Props {
   /** Edit and Done, on a phone. */
   phoneEditing: { readOnly: boolean; opening: boolean; onToggle: () => void };
   controls: { current: EditorControls | null };
+  /** Split chapter here. `blocked` says why it can't be used now, or is null. */
+  splitting: { blocked: string | null; onSplit: () => void };
   /** Why Read aloud can't run here, or null when it can. */
   readAloudBlocked: string | null;
   panels: {
@@ -63,7 +65,7 @@ interface Props {
 export function DeskBar({
   barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
   view, onView, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
-  controls, readAloudBlocked, panels, reference, grammar, sceneLabels, lens,
+  controls, splitting, readAloudBlocked, panels, reference, grammar, sceneLabels, lens,
   onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
 }: Props) {
   const { phone, viewMenu, themeInMore } = layout;
@@ -167,6 +169,17 @@ export function DeskBar({
         }}
       >
         Set aside
+      </button>
+      <button
+        className="btn btn-quiet"
+        disabled={!hasChapter || splitting.blocked !== null}
+        title={splitting.blocked ?? "Start a new chapter from the caret"}
+        onClick={() => {
+          closeMenus();
+          splitting.onSplit();
+        }}
+      >
+        Split chapter here
       </button>
       <button
         className="btn btn-quiet"

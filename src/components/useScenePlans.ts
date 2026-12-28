@@ -260,6 +260,9 @@ export function useSceneBoard({
     }
   };
 
+  /** Take away the last move's Undo, once its chapters have changed under it. */
+  const forgetSceneMove = () => setSceneMove(null);
+
   const undoSceneMove = async () => {
     if (!sceneMove || sceneMoveBusy.current || offline) return;
     sceneMoveBusy.current = true;
@@ -291,6 +294,6 @@ export function useSceneBoard({
 
   return {
     selectedScene, setSelectedScene, sceneMove, movingScene,
-    addScene, updateScene, addThread, editThread, reorderThreads, deleteThread, deleteScene, reorderScenes, moveAcrossChapters, undoSceneMove,
+    addScene, updateScene, addThread, editThread, reorderThreads, deleteThread, deleteScene, reorderScenes, moveAcrossChapters, forgetSceneMove, undoSceneMove,
   };
 }

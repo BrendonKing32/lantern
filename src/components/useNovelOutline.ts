@@ -36,10 +36,9 @@ export function useNovelOutline({ projectId, detail, setDetail, load, selectedId
   const now = useRef({ detail, selectedId });
   now.current = { detail, selectedId };
 
-  useEffect(() => {
-    // Only listed online; offline the section stays hidden.
-    api.deletedChapters(projectId).then(setTrash).catch(() => {});
-  }, [projectId]);
+  // Only listed online; offline the section stays hidden.
+  const loadTrash = useCallback(() => api.deletedChapters(projectId).then(setTrash).catch(() => {}), [projectId]);
+  useEffect(() => void loadTrash(), [loadTrash]);
 
   const addChapter = async () => {
     try {
@@ -246,7 +245,7 @@ export function useNovelOutline({ projectId, detail, setDetail, load, selectedId
 
   return {
     /** **Recently deleted**, newest first. */
-    trash,
+    trash, loadTrash,
     addChapter, rename, remove, restoreChapter, setChapterStatus, setSynopsis,
     arrange, reorderFromBoard,
     /** An act just created here, open for naming until `doneRenamingAct`. */

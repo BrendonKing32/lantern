@@ -8,6 +8,8 @@ interface Props {
   scenes: SceneMeta[] | null;
   scenesError: string | null;
   offline: boolean;
+  /** Changes when tasks may have moved to another chapter, to list them again. */
+  refresh: number;
   onOpenChapter: (id: string) => void;
   onOpenScene: (id: string) => void;
 }
@@ -15,7 +17,7 @@ interface Props {
 const blank = (): ProjectTaskInput => ({ title: "", notes: "", due_date: null, priority: "normal", chapter_id: null, scene_id: null });
 const offlineMessage = "To-do needs a connection. Reconnect and try again.";
 
-export function TasksView({ projectId, chapters, scenes, scenesError, offline, onOpenChapter, onOpenScene }: Props) {
+export function TasksView({ projectId, chapters, scenes, scenesError, offline, refresh, onOpenChapter, onOpenScene }: Props) {
   const [tasks, setTasks] = useState<ProjectTask[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
@@ -28,7 +30,7 @@ export function TasksView({ projectId, chapters, scenes, scenesError, offline, o
     setError(null);
     if (!offline) api.tasks(projectId).then((list) => { if (active) setTasks(list); }, (e) => { if (active) setError(describeError(e)); });
     return () => { active = false; };
-  }, [projectId, offline]);
+  }, [projectId, offline, refresh]);
 
   const run = async (action: () => Promise<void>) => {
     if (offline || busy) return;

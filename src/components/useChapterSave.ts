@@ -12,7 +12,7 @@ import { EditorWordCount } from "../editorWordCount";
 import { waitForChapterActivity } from "../chapterActivity";
 import type { AcceptMode, AcceptProblem } from "./useClaudeDraftReview";
 import type { ChapterWithContent, ClaudeDraft, SaveResult } from "../../shared/types";
-import type { SaveState } from "./editorControls";
+import type { HeldText, SaveState } from "./editorControls";
 
 interface Options {
   chapterId: string;
@@ -76,6 +76,7 @@ export function useChapterSave({
   const wordCountTimer = useRef<number | undefined>(undefined);
   const wordCount = useRef<EditorWordCount | null>(null);
   const alive = useRef(true);
+  const opened = useRef(false); // the chapter's text has loaded
   const applyingRemote = useRef(false); // set while text saved elsewhere is put on screen
   const refreshing = useRef(false);
   // Set when the next save replaces text the writer may want back.
@@ -237,6 +238,7 @@ export function useChapterSave({
   // this device stands in for the server's.
   useEffect(() => {
     alive.current = true;
+    opened.current = false;
     openEditors.add(chapterId);
     let cancelled = false;
     status("loading");
@@ -282,6 +284,7 @@ export function useChapterSave({
           revisionToken.current = draft.revisionToken;
           dirty.current = true;
           refreshDraftReview((n) => n + 1);
+          opened.current = true;
           setInitialDoc(draft.content);
           cb.current.onWords(chapterId, countWords(draft.content), true);
           status("offline");
@@ -322,6 +325,7 @@ export function useChapterSave({
       }
       text.current = content;
       wordCount.current = null;
+      opened.current = true;
       setInitialDoc(content);
       // Words the draft moved aren't this session's writing, so the session starts from the count
       // without them. Reopened in the same session, the chapter keeps the start it already has.
@@ -517,6 +521,35 @@ export function useChapterSave({
     }
   };
 
+  // Save everything, then stop saving and refreshing while the server splits or joins the chapter.
+  // Words typed all the same are kept as a draft, which meets the new version as a conflict.
+  const hold = async (): Promise<HeldText> => {
+    if (!opened.current) throw new Error("The chapter is still opening. Try again once its text is here.");
+    const unsaved = "Your latest writing isn't saved yet. Try again once it says Saved.";
+    try {
+      await saveForMilestone();
+    } catch {
+      throw new Error(unsaved);
+    }
+    if (dirty.current || blocked.current || inFlight.current) throw new Error(unsaved);
+    window.clearTimeout(timer.current);
+    if (wordCountTimer.current !== undefined) flushWordCount();
+    blocked.current = true;
+    const serial = editSerial.current;
+    let held = true;
+    return {
+      text: text.current,
+      version: version.current,
+      unchanged: () => editSerial.current === serial && !dirty.current,
+      release: () => {
+        if (!held) return;
+        held = false;
+        blocked.current = false;
+        if (dirty.current && alive.current) schedule(SAVE_DELAY);
+      },
+    };
+  };
+
   // Put the AI draft in the chapter. Unsaved writing is saved first, so the
   // server can keep it in History before the draft replaces it. The review
   // around it (busy, errors, closing) is in useClaudeDraftReview.
@@ -588,6 +621,7 @@ export function useChapterSave({
     useTheirs,
     restore,
     saveForMilestone,
+    hold,
     accept: acceptDraft,
   };
 }

@@ -1,4 +1,6 @@
+import { Lexer } from "marked";
 import { normalizeText } from "./scenes";
+import { stripLinks } from "./wikilinks";
 
 export interface ChapterJoin {
   text: string;
@@ -37,4 +39,10 @@ export function isJoinedText(text: string, first: string, second: string, separa
   if (separator === "blank" || !first.trim() || !second.trim()) return text === joinChapterText(first, second, null).text;
   const breakLine = text.slice(first.length, Math.max(first.length, text.length - second.length)).trim();
   return !!breakLine && text === joinChapterText(first, second, breakLine).text;
+}
+
+/** The words of the heading a chapter's text opens with, or null. A lone "#" is a scene break, not a heading. */
+export function openingHeading(text: string): string | null {
+  const first = new Lexer().lex(normalizeText(text)).find((token) => token.type !== "space");
+  return first?.type === "heading" ? stripLinks(first.text).trim() || null : null;
 }
