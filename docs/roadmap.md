@@ -196,7 +196,27 @@ client can read them.
 
 ## Next
 
-Nothing is planned yet.
+In order. Each has a spec and ships one pull request per step. None depends on another, so the order
+can change.
+
+1. **Split and join chapters** ([spec](design/split-join-chapters.md)). Split a chapter at the
+   cursor, or join it to the next. Scene cards, notes and **History** come along, and today's words
+   don't change. Three steps.
+2. **Habits across the book** ([spec](design/book-habits.md)). In **Analytics → Book**: phrases used
+   again and again, words that crowd one chapter, and chapters that open or close alike. Two steps.
+3. **Search everything** ([spec](design/search-everything.md)). **Search** also covers scene cards,
+   notes, the **Story Guide**, threads, cuts, letters and to-do items. Two steps.
+4. **Scene cards and the Story Guide** ([spec](design/scene-guide-links.md)). Names on a card find
+   their entry, so "Mara" and "Mara Hale" count as one person, and an entry lists its scenes. Three
+   steps.
+5. **Relationship map** ([spec](design/relationship-map.md)). A picture of who is joined to whom,
+   for one entry or the whole guide. Two steps.
+6. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
+   scene cards, or from the shape of one of your own books. Two steps.
+7. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
+   after a chapter or at the end, and shows the answers side by side. Three steps.
+8. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
+   worked out from **History**, with milestones marked. One step.
 
 ## Not planned
 
