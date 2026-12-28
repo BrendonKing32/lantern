@@ -559,6 +559,18 @@ app and private API protected.
   entries hide; **Edit in the series guide** opens one where it can be changed. When a novel moves
   to another series or out of one, an open novel picks up the new guide when you come back to its
   window or tab, without reloading; its text never changes.
+  **Relationships** under an entry's notes join it to any other entry in your own words: choose
+  **Add a relationship**, write "sister of" and pick Tom Hale. It shows on both cards. Tom's reads
+  "Mara: sister of Tom Hale", or "brother of Mara" if you also fill in **On Tom Hale's card**. Select
+  a name to open that entry. Either card can **Edit** or **Remove** it, and **Undo** stays until you
+  leave the entry. In a series, you can also join one of the novel's entries to one of the series',
+  starting from the novel's own; only this novel shows it, and if the novel leaves the series it's
+  hidden until the novel comes back. Removing the series removes it. The link peek and the **Reference** pane list an entry's
+  relationships too, and choosing a name there shows that entry in its place. A label can be 60
+  characters and an entry can have 100 relationships. Renaming an entry keeps its relationships;
+  deleting it takes them out of sight. They're never in exports or review links, or sent to the
+  Claude checks, but they are in the nightly backup. Adding and changing them needs a connection;
+  offline you can read them.
   **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
   (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
   1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file
@@ -754,11 +766,13 @@ app and private API protected.
   goal, streak or analytics.
 - **Download everything:** at the foot of the shelf, **Download everything** saves one zip of
   every novel, archived ones included, for a copy that doesn't depend on Cloudflare. Each novel is
-  a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry,
+  a folder: the same Markdown files as **Export → Markdown**, one file per **Story Guide** entry
+  (with its relationships),
   your scene cards (with their threads) and margin notes as readable lists, your cuts in `cuts.md`, letters, attachments under their own
   names, and `lantern.json` with all of it as data. To bring a novel back, pick the zip in
   **Import a manuscript** on the shelf, choose the novel under **Novel**, check the counts and
-  press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide**,
+  press **Restore**. This makes a new copy with its settings, chapters, acts, **Story Guide** with
+  the relationships between its entries,
   **Scenes** with their threads and anchors, margin notes (including resolved notes and reader attribution),
   **Cuts**, letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
   publication pages and settings from **Export**, with the EPUB cover pointing at the restored image.
@@ -768,7 +782,9 @@ app and private API protected.
   History, milestones, review links, AI drafts and attachment thumbnails aren't restored; milestone
   names on submissions remain, without links. Follow-ups to submissions absent from the ZIP
   are kept without those links, with a preview warning.
-  The nightly backup keeps History, milestones and AI drafts.
+  Relationships to entries in a series' **Story Guide** aren't restored from a ZIP, which doesn't hold
+  the series guide; each entry's own file still lists them.
+  The nightly backup keeps those, History, milestones and AI drafts.
   Older ZIPs keep their stored final newlines and cannot recover sent-letter copies; the preview
   warns about this. Missing files or text stop that novel's restore rather than silently dropping
   work; other healthy novels in the ZIP can still be selected.

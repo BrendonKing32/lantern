@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type GuideEntry, type SeriesEntry } from "../../shared/types";
 import { isSeriesEntry } from "../../shared/wikilinks";
 import { KIND_ONE } from "./BibleView";
-import { EntryPeekBody } from "./EntryPeekBody";
+import { EntryPeekBody, type PeekRelated } from "./EntryPeekBody";
 
 interface Props {
   name: string;
@@ -13,6 +13,8 @@ interface Props {
   offline: boolean;
   /** The entry's attachments, in position order, from the project view's list. */
   attachments?: Attachment[];
+  /** How the guide's entries relate. Choosing a name shows that entry here. */
+  related?: PeekRelated;
   onEdit: (entry: BibleEntry) => void;
   /** Series entries are edited in the series guide, not the novel's. */
   onEditSeries?: (entry: SeriesEntry) => void;
@@ -23,11 +25,23 @@ interface Props {
 }
 
 /** The story guide entry behind a [[link]], shown beside the page while writing. */
-export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], onEdit, onEditSeries, onCreate, onKeepOpen, onClose }: Props) {
+export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], related, onEdit, onEditSeries, onCreate, onKeepOpen, onClose }: Props) {
   const [kind, setKind] = useState<BibleKind>("character");
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
   const fromSeries = entry && isSeriesEntry(entry) ? entry : null;
+  const card = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // The name chosen goes with the entry it was on: start the next one at its top, with the keyboard in it.
+  const shown = useRef(entry?.id);
+  const followed = useRef(false);
+  useEffect(() => {
+    if (shown.current === entry?.id) return;
+    shown.current = entry?.id;
+    if (body.current) body.current.scrollTop = 0;
+    if (followed.current) card.current?.focus({ preventScroll: true });
+    followed.current = false;
+  }, [entry?.id]);
   const edit = () => {
     if (!entry) return;
     if (isSeriesEntry(entry)) onEditSeries?.(entry);
@@ -45,6 +59,8 @@ export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], 
 
   return (
     <aside
+      ref={card}
+      tabIndex={-1}
       className="history peek"
       aria-label={entry ? `${fromSeries ? "Series Story Guide" : "Story Guide"}: ${entry.name}` : `No entry for ${name}`}
     >
@@ -55,7 +71,7 @@ export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], 
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
       </header>
-      <div className="history-body">
+      <div ref={body} className="history-body">
         {entry ? (
           <>
             <EntryPeekBody
@@ -65,6 +81,7 @@ export function LinkPeek({ name, entry, seriesTitle, offline, attachments = [], 
               viewing={viewing}
               onViewing={setViewing}
               onEdit={edit}
+              related={related && { ...related, onShowEntry: (id) => { followed.current = true; related.onShowEntry(id); } }}
             />
             {fromSeries ? (
               onEditSeries && (

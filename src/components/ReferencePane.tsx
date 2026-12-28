@@ -13,10 +13,10 @@ import {
   findReference, parseReference, readReferenceChapter, referenceLabel, referenceValue, unsavedMoved,
   type OutlineGroup, type Reference, type ReferenceText,
 } from "../reference";
-import { BIBLE_KINDS, type Attachment, type BibleEntry, type GuideEntry, type SeriesEntry } from "../../shared/types";
+import { BIBLE_KINDS, type Attachment, type BibleEntry, type EntryRelationship, type GuideEntry, type SeriesEntry } from "../../shared/types";
 import { isSeriesEntry } from "../../shared/wikilinks";
 import { KIND_LABEL } from "./BibleView";
-import { EntryPeekBody } from "./EntryPeekBody";
+import { EntryPeekBody, type PeekRelated } from "./EntryPeekBody";
 import type { ReferenceMemory } from "./useReference";
 
 /** A chapter's place in the editor, or how far an entry is scrolled. */
@@ -39,6 +39,8 @@ interface Props {
   linkEntries: GuideEntry[];
   /** False while a guide is still loading, when an entry that isn't there yet may still come. */
   entriesLoaded: boolean;
+  /** How the entries relate. */
+  relationships: EntryRelationship[];
   attachments: Attachment[];
   /** A panel lies over the pane, so Escape is for the panel. */
   covered: boolean;
@@ -54,13 +56,17 @@ interface Props {
   onOpenChapter: (id: string) => void;
   onEditEntry: (entry: GuideEntry) => void;
   onOpenLink: (name: string) => void;
+  /** Show a related entry in the pane. */
+  onShowEntry: (id: string) => void;
+  /** Open an entry in the novel's Story Guide. */
+  onOpenEntry: (id: string) => void;
   onClose: () => void;
 }
 
 /** A chapter or guide entry to read beside the page. Nothing here changes it. */
 export const ReferencePane = memo(function ReferencePane({
-  reference, outline, version, writing, entries, seriesEntries, seriesTitle, linkEntries, entriesLoaded, attachments,
-  covered, memory, focusPicker, opened, chapterPlace, onSwap, onChoose, onOpenChapter, onEditEntry, onOpenLink, onClose,
+  reference, outline, version, writing, entries, seriesEntries, seriesTitle, linkEntries, entriesLoaded, relationships, attachments,
+  covered, memory, focusPicker, opened, chapterPlace, onSwap, onChoose, onOpenChapter, onEditEntry, onOpenLink, onShowEntry, onOpenEntry, onClose,
 }: Props) {
   const aside = useRef<HTMLElement>(null);
   useFitInDesk(aside, true);
@@ -134,6 +140,7 @@ export const ReferencePane = memo(function ReferencePane({
           attachments={attachments}
           memory={memory}
           onEdit={onEditEntry}
+          related={{ relationships, entries: linkEntries, onShowEntry, onOpenEntry }}
         />
       )}
       {state === "waiting" && <p className="reference-message page-loading">Opening entry…</p>}
@@ -173,12 +180,13 @@ function EntryOptions({ label, entries }: { label: string; entries: GuideEntry[]
   );
 }
 
-function ReferenceEntry({ entry, seriesTitle, attachments, memory, onEdit }: {
+function ReferenceEntry({ entry, seriesTitle, attachments, memory, onEdit, related }: {
   entry: GuideEntry;
   seriesTitle?: string;
   attachments: Attachment[];
   memory: Memory;
   onEdit: (entry: GuideEntry) => void;
+  related: PeekRelated;
 }) {
   const [viewing, setViewing] = useState<string | null>(null);
   const own = useMemo(() => ownerAttachments(attachments, { entry_id: entry.id }), [attachments, entry.id]);
@@ -199,6 +207,7 @@ function ReferenceEntry({ entry, seriesTitle, attachments, memory, onEdit }: {
         viewing={viewing}
         onViewing={setViewing}
         onEdit={() => onEdit(entry)}
+        related={related}
       />
     </div>
   );

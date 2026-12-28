@@ -37,6 +37,8 @@ interface Options {
   actions: {
     openChapter: (id: string) => void;
     editEntry: (entry: GuideEntry) => void;
+    /** Open an entry in the novel's Story Guide. */
+    openEntry: (id: string) => void;
     /** The entry a link's name reaches, or undefined. */
     linked: (name: string) => GuideEntry | undefined;
     /** Show the card for a name that has no entry yet. */
@@ -83,6 +85,8 @@ export function useReference({ projectId, detail, writingId, focus, controls, ac
   };
   const openChapter = useCallback((id: string) => latest.current.openChapter(id), []);
   const editEntry = useCallback((entry: GuideEntry) => latest.current.editEntry(entry), []);
+  const openEntry = useCallback((id: string) => latest.current.openEntry(id), []);
+  const showEntry = useCallback((id: string) => show({ kind: "entry", id }), [show]);
   const openLink = useCallback((name: string) => {
     const entry = latest.current.linked(name);
     if (entry) show({ kind: "entry", id: entry.id });
@@ -169,6 +173,8 @@ export function useReference({ projectId, detail, writingId, focus, controls, ac
       onOpenChapter: openChapter,
       onEditEntry: editEntry,
       onOpenLink: openLink,
+      onShowEntry: showEntry,
+      onOpenEntry: openEntry,
       onClose: close,
     },
   };

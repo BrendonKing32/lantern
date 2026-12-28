@@ -3,9 +3,13 @@ import { api, describeError } from "../api";
 import { chapterText } from "../sync";
 import { guideIndex, linkKey } from "../../shared/wikilinks";
 import { mentionCounter, mentionSummary, type MentionCount } from "../../shared/mentions";
-import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta, type GuideEntry, type NovelSeriesGuide, type SeriesEntry } from "../../shared/types";
+import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta, type EntryRelationship, type GuideEntry, type NovelSeriesGuide, type SeriesEntry } from "../../shared/types";
 import { attachmentCounts, deleteConfirm, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
+import { Relationships } from "./Relationships";
+import type { RelationshipActions } from "./useRelationships";
+import { entryNames, relationshipLines } from "../../shared/relationships";
+import { mayLeave } from "../leaveGuard";
 import { SeriesEntryMentions, type CurrentNovel } from "./SeriesEntryMentions";
 
 export const KIND_LABEL: Record<BibleKind, string> = {
@@ -36,6 +40,11 @@ interface Props {
   /** Every attachment in the novel; the view shows each entry's own. */
   attachments: Attachment[];
   onAttachments: (entryId: string, next: Attachment[]) => void;
+  /** How the entries relate, the series' included, and changes to the novel's own. */
+  relationships: EntryRelationship[];
+  relationshipActions: RelationshipActions;
+  /** No connection now, though the guide may have loaded with one. */
+  disconnected: boolean;
   /** The guide of the series this novel is in, shown read-only below the novel's own entries. */
   series?: NovelSeriesGuide;
   /** Open the series guide, at one of its entries, to edit it there. */
@@ -45,7 +54,7 @@ interface Props {
 }
 
 /** The story guide: characters, places, things and notes for this novel. */
-export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, series, onOpenSeriesEntry, archived = false }: Props) {
+export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, relationships, relationshipActions, disconnected, series, onOpenSeriesEntry, archived = false }: Props) {
   const [query, setQuery] = useState("");
   const counts = useMemo(() => attachmentCounts(attachments), [attachments]);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +65,13 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
   const shown = useMemo(() => matching(entries, query), [entries, query]);
   const shownSeries = useMemo(() => matching(seriesEntries, query), [seriesEntries, query]);
 
+  /** Another entry, unless the writer stays with a relationship they haven't saved. */
+  const select = (id: string | null) => {
+    if (id === selectedId || mayLeave()) onSelect(id);
+  };
+
   const create = async (kind: BibleKind) => {
+    if (!mayLeave()) return;
     // A unique placeholder name, renamed straight away in the editor.
     const base = `New ${KIND_ONE[kind].toLowerCase()}`;
     const taken = new Set(entries.flatMap((e) => [e.name, ...e.aliases].map(linkKey)));
@@ -71,6 +86,22 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
       setError(describeError(err));
     }
   };
+
+  const related = (entry: GuideEntry, canAdd: boolean) => (
+    <Relationships
+      key={entry.id}
+      entry={entry}
+      guide="novel"
+      relationships={relationships}
+      actions={relationshipActions}
+      entries={entries}
+      seriesEntries={seriesEntries}
+      seriesTitle={series?.series?.title}
+      canAdd={canAdd}
+      offline={offline || disconnected}
+      onShow={select}
+    />
+  );
 
   return (
     <section className={`bible${selected || selectedSeries ? " has-selection" : ""}`} aria-label="Story Guide">
@@ -109,7 +140,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             by typing <code>[[</code> and a name.
           </p>
         )}
-        <EntryGroups entries={shown} selectedId={selectedId} onSelect={onSelect} counts={counts} />
+        <EntryGroups entries={shown} selectedId={selectedId} onSelect={select} counts={counts} />
         {series?.series && shownSeries.length > 0 && (
           <div className="bible-group series-guide-group" role="group" aria-label={`From the series ${series.series.title}`}>
             <h3>From the series “{series.series.title}”</h3>
@@ -119,7 +150,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
                   <button
                     className={`bible-item${e.id === selectedId ? " is-selected" : ""}`}
                     aria-current={e.id === selectedId ? "true" : undefined}
-                    onClick={() => onSelect(e.id)}
+                    onClick={() => select(e.id)}
                   >
                     <span className="bible-item-name">{e.name}</span>
                     <span className="bible-item-aka">{[KIND_ONE[e.kind], ...e.aliases].join(", ")}</span>
@@ -134,7 +165,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
 
       <div className="bible-detail">
         {(selected || selectedSeries) && (
-          <button className="btn btn-quiet bible-back" onClick={() => onSelect(null)}>
+          <button className="btn btn-quiet bible-back" onClick={() => select(null)}>
             ← All entries
           </button>
         )}
@@ -148,6 +179,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             onEdit={onOpenSeriesEntry ? () => onOpenSeriesEntry(selectedSeries.id) : undefined}
             offline={offline}
             current={{ projectId, archived, onOpenChapter }}
+            relationships={related(selectedSeries, false)}
           />
         ) : selected ? (
           <EntryEditor
@@ -156,7 +188,8 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             offline={offline}
             save={api.updateEntry}
             remove={api.deleteEntry}
-            confirmDelete={(n) => entryDeleteConfirm(n, ownerAttachments(attachments, { entry_id: selected.id }).length)}
+            confirmDelete={(n) => entryDeleteConfirm(n, ownerAttachments(attachments, { entry_id: selected.id }).length,
+              relationshipLines(selected.id, relationships, entryNames([...entries, ...seriesEntries])).length)}
             onSaved={(e) => onEntries((list) => list.map((x) => (x.id === e.id ? e : x)))}
             onDeleted={() => {
               onEntries((list) => list.filter((x) => x.id !== selected.id));
@@ -165,6 +198,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             }}
             extras={
               <>
+                {related(selected, true)}
                 <section className="entry-attachments" aria-label="Attachments">
                   <h3>Attachments</h3>
                   <AttachmentStrip
@@ -240,7 +274,7 @@ export function EntryGroups({ entries, selectedId, onSelect, counts }: {
  * A series entry seen from a novel in the series: read-only here, edited in the series guide.
  * Names the novel's own entries use are pointed out, since those links go to the novel's entry.
  */
-function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, current }: {
+function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, current, relationships }: {
   entry: SeriesEntry;
   seriesTitle: string;
   local: BibleEntry[];
@@ -249,6 +283,8 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, c
   offline: boolean;
   /** This novel, for the entry's Mentioned in across the series. */
   current: CurrentNovel;
+  /** Its Relationships section, which this novel's own can be changed in. */
+  relationships: ReactNode;
 }) {
   const index = guideIndex(local, series);
   const hidden = [entry.name, ...entry.aliases]
@@ -279,6 +315,7 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, c
         </p>
       )}
       <div className="peek-body series-entry-body">{entry.body.trim() || <span className="peek-empty">No notes yet.</span>}</div>
+      {relationships}
       <p className="entry-hint">This entry belongs to the whole series. Change it from the series guide.</p>
       <SeriesEntryMentions entry={entry} offline={offline} current={current} />
     </article>
@@ -303,9 +340,10 @@ interface EditorProps<E extends GuideEntry> {
 
 const SAVE_DELAY = 800;
 
-/** The confirm before deleting an entry, naming its attachments when it has any. */
-export const entryDeleteConfirm = (name: string, attachments: number) =>
-  deleteConfirm(`Delete “${name}” from the story guide? Links to it in chapters stay as plain [[text]].`, attachments);
+/** The confirm before deleting an entry, naming its attachments and relationships when it has any. */
+export const entryDeleteConfirm = (name: string, attachments: number, relationships = 0) =>
+  deleteConfirm(`Delete “${name}” from the story guide? Links to it in chapters stay as plain [[text]].`, attachments) +
+  (relationships === 0 ? "" : relationships === 1 ? " Its relationship goes with it." : ` Its ${relationships} relationships go with it.`);
 
 type EntryField = keyof EntryPatch;
 type EntryStatus = { state: "saved" | "saving" | "editing" } | { state: "error"; detail: string };

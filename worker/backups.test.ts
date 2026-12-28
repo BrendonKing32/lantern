@@ -415,6 +415,41 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores relationships to both kinds of entry, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES
+        ('m', 'p', 'character', 'Mara', '2026', '2026'), ('t', 'p', 'character', 'Tom', '2026', '2026');
+      INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '2026', '2026');
+      INSERT INTO series_entries (id, series_id, kind, name, created_at, updated_at) VALUES ('sea', 's', 'place', 'The Sea', '2026', '2026');
+      INSERT INTO entry_relationships (id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at) VALUES
+        ('r1', 'p', 'm', 't', NULL, 'Tom''s "sister";', 'brother of', '2026', '2026'), ('r2', 'p', 'm', NULL, 'sea', 'afraid of', '', '2026', '2026');
+    `);
+    const rows = () => db.raw.prepare("SELECT * FROM entry_relationships ORDER BY id").all();
+    const exported = async () => {
+      const backups = fakeBucket();
+      await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+      return [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    };
+    const original = rows();
+    const sql = await exported();
+    db.raw.exec("UPDATE entry_relationships SET label = 'changed'; DELETE FROM series_entries");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the table doesn't name it: clearing the entries clears it.
+    const older = sql.split("\n").filter((line) => !line.includes('"entry_relationships"')).join("\n");
+    expect(older).not.toBe(sql);
+    db.raw.exec(older);
+    expect(rows()).toEqual([]);
+    expect(db.raw.prepare("SELECT id FROM bible_entries ORDER BY id").all()).toEqual([{ id: "m" }, { id: "t" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores open and resolved margin notes with foreign keys enabled", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

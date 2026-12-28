@@ -102,6 +102,11 @@ export const restoreNovel: Handler = async (req, env) => {
     writes.push({ key: chapterKey(projectId, row.id), value: content, contentType: MARKDOWN.httpMetadata.contentType, version: 0 });
   }
   for (const e of b.story_guide) insert("bible_entries", { ...e, ...owned("bible_entries", e), aliases: JSON.stringify(e.aliases) });
+  for (const r of b.relationships) {
+    insert("entry_relationships", {
+      ...r, ...owned("entry_relationships", r), from_id: mapped("bible_entries", r.from_id), to_entry_id: mapped("bible_entries", r.to_entry_id),
+    });
+  }
   for (const s of b.scenes) insert("scenes", { ...s, ...owned("scenes", s), chapter_id: ref("chapters", s.chapter_id) });
   for (const { scenes: tagged, ...t } of b.threads) {
     insert("plot_threads", { ...t, ...owned("plot_threads", t) });

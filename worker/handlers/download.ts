@@ -2,7 +2,7 @@
 //
 //   README.txt
 //   <novel>/<novel>.md and <novel>/chapters/…   the same Markdown files as Export → Markdown
-//   <novel>/story-guide/<kind>/<name>.md         one file per Story Guide entry
+//   <novel>/story-guide/<kind>/<name>.md         one file per Story Guide entry, with its relationships
 //   <novel>/scenes.md, <novel>/margin-notes.md   readable lists
 //   <novel>/cuts.md                              passages set aside, with their chapter and date
 //   <novel>/letters/NN <name>.md                 query letters, synopses and other letters
@@ -17,8 +17,10 @@ import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
 import { mapConcurrent } from "../../shared/concurrency";
 import { threadLine } from "../../shared/plotThreads";
+import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
 import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
 import type { Env } from "../env";
+import { liveRelationship } from "./relationships";
 
 /** Bumped when lantern.json changes in a way a reader must know about. */
 export const DOWNLOAD_FORMAT = 2;
@@ -40,6 +42,9 @@ const QUERIES = {
     FROM chapters WHERE id IN (${LIVE_CHAPTERS}) ORDER BY position`,
   entries: `SELECT id, project_id, kind, name, aliases, body, created_at, updated_at
     FROM bible_entries WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY kind, name COLLATE NOCASE`,
+  relationships: `SELECT id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at,
+      (SELECT name FROM series_entries WHERE id = to_series_entry_id) AS series_entry_name
+    FROM entry_relationships WHERE ${liveRelationship("entry_relationships")} ORDER BY created_at, rowid`,
   scenes: `SELECT id, project_id, chapter_id, title, summary, pov, location, characters, status, position, in_text, anchor_head, anchor_tail,
       word_count, unlinked_at, unconfirmed, story_time, story_duration, story_kind, story_at, story_precision, story_minutes,
       created_at, updated_at
@@ -140,9 +145,10 @@ function aliases(raw: unknown): string[] {
   }
 }
 
-function entryFile(entry: Row): string {
+function entryFile(entry: Row, relationships: string[]): string {
   const names = aliases(entry.aliases);
-  return ensureNewline([`# ${str(entry.name)}`, names.length ? `Also called: ${names.join(", ")}` : "", str(entry.body).trim()]
+  return ensureNewline([`# ${str(entry.name)}`, names.length ? `Also called: ${names.join(", ")}` : "", str(entry.body).trim(),
+    relationships.length ? `## Relationships\n\n${relationships.map((line) => `- ${line}`).join("\n")}` : ""]
     .filter(Boolean)
     .join("\n\n"));
 }
@@ -216,7 +222,8 @@ Each folder is one novel:
 
 - <novel>.md is the whole book in one Markdown file.
 - chapters/ has one Markdown file per chapter, in act folders when the novel has acts.
-- story-guide/ has one file per Story Guide entry: characters, places, things and notes.
+- story-guide/ has one file per Story Guide entry: characters, places, things and notes, each with its
+  relationships to other entries.
 - scenes.md lists the scene cards, chapter by chapter, with the plot threads each one carries.
 - margin-notes.md lists the margin notes, with the passage each one is on.
 - cuts.md has the passages set aside from the book, each with its chapter and date.
@@ -231,7 +238,8 @@ To restore a novel as a new copy, choose Import a manuscript on the shelf and pi
 zip. History, milestones, review links and AI drafts aren't included: the nightly backup keeps those.
 Sent-letter copies are included with the submissions they belong to, and publication pages and
 settings from Export are in lantern.json. Restore keeps originals of
-attachments; thumbnails aren't included.
+attachments; thumbnails aren't included. Relationships to entries in a series' Story Guide are listed
+in the story-guide files but aren't restored, as the series guide isn't in this zip.
 `;
 
 interface ZipSink {
@@ -321,6 +329,15 @@ async function writeNovel(
   const acts = byProject(shelf.acts, id);
   const chapters = byProject(shelf.chapters, id);
   const entries = byProject(shelf.entries, id);
+  const relationships = byProject(shelf.relationships, id);
+  // Names for both kinds of far end; only the novel's own entries get a file.
+  const names = entryNames([
+    ...entries.map((e) => ({ id: str(e.id), name: str(e.name) })),
+    ...relationships.filter((r) => r.to_series_entry_id).map((r) => ({ id: str(r.to_series_entry_id), name: str(r.series_entry_name) })),
+  ]);
+  const joined = relationships.map((r) => ({
+    owner: "novel" as const, from: str(r.from_id), to: str(r.to_entry_id ?? r.to_series_entry_id), label: str(r.label), back_label: str(r.back_label),
+  }));
   const scenes = byProject(shelf.scenes, id);
   const threads: ThreadData[] = byProject(shelf.threads, id).map((t) => ({
     ...t,
@@ -352,7 +369,7 @@ async function writeNovel(
     const folder = KIND_FOLDERS[str(entry.kind)] ?? "notes";
     const path = `${dir}/story-guide/${folder}/${(entryName.get(str(entry.kind)) ?? entryName.get("note")!)(`${slug(str(entry.name))}.md`)}`;
     entryFiles.set(entry.id, path);
-    await sink.text(path, entryFile(entry));
+    await sink.text(path, entryFile(entry, relationshipLines(str(entry.id), joined, names).map(lineText)));
   }
 
   await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes, threads));
@@ -406,6 +423,9 @@ async function writeNovel(
       return { ...c, file: inDir(book.chapters[i]), content_length: texts[i].content.length, empty: blank, text_missing: blank && words(c) > 0 };
     }),
     story_guide: entries.map((e) => ({ ...e, aliases: aliases(e.aliases), file: inDir(entryFiles.get(e.id)) })),
+    // A restored novel has no series, so only those between two of its own entries can come back.
+    relationships: relationships.filter((r) => r.to_entry_id)
+      .map(({ to_series_entry_id: _series, series_entry_name: _name, ...r }) => r),
     scenes,
     threads,
     tasks: byProject(shelf.tasks, id),
