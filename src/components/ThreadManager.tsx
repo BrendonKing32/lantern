@@ -5,6 +5,7 @@ import { describeError } from "../api";
 import { mayLeave, useLeaveGuard } from "../leaveGuard";
 import { deleteThreadConfirm } from "../threadSummary";
 import { AddThread } from "./SceneThreads";
+import { useFound } from "./useFound";
 
 /** Each rejects with the reason when it can't. */
 export interface ThreadActions {
@@ -20,11 +21,14 @@ interface Props extends ThreadActions {
   threads: PlotThread[];
   scenes: SceneMeta[];
   offline: boolean;
+  /** The thread a search result opened, with the list open at it. */
+  foundId?: string;
 }
 
 /** By thread's Threads: add, rename, reorder and delete the novel's threads, and write a note on each. */
-export function ThreadManager({ threads, scenes, offline, onAddThread, onEditThread, onReorderThreads, onDeleteThread }: Props) {
-  const [open, setOpen] = useState(false);
+export function ThreadManager({ threads, scenes, offline, foundId, onAddThread, onEditThread, onReorderThreads, onDeleteThread }: Props) {
+  const [open, setOpen] = useState(foundId !== undefined);
+  const foundItem = useFound<HTMLLIElement>(threads.some((thread) => thread.id === foundId));
   const [editing, setEditing] = useState<{ id: string; name: string; note: string } | null>(null);
   const edited = editing && threads.find((thread) => thread.id === editing.id);
   useLeaveGuard(edited && (editing.name !== edited.name || editing.note !== edited.note)
@@ -118,7 +122,7 @@ export function ThreadManager({ threads, scenes, offline, onAddThread, onEditThr
           {threads.length > 0 && (
             <ol>
               {threads.map((thread, i) => (
-                <li key={thread.id}>
+                <li key={thread.id} {...(thread.id === foundId && { ref: foundItem, tabIndex: -1, className: "is-found" })}>
                   {editing?.id === thread.id ? (
                     <form onSubmit={(e) => { e.preventDefault(); void save(); }}
                       onKeyDown={(e) => {

@@ -20,6 +20,7 @@ import { AttachmentCount } from "./AttachmentStrip";
 import type { Act, ChapterMeta, SceneMeta } from "../../shared/types";
 import type { ChapterRevisionStatus } from "../../shared/types";
 import { ChapterStatus } from "./ChapterStatus";
+import { useFound } from "./useFound";
 
 const MAX_SYNOPSIS = 2000;
 
@@ -66,6 +67,8 @@ interface Props {
   scenes: SceneMeta[];
   wordsFor: (c: ChapterMeta) => number;
   selectedId: string | undefined;
+  /** The card a search result opened. */
+  foundId?: string;
   onOpen: (id: string) => void;
   /** The new order, the card moved and the card it was dropped on. */
   onReorder: (ids: string[], movedId: string, overId: string) => void;
@@ -78,7 +81,7 @@ interface Props {
 }
 
 /** Every chapter as an index card: drag to reorder, write a synopsis, open to write. */
-export function Corkboard({ chapters, acts, scenes, wordsFor, selectedId, onOpen, onReorder, onSynopsis, onAdd, onStatus, offline, attachmentCounts }: Props) {
+export function Corkboard({ chapters, acts, scenes, wordsFor, selectedId, foundId, onOpen, onReorder, onSynopsis, onAdd, onStatus, offline, attachmentCounts }: Props) {
   const actTitle = new Map(acts.map((a) => [a.id, a.title]));
   const ids = useRef<string[]>([]);
   ids.current = chapters.map((c) => c.id);
@@ -113,6 +116,7 @@ export function Corkboard({ chapters, acts, scenes, wordsFor, selectedId, onOpen
                   .sort((a, b) => a.passage_index! - b.passage_index!)}
                 words={wordsFor(c)}
                 selected={c.id === selectedId}
+                found={c.id === foundId}
                 onOpen={onOpen}
                 onSynopsis={onSynopsis}
                 onStatus={onStatus}
@@ -140,6 +144,7 @@ interface CardProps {
   scenes: SceneMeta[];
   words: number;
   selected: boolean;
+  found: boolean;
   onOpen: (id: string) => void;
   onSynopsis: (id: string, synopsis: string) => void;
   onStatus: (id: string, status: ChapterRevisionStatus) => void;
@@ -147,11 +152,12 @@ interface CardProps {
   attachmentCounts?: Map<string, number>;
 }
 
-function Card({ chapter, number, act, scenes, words, selected, onOpen, onSynopsis, onStatus, offline, attachmentCounts }: CardProps) {
+function Card({ chapter, number, act, scenes, words, selected, found, onOpen, onSynopsis, onStatus, offline, attachmentCounts }: CardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: chapter.id });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(chapter.synopsis);
   const area = useRef<HTMLTextAreaElement>(null);
+  const synopsis = useFound<HTMLButtonElement>(found);
 
   // Pick up changes saved elsewhere while the card isn't being edited.
   useEffect(() => {
@@ -183,7 +189,7 @@ function Card({ chapter, number, act, scenes, words, selected, onOpen, onSynopsi
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`card${selected ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}`}
+      className={`card${selected ? " is-selected" : ""}${found ? " is-found" : ""}${isDragging ? " is-dragging" : ""}`}
       aria-label={`Chapter ${number}: ${chapter.title}`}
       {...attributes}
       {...listeners}
@@ -219,6 +225,7 @@ function Card({ chapter, number, act, scenes, words, selected, onOpen, onSynopsi
         />
       ) : (
         <button
+          ref={synopsis}
           className={`card-synopsis${chapter.synopsis.trim() ? "" : " is-empty"}`}
           onClick={() => setEditing(true)}
           aria-label={chapter.synopsis.trim() ? `Edit synopsis of ${chapter.title}` : `Add a synopsis to ${chapter.title}`}

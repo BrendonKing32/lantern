@@ -7,3 +7,60 @@
 .search-result small {
   color: var(--text-faint);
 }
+.search-result mark {
+  color: inherit;
+  background: var(--selection);
+  border-radius: 2px;
+}
+.search-result span {
+  overflow-wrap: anywhere;
+}
+.search-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  border: 0;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.search-groups legend {
+  padding: 0 0 0.35rem;
+  font-size: 0.8125rem;
+}
+.search-groups label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+}
+.search-group h3 {
+  margin: 1.25rem 0 0.5rem;
+  font: 500 1.125rem/1.35 var(--font-prose);
+}
+.search-group h3 button {
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--wick);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.search-group h3 button::before {
+  content: "▸";
+  display: inline-block;
+  width: 1.1rem;
+  color: var(--text-faint);
+}
+.search-group h3 button[aria-expanded="true"]::before {
+  content: "▾";
+}
+/* The item a search result opened, in its own view. */
+.is-found {
+  outline: 2px solid var(--lamp);
+  outline-offset: 4px;
+  border-radius: 4px;
+}

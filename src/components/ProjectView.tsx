@@ -13,6 +13,7 @@ import { ScenePlans } from "./ScenePlans";
 import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
 import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
+import { useBookSearch } from "./useBookSearch";
 import { BibleView } from "./BibleView";
 import { RevisionPass } from "./RevisionPass";
 import { TasksView } from "./TasksView";
@@ -38,7 +39,7 @@ import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { lensById, type LensId } from "../proseLens";
 import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
-import type { Attachment, BibleKind, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
+import type { Attachment, BibleKind, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta, PlanKind, PlanMatch } from "../../shared/types";
 import { VIEWS, type View } from "./views";
 import { keepHabits } from "../bookHabitsKept";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
@@ -117,6 +118,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [shareOpen, setShareOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [readingShareId, setReadingShareId] = useState<string | null>(null);
+  const [foundFeedback, setFoundFeedback] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
   const [unseenChanges, setUnseenChanges] = useState(0);
   const { drawerOpen, setDrawerOpen, closeDrawer, sidebarRef, drawerToggleRef, drawerCloseRef } = useDrawer();
@@ -163,6 +165,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       return "write";
     }
   });
+  // What a search result opened, for the view it's in to go to. Leaving that view forgets it.
+  const [found, setFound] = useState<{ kind: PlanKind; id: string } | null>(null);
+  const foundId = (kind: PlanKind) => (found?.kind === kind ? found.id : undefined);
   const closeDeskMenus = () => {
     for (const menu of deskMenus()) if (menu) menu.open = false;
   };
@@ -187,6 +192,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     if (v !== view) setSave({ state: "loading" });
     setViewState(v);
     setEditingChapter(null);
+    setFound(null);
     closePanel();
     try {
       sessionStorage.setItem(viewKey, v);
@@ -435,6 +441,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   // Notes from Analytics and History from AI changes; after useDeskPanel's chapter effect, so opening wins.
   const requestPanel = usePanelRequest(view, chapterId, selected?.id, (kind) => openPanel({ kind }));
 
+  /** The chapter open in Write now, for work that finishes later. */
+  const writingIn = useRef<string | undefined>(undefined);
+  writingIn.current = view === "write" ? selected?.id : undefined;
+  const closeShare = () => { setShareOpen(false); setReadingShareId(null); setFoundFeedback(null); };
+
   // Open a chapter and select a passage in it, waiting for the editor to load. `occurrence`
   // picks which copy of a passage that appears more than once, as Search counted it.
   const openQuote = (chapterId: string, quote: string, occurrence?: number): Promise<boolean> => {
@@ -600,6 +611,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       return fetchNovel().catch(() => false);
     },
   });
+  const bookSearch = useBookSearch({ projectId, chapters, currentChapter: searchText, offline: offline || disconnected, refresh: rearranged });
   const { join: joinToNext } = splitJoin;
   const onJoin = useCallback((chapter: ChapterMeta) => {
     // The desk, with the dialog in it, can't be used while the drawer is over it.
@@ -609,6 +621,46 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
 
   const openFromBoard = (id: string) => {
     if (setView("write")) select(id);
+  };
+
+  /** Open a match in the text from Search, saying so if it's no longer there. */
+  const openMatch = (chapterId: string, quote: string, occurrence: number) => {
+    if (!setView("write")) return;
+    void openQuote(chapterId, quote, occurrence).then((opened) => {
+      if (!opened && writingIn.current === chapterId) cuts.host.say("That passage has changed since you searched. Search again to find it.", true);
+    });
+  };
+  /** Go to something Search found outside the chapters' text. */
+  const openFound = (result: PlanMatch, term: string) => {
+    const { kind, id, chapter_id } = result;
+    const show = (view: View) => { if (setView(view)) setFound({ kind, id }); };
+    switch (kind) {
+      case "synopsis": return show("board");
+      case "scene":
+        setSelectedScene(id);
+        return void setView("scenes");
+      case "note":
+        if (!chapter_id) return;
+        requestPanel(chapter_id, "notes");
+        show("write");
+        return select(chapter_id);
+      case "feedback":
+        setFoundFeedback(id);
+        return setShareOpen(true);
+      case "entry": case "series_entry": return void openEntry(id);
+      case "relationship": {
+        // Its lines are on both entries: the novel's own can be changed here.
+        const line = relationships.find((r) => r.id === id);
+        const own = line && [line.from, line.to].find((end) => entries.some((e) => e.id === end));
+        return void (line ? openEntry(own ?? line.from) : setView("bible"));
+      }
+      case "thread": return show("scenes");
+      case "cut":
+        if (setView("write")) openPanel({ kind: "cuts", find: { term, id } });
+        return;
+      case "letter": return show("submissions");
+      case "task": return show("tasks");
+    }
   };
 
   /** From the story guide, back to the chapter being written, where the cursor was. */
@@ -761,12 +813,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
         <div className="view-stage" key={view === "timeline" ? "scenes" : view}>
         {view === "tasks" ? (
-          <TasksView projectId={projectId} chapters={chapters} scenes={scenes} scenesError={scenesError} offline={offline || disconnected} refresh={rearranged}
+          <TasksView projectId={projectId} chapters={chapters} scenes={scenes} scenesError={scenesError} offline={offline || disconnected} refresh={rearranged} foundId={foundId("task")}
             onOpenChapter={openFromBoard} onOpenScene={(id) => { setSelectedScene(id); setView("scenes"); }} />
         ) : view === "submissions" ? (
           <DeferredBoundary name="Submissions" loading="Opening Submissions…" leave={backToWrite}>
           <SubmissionsView projectId={projectId} novelTitle={detail?.project.title ?? ""} dialect={dialect} offline={offline || disconnected}
             onOverdue={setOverdueCount}
+            foundLetter={foundId("letter")}
             onOpenMilestone={(id) => {
               void api.milestones(projectId).then((list) => {
                 const milestone = list.find((m) => m.id === id);
@@ -842,6 +895,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             scenes={scenes ?? []}
             wordsFor={wordsFor}
             selectedId={selected?.id}
+            foundId={foundId("synopsis")}
             onOpen={openFromBoard}
             onReorder={outline.reorderFromBoard}
             onSynopsis={outline.setSynopsis}
@@ -870,6 +924,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               offline={offline || disconnected || scenesOffline}
               selectedId={selectedScene}
               onSelect={setSelectedScene}
+              foundThread={foundId("thread")}
               onAddThread={sceneBoard.addThread}
               onEditThread={sceneBoard.editThread}
               onReorderThreads={sceneBoard.reorderThreads}
@@ -900,14 +955,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           ) : <div className="screen-message">Loading scene plans…</div>
         ) : view === "search" ? (
           <SearchPanel
+            search={bookSearch}
             chapters={chapters}
             currentChapter={searchText}
             refresh={rearranged}
             onReplaced={onSearchReplaced}
-            onOpen={(id, quote, occurrence) => {
-              setView("write");
-              void openQuote(id, quote, occurrence);
-            }}
+            onOpen={openMatch}
+            onOpenResult={openFound}
           />
         ) : selected && (
           <ChapterEditor
@@ -922,6 +976,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             historyOpen={panel?.kind === "history"}
             onCloseHistory={closeHistory}
             notesOpen={panel?.kind === "notes"}
+            foundNote={foundId("note")}
             offline={offline || disconnected}
             cuts={cuts.host}
             onOpenNotes={() => openPanel({ kind: "notes" })}
@@ -983,6 +1038,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             error={cuts.error}
             offline={offline || disconnected}
             blocked={putBackBlocked}
+            find={panel.find}
             onInsert={insertCut}
             actions={cuts.actions}
             onClose={closeCuts}
@@ -1082,8 +1138,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             projectId={projectId}
             projectTitle={detail.project.title}
             initialReading={readingShareId}
-            onOpenPassage={(chapterId, quote) => { setShareOpen(false); setReadingShareId(null); void openQuote(chapterId, quote); }}
-            onClose={() => { setShareOpen(false); setReadingShareId(null); }}
+            foundComment={foundFeedback}
+            onOpenPassage={(chapterId, quote) => { closeShare(); if (setView("write")) void openQuote(chapterId, quote); }}
+            onClose={closeShare}
           />
         )}
 

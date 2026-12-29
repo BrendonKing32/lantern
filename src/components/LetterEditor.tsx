@@ -21,12 +21,14 @@ interface Props {
   novelTitle: string;
   dialect: Dialect;
   offline: boolean;
+  /** The letter to open first. */
+  startAt?: string;
 }
 
 /** **Query and synopsis**: the novel's letters on the left, the selected one open on the right. */
-export function LetterEditor({ projectId, novelTitle, dialect, offline }: Props) {
+export function LetterEditor({ projectId, novelTitle, dialect, offline, startAt }: Props) {
   const [letters, setLettersState] = useState<Letter[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(startAt ?? null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 

@@ -37,6 +37,8 @@ interface Props {
   onStatus: (state: SaveState, detail?: string) => void;
   historyOpen: boolean;
   notesOpen: boolean;
+  /** The note a search result opened. */
+  foundNote?: string;
   onOpenNotes: () => void;
   onCloseNotes: () => void;
   offline: boolean;
@@ -86,6 +88,7 @@ export function ChapterEditor({
   onStatus,
   historyOpen,
   notesOpen,
+  foundNote,
   onOpenNotes,
   onCloseNotes,
   offline,
@@ -129,6 +132,7 @@ export function ChapterEditor({
     title,
     offline,
     notesOpen,
+    foundNote,
     onOpenNotes,
     onCloseNotes,
     onOpenReading,

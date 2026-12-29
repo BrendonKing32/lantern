@@ -1,12 +1,12 @@
-import { useState } from "react";
-import type { ChapterMeta, SaveResult } from "../../shared/types";
+import { useEffect, useRef, useState } from "react";
+import type { ChapterMeta, PlanMatch, SaveResult } from "../../shared/types";
 import { api, ApiError, describeError } from "../api";
 import { drafts } from "../local";
-import { chapterText, rememberSaved } from "../sync";
-import { findBookMatches, replaceBookText, type SearchMatch } from "../search";
+import { rememberSaved } from "../sync";
+import { findBookMatches, replaceBookText } from "../search";
 import { mapConcurrent } from "../../shared/concurrency";
-
-const CHAPTER_READ_CONCURRENCY = 6;
+import { SearchGroups, SearchResults, searchStatus } from "./SearchResults";
+import { CHAPTER_READ_CONCURRENCY, type BookSearch } from "./useBookSearch";
 
 interface ReplaceItem {
   chapterId: string;
@@ -21,11 +21,15 @@ interface ReplaceItem {
 }
 
 interface Props {
+  /** The term and what it found, kept by the novel view. */
+  search: BookSearch;
   chapters: ChapterMeta[];
   currentChapter?: { id: string; content: string; version: number } | null;
-  /** Changes when chapters were split or joined, which leaves the results out of date. */
+  /** Changes when chapters were split or joined, which leaves a preview out of date. */
   refresh?: number;
   onOpen: (chapterId: string, quote: string, occurrence: number) => void;
+  /** Open something found outside the chapters. */
+  onOpenResult: (result: PlanMatch, term: string) => void;
   onReplaced: (chapterId: string, result: SaveResult, content: string) => void;
 }
 
@@ -34,54 +38,27 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : describeError(error);
 }
 
-export function SearchPanel({ chapters, currentChapter, refresh, onOpen, onReplaced }: Props) {
-  const [query, setQuery] = useState("");
+export function SearchPanel({ search, chapters, currentChapter, refresh, onOpen, onOpenResult, onReplaced }: Props) {
+  const { query, setQuery, caseSensitive, setCaseSensitive } = search;
+  // Back from a result, the writer goes on from it.
+  const section = useRef<HTMLElement>(null);
+  const cameBackTo = useRef(search.opened);
+  useEffect(() => {
+    const results = section.current?.querySelectorAll<HTMLElement>("[data-result]") ?? [];
+    const last = [...results].find((el) => el.dataset.result === cameBackTo.current);
+    last?.scrollIntoView({ block: "center" });
+    last?.focus({ preventScroll: true });
+  }, []);
   const [replacement, setReplacement] = useState("");
-  const [caseSensitive, setCaseSensitive] = useState(false);
-  const [matches, setMatches] = useState<SearchMatch[]>([]);
-  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [replaceStatus, setReplaceStatus] = useState("");
   const [plan, setPlan] = useState<ReplaceItem[] | null>(null);
   const [searchedAt, setSearchedAt] = useState(refresh);
   if (searchedAt !== refresh) {
     setSearchedAt(refresh);
-    setMatches([]);
     setPlan(null);
     setReplaceStatus("");
-    setStatus(status && "The chapters have changed. Search again.");
   }
-
-  const search = async () => {
-    const term = query.trim();
-    if (!term) {
-      setMatches([]);
-      setStatus("Enter a word or phrase to search.");
-      return;
-    }
-    setBusy(true);
-    setStatus("Searching the book…");
-    try {
-      const loaded = await mapConcurrent(chapters, CHAPTER_READ_CONCURRENCY, async (chapter) =>
-        [chapter.id, await chapterText(chapter.id)] as const);
-      const missing = loaded.find(([, content]) => content === null);
-      if (missing) throw new Error(`Couldn't load “${chapters.find((c) => c.id === missing[0])?.title ?? "a chapter"}” for searching.`);
-      const contents = new Map(loaded.map(([id, content]) => [id, content ?? ""]));
-      if (currentChapter) contents.set(currentChapter.id, currentChapter.content);
-      const found = findBookMatches(chapters, contents, term, caseSensitive, 501);
-      const truncated = found.length > 500;
-      const shown = found.slice(0, 500);
-      setMatches(shown);
-      setStatus(shown.length
-        ? `${truncated ? "500+ matches (showing the first 500)" : `${shown.length} ${shown.length === 1 ? "match" : "matches"}`}.`
-        : "No matches found.");
-    } catch (error) {
-      setMatches([]);
-      setStatus(error instanceof Error ? error.message : "The book couldn't be searched.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const previewReplace = async () => {
     const term = query.trim();
@@ -182,8 +159,7 @@ export function SearchPanel({ chapters, currentChapter, refresh, onOpen, onRepla
         replaced++;
       }
       const count = plan.reduce((sum, item) => sum + item.count, 0);
-      setMatches([]);
-      setStatus("Search again to see the changed text.");
+      search.textReplaced();
       setReplaceStatus(`Replaced ${count.toLocaleString()} ${count === 1 ? "match" : "matches"} in ${replaced} ${replaced === 1 ? "chapter" : "chapters"}. Earlier versions are in History.`);
       setPlan(null);
     } catch (error) {
@@ -198,12 +174,12 @@ export function SearchPanel({ chapters, currentChapter, refresh, onOpen, onRepla
   const totalReplacements = plan?.reduce((sum, item) => sum + item.count, 0) ?? 0;
 
   return (
-    <section className="book-search" aria-label="Search and replace across the whole book">
+    <section className="book-search" ref={section} aria-label="Search and replace across the whole book">
       <h2>Search and replace</h2>
-      <form className="book-search-form" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+      <form className="book-search-form" onSubmit={(e) => { e.preventDefault(); void search.search(); }}>
         <label className="book-search-query">
           <span>Find a word or phrase</span>
-          <input value={query} onChange={(e) => { setQuery(e.target.value); setPlan(null); }} autoFocus disabled={busy} />
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setPlan(null); }} autoFocus={!search.opened} disabled={busy} />
         </label>
         <label className="search-case">
           <input type="checkbox" checked={caseSensitive} onChange={(e) => { setCaseSensitive(e.target.checked); setPlan(null); }} disabled={busy} />
@@ -211,20 +187,10 @@ export function SearchPanel({ chapters, currentChapter, refresh, onOpen, onRepla
         </label>
         <button className="btn btn-lamp" disabled={busy}>{busy ? "Working…" : "Search"}</button>
       </form>
-      <p className="search-status" aria-live="polite">{status || "Search includes unsaved drafts saved on this device."}</p>
-      {matches.length > 0 && (
-        <ol className="search-results">
-          {matches.map((match, i) => (
-            <li key={`${match.chapterId}:${match.index}`}>
-              <button className="search-result" onClick={() => onOpen(match.chapterId, match.quote, match.occurrence)}>
-                <strong>{match.chapterTitle}</strong>
-                <span>{match.excerpt}</span>
-                <small>Match {i + 1}</small>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+      <SearchGroups groups={search.groups} onGroups={search.setGroups} disabled={busy} />
+      <p className="search-status" aria-live="polite">{searchStatus(search)}</p>
+      <SearchResults search={search} chapters={chapters}
+        onOpenMatch={(match) => onOpen(match.chapterId, match.quote, match.occurrence)} onOpenResult={onOpenResult} />
 
       <div className="book-replace">
         <h3>Replace across the book</h3>
@@ -235,7 +201,7 @@ export function SearchPanel({ chapters, currentChapter, refresh, onOpen, onRepla
           </label>
           <button className="btn" disabled={busy}>{busy ? "Checking…" : "Preview replacement"}</button>
         </form>
-        <p className="search-status" aria-live="polite">{replaceStatus || "Literal replacements include this device’s unsaved drafts. Each changed chapter is saved to History first."}</p>
+        <p className="search-status" aria-live="polite">{replaceStatus || "Replaces in chapters only. Literal replacements include this device’s unsaved drafts. Each changed chapter is saved to History first."}</p>
         {plan && plan.length > 0 && (
           <div className="replace-preview">
             <p>
