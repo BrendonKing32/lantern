@@ -54,6 +54,21 @@ describe("request validation", () => {
     expect((await failure(api.changelog())).data?.detail).toContain("merged_at");
   });
 
+  it("requests and validates a planning search", async () => {
+    const found = {
+      results: [{ kind: "series_entry", id: "e", title: "Harbour", field: "body", excerpt: "the key", matches: 2, chapter_id: null, done: false }],
+      more: ["cut"],
+    };
+    fetchMock.mockImplementation(async () => json(found));
+    await expect(api.searchPlan("p", { query: "a & b?" })).resolves.toEqual(found);
+    await api.searchPlan("p", { query: "É", matchCase: true });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/projects/p/search?q=a+%26+b%3F", "/api/projects/p/search?q=%C3%89&case=1",
+    ]);
+    fetchMock.mockImplementation(async () => json({ ...found, more: ["chapter"] }));
+    expect((await failure(api.searchPlan("p", { query: "key" }))).data?.detail).toContain("more[0]");
+  });
+
   it("requests and validates notes and their mutations", async () => {
     const note = { id: "n", project_id: "p", chapter_id: "c", quote: "words", prefix: "", suffix: "",
       body: "Private", author: "claude", resolved_at: null, created_at: "now", updated_at: "now",

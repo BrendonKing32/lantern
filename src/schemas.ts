@@ -18,6 +18,8 @@ import {
   type BibleEntry,
   type EntryRelationship,
   type NovelSeriesGuide,
+  PLAN_KINDS,
+  type PlanSearch,
   type SeriesEntry,
   type SeriesSearchPage,
   type SeriesEntryMentions,
@@ -255,6 +257,20 @@ export const seriesSearchPage: Check<SeriesSearchPage> = object({
     occurrence: number,
   })),
   next_cursor: nullable(string),
+});
+
+export const planSearch: Check<PlanSearch> = object({
+  results: array(object({
+    kind: literal(...PLAN_KINDS),
+    id: string,
+    title: string,
+    field: string,
+    excerpt: string,
+    matches: number,
+    chapter_id: nullable(string),
+    done: boolean,
+  })),
+  more: array(literal(...PLAN_KINDS)),
 });
 
 export const seriesEntryMentions: Check<SeriesEntryMentions> = object({

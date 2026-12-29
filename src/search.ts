@@ -1,5 +1,6 @@
 import type { ChapterMeta } from "../shared/types";
 import { matchQuoteAt, occurrenceAt } from "../shared/searchQuote";
+import { matchExcerpt, searchPattern, textMatches } from "../shared/textSearch";
 
 export interface SearchMatch {
   chapterId: string;
@@ -21,10 +22,8 @@ export function replaceBookText(
   caseSensitive = false,
 ): { content: string; count: number } {
   if (!query) return { content, count: 0 };
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(escaped, caseSensitive ? "gu" : "giu");
   let count = 0;
-  const replaced = content.replace(pattern, () => {
+  const replaced = content.replace(searchPattern(query, caseSensitive), () => {
     count++;
     return replacement;
   });
@@ -40,21 +39,15 @@ export function findBookMatches(
 ): SearchMatch[] {
   if (!query) return [];
   const matches: SearchMatch[] = [];
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(escaped, caseSensitive ? "gu" : "giu");
+  const pattern = searchPattern(query, caseSensitive);
   for (const chapter of chapters) {
     const content = contents.get(chapter.id) ?? "";
-    pattern.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while (matches.length < limit && (match = pattern.exec(content)) !== null) {
-      const index = match.index;
-      const end = index + match[0].length;
-      const left = Math.max(0, index - 55);
-      const right = Math.min(content.length, end + 75);
+    for (const { index, end } of textMatches(content, pattern)) {
+      if (matches.length >= limit) break;
       matches.push({
         chapterId: chapter.id,
         chapterTitle: chapter.title,
-        excerpt: `${left ? "…" : ""}${content.slice(left, right).replace(/\s+/g, " ")}${right < content.length ? "…" : ""}`,
+        excerpt: matchExcerpt(content, { index, end }),
         text: content.slice(index, end),
         ...quoteAt(content, index, end),
         index,
