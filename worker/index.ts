@@ -38,6 +38,7 @@ import {
   createRelationship, createSeriesRelationship, deleteRelationship, deleteSeriesRelationship, listRelationships, listSeriesRelationships,
   updateRelationship, updateSeriesRelationship,
 } from "./handlers/relationships";
+import { searchPlan } from "./handlers/planSearch";
 import { createThread, deleteThread, listThreads, reorderThreads, updateThread } from "./handlers/threads";
 import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
@@ -173,6 +174,7 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/cuts", createCut],
   ["PATCH", "/api/cuts/:id", updateCut],
   ["DELETE", "/api/cuts/:id", deleteCut],
+  ["GET", "/api/projects/:id/search", searchPlan],
   ["GET", "/api/projects/:id/threads", listThreads],
   ["POST", "/api/projects/:id/threads", createThread],
   ["PUT", "/api/projects/:id/threads/order", reorderThreads],

@@ -207,6 +207,42 @@ export interface SeriesTimeline {
   scenes: SeriesTimelineScene[];
 }
 
+/** What a planning search looks through, in the order its results come. */
+export const PLAN_KINDS = [
+  "synopsis", "scene", "note", "feedback", "entry", "series_entry", "relationship", "thread", "cut", "letter", "task",
+] as const;
+export type PlanKind = (typeof PLAN_KINDS)[number];
+
+/** One item outside the chapters that a search found (docs/design/search-everything.md). */
+export interface PlanMatch {
+  /** A reader's passage comment is a "note", as it opens in **Notes**; "feedback" is on a whole chapter. */
+  kind: PlanKind;
+  /** The item's own id. A synopsis has its chapter's. */
+  id: string;
+  /** The item's name, its chapter's title for a synopsis, note, comment or cut, or the two names in a relationship. */
+  title: string;
+  /**
+   * Which field matched first, as the item's own type names it: "summary", "story_time", "aliases",
+   * "body", "quote". A letter's text is "content".
+   */
+  field: string;
+  /** The first match with some of the text around it. */
+  excerpt: string;
+  /** Matches in all of the item's fields. */
+  matches: number;
+  /** The chapter of a note, comment or cut, to open it there. Null for other kinds, and when that chapter is deleted. */
+  chapter_id: string | null;
+  /** Whether a note or comment is resolved, or a to-do item is done. */
+  done: boolean;
+}
+
+/** A search of everything in a novel but its chapters' text. */
+export interface PlanSearch {
+  results: PlanMatch[];
+  /** The kinds with more items than were sent. */
+  more: PlanKind[];
+}
+
 /** What quick capture on the shelf makes: a Story Guide note or an unassigned scene card. */
 export type CaptureKind = "note" | "scene";
 

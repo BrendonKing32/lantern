@@ -299,6 +299,12 @@ export const api = {
   updateSeriesRelationship: (id: string, patch: { label?: string; backLabel?: string }) =>
     request(schema.entryRelationship, "PATCH", `/api/series-relationships/${id}`, patch),
   deleteSeriesRelationship: (id: string) => request(schema.ok, "DELETE", `/api/series-relationships/${id}`),
+  /** Everything in a novel but its chapters' text: cards, notes, the Story Guide, cuts, letters and to-do. */
+  searchPlan: (projectId: string, search: { query: string; matchCase?: boolean }) => {
+    const query = new URLSearchParams({ q: search.query });
+    if (search.matchCase) query.set("case", "1");
+    return request(schema.planSearch, "GET", `/api/projects/${projectId}/search?${query}`);
+  },
   /** One page of a search through the saved chapter text of a series' novels. */
   searchSeries: (seriesId: string, search: { query: string; matchCase?: boolean; archived?: boolean; cursor?: string }) => {
     const query = new URLSearchParams({ q: search.query });
