@@ -31,7 +31,7 @@ const structure = (over: Partial<Structure> = {}): Structure => ({
   ...over,
 });
 const view = (s: Structure, open: string[] = []) =>
-  renderToStaticMarkup(<BookStructureView structure={s} onOpenChapter={() => {}} onOpenPassage={() => {}} initiallyOpen={open} />);
+  renderToStaticMarkup(<BookStructureView structure={s} onOpenChapter={() => {}} onOpenPassage={() => {}} onOpenEntry={() => {}} initiallyOpen={open} />);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Book tab", () => {
@@ -82,7 +82,7 @@ describe("Book tab", () => {
 
   it("has an empty state and an offline state", () => {
     expect(view(structure({ chapters: [chapter("a", 0)], words: 0 }))).toContain("Write a chapter to see the book&#x27;s shape here.");
-    const offline = renderToStaticMarkup(<BookStructure projectId="p" offline onOpenChapter={() => {}} onOpenPassage={() => {}} />);
+    const offline = renderToStaticMarkup(<BookStructure projectId="p" offline onOpenChapter={() => {}} onOpenPassage={() => {}} onOpenEntry={() => {}} />);
     expect(offline).toContain("The Book page needs a connection.");
   });
 
@@ -96,7 +96,7 @@ describe("Book tab", () => {
 
 describe("Analytics tabs", () => {
   const props = {
-    projectId: "p", chapters: [], entries: [], onOpenChapter: () => {}, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenEcho: () => {}, habits: { current: null }, onOpenNotes: () => {},
+    projectId: "p", chapters: [], entries: [], onOpenChapter: () => {}, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenEcho: () => {}, habits: { current: null }, onOpenNotes: () => {}, onOpenEntry: () => {},
     milestones: [], milestonesError: null, onCompareMilestone: () => {},
   };
   it("remembers the tab chosen on this device", () => {
@@ -118,7 +118,7 @@ describe("Analytics tabs", () => {
 
 describe("point of view, locations and dialogue panels", () => {
   const row = (name: string, words: number, over: Partial<Structure["pov"][number]> = {}) => ({
-    name, words, scenes: 2, not_in_text: 0, chapters: ["a"], absence: null, ...over,
+    name, entry_id: null, words, scenes: 2, not_in_text: 0, chapters: ["a"], absence: null, ...over,
   });
   const book = (over: Partial<Structure> = {}) => structure({ carded_words: 1000, uncarded_words: 0, ...over });
 
@@ -136,6 +136,21 @@ describe("point of view, locations and dialogue panels", () => {
     expect(html).toContain("Not seen for 1,100 words, between Chapter a and Chapter e");
     expect(html).not.toContain("Not seen for 100 words");
     expect(html).toContain("No point of view · 180 words · 18%");
+  });
+
+  it("makes a name in the Story Guide a button, and leaves other names as text", () => {
+    const html = view(book({
+      pov: [row("Mara Hale", 500, { entry_id: "e1" }), row("Tom", 100)],
+      characters: [
+        { name: "Mara Hale", entry_id: "e1", scenes: [], longest_gap: null },
+        { name: "Tom", entry_id: null, scenes: [], longest_gap: null },
+      ],
+    }));
+    expect(html).toMatch(/<button class="book-entry"[^>]*>Mara Hale<\/button> · 500 words · 50% · 2 scenes/);
+    expect(html).toContain("Tom · 100 words");
+    expect(html.match(/class="book-entry"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Open Mara Hale in the Story Guide"');
+    expect(html).not.toContain('aria-label="Open Tom in the Story Guide"');
   });
 
   it("says how much the cards cover, and nothing at 100%", () => {
@@ -172,7 +187,7 @@ describe("point of view, locations and dialogue panels", () => {
   it("lists a chapter's scenes' dialogue shares when expanded", () => {
     const s = book();
     s.chapters[0].scenes[0] = { ...s.chapters[0].scenes[0], dialogue_words: 75 };
-    expect(renderToStaticMarkup(<BookStructureView structure={s} onOpenChapter={() => {}} onOpenPassage={() => {}} initiallyOpen={["a"]} />))
+    expect(renderToStaticMarkup(<BookStructureView structure={s} onOpenChapter={() => {}} onOpenPassage={() => {}} onOpenEntry={() => {}} initiallyOpen={["a"]} />))
       .toContain("50% dialogue");
   });
 

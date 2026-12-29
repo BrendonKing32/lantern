@@ -1,9 +1,11 @@
+import { nameResolver } from "../../shared/sceneNames";
 import { measureBook } from "../../shared/structure";
 import type { BookStructure } from "../../shared/types";
 import type { Env } from "../env";
 import { json, type Handler } from "../http";
 import { listActs } from "./acts";
 import { sceneListing } from "./scenes";
+import { storyGuide } from "./seriesGuide";
 
 /**
  * The book measured as it stands, from saved text and scene cards. Shared by the route and the
@@ -11,8 +13,8 @@ import { sceneListing } from "./scenes";
  */
 export async function bookStructure(env: Env, projectId: string): Promise<BookStructure> {
   const { listing, chapters } = await sceneListing(env, projectId);
-  const acts = await listActs(env, projectId);
-  return measureBook({ acts, chapters, scenes: listing.scenes });
+  const [acts, { index }] = await Promise.all([listActs(env, projectId), storyGuide(env, projectId)]);
+  return measureBook({ acts, chapters, scenes: listing.scenes, resolve: nameResolver(index) });
 }
 
 /** The connector's trimmed copy: no card ids, nothing else per scene or chapter beyond what it needs. */

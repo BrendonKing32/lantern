@@ -1,6 +1,7 @@
-import type { Act, BookStructure, ChapterMeta, CharacterAppearances, Length, SceneMeta, ShareRow, StructureChapter } from "./types";
+import type { Act, BookStructure, ChapterMeta, CharacterAppearances, GuideEntry, Length, SceneMeta, ShareRow, StructureChapter } from "./types";
 import type { Passage } from "./scenes";
 import { dialogueWords } from "./dialogue";
+import { bySpelling, cardNames, type NameResolver } from "./sceneNames";
 
 export type { BookStructure, Length, ShareRow, StructureChapter, StructureScene } from "./types";
 
@@ -10,6 +11,8 @@ export interface StructureInput {
   chapters: { chapter: ChapterMeta; text: string; passages: Passage[] }[];
   /** Every visible card, with passage_index set for in-text cards (as sceneListing gives them). */
   scenes: SceneMeta[];
+  /** Finds the Story Guide entry a name on a card means. Without it, names match by spelling only. */
+  resolve?: NameResolver;
 }
 
 /** Marks need at least this many non-empty chapters, or scenes. */
@@ -32,7 +35,7 @@ export function lengthMark(words: number, median: number | null, marks: boolean)
   return null;
 }
 
-export function measureBook({ acts, chapters, scenes }: StructureInput): BookStructure {
+export function measureBook({ acts, chapters, scenes, resolve = bySpelling }: StructureInput): BookStructure {
   const inText = new Map<string, SceneMeta>();
   for (const s of scenes) {
     if (s.in_text && s.chapter_id && s.passage_index !== null) inText.set(`${s.chapter_id}:${s.passage_index}`, s);
@@ -89,9 +92,9 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
   const sum = (list: { scene: { words: number } }[]) => list.reduce((n, p) => n + p.scene.words, 0);
 
   return {
-    pov: shareRows(passages, notInText, "pov", true),
-    locations: shareRows(passages, notInText, "location", false),
-    characters: characterAppearances(passages, inText),
+    pov: shareRows(passages, notInText, "pov", true, resolve),
+    locations: shareRows(passages, notInText, "location", false, resolve),
+    characters: characterAppearances(passages, inText, resolve),
     carded_words: sum(carded),
     no_pov_words: sum(carded.filter((p) => !p.scene.pov)),
     no_location_words: sum(carded.filter((p) => !p.scene.location)),
@@ -112,21 +115,18 @@ export function measureBook({ acts, chapters, scenes }: StructureInput): BookStr
   };
 }
 
-/** Names are one when they match ignoring case and surrounding spaces. */
-const nameKey = (name: string) => name.trim().toLowerCase();
-
 type Placed = { chapter: string; scene: StructureChapter["scenes"][number] };
 
-function characterAppearances(passages: Placed[], cards: Map<string, SceneMeta>): CharacterAppearances[] {
+function characterAppearances(passages: Placed[], cards: Map<string, SceneMeta>, resolve: NameResolver): CharacterAppearances[] {
   const characters = new Map<string, { row: CharacterAppearances; end: number }>();
   let offset = 0;
   for (const { chapter, scene } of passages) {
     const card = cards.get(`${chapter}:${scene.passage_index}`);
     const seen = new Set<string>();
-    for (const tag of card?.characters?.split(",") ?? []) {
-      const name = tag.trim();
-      const key = nameKey(name);
-      if (!key || seen.has(key)) continue;
+    for (const typed of card ? cardNames(card).characters : []) {
+      const { key, name, entry } = resolve(typed);
+      // Two names on one card can be the same person.
+      if (seen.has(key)) continue;
       seen.add(key);
       const next = { chapter_id: chapter, passage_index: scene.passage_index };
       const character = characters.get(key);
@@ -136,7 +136,7 @@ function characterAppearances(passages: Placed[], cards: Map<string, SceneMeta>)
         character.row.scenes.push(next);
         character.end = offset + scene.words;
       } else {
-        characters.set(key, { row: { name, scenes: [next], longest_gap: null }, end: offset + scene.words });
+        characters.set(key, { row: { name, entry_id: entry?.id ?? null, scenes: [next], longest_gap: null }, end: offset + scene.words });
       }
     }
     offset += scene.words;
@@ -146,13 +146,13 @@ function characterAppearances(passages: Placed[], cards: Map<string, SceneMeta>)
 }
 
 /** Each point of view's (or location's) words, scenes, chapters and, for points of view, longest absence. */
-function shareRows(passages: Placed[], notInText: SceneMeta[], field: "pov" | "location", absences: boolean): ShareRow[] {
-  const groups = new Map<string, { spellings: Map<string, { words: number; order: number }>; at: number[]; not_in_text: number }>();
+function shareRows(passages: Placed[], notInText: SceneMeta[], field: "pov" | "location", absences: boolean, resolve: NameResolver): ShareRow[] {
+  const groups = new Map<string, { entry: GuideEntry | null; spellings: Map<string, { words: number; order: number }>; at: number[]; not_in_text: number }>();
   let order = 0;
   const group = (name: string) => {
-    const key = nameKey(name);
+    const { key, entry } = resolve(name);
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { spellings: new Map(), at: [], not_in_text: 0 }));
+    if (!g) groups.set(key, (g = { entry, spellings: new Map(), at: [], not_in_text: 0 }));
     return g;
   };
   const spell = (g: ReturnType<typeof group>, name: string, words: number) => {
@@ -176,10 +176,11 @@ function shareRows(passages: Placed[], notInText: SceneMeta[], field: "pov" | "l
   }
 
   const rows: ShareRow[] = [...groups.values()].map((g) => {
-    const name = [...g.spellings].sort((a, b) => b[1].words - a[1].words || a[1].order - b[1].order)[0][0];
+    const name = g.entry?.name ?? [...g.spellings].sort((a, b) => b[1].words - a[1].words || a[1].order - b[1].order)[0][0];
     const words = g.at.reduce((n, i) => n + passages[i].scene.words, 0);
     return {
       name,
+      entry_id: g.entry?.id ?? null,
       words,
       scenes: g.at.length,
       not_in_text: g.not_in_text,

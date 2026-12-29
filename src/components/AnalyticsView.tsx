@@ -24,6 +24,8 @@ interface Props {
   /** What **Habits** found, kept while the novel is open. */
   habits: KeptHabits;
   onOpenNotes: (chapterId: string) => void;
+  /** Open a Story Guide entry, the novel's or its series'. */
+  onOpenEntry: (entryId: string) => void;
   milestones: Milestone[];
   milestonesError: string | null;
   onCompareMilestone: (milestone: Milestone) => void;
@@ -51,7 +53,7 @@ function rememberTab(tab: AnalyticsTab) {
 }
 
 /** Analytics: **Writing** (habits) and **Book** (the manuscript's shape). */
-export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, habits, onOpenNotes, milestones, milestonesError, onCompareMilestone, offline }: Props) {
+export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, habits, onOpenNotes, onOpenEntry, milestones, milestonesError, onCompareMilestone, offline }: Props) {
   const [tab, setTab] = useState<AnalyticsTab>(rememberedTab);
   const choose = (next: AnalyticsTab) => {
     setTab(next);
@@ -83,7 +85,7 @@ export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onO
               <h2>Book</h2>
             </header>
             <MilestonePicker key={projectId} milestones={milestones} error={milestonesError} offline={offline} onCompare={onCompareMilestone} />
-            <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} />
+            <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} onOpenEntry={onOpenEntry} />
             <BookHabits key={`habits-${projectId}`} projectId={projectId} chapters={chapters} entries={entries} offline={offline} onOpenQuote={onOpenQuote}
               onOpenEcho={onOpenEcho} kept={habits} />
           </section>

@@ -475,8 +475,10 @@ export interface StructureChapter {
 
 /** One point of view's or location's part of the book, from scene cards. */
 export interface ShareRow {
-  /** The spelling used on the most words (ties: the first in reading order). */
+  /** The entry's name; with no entry, the spelling used on the most words (ties: the first in reading order). */
   name: string;
+  /** The Story Guide entry the name means, the novel's or its series', or null. */
+  entry_id: string | null;
   /** Words of its passages. */
   words: number;
   /** Passages with it. */
@@ -491,7 +493,10 @@ export interface ShareRow {
 
 /** The manuscript measured as it stands: the **Book** tab of **Analytics**. */
 export interface CharacterAppearances {
+  /** The entry's name; with no entry, the first spelling in reading order. */
   name: string;
+  /** The Story Guide entry the name means, the novel's or its series', or null. */
+  entry_id: string | null;
   scenes: { chapter_id: string; passage_index: number }[];
   longest_gap: { words: number; next: CharacterAppearances["scenes"][number] } | null;
 }

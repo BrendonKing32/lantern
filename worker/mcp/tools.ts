@@ -3,20 +3,19 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { createAnchorMatcher } from "../../shared/anchors";
 import { splitScenes } from "../../shared/scenes";
-import type { BibleEntry, BookCheckResult, ChapterMeta, CheckResult, ClaudeChange, GuideEntry, Publication, SeriesEntry, Snapshot } from "../../shared/types";
+import type { BookCheckResult, ChapterMeta, CheckResult, ClaudeChange, GuideEntry, Publication, SeriesEntry, Snapshot } from "../../shared/types";
 import { MATTER_PAGES, PRINT_TRIMS } from "../../shared/types";
 import type { GrammarLists } from "../../shared/grammarLists";
 import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
-import { guideIndex, isSeriesEntry, linkKey } from "../../shared/wikilinks";
+import { isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS } from "../../shared/types";
 import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
 import type { Env } from "../env";
 import { listActs } from "../handlers/acts";
-import { BIBLE_COLS, toEntry, type BibleRow } from "../handlers/bible";
 import { draftRow, readClaudeDraft } from "../handlers/claudeDrafts";
 import { sceneListing } from "../handlers/scenes";
 import { relationshipsInNovel } from "../handlers/relationships";
-import { seriesGuideOf } from "../handlers/seriesGuide";
+import { storyGuide } from "../handlers/seriesGuide";
 import { bookStructure, trimStructure } from "../handlers/structure";
 import { lastBookCheck } from "../handlers/claude";
 import { getGrammarLists } from "../handlers/grammar";
@@ -45,21 +44,6 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: f
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 const data = dataResult;
-
-/**
- * A novel's own Story Guide entries and the series guide its links fall back to, with the index a
- * [[link]] resolves through (novel first, then series), as the app builds it.
- */
-async function storyGuide(env: Env, projectId: string) {
-  const { results } = await env.DB.prepare(
-    `SELECT ${BIBLE_COLS} FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL`,
-  )
-    .bind(projectId)
-    .all<BibleRow>();
-  const local: BibleEntry[] = results.map(toEntry);
-  const series = await seriesGuideOf(env, projectId);
-  return { local, series, index: guideIndex(local, series.entries) };
-}
 
 /** Which novel entries take a series entry's names, and whether any link still reaches it. */
 function shadowing(entry: SeriesEntry, index: Map<string, GuideEntry>) {
@@ -738,7 +722,9 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
       description:
         "Measurements of the whole book: chapter and scene lengths with unusually long or short ones " +
         "marked, revision status, each point of view's and location's share of the words, tagged character appearances, and dialogue " +
-        "per chapter. Computed from saved text and scene cards; reads no chapter text into the reply.",
+        "per chapter. Names on cards that mean the same Story Guide entry (by its name or another name it has) are one row under " +
+        "the entry's name, with its entry_id; entry_id is null when no entry matches. Each scene keeps the name as typed. " +
+        "Computed from saved text and scene cards; reads no chapter text into the reply.",
       inputSchema: { novel_id: z.string().describe("From list_novels") },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,

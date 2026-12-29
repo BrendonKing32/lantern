@@ -24,10 +24,12 @@ interface Props {
   offline: boolean;
   onOpenChapter: (chapterId: string) => void;
   onOpenPassage: (chapterId: string, passageIndex: number) => void;
+  /** Open a Story Guide entry, the novel's or its series'. */
+  onOpenEntry: (entryId: string) => void;
 }
 
 /** The Book tab of Analytics: the manuscript measured as it stands. Read-only. */
-export function BookStructure({ projectId, offline, onOpenChapter, onOpenPassage }: Props) {
+export function BookStructure({ projectId, offline, onOpenChapter, onOpenPassage, onOpenEntry }: Props) {
   const [structure, setStructure] = useState<Structure | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,18 +56,19 @@ export function BookStructure({ projectId, offline, onOpenChapter, onOpenPassage
     );
   }
   if (!structure) return <div className="screen-message">Measuring the book…</div>;
-  return <BookStructureView structure={structure} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} />;
+  return <BookStructureView structure={structure} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} onOpenEntry={onOpenEntry} />;
 }
 
 interface ViewProps {
   structure: Structure;
   onOpenChapter: (chapterId: string) => void;
   onOpenPassage: (chapterId: string, passageIndex: number) => void;
+  onOpenEntry: (entryId: string) => void;
   /** Chapters shown expanded at first (for tests). */
   initiallyOpen?: string[];
 }
 
-export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, initiallyOpen = [] }: ViewProps) {
+export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, onOpenEntry, initiallyOpen = [] }: ViewProps) {
   const [open, setOpen] = useState<Set<string>>(() => new Set(initiallyOpen));
   if (!s.chapters.some((c) => c.words > 0)) {
     return <p className="book-empty">Write a chapter to see the book's shape here.</p>;
@@ -149,9 +152,9 @@ export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, 
         <p className="book-note">{sceneCardLine(s)}</p>
       </section>
 
-      <SharePanel structure={s} kind="pov" onOpenChapter={onOpenChapter} />
-      <CharacterPanel structure={s} onOpenPassage={onOpenPassage} />
-      <SharePanel structure={s} kind="location" onOpenChapter={onOpenChapter} />
+      <SharePanel structure={s} kind="pov" onOpenChapter={onOpenChapter} onOpenEntry={onOpenEntry} />
+      <CharacterPanel structure={s} onOpenPassage={onOpenPassage} onOpenEntry={onOpenEntry} />
+      <SharePanel structure={s} kind="location" onOpenChapter={onOpenChapter} onOpenEntry={onOpenEntry} />
       <DialoguePanel structure={s} onOpenPassage={onOpenPassage} initiallyOpen={initiallyOpen} />
     </div>
   );
@@ -159,16 +162,16 @@ export function BookStructureView({ structure: s, onOpenChapter, onOpenPassage, 
 
 const LOCATIONS_SHOWN = 10;
 
-function CharacterPanel({ structure: s, onOpenPassage }: Pick<ViewProps, "structure" | "onOpenPassage">) {
+function CharacterPanel({ structure: s, onOpenPassage, onOpenEntry }: Pick<ViewProps, "structure" | "onOpenPassage" | "onOpenEntry">) {
   const chapters = new Map(s.chapters.map((chapter) => [chapter.id, chapter]));
   return (
     <section className="book-panel" aria-labelledby="book-characters">
       <h3 id="book-characters">Character appearances</h3>
-      <p className="book-note">Based on the names you enter under <strong>Characters</strong> on scene cards tied to the text. Untagged scenes can make a gap look longer.</p>
+      <p className="book-note">Based on the names you enter under <strong>Characters</strong> on scene cards tied to the text. Untagged scenes can make a gap look longer. Names in the <strong>Story Guide</strong>, and their other names, are matched for you.</p>
       {s.characters.length === 0 ? <p className="book-note">Add character names to scene cards in <strong>Scenes</strong> to see where they appear.</p> : (
         <ul className="book-shares">
-          {s.characters.map(({ name, scenes, longest_gap: gap }) => (
-            <li key={name} className="book-share">
+          {s.characters.map(({ name, entry_id, scenes, longest_gap: gap }) => (
+            <li key={entry_id ?? name} className="book-share">
               <details>
                 <summary>{name} · {countOf(scenes.length, "scene")}</summary>
                 <ol className="book-scenes">
@@ -183,6 +186,9 @@ function CharacterPanel({ structure: s, onOpenPassage }: Pick<ViewProps, "struct
                   })}
                 </ol>
               </details>
+              {entry_id && <button className="btn btn-quiet book-absence" aria-label={`Open ${name} in the Story Guide`} onClick={() => onOpenEntry(entry_id)}>
+                Open in Story Guide
+              </button>}
               {gap && <button className="btn btn-quiet book-absence" onClick={() => onOpenPassage(gap.next.chapter_id, gap.next.passage_index)}>
                 Longest gap: {countOf(gap.words, "word")} · Returns in {chapters.get(gap.next.chapter_id)?.title}
               </button>}
@@ -208,10 +214,11 @@ interface ShareProps {
   structure: Structure;
   kind: "pov" | "location";
   onOpenChapter: (chapterId: string) => void;
+  onOpenEntry: (entryId: string) => void;
 }
 
 /** Each point of view's (or location's) share of the carded words. */
-function SharePanel({ structure: s, kind, onOpenChapter }: ShareProps) {
+function SharePanel({ structure: s, kind, onOpenChapter, onOpenEntry }: ShareProps) {
   const [all, setAll] = useState(false);
   const rows = kind === "pov" ? s.pov : s.locations;
   const heading = kind === "pov" ? "Point of view" : "Locations";
@@ -230,7 +237,7 @@ function SharePanel({ structure: s, kind, onOpenChapter }: ShareProps) {
           <CoverageLine structure={s} />
           <ul className="book-shares">
             {shown.map((row) => (
-              <ShareRowView key={row.name} row={row} structure={s} presence={kind === "pov"} onOpenChapter={onOpenChapter} />
+              <ShareRowView key={row.entry_id ?? row.name} row={row} structure={s} presence={kind === "pov"} onOpenChapter={onOpenChapter} onOpenEntry={onOpenEntry} />
             ))}
             {none > 0 && (
               <li className="book-share">
@@ -251,13 +258,16 @@ function SharePanel({ structure: s, kind, onOpenChapter }: ShareProps) {
   );
 }
 
-function ShareRowView({ row, structure: s, presence, onOpenChapter }: { row: ShareRow; structure: Structure; presence: boolean; onOpenChapter: (id: string) => void }) {
+function ShareRowView({ row, structure: s, presence, onOpenChapter, onOpenEntry }: { row: ShareRow; presence: boolean } & Omit<ShareProps, "kind">) {
   const absence = presence ? absenceLine(s, row.absence) : "";
   const inChapter = new Set(row.chapters);
   return (
     <li className="book-share">
       <span className="book-share-line">
-        {shareLine(row, s.carded_words)}
+        {row.entry_id
+          ? <button className="book-entry" title="Open in the Story Guide" onClick={() => onOpenEntry(row.entry_id!)}>{row.name}</button>
+          : row.name}
+        {` · ${shareLine(row, s.carded_words)}`}
         {row.not_in_text > 0 && <span className="book-note-inline"> · +{row.not_in_text} not in the text</span>}
       </span>
       {presence && (

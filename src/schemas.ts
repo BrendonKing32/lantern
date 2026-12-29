@@ -444,8 +444,11 @@ export const submissionsDue: Check<SubmissionsDue> = object({ project_id: string
 const length = nullable(literal("short", "long"));
 const sceneStatus = literal("planned", "drafted", "revising", "done");
 const statusTotal = object({ chapters: number, words: number });
+// A service worker or an older Worker may answer without entry_id.
+const entryId = withDefault(nullable(string), () => null);
 const shareRow = object({
   name: string,
+  entry_id: entryId,
   words: number,
   scenes: number,
   not_in_text: number,
@@ -487,6 +490,7 @@ export const bookStructure: Check<BookStructure> = object({
   locations: array(shareRow),
   characters: array(object({
     name: string,
+    entry_id: entryId,
     scenes: array(object({ chapter_id: string, passage_index: number })),
     longest_gap: nullable(object({ words: number, next: object({ chapter_id: string, passage_index: number }) })),
   })),

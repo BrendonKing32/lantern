@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { bySpelling, type NameResolver } from "../../shared/sceneNames";
 import type { ChapterMeta, SceneMeta } from "../../shared/types";
 import { AttachmentCount } from "./AttachmentStrip";
 import { DAY } from "../../shared/storyTime";
@@ -12,6 +13,8 @@ interface Props {
   onOpen: (scene: SceneMeta) => void;
   /** How many attachments each scene card has. */
   attachmentCounts?: Map<string, number>;
+  /** Finds the Story Guide entry a name on a card means. */
+  resolve?: NameResolver;
 }
 
 function gapLabel(minutes: number): string {
@@ -20,10 +23,10 @@ function gapLabel(minutes: number): string {
   return years >= 2 ? `${years} years later` : `${days} ${days === 1 ? "day" : "days"} later`;
 }
 
-export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attachmentCounts }: Props) {
+export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attachmentCounts, resolve = bySpelling }: Props) {
   const [byPov, setByPov] = useState(false);
-  const timeline = arrangeTimeline(scenes, chapters.map((chapter) => chapter.id));
-  const clashes = findClashes(timeline);
+  const timeline = arrangeTimeline(scenes, chapters.map((chapter) => chapter.id), resolve);
+  const clashes = findClashes(timeline, resolve);
   const clashing = new Set(clashes.flatMap(({ a, b }) => [a.scene.id, b.scene.id]));
   const chapterNumbers = useMemo(() => new Map(chapters.map((chapter, index) => [chapter.id, index + 1])), [chapters]);
   const sceneNumbers = useMemo(() => sceneOrderNumbers(scenes), [scenes]);
@@ -43,7 +46,7 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
     </aside>}
     {timeline.rows.length === 0 && <p>Give scene cards a story time in <strong>Scenes</strong> (<strong>When</strong>) to see them here in story order.</p>}
     <div className="timeline-grid" style={{ "--timeline-lanes": Math.max(1, timeline.lanes.length) } as React.CSSProperties}>
-      {byPov && timeline.lanes.map((lane) => <h3 className="timeline-lane" key={lane}>{lane || "No point of view"}</h3>)}
+      {byPov && timeline.lanes.map((lane) => <h3 className="timeline-lane" key={lane.key}>{lane.name || "No point of view"}</h3>)}
       {timeline.rows.map((row, i) => {
         const scene = row.scene;
         const chapterNo = chapterNumbers.get(scene.chapter_id ?? "") ?? 0;
@@ -52,7 +55,7 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
         const gap = previous ? row.start - previous.end : 0;
         return <Fragment key={scene.id}>
           {gap > DAY && <p className="timeline-gap">{gapLabel(gap)}</p>}
-          <div className="timeline-slot"><article className={`scene-card timeline-row${clashing.has(scene.id) ? " timeline-clash" : ""}`} style={{ gridColumn: byPov ? timeline.lanes.indexOf(scene.pov.trim()) + 1 : undefined }}>
+          <div className="timeline-slot"><article className={`scene-card timeline-row${clashing.has(scene.id) ? " timeline-clash" : ""}`} style={{ gridColumn: byPov ? timeline.lanes.findIndex(({ key }) => key === resolve(scene.pov).key) + 1 : undefined }}>
             <p className="scene-meta">{scene.story_time}</p>
             {clashing.has(scene.id) && <p className="scene-meta">Timeline clash</p>}
             <h3><button className="btn btn-quiet" onClick={() => onCard(scene)}>{scene.title}</button>{attachmentCounts?.get(scene.id) ? <AttachmentCount count={attachmentCounts.get(scene.id)!} /> : null}</h3>

@@ -481,14 +481,16 @@ app and private API protected.
   ⌘/Ctrl+Shift+Enter to insert a scene break in the chapter's usual style.
 - **Timeline:** see scene cards in story order without changing the manuscript. Each row shows
   its reading order, point of view and location; **By point of view** puts them in labelled lanes
-  on wider screens. Flashbacks are marked **Told earlier**, and gaps longer than a day are labelled.
+  on wider screens. Names that find the same **Story Guide** entry, such as "Mara" and "Mara Hale", are
+  one person with one lane. Flashbacks are marked **Told earlier**, and gaps longer than a day are labelled.
   Cards with missing or unreadable times appear under **Unplaced**. Dates and day numbers are
   never mixed: the kind used by most cards sets the timeline (ties use the first in reading order).
   Select a title to find its card in **Scenes**, or **Show in chapter** to open its passage.
   **Timeline** and **Scenes** can show the last scene list kept on this device offline; editing
   cards needs a connection. A novel in a series also appears in its series' **Timeline** (see
   **Series** below); the novel's own **Timeline** is unchanged. Both views flag a point-of-view character at different locations
-  at overlapping story times, without calling Claude. Missing points of view or locations
+  at overlapping story times, without calling Claude. Two names for the same person or place in the
+  **Story Guide** count as one. Missing points of view or locations
   aren't treated as clashes. Without a duration, a date or day number with no time of day
   covers the whole day; durations
   that just touch don't clash.
@@ -762,7 +764,9 @@ app and private API protected.
   status** shows every chapter in a strip sized by words (outlined for Drafting, half filled for
   Revising, filled for Done), with chapter and word totals per status, and counts scene cards by status.
   **Point of view** and **Locations** come from scene cards tied to passages: each one's words,
-  share and scenes (names match ignoring capitals and spaces), cards with it not in the text, and
+  share and scenes (names match ignoring capitals and spaces, and names
+  that find the same **Story Guide** entry, by its name or another name you gave it, are one row under
+  the entry's name; select it to open the entry), cards with it not in the text, and
   the words in carded passages with none. Shares are of the words in passages with cards, and the
   panel says how much of the book cards cover. Under each point of view, a strip shows the
   chapters it appears in; when it goes unseen for more than a quarter of the book, Lantern says
@@ -772,7 +776,8 @@ app and private API protected.
   quotation marks, so speech marked with dashes, or not marked, isn't counted.
   For **Character appearances**, enter names separated by commas in the **Characters** field on a
   scene card. Only cards tied to the text count. Select a name to see its scenes or select the
-  longest gap to jump to the scene where the character returns. Untagged scenes can make a gap look
+  longest gap to jump to the scene where the character returns. Names in the **Story Guide** are matched
+  here too, and **Open in Story Guide** opens the entry. Your scene cards keep the names as you typed them. Untagged scenes can make a gap look
   longer. In **Milestone comparison**, choose a saved milestone to see chapters added, removed,
   renamed, reordered, or edited, even when the word count stayed the same. Select **Open** to review
   a chapter's changes without changing the current draft.

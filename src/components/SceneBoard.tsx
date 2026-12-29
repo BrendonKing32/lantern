@@ -14,6 +14,7 @@ import { threadLine } from "../../shared/plotThreads";
 import { actRows } from "../acts";
 import { formatStoryTime, parseDuration, parseStoryTime } from "../../shared/storyTime";
 import { arrangeTimeline, findClashes } from "../timeline";
+import { bySpelling, type NameResolver } from "../../shared/sceneNames";
 
 /** How Lantern reads a story time as it's typed, so the writer knows whether it will be placed. */
 function storyHint(text: string): string {
@@ -50,6 +51,8 @@ interface Props {
   threads?: PlotThread[] | null;
   /** Make a thread by name. Rejects with the reason when it can't. */
   onAddThread?: (name: string) => Promise<PlotThread>;
+  /** Finds the Story Guide entry a name on a card means, for clashes. */
+  resolve?: NameResolver;
 }
 
 type BoardItem = { scene: SceneMeta; index: number } | { placeholder: ScenePlaceholder };
@@ -164,7 +167,7 @@ function SortableScene({ scene, disabled, selected, children }: { scene: SceneMe
   </li>;
 }
 
-export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments, threads = [], onAddThread }: Props) {
+export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments, threads = [], onAddThread, resolve = bySpelling }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ sceneId: string; id: string } | null>(null);
   const cardAttachments = (scene: SceneMeta) => ownerAttachments(attachments, { scene_id: scene.id });
@@ -176,7 +179,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
   const [moveHint, setMoveHint] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(`lantern.scene-check.${projectId}`) === "1");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
-  const clashes = findClashes(arrangeTimeline(scenes, chapters.map((chapter) => chapter.id)));
+  const clashes = findClashes(arrangeTimeline(scenes, chapters.map((chapter) => chapter.id), resolve), resolve);
   // The card being edited now, for an answer that arrives after it was closed.
   const editingNow = useRef<string | null>(null);
   useEffect(() => { editingNow.current = editing; }, [editing]);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Act, ChapterMeta, SceneMeta } from "./types";
+import type { Act, BibleEntry, ChapterMeta, SceneMeta, SeriesEntry } from "./types";
+import { nameResolver } from "./sceneNames";
+import { guideIndex } from "./wikilinks";
 import { splitScenes } from "./scenes";
 import { lengthMark, measureBook, median } from "./structure";
 
@@ -154,5 +156,49 @@ describe("points of view, locations and dialogue", () => {
     expect(b.chapters[0].scenes.map((s) => s.dialogue_words)).toEqual([2, 0]);
     expect(b.chapters.map((c) => c.dialogue_words)).toEqual([2, 0, 1, 0, 0]);
     expect(b.dialogue_words).toBe(3);
+  });
+});
+
+describe("names that mean the same Story Guide entry", () => {
+  const novel = (id: string, name: string, ...aliases: string[]) => ({ id, project_id: "p", kind: "character", name, aliases }) as unknown as BibleEntry;
+  const series = (id: string, name: string, ...aliases: string[]) => ({ id, series_id: "s", kind: "character", name, aliases }) as unknown as SeriesEntry;
+  const at = (i: number, over: Partial<SceneMeta>) => card(`k${i}`, { chapter_id: `c${i}`, in_text: true, passage_index: 0, ...over });
+  const book = (cards: SceneMeta[], local: BibleEntry[] = [], shared: SeriesEntry[] = []) => measureBook({
+    acts: [], chapters: [0, 1, 2, 3].map((i) => entry(chapter(`c${i}`, 10), words(10))), scenes: cards,
+    resolve: nameResolver(guideIndex(local, shared)),
+  });
+
+  it("counts other names and case as one, under the entry's name", () => {
+    const b = book([
+      at(0, { pov: "Mara", characters: "Mara", location: "Harbour" }), at(1, { pov: "MARA HALE", characters: "mara hale" }),
+      at(3, { pov: "the keeper", characters: "The Keeper", location: "The quay" }), card("plan", { pov: "Mara" }),
+    ], [novel("m", "Mara Hale", "Mara", "The keeper"), novel("q", "The quay", "Harbour")]);
+    expect(b.pov.map((r) => [r.name, r.entry_id, r.words, r.scenes, r.not_in_text])).toEqual([["Mara Hale", "m", 30, 3, 1]]);
+    expect(b.pov[0].absence).toEqual({ words: 10, after_chapter: "c1", before_chapter: "c3" });
+    expect(b.locations.map((r) => [r.name, r.entry_id, r.scenes])).toEqual([["The quay", "q", 2]]);
+    expect(b.characters.map((c) => [c.name, c.entry_id, c.scenes.length, c.longest_gap?.words])).toEqual([["Mara Hale", "m", 3, 10]]);
+    // The card keeps what was typed.
+    expect(b.chapters[1].scenes[0].pov).toBe("MARA HALE");
+  });
+
+  it("counts a person once on a card that names them twice", () => {
+    const b = book([at(0, { characters: "Mara, Tom, Mara Hale" })], [novel("m", "Mara Hale", "Mara")]);
+    expect(b.characters.map((c) => [c.name, c.scenes.length])).toEqual([["Mara Hale", 1], ["Tom", 1]]);
+  });
+
+  it("finds series entries, and the novel's own entry first", () => {
+    const cards = [at(0, { pov: "Mara" }), at(1, { pov: "Mara Hale" }), at(2, { pov: "Ivo" })];
+    const shared = [series("sm", "Mara", "Mara Hale"), series("si", "Ivo Brandt", "Ivo")];
+    expect(book(cards, [], shared).pov.map((r) => [r.name, r.entry_id, r.scenes])).toEqual([["Mara", "sm", 2], ["Ivo Brandt", "si", 1]]);
+    // A novel entry takes "Mara"; the series entry keeps its other name, so there are two rows called Mara.
+    expect(book(cards, [novel("nm", "Mara")], shared).pov.map((r) => [r.name, r.entry_id])).toEqual([["Mara", "nm"], ["Mara", "sm"], ["Ivo Brandt", "si"]]);
+  });
+
+  it("groups names with no entry by spelling, the same with an empty guide as with none", () => {
+    const cards = [at(0, { pov: "mara ", characters: "Tom, tom" }), at(1, { pov: "Mara" }), at(2, { pov: "Mara Hale" })];
+    const b = book(cards);
+    expect(b.pov.map((r) => [r.name, r.entry_id, r.scenes])).toEqual([["mara", null, 2], ["Mara Hale", null, 1]]);
+    expect(b.characters.map((c) => [c.name, c.entry_id])).toEqual([["Tom", null]]);
+    expect(measureBook({ acts: [], chapters: [0, 1, 2, 3].map((i) => entry(chapter(`c${i}`, 10), words(10))), scenes: cards })).toEqual(b);
   });
 });
