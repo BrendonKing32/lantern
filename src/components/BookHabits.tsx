@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mapConcurrent } from "../../shared/concurrency";
 import { canIgnore } from "../../shared/proseIgnored";
-import { bibleWords } from "../../shared/wikilinks";
+import { dialogueRanges } from "../../shared/dialogue";
+import { bibleWords, findLinks } from "../../shared/wikilinks";
 import type { ChapterMeta, GuideEntry } from "../../shared/types";
-import { excerptOf, findPhrases, PHRASES_SHOWN, quoteOf, type HabitsInput, type Phrase, type PhraseUse } from "../bookHabits";
+import {
+  CROWDED_CHAPTERS, CROWDED_LENGTH, CROWDED_SHOWN, endExcerpt, excerptOf, findHabits, PHRASES_SHOWN, quoteOf,
+  type ChapterEnd, type CrowdedChapter, type CrowdedWord, type Habits, type HabitsInput, type Phrase, type PhraseUse,
+} from "../bookHabits";
+import { chaptersChanged, holdOnPage, topOnPage, type HabitsBook, type HabitsResults, type KeptHabits } from "../bookHabitsKept";
 import { habitsSkipDialogue, saveHabitsSkipDialogue } from "../bookHabitsSettings";
 import { countOf } from "../bookStructure";
 import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "../proseIgnored";
+import { echoes, echoKey } from "../proseLens/echoes";
 import { readableText } from "../proseLens/readable";
+import { readLensOptions } from "../proseLensSettings";
 import { chapterText } from "../sync";
 
 const CHAPTER_READ_CONCURRENCY = 6;
@@ -21,12 +28,10 @@ interface Props {
   /** Ignoring a phrase, and marking it again, need a connection. */
   offline: boolean;
   onOpenQuote: (chapterId: string, quote: string, occurrence: number) => void;
-}
-
-/** The chapters as they were read. Results keep to these, whatever changes later. */
-interface Book {
-  chapters: { id: string; title: string }[];
-  texts: string[];
+  /** Open a chapter at a word with **Lens: Echoes** on. `note` is for the writer when the lens won't mark it. */
+  onOpenEcho: (chapterId: string, quote: string, occurrence: number, note: string | null) => void;
+  /** Where results stay while the novel is open. A new one starts with none. */
+  kept: KeptHabits;
 }
 
 type Look =
@@ -34,7 +39,7 @@ type Look =
   | { is: "reading"; done: number; total: number }
   | { is: "counting" }
   | { is: "failed"; message: string }
-  | { is: "found"; book: Book; phrases: Phrase[] };
+  | { is: "found"; book: HabitsBook; habits: Habits };
 
 /** "“One”, “Two” and 3 other chapters". */
 export function namesOf(titles: string[]): string {
@@ -46,30 +51,62 @@ export function namesOf(titles: string[]): string {
 
 export const tallyOf = (phrase: Phrase) => `${countOf(phrase.uses.length, "time")} in ${countOf(phrase.chapters, "chapter")}`;
 
+/** "14 times here, 9 in the rest of the book". */
+export const crowdedTally = ({ uses, elsewhere }: CrowdedWord) =>
+  `${countOf(uses.length, "time")} here, ${elsewhere ? elsewhere.toLocaleString() : "none"} in the rest of the book`;
+
+/** "4 of 32 chapters open with speech, and 1 closes with it." */
+export function speechLine(openings: ChapterEnd[], endings: ChapterEnd[]): string {
+  const [opens, closes] = [openings, endings].map((ends) => ends.filter((end) => end.speech).length);
+  const open = opens ? `${opens} of ${countOf(openings.length, "chapter")} ${opens === 1 ? "opens" : "open"}` : "No chapter opens";
+  return `${open} with speech, and ${closes || "none"} ${closes === 1 ? "closes" : "close"} with it.`;
+}
+
 /**
- * Count phrases off the main thread. The worker's file may not be on this device yet when it's
+ * The use of a crowded word to open the chapter at: the first that Echoes marks as it's set now, or
+ * else the first, and a note saying why nothing marks it. Echoes marks only uses near each other, and
+ * its own Skip dialogue may be on when the one here is off.
+ */
+export function echoToOpen(text: string, word: CrowdedWord, entries: GuideEntry[], ignored: string[]): { use: PhraseUse; note: string | null } {
+  const options = readLensOptions();
+  const marks = echoes.find({
+    text, options, readable: readableText(text), dialogue: dialogueRanges(text), links: findLinks(text),
+    names: bibleWords(entries), ignored: new Set(ignored),
+  });
+  const marked = word.uses.find((use) => marks.some((mark) => mark.from < use.to && mark.to > use.from));
+  if (marked) return { use: marked, note: null };
+  const outsideSpeech = options.skipDialogue ? " outside speech" : "";
+  const more = options.skipDialogue || options.echoDistance < 150 ? " Options in its bar can widen that." : "";
+  return {
+    use: word.uses[0],
+    note: `Echoes doesn't mark “${word.shown}” here. It marks uses${outsideSpeech} within ${options.echoDistance} words of each other.${more}`,
+  };
+}
+
+/**
+ * Count off the main thread. The worker's file may not be on this device yet when it's
  * offline; then they're counted here, which holds the page up for a moment. Null if neither works.
  * What it returns ends it, and then nothing comes back.
  */
-function countPhrases(input: HabitsInput, done: (phrases: Phrase[] | null) => void): () => void {
+function countHabits(input: HabitsInput, done: (habits: Habits | null) => void): () => void {
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const countHere = () => {
     worker?.terminate();
     // Once the page has had a chance to say it's counting.
     timer = setTimeout(() => {
-      let phrases: Phrase[] | null = null;
+      let habits: Habits | null = null;
       try {
-        phrases = findPhrases(input);
+        habits = findHabits(input);
       } catch {
         // Said by the caller.
       }
-      done(phrases);
+      done(habits);
     }, 50);
   };
   try {
     worker = new Worker(new URL("../bookHabits.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<Phrase[]>) => {
+    worker.onmessage = ({ data }: MessageEvent<Habits>) => {
       worker?.terminate();
       done(data);
     };
@@ -85,28 +122,65 @@ function countPhrases(input: HabitsInput, done: (phrases: Phrase[] | null) => vo
 }
 
 /** Habits, in Analytics → Book: what repeats across the whole book. It runs on this device and changes nothing. */
-export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote }: Props) {
-  const [look, setLook] = useState<Look>({ is: "idle" });
+export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote, onOpenEcho, kept }: Props) {
+  /** What was here when the writer left. */
+  const [left] = useState(() => kept.current);
   const [skipDialogue, setSkipDialogue] = useState(habitsSkipDialogue);
-  const [open, setOpen] = useState<string | null>(null);
-  const [ignored, setIgnored] = useState(() => savedProseIgnored(projectId).phrases);
+  const [look, setLook] = useState<Look>(() => (!left ? { is: "idle" }
+    : left.habits && left.skipDialogue === skipDialogue ? { is: "found", book: left.book, habits: left.habits }
+    : { is: "counting" }));
+  const [open, setOpen] = useState<string | null>(left?.open ?? null);
+  const [ends, setEnds] = useState<HabitsResults["ends"]>(left?.ends ?? "openings");
+  const [lists, setLists] = useState(() => savedProseIgnored(projectId));
+  const ignored = lists.phrases;
+  /** The results the chapters have changed since, if they have. */
+  const [changedSince, setChangedSince] = useState<HabitsBook | null>(null);
   const [error, setError] = useState("");
   /** Ends the look that is running. */
   const stopLook = useRef(() => {});
   /** The book being counted, so Skip dialogue can count it again without reading it again. */
-  const book = useRef<Book | null>(null);
+  const book = useRef<HabitsBook | null>(left?.book ?? null);
+  const results = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const changing = useRef(false);
   /** Where focus goes once a button that had it is gone: the first of these there is. */
   const focusNext = useRef<string[]>([]);
 
-  useEffect(() => () => stopLook.current(), []);
-  // Phrases ignored on another device.
+  useEffect(() => {
+    // Skip dialogue was changed and the count hadn't finished when the writer left.
+    if (left && look.is === "counting") count(left.book, skipDialogue);
+    return () => stopLook.current();
+    // Only on coming back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Before the layout effect below, whose cleanup adds the place on the page as the writer leaves.
+  useLayoutEffect(() => {
+    const read = look.is === "found" ? look.book : look.is === "counting" ? book.current : null;
+    kept.current = read && { book: read, skipDialogue, habits: look.is === "found" ? look.habits : null, open, ends, top: null };
+  }, [kept, look, skipDialogue, open, ends]);
+  useLayoutEffect(() => {
+    const top = left?.top ?? null;
+    const hold = top !== null && results.current ? holdOnPage(results.current, top) : null;
+    return () => {
+      if (kept.current && results.current) kept.current.top = hold?.held() ? top : topOnPage(results.current);
+      hold?.stop();
+    };
+  }, [kept, left]);
+  const readBook = look.is === "found" ? look.book : null;
+  useEffect(() => {
+    if (!readBook) return;
+    let current = true;
+    void chaptersChanged(readBook, chapters).then((changed) => {
+      if (current) setChangedSince(changed ? readBook : null);
+    });
+    return () => { current = false; };
+  }, [readBook, chapters]);
+  // Phrases, and words in Echoes, ignored on another device.
   useEffect(() => {
     if (offline) return;
     let current = true;
-    void fetchProseIgnored(projectId).then((lists) => {
-      if (current && lists) setIgnored(lists.phrases);
+    void fetchProseIgnored(projectId).then((fetched) => {
+      if (current && fetched) setLists(fetched);
     });
     return () => { current = false; };
   }, [projectId, offline]);
@@ -117,18 +191,18 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
       const element = section.current?.querySelector<HTMLElement>(target);
       if (element) return element.focus();
     }
-  }, [ignored]);
+  }, [lists]);
 
-  const count = (read: Book, skip: boolean) => {
+  const count = (read: HabitsBook, skip: boolean) => {
     stopLook.current();
     book.current = read;
     setOpen(null);
     setError("");
     setLook({ is: "counting" });
-    stopLook.current = countPhrases({ texts: read.texts, names: bibleWords(entries), skipDialogue: skip }, (phrases) => {
-      setLook(phrases
-        ? { is: "found", book: read, phrases }
-        : { is: "failed", message: "The phrases couldn't be counted. Reload the page, then look again." });
+    stopLook.current = countHabits({ texts: read.texts, names: bibleWords(entries), skipDialogue: skip }, (habits) => {
+      setLook(habits
+        ? { is: "found", book: read, habits }
+        : { is: "failed", message: "The book couldn't be counted. Reload the page, then look again." });
     });
   };
 
@@ -143,7 +217,7 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
     stopLook.current = () => { stopped = true; };
     setOpen(null);
     setError("");
-    const list = chapters.map(({ id, title }) => ({ id, title }));
+    const list = chapters.map(({ id, title, version }) => ({ id, title, version }));
     let done = 0;
     setLook({ is: "reading", done, total: list.length });
     const texts = await mapConcurrent(list, CHAPTER_READ_CONCURRENCY, async ({ id }) => {
@@ -183,7 +257,7 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
     changing.current = true;
     setError("");
     try {
-      const { phrases } = await changeProseIgnored(projectId, "phrases", phrase, ignore, offline);
+      const changed = await changeProseIgnored(projectId, "phrases", phrase, ignore, offline);
       // Its button is about to go. Don't take focus from somewhere the writer has moved to since.
       if (section.current?.contains(document.activeElement)) {
         const row = shown.findIndex((p) => p.key === phrase) + 1;
@@ -194,7 +268,7 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
         focusNext.current.push(".habits-look");
       }
       if (ignore) setOpen((key) => (key === phrase ? null : key));
-      setIgnored(phrases);
+      setLists(changed);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -207,17 +281,46 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
   const shown = useMemo(() => {
     if (!found) return [];
     const skip = new Set(ignored);
-    return found.phrases.filter((phrase) => !skip.has(phrase.key)).slice(0, PHRASES_SHOWN);
+    return found.habits.phrases.filter((phrase) => !skip.has(phrase.key)).slice(0, PHRASES_SHOWN);
   }, [found, ignored]);
   /** An ignored phrase as the book spells it, once that's known. */
-  const spelled = useMemo(() => new Map(found?.phrases.map((phrase) => [phrase.key, phrase.shown])), [found]);
+  const spelled = useMemo(() => new Map(found?.habits.phrases.map((phrase) => [phrase.key, phrase.shown])), [found]);
+
+  const crowded = useMemo(() => {
+    const skip = new Set(lists.echoes.map(echoKey));
+    return found?.habits.crowded
+      ?.map(({ chapter, words }) => ({ chapter, words: words.filter((word) => !skip.has(word.key)).slice(0, CROWDED_SHOWN) }))
+      .filter(({ words }) => words.length) ?? [];
+  }, [found, lists]);
+
+  const titles = useMemo(() => new Map(chapters.map((chapter) => [chapter.id, chapter.title])), [chapters]);
+  /** A chapter's title as it is now, or as it was when it was read if it's no longer in the novel. */
+  const titleOf = (chapter: number) => {
+    const { id, title } = found!.book.chapters[chapter];
+    return titles.get(id) ?? title;
+  };
+  /** Open a chapter unless it has been deleted since: another one would open in its place. */
+  const opening = (chapter: number, go: (id: string, text: string) => void) => {
+    const { id } = found!.book.chapters[chapter];
+    if (titles.has(id)) return go(id, found!.book.texts[chapter]);
+    setError(`“${titleOf(chapter)}” is no longer in the novel. Choose Look again to count the chapters as they are now.`);
+  };
+  const openPlace = (place: PhraseUse) => opening(place.chapter, (id, text) => {
+    const { quote, occurrence } = quoteOf(text, place);
+    onOpenQuote(id, quote, occurrence);
+  });
+  const openWord = (word: CrowdedWord) => opening(word.uses[0].chapter, (id, text) => {
+    const { use, note } = echoToOpen(text, word, entries, lists.echoes);
+    const { quote, occurrence } = quoteOf(text, use);
+    onOpenEcho(id, quote, occurrence, note);
+  });
 
   const status = look.is === "reading" ? `Reading ${look.done} of ${countOf(look.total, "chapter")}…`
-    : look.is === "counting" ? "Counting phrases…"
+    : look.is === "counting" ? "Counting…"
     : look.is === "idle" ? look.note ?? ""
     : look.is === "failed" ? ""
     : shown.length ? shown.length < PHRASES_SHOWN ? `${countOf(shown.length, "phrase")}, most used first.` : `The ${PHRASES_SHOWN} most used.`
-    : found?.phrases.length ? "Every repeated phrase is ignored."
+    : found?.habits.phrases.length ? "Every repeated phrase is ignored."
     : "No phrase of three words or more is used four times.";
 
   return (
@@ -237,10 +340,17 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
           <span>Skip dialogue</span>
         </label>
       </div>
-      {found && <h4 className="habits-list-head">Repeated phrases</h4>}
-      <p className="book-note" role="status">{status}</p>
+      {found && found.book === changedSince && (
+        <p className="habits-changed">
+          Chapters may have changed since these were counted. The results are for the text as it was then. <strong>Look again</strong> counts it as
+          it is now.
+        </p>
+      )}
       {look.is === "failed" && <p role="alert">{look.message}</p>}
       {error && <p role="alert">{error}</p>}
+      <div ref={results}>
+      {found && <h4 className="habits-list-head">Repeated phrases</h4>}
+      <p className="book-note" role="status">{status}</p>
       {found && shown.length > 0 && (
         <ol className="book-rows">
           {shown.map((phrase) => (
@@ -256,7 +366,7 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
                   </button>
                 )}
               </div>
-              {open === phrase.key && <PhraseUses phrase={phrase} book={found.book} onOpenQuote={onOpenQuote} />}
+              {open === phrase.key && <PhraseUses phrase={phrase} texts={found.book.texts} titleOf={titleOf} onOpen={openPlace} />}
             </li>
           ))}
         </ol>
@@ -277,35 +387,38 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote 
           </ul>
         </details>
       )}
+      {found && (
+        <>
+          <CrowdedWords crowded={crowded} all={found.habits.crowded} titleOf={titleOf} onOpen={openWord} />
+          <OpeningsAndEndings habits={found.habits} texts={found.book.texts} shown={ends} onShow={setEnds} titleOf={titleOf} onOpen={openPlace} />
+        </>
+      )}
+      </div>
     </section>
   );
 }
 
 /** Every use of a phrase with the words around it, under its chapter. */
-function PhraseUses({ phrase, book, onOpenQuote }: { phrase: Phrase; book: Book; onOpenQuote: Props["onOpenQuote"] }) {
+function PhraseUses({ phrase, texts, titleOf, onOpen }: {
+  phrase: Phrase; texts: string[]; titleOf: (chapter: number) => string; onOpen: (use: PhraseUse) => void;
+}) {
   const groups = useMemo(() => {
     const byChapter = new Map<number, PhraseUse[]>();
     for (const use of phrase.uses) byChapter.set(use.chapter, [...(byChapter.get(use.chapter) ?? []), use]);
     return [...byChapter].map(([chapter, uses]) => {
-      const readable = readableText(book.texts[chapter]);
-      return { chapter: book.chapters[chapter], text: book.texts[chapter], uses: uses.map((use) => ({ use, excerpt: excerptOf(readable, use) })) };
+      const readable = readableText(texts[chapter]);
+      return { chapter, uses: uses.map((use) => ({ use, excerpt: excerptOf(readable, use) })) };
     });
-  }, [phrase, book]);
+  }, [phrase, texts]);
   return (
     <div className="habits-uses">
-      {groups.map(({ chapter, text, uses }) => (
-        <div key={chapter.id}>
-          <h5>{chapter.title}</h5>
+      {groups.map(({ chapter, uses }) => (
+        <div key={chapter}>
+          <h5>{titleOf(chapter)}</h5>
           <ol className="book-scenes">
             {uses.map(({ use, excerpt }) => (
               <li key={use.from}>
-                <button
-                  className="book-scene habits-use"
-                  onClick={() => {
-                    const { quote, occurrence } = quoteOf(text, use);
-                    onOpenQuote(chapter.id, quote, occurrence);
-                  }}
-                >
+                <button className="book-scene habits-use" onClick={() => onOpen(use)}>
                   <span>{excerpt.before}<strong>{excerpt.text}</strong>{excerpt.after}</span>
                 </button>
               </li>
@@ -314,5 +427,86 @@ function PhraseUses({ phrase, book, onOpenQuote }: { phrase: Phrase; book: Book;
         </div>
       ))}
     </div>
+  );
+}
+
+/** The words that crowd each chapter. `all` has the ignored ones too, and is null when there's too little to compare. */
+function CrowdedWords({ crowded, all, titleOf, onOpen }: {
+  crowded: CrowdedChapter[]; all: CrowdedChapter[] | null; titleOf: (chapter: number) => string; onOpen: (word: CrowdedWord) => void;
+}) {
+  return (
+    <section aria-labelledby="habits-crowded">
+      <h4 className="habits-list-head" id="habits-crowded">Crowded words</h4>
+      <p className="book-note">
+        {all === null ? `This compares each chapter with the rest of the book, so it needs ${CROWDED_CHAPTERS} chapters with text.`
+          : crowded.length ? "Words a chapter uses much more than the rest of the book does. Select one to open the chapter with Lens: Echoes on."
+          : all.length ? "Every crowded word is ignored in Echoes."
+          : `No word crowds a chapter of ${CROWDED_LENGTH} words or more.`}
+      </p>
+      {crowded.length > 0 && (
+        <div className="habits-uses">
+          {crowded.map(({ chapter, words }) => (
+            <div key={chapter}>
+              <h5>{titleOf(chapter)}</h5>
+              <ul className="book-scenes">
+                {words.map((word) => (
+                  <li key={word.key}>
+                    <button className="book-scene" onClick={() => onOpen(word)}>
+                      <span className="book-row-title">{word.shown}:</span>{" "}
+                      <span className="book-row-words">{crowdedTally(word)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The first sentence of every chapter, or the last, with those that are alike marked. */
+function OpeningsAndEndings({ habits, texts, shown, onShow, titleOf, onOpen }: {
+  habits: Habits; texts: string[]; shown: HabitsResults["ends"]; onShow: (shown: HabitsResults["ends"]) => void;
+  titleOf: (chapter: number) => string; onOpen: (end: ChapterEnd) => void;
+}) {
+  const { openings, endings } = habits.ends;
+  const list = habits.ends[shown];
+  const rows = useMemo(() => list.map((end) => ({ end, excerpt: endExcerpt(readableText(texts[end.chapter]), end) })), [list, texts]);
+  return (
+    <section aria-labelledby="habits-ends">
+      <h4 className="habits-list-head" id="habits-ends">Openings and endings</h4>
+      {openings.length === 0 ? <p className="book-note">No chapter has any text yet.</p> : (
+        <>
+          <p className="book-note">
+            {speechLine(openings, endings)} Speech is always included here. Chapters whose {shown === "openings" ? "first" : "last"} two words
+            are the same are marked.
+          </p>
+          <div className="habits-switch" role="group" aria-label="Openings or endings">
+            {(["openings", "endings"] as const).map((which) => (
+              <button key={which} className={`btn btn-quiet${shown === which ? " is-on" : ""}`} aria-pressed={shown === which} onClick={() => onShow(which)}>
+                {which === "openings" ? "Openings" : "Endings"}
+              </button>
+            ))}
+          </div>
+          <ol className="habits-ends">
+            {rows.map(({ end, excerpt }) => (
+              <li key={end.chapter}>
+                <button className="book-scene habits-end" onClick={() => onOpen(end)}>
+                  <span className="habits-end-title">{titleOf(end.chapter)}</span>
+                  {end.alike.length > 0 && (
+                    <span className="book-mark">{shown === "openings" ? "Opens" : "Closes"} like {namesOf(end.alike.map(titleOf))}</span>
+                  )}
+                  <span className="habits-use">
+                    {excerpt.before}{end.alike.length > 0 ? <strong>{excerpt.text}</strong> : excerpt.text}{excerpt.after}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
   );
 }

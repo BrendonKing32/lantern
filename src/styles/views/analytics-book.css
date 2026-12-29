@@ -241,6 +241,11 @@
   gap: 0.6rem 1rem;
   margin-bottom: 0.6rem;
 }
+.habits-changed {
+  margin: 0 0 0.6rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
 .habits-tools label {
   display: flex;
   align-items: center;
@@ -275,6 +280,30 @@
 }
 .habits-use strong {
   color: var(--wick);
+}
+.habits-switch {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+.habits-switch .btn.is-on {
+  color: var(--lamp);
+  border-color: var(--rule);
+  background: var(--shade);
+}
+.habits-ends {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.habits-end {
+  width: 100%;
+  padding-block: 0.35rem;
+}
+.habits-end-title {
+  min-width: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 .habits-ignored {
   margin-top: 0.8rem;

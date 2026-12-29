@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { excerptOf, findPhrases, LONGEST_PHRASE, PHRASE_USES, quoteOf, USES_ON_ITS_OWN, type HabitsInput } from "./bookHabits";
+import {
+  ALIKE_WORDS, CROWDED_CHAPTERS, CROWDED_LENGTH, CROWDED_TIMES, CROWDED_USES, endExcerpt, excerptOf, findCrowded, findEnds, findHabits, findPhrases,
+  LONGEST_PHRASE, PHRASE_USES, quoteOf, USES_ON_ITS_OWN, type HabitsInput,
+} from "./bookHabits";
 import { locate } from "./editorPassage";
 import { readableText } from "./proseLens/readable";
 import { findBookMatches } from "./search";
@@ -178,7 +181,7 @@ describe("opening a use", () => {
 describe("the words around a use", () => {
   const excerpt = (text: string, phrase: string) => {
     const from = text.indexOf(phrase);
-    return excerptOf(readableText(text), { chapter: 0, from, to: from + phrase.length });
+    return excerptOf(readableText(text), { from, to: from + phrase.length });
   };
 
   it("stay on its line, cut between words", () => {
@@ -192,5 +195,154 @@ describe("the words around a use", () => {
   it("read as a reader sees them", () => {
     expect(excerpt("With [[Tom]], she *slowly* let out a breath for [[Mara|her sister]].", "let out a breath"))
       .toEqual({ before: "With Tom, she slowly ", text: "let out a breath", after: " for her sister." });
+  });
+});
+
+describe("crowded words", () => {
+  /** `length` words in all: each of `uses` as often as it says, among words that don't repeat. */
+  let filler = 0;
+  const chapter = (length: number, uses: Record<string, number> = {}) => {
+    const words = Object.entries(uses).flatMap(([word, n]) => Array<string>(n).fill(word));
+    while (words.length < length) words.push(`w${(filler++).toString(36).replace(/\d/g, (d) => "ghijklmnop"[+d])}q`);
+    return `${words.join(" ")}.`;
+  };
+  const crowded = (texts: string[], options: Partial<HabitsInput> = {}) =>
+    findCrowded({ texts, names: new Set(), skipDialogue: true, ...options })
+      ?.map(({ chapter, words }) => `${chapter}: ${words.map((w) => `${w.shown} ${w.uses.length}/${w.elsewhere}`).join(", ")}`) ?? null;
+  const rest = [chapter(1000), chapter(1000)];
+
+  it("are there 6 times at least", () => {
+    expect(CROWDED_USES).toBe(6);
+    expect(crowded([chapter(1000, { river: 5 }), ...rest])).toEqual([]);
+    expect(crowded([chapter(1000, { river: 6 }), ...rest])).toEqual(["0: river 6/0"]);
+  });
+
+  it("are there 4 times as often as in the rest of the book, for the chapter's length", () => {
+    expect(CROWDED_TIMES).toBe(4);
+    // 8 in 1,000 words against 4 in 2,000, and then 5.
+    expect(crowded([chapter(1000, { river: 8 }), chapter(1000, { river: 4 }), chapter(1000)])).toEqual(["0: river 8/4"]);
+    expect(crowded([chapter(1000, { river: 8 }), chapter(1000, { river: 5 }), chapter(1000)])).toEqual([]);
+    // The same count in a chapter twice as long isn't.
+    expect(crowded([chapter(2000, { river: 8 }), chapter(1000, { river: 4 }), chapter(1000)])).toEqual([]);
+  });
+
+  it("aren't looked for in a chapter under 500 words, which still counts as the rest of the book", () => {
+    expect(CROWDED_LENGTH).toBe(500);
+    expect(crowded([chapter(499, { river: 9 }), ...rest])).toEqual([]);
+    expect(crowded([chapter(500, { river: 9 }), ...rest])).toEqual(["0: river 9/0"]);
+    expect(crowded([chapter(1000, { river: 12 }), chapter(100, { river: 3 }), chapter(1000)])).toEqual(["0: river 12/3"]);
+  });
+
+  it("aren't looked for in a book with fewer than 3 chapters with text", () => {
+    expect(CROWDED_CHAPTERS).toBe(3);
+    const two = [chapter(1000, { river: 9 }), chapter(1000)];
+    expect(crowded(two)).toBeNull();
+    expect(crowded([...two, "", "# Part Two\n\n***\n\n<!-- later -->"])).toBeNull();
+    expect(crowded([...two, "A line."])).toEqual(["0: river 9/0"]);
+  });
+
+  it("count every form as one word, and show the most common", () => {
+    expect(crowded([chapter(1000, { looked: 4, look: 2, Looking: 1 }), chapter(1000, { looks: 1 }), chapter(1000)])).toEqual(["0: looked 7/1"]);
+  });
+
+  it("aren't common words or Story Guide names", () => {
+    const text = chapter(1000, { there: 20, "didn't": 20, Mara: 20, "O’Dell's": 20 });
+    expect(crowded([text, ...rest], { names: new Set(["mara", "o’dell"]) })).toEqual([]);
+    // Nor what a link to one leaves behind.
+    expect(crowded([chapter(1000, { "[[Mara]]'s": 20 }), ...rest], { names: new Set(["mara"]) })).toEqual([]);
+  });
+
+  it("come most used first, then the one the rest of the book uses less, then in reading order", () => {
+    const texts = [chapter(1000, { river: 6, stone: 6, cloud: 7, lamp: 6 }), chapter(1000, { river: 1 }), chapter(1000)];
+    expect(crowded(texts)).toEqual(["0: cloud 7/0, stone 6/0, lamp 6/0, river 6/1"]);
+  });
+
+  it("leave out speech from the counts and the lengths, unless asked", () => {
+    const spoken = `“${chapter(600, { river: 9 })}”`;
+    const text = `${chapter(400, { river: 6 })}\n\n${spoken}`;
+    expect(crowded([text, ...rest])).toEqual(["0: river 6/0"]);
+    expect(crowded([text, ...rest], { skipDialogue: false })).toEqual(["0: river 15/0"]);
+    // 6 in the 400 words outside speech, against 7 in 2,000: 4 times as often. Not so in all 1,000 words.
+    expect(crowded([`${chapter(400, { river: 6 })}\n\n“${chapter(600)}”`, chapter(1000, { river: 7 }), chapter(1000)])).toEqual(["0: river 6/7"]);
+    // With nothing but speech elsewhere, there's nothing to compare with.
+    expect(crowded([chapter(600, { river: 9 }), "“Yes.”", "“No.”"])).toEqual([]);
+  });
+
+  it("give every use, in order", () => {
+    const text = `The river. ${chapter(600)}\n\nRivers, a [[river]] and *river* rivers; the River.`;
+    const [{ words }] = findCrowded({ texts: [text, ...rest], names: new Set(), skipDialogue: true })!;
+    expect(words[0].uses.map((u) => text.slice(u.from, u.to))).toEqual(["river", "Rivers", "river", "river", "rivers", "River"]);
+  });
+});
+
+describe("openings and endings", () => {
+  const ends = (...texts: string[]) => {
+    const { openings, endings } = findEnds(texts);
+    const show = (list: typeof openings) => list.map((e) => texts[e.chapter].slice(e.from, e.to));
+    return { openings: show(openings), endings: show(endings) };
+  };
+  const alike = (...texts: string[]) => {
+    const { openings, endings } = findEnds(texts);
+    return { openings: openings.map((e) => e.alike), endings: endings.map((e) => e.alike) };
+  };
+  const speech = (text: string) => {
+    const { openings, endings } = findEnds([text]);
+    return [openings[0].speech, endings[0].speech];
+  };
+
+  it("are the first and last sentence of each chapter with text, in order", () => {
+    expect(ends("It rained. Mara slept.\n\nThe bell rang. Nobody came.", "", "One line only"))
+      .toEqual({ openings: ["It rained.", "One line only"], endings: ["Nobody came.", "One line only"] });
+    expect(findEnds(["", "Rain."]).openings.map((e) => e.chapter)).toEqual([1]);
+    expect(findEnds(["", "***"])).toEqual({ openings: [], endings: [] });
+  });
+
+  it("pass over headings, breaks, comments and markup", () => {
+    expect(ends("# One\n\n<!-- start late -->\n\n*It rained.* Mara slept.\n\nThe bell **rang**.\n\n***\n\n<!-- end -->"))
+      .toEqual({ openings: ["It rained."], endings: ["The bell **rang**."] });
+  });
+
+  it("stop at the end of a line", () => {
+    expect(ends("Dear Mara\r\nIt rained\r\nand rained\r\n")).toEqual({ openings: ["Dear Mara"], endings: ["and rained"] });
+  });
+
+  it("are alike when the first two words, or the last two, are the same", () => {
+    expect(ALIKE_WORDS).toBe(2);
+    const texts = ["Mara woke early. She slept again.", "MARA woke late. The bell rang.", "Mara slept. Then she slept AGAIN!", "“Mara woke?” Nobody slept."];
+    expect(alike(...texts)).toEqual({ openings: [[1, 3], [0, 3], [], [0, 1]], endings: [[2], [], [0], []] });
+    // However it's marked up or its apostrophe is typed. Possessives stay different here.
+    expect(alike("[[Mara]]’s lamp went out.", "Mara's *lamp* burned.", "His lamp burned.", "Her lamp burned.").openings).toEqual([[1], [0], [], []]);
+  });
+
+  it("compare a sentence of one word only with another like it", () => {
+    expect(alike("Rain. It fell.", "Rain fell. It stopped.", "Rain! Again.").openings).toEqual([[2], [], [0]]);
+  });
+
+  it("say which open and close with speech, whatever Skip dialogue says", () => {
+    for (const [open, close] of ["“”", '""', "‘’", "''"]) {
+      expect(speech(`${open}Go,${close} she said. He went.`), open).toEqual([true, false]);
+      expect(speech(`He turned. ${open}Go.${close}`), open).toEqual([false, true]);
+    }
+    expect(speech("*“Go.”*")).toEqual([true, true]);
+    expect(speech("She said “go” and he went.")).toEqual([false, false]);
+    const input = { texts: ["“Go.”"], names: new Set<string>() };
+    expect(findHabits({ ...input, skipDialogue: true }).ends).toEqual(findHabits({ ...input, skipDialogue: false }).ends);
+  });
+
+  it("open at that sentence, even when an earlier one is the same", () => {
+    const text = "No. He said no. No.\n\nThen the bell rang, and [[Mara]] came. No.";
+    const { endings: [ending] } = findEnds([text]);
+    const { quote, occurrence } = quoteOf(text, ending);
+    expect(quote).toBe("No.");
+    expect(locate(text, quote, occurrence)).toEqual([text.length - 3, text.length]);
+    const linked = "[[Mara]] woke. Then nothing.";
+    expect(quoteOf(linked, findEnds([linked]).openings[0])).toEqual({ quote: "[[Mara]] woke.", occurrence: 0 });
+  });
+
+  it("keep the end that matters of a long one", () => {
+    const text = `Mara woke ${"and slept ".repeat(60)}until noon.`;
+    const { openings: [opening], endings: [ending] } = findEnds([text]);
+    expect(endExcerpt(readableText(text), opening)).toMatchObject({ before: "", text: "Mara woke", after: expect.stringMatching(/^ and slept.*…$/) });
+    expect(endExcerpt(readableText(text), ending)).toMatchObject({ before: expect.stringMatching(/^….*slept $/), text: "until noon", after: "." });
   });
 });

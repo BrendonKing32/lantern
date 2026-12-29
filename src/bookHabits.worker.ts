@@ -1,5 +1,5 @@
-import { findPhrases, type HabitsInput } from "./bookHabits";
+import { findHabits, type HabitsInput } from "./bookHabits";
 
 self.addEventListener("message", ({ data }: MessageEvent<HabitsInput>) => {
-  self.postMessage(findPhrases(data));
+  self.postMessage(findHabits(data));
 });

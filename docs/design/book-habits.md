@@ -1,6 +1,21 @@
 # Habits across the book: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #405](https://github.com/BrendonKing32/lantern/pull/405) and [PR #406](https://github.com/BrendonKing32/lantern/pull/406) implement the two steps.
+> This is the original spec; use the current code and README for shipped behavior. It differs in a few
+> places:
+>
+> - **Results stay while the novel is open,** with the same phrase open and the page where it was, not
+>   only until the writer leaves the tab. A note beside **Look again** says when chapters may have
+>   changed since. Splitting or joining chapters, closing the novel and locking Lantern clear them.
+> - **The longest phrase is 7 words,** not 6, which broke "out of the corner of her eye" into pieces.
+> - **"4 more uses on its own"** is measured against each longer phrase separately. An ignored phrase
+>   still hides the shorter ones inside it.
+> - **A line counts as a paragraph,** so a phrase, an opening or an ending never crosses a line break.
+> - **Counting starts from single words** used 4 times, not from 3-word phrases, with the same result.
+> - **A use selects just the phrase,** without the words around it that **Search** adds.
+> - **Skip dialogue** applies to phrases and crowded words. Openings and endings always include speech.
+> - **A crowded word opens at a use that Echoes marks.** The lens keeps its own options, and Lantern
+>   says so when it marks none of them.
 
 The **Prose lens** marks one chapter at a time, so it can't show that someone "let out a breath" in
 nineteen different chapters. **Habits** is a new section of **Analytics → Book** for what only shows

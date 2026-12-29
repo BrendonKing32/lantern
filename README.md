@@ -779,8 +779,21 @@ app and private API protected.
   selected. A phrase in the list means "look here", not "this is wrong". **Skip dialogue** leaves out
   what characters say; it's on to begin with, and this device remembers it. Choose **Ignore** to take a
   phrase off the list in this novel on every device. It goes under **Ignored**, where **Mark again**
-  brings it back; both need a connection. The list stays until you leave the tab, and **Look again**
-  reads the book afresh. It works in English, runs on your device and sends your text nowhere.
+  brings it back; both need a connection.
+  **Crowded words** lists, under each chapter, up to five words it uses much more than the rest of the
+  book does: at least 6 times, and at least 4 times as often for the chapter's length. *Look*, *looked*
+  and *looking* count as one word. Common words, Story Guide names and words you ignored in
+  **Lens: Echoes** are left out, and so are chapters under 500 words. It needs three chapters with text.
+  Select a word to open the chapter at it with **Lens: Echoes** on. Echoes keeps its own
+  options and marks only uses near each other, so it may mark fewer than Habits counted; if it marks none,
+  Lantern says why. **Openings and endings** shows the first or last sentence of every chapter, and
+  marks chapters that share the first two words, or the last two. It also says how many open and close with
+  speech, so **Skip dialogue** doesn't change it. Select a row to open the chapter at that sentence.
+  The results stay while the novel is open, so you can open a use, come back to **Book** and carry on
+  where you were. They are for the text as it was read: if chapters may have changed since, a note says
+  so beside **Look again**, which reads the book afresh. Splitting or joining chapters clears them, as do
+  closing the novel, locking Lantern and reloading the page. Habits works in English, runs on your device
+  and sends your text nowhere.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this

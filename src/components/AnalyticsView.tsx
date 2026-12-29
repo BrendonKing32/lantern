@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, describeError } from "../api";
 import { ANALYTICS_RANGES, type AnalyticsRange, type ChapterMeta, type GuideEntry, type Milestone, type ProjectAnalytics } from "../../shared/types";
 import { STATUS_NAMES, countOf } from "../bookStructure";
+import type { KeptHabits } from "../bookHabitsKept";
 import { BookHabits } from "./BookHabits";
 import { BookStructure } from "./BookStructure";
 import { ChapterActivity } from "./ChapterActivity";
@@ -18,6 +19,10 @@ interface Props {
   onOpenPassage: (chapterId: string, passageIndex: number) => void;
   /** Open a chapter with a passage selected, as Search does. */
   onOpenQuote: (chapterId: string, quote: string, occurrence: number) => void;
+  /** The same, at a word with **Lens: Echoes** on. `note` says why the lens won't mark it, if it won't. */
+  onOpenEcho: (chapterId: string, quote: string, occurrence: number, note: string | null) => void;
+  /** What **Habits** found, kept while the novel is open. */
+  habits: KeptHabits;
   onOpenNotes: (chapterId: string) => void;
   milestones: Milestone[];
   milestonesError: string | null;
@@ -46,7 +51,7 @@ function rememberTab(tab: AnalyticsTab) {
 }
 
 /** Analytics: **Writing** (habits) and **Book** (the manuscript's shape). */
-export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenNotes, milestones, milestonesError, onCompareMilestone, offline }: Props) {
+export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, habits, onOpenNotes, milestones, milestonesError, onCompareMilestone, offline }: Props) {
   const [tab, setTab] = useState<AnalyticsTab>(rememberedTab);
   const choose = (next: AnalyticsTab) => {
     setTab(next);
@@ -79,7 +84,8 @@ export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onO
             </header>
             <MilestonePicker key={projectId} milestones={milestones} error={milestonesError} offline={offline} onCompare={onCompareMilestone} />
             <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} />
-            <BookHabits key={`habits-${projectId}`} projectId={projectId} chapters={chapters} entries={entries} offline={offline} onOpenQuote={onOpenQuote} />
+            <BookHabits key={`habits-${projectId}`} projectId={projectId} chapters={chapters} entries={entries} offline={offline} onOpenQuote={onOpenQuote}
+              onOpenEcho={onOpenEcho} kept={habits} />
           </section>
         )}
       </div>
