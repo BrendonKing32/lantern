@@ -80,7 +80,7 @@ const TRIES_A_FRAME = 8;
 const TAKES_OVER = ["wheel", "pointerdown", "touchstart", "keydown"] as const;
 
 export interface HeldPlace {
-  /** The place, until it has settled or the writer has scrolled, clicked or typed. */
+  /** The place, until it has settled or the writer has scrolled, clicked or typed. Null if it isn't one Swap keeps. */
   current: () => TextPlace | null;
   stop: () => void;
 }
@@ -112,7 +112,36 @@ export function showPlace(v: EditorView, frame: () => TextFrame | null, place: T
     v.requestMeasure();
     return false;
   };
+  const { held, stop } = holdWhileSettling(settle);
+  return { current: () => (held() ? place : null), stop };
+}
 
+/**
+ * Bring a position to the middle of the screen, and hold it there while the text settles. Asking
+ * the editor to scroll there once isn't enough: in a chapter that has just opened, it goes by its
+ * guess at the height of the text above, which can be out by many screens.
+ */
+export function holdInMiddle(v: EditorView, frame: () => TextFrame | null, position: () => number): HeldPlace {
+  const settle = () => {
+    const at = frame();
+    if (!at) return false;
+    const { scroller } = at;
+    const pos = position();
+    const line = v.coordsAtPos(pos, 1);
+    // Until its line is drawn, go by the editor's own guess at where that is.
+    const middle = line ? (line.top + line.bottom) / 2 : v.documentTop + v.lineBlockAt(pos).top;
+    const off = middle - (at.top + at.bottom) / 2;
+    // Near either end of the chapter, it can't come as far as the middle.
+    if (line && (Math.abs(off) <= 1.5 || (off > 0 && atEnd(scroller)) || (off < 0 && scroller.scrollTop <= 0))) return true;
+    scroller.scrollTop += off;
+    v.requestMeasure();
+    return false;
+  };
+  return { current: () => null, stop: holdWhileSettling(settle).stop };
+}
+
+/** Call `settle`, which returns whether the text is where it should be, until it stays there or the writer takes over. */
+function holdWhileSettling(settle: () => boolean): { held: () => boolean; stop: () => void } {
   const started = Date.now();
   let steady = 0;
   let next = 0;
@@ -133,5 +162,5 @@ export function showPlace(v: EditorView, frame: () => TextFrame | null, place: T
   };
   for (const event of TAKES_OVER) window.addEventListener(event, stop, { capture: true, passive: true });
   again();
-  return { current: () => (held ? place : null), stop };
+  return { held: () => held, stop };
 }

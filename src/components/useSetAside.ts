@@ -26,8 +26,10 @@ export function useSetAside(options: Options) {
   /** The editor whose last change was setting a passage aside, for the message's Undo. */
   const undoable = useRef<EditorView | null>(null);
 
+  /** The session's text with line breaks as the editor has them: a chapter saved with Windows ones keeps them until it's edited. */
+  const sessionText = () => host.current.session().text().replace(/\r\n?/g, "\n");
   const isCurrent = (editor: EditorView) =>
-    open.current && host.current.view.current === editor && host.current.session().text() === editor.state.doc.toString();
+    open.current && host.current.view.current === editor && sessionText() === editor.state.doc.toString();
 
   const start = async () => {
     const { view, chapterId, offline, readOnly, cuts } = host.current;
@@ -39,7 +41,7 @@ export function useSetAside(options: Options) {
     const result = await setAside({
       editor,
       isCurrent: () => isCurrent(editor),
-      text: () => host.current.session().text(),
+      text: sessionText,
       store: (body) => cuts.store(chapterId, body),
       discard: cuts.discard,
     });

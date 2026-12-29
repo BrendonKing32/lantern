@@ -412,9 +412,10 @@ app and private API protected.
   together, choose **Join to next chapter** in the first one's ⋯ menu. The second goes to **Recently
   deleted**, and a scene break goes between them unless you untick it. Without the break, the scenes
   on either side become one: if both had a card, the second card stays in **Scenes** but leaves the
-  text. Scene cards, margin notes and to-do items move with their text, **History** keeps a copy
-  from before, and neither changes your daily words. Both need a connection, save your writing
-  first, and wait until any AI draft of the chapter is accepted or discarded.
+  text. Scene cards and margin notes move with their text. To-do items stay with the first chapter
+  when you split, and move to it when you join. **History** keeps a copy from before, and neither
+  changes your daily words. Both need a connection, save your writing first, and wait until any AI
+  draft of the chapter is accepted or discarded.
 - **Acts:** group chapters into acts, parts or any buckets you like. **Add act** puts every
   chapter into a first act, then adds empty acts at the end; **Start an act here** (in a
   chapter's ⋯ menu, or its hover tools) begins a new act at that chapter. Drag a chapter under

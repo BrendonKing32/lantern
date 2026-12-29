@@ -1,7 +1,7 @@
 import { inRanges } from "../../shared/dialogue";
 import { overlapsLink } from "../../shared/wikilinks";
 import { isCommon } from "./commonWords";
-import { sectionStarts, wordsIn } from "./readable";
+import { chapterWords, sectionStarts } from "./readable";
 import type { Finding, Lens } from "./types";
 
 const hasVowel = (stem: string) => /[aeiouy]/.test(stem);
@@ -58,7 +58,7 @@ export const echoes: Lens = {
     let last = new Map<string, { use: Use; at: number }>();
     const uses: Use[] = [];
     // Every word counts towards the distance, whether or not it can echo.
-    wordsIn(readable).forEach((w, at) => {
+    chapterWords(text, readable).forEach((w, at) => {
       if (w.from >= (starts[section] ?? Infinity)) {
         while (w.from >= (starts[section] ?? Infinity)) section++;
         last = new Map();

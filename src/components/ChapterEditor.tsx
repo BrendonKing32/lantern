@@ -16,7 +16,7 @@ import { useChapterSave } from "./useChapterSave";
 import { useClaudeDraftReview } from "./useClaudeDraftReview";
 import { ConflictNotice } from "./ConflictNotice";
 import { revealQuote, revealSceneAt, returnToPlace } from "../editorPassage";
-import { pageFrame, readPlace, showPlace, type HeldPlace } from "../textPlace";
+import { holdInMiddle, pageFrame, readPlace, showPlace, type HeldPlace } from "../textPlace";
 import type { GuideEntry, Dialect, SaveResult, SceneMeta } from "../../shared/types";
 import type { EditorControls, SaveState } from "./editorControls";
 
@@ -165,19 +165,28 @@ export function ChapterEditor({
   useEffect(() => {
     if (!controls) return;
     let held: HeldPlace | null = null;
+    const frameOf = (v: EditorView) => () => (view.current === v ? pageFrame(v) : null);
+    /** Keep what was just selected at the middle of the screen while the chapter settles. */
+    const middle = (shown: boolean, end: "from" | "head") => {
+      const v = view.current;
+      if (!shown || !v) return shown;
+      held?.stop();
+      held = holdInMiddle(v, frameOf(v), () => v.state.selection.main[end]);
+      return true;
+    };
     controls.current = {
       text: session.text,
       saveForMilestone: session.saveForMilestone,
       showing: () => (view.current ? chapterId : null),
       hold: session.hold,
       restore: (content) => session.restore(content),
-      reveal: (quote, occurrence) => revealQuote(view.current, quote, readOnlyRef.current, occurrence),
-      revealScene: (index) => revealSceneAt(view.current, index, readOnlyRef.current),
+      reveal: (quote, occurrence) => middle(revealQuote(view.current, quote, readOnlyRef.current, occurrence), "from"),
+      revealScene: (index) => middle(revealSceneAt(view.current, index, readOnlyRef.current), "head"),
       place: () => {
         const sel = view.current?.state.selection.main;
         return sel ? { anchor: sel.anchor, head: sel.head } : null;
       },
-      returnTo: (place) => returnToPlace(view.current, place, readOnlyRef.current),
+      returnTo: (place) => middle(returnToPlace(view.current, place, readOnlyRef.current), "head"),
       onScreen: (kept) => {
         const frame = view.current && pageFrame(view.current);
         return held?.current() ?? (view.current && frame ? readPlace(view.current, frame, kept, false) : null);
@@ -186,7 +195,7 @@ export function ChapterEditor({
         const v = view.current;
         if (!v) return false;
         held?.stop();
-        held = showPlace(v, () => (view.current === v ? pageFrame(v) : null), place);
+        held = showPlace(v, frameOf(v), place);
         return true;
       },
       focus: () => view.current?.focus(),

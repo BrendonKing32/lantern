@@ -48,3 +48,22 @@ export function wordsIn(readable: string): Word[] {
     return { from: m.index, to: m.index + text.length, text, plain: text.toLowerCase().replace(/’/g, "'") };
   });
 }
+
+/** Markup inside a word: [[Mara]]'s, [[ferry]]s, *un*believable. */
+const INSIDE_WORD = /^(?:(?:\]\]|[*_~`]+)['’]|\]\]|\*+)$/;
+
+/** The words of a chapter. Markup is read as spaces, so a word with some inside it is put back together. */
+export function chapterWords(text: string, readable: string): Word[] {
+  const out: Word[] = [];
+  for (const word of wordsIn(readable)) {
+    const last = out[out.length - 1];
+    const between = last && word.from - last.to < 8 ? text.slice(last.to, word.from) : "";
+    if (last && INSIDE_WORD.test(between)) {
+      const apostrophe = /['’]$/.exec(between)?.[0] ?? "";
+      last.text += apostrophe + word.text;
+      last.plain += (apostrophe && "'") + word.plain;
+      last.to = word.to;
+    } else out.push(word);
+  }
+  return out;
+}

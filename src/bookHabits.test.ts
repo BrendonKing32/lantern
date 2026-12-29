@@ -57,7 +57,7 @@ describe("repeated phrases", () => {
     expect(list(times(5, "said Mara Hale"))).toEqual(["said Mara Hale 5/1"]);
     expect(list(times(5, "said Mara Hale"), { names: new Set(["mara", "hale"]) })).toEqual([]);
     // However the apostrophe is typed, in the text or in the guide.
-    expect(list(times(5, "it was O’Dell's"), { names: new Set(["o’dell"]) })).toEqual([]);
+    expect(list(times(5, "it was O’Dell's"), { names: new Set(["o'dell"]) })).toEqual([]);
     expect(list(times(5, "it was Mara's lamp"), { names: new Set(["mara"]) })).toEqual(["it was Mara's lamp 5/1"]);
   });
 
@@ -247,7 +247,7 @@ describe("crowded words", () => {
 
   it("aren't common words or Story Guide names", () => {
     const text = chapter(1000, { there: 20, "didn't": 20, Mara: 20, "O’Dell's": 20 });
-    expect(crowded([text, ...rest], { names: new Set(["mara", "o’dell"]) })).toEqual([]);
+    expect(crowded([text, ...rest], { names: new Set(["mara", "o'dell"]) })).toEqual([]);
     // Nor what a link to one leaves behind.
     expect(crowded([chapter(1000, { "[[Mara]]'s": 20 }), ...rest], { names: new Set(["mara"]) })).toEqual([]);
   });

@@ -140,3 +140,25 @@ test("selects the right copy of a repeated line after an unsaved offline edit ad
   await expect(saveState(page)).toHaveText("Saved", { timeout: 15_000 });
   expect((await serverChapter(request, chapter.chapterId)).content).toBe(`"No."\n\n${refrainText}`);
 });
+
+for (const [where, viewport] of [["a phone", { width: 390, height: 844 }], ["a desktop", { width: 1280, height: 800 }]] as const) {
+  test(`a match deep in a long chapter ends up on screen, on ${where}`, async ({ page, request }) => {
+    await page.setViewportSize(viewport);
+    // Paragraphs of very different lengths, so the editor's guess at the height above is well out.
+    const long = Array.from({ length: 400 }, (_, i) =>
+      i === 300 ? "Here at last was the brass key." : i % 9 === 0 ? `Then ${i}. ${"The rain went on and on over the harbour. ".repeat(24)}` : `“No,” she said, ${i}.`).join("\n\n");
+    const first = await newChapter(request, "Nothing to find here.");
+    const { id } = await (await request.post(`${API}/api/projects/${first.projectId}/chapters`, { data: { title: "The long one" } })).json();
+    expect((await request.put(`${API}/api/chapters/${id}`, { data: { content: long, baseVersion: 0 } })).ok()).toBe(true);
+    const line = page.locator(".cm-line", { hasText: "Here at last was the brass key." });
+
+    // Straight from the address, as Search series opens one.
+    await page.goto(`/#/p/${first.projectId}/${id}?find=${encodeURIComponent("the brass key")}`);
+    await expect(line).toBeInViewport({ timeout: 15_000 });
+    // It stays there once the text above has its real height.
+    await page.waitForTimeout(1000);
+    await expect(line).toBeInViewport();
+    const box = (await line.boundingBox())!;
+    expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(viewport.height / 4);
+  });
+}

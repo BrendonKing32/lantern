@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { GuideEntry } from "../../shared/types";
+import { bibleWords } from "../../shared/wikilinks";
 import { look } from "../proseLensEditor";
 import { DEFAULT_LENS_OPTIONS } from "../proseLensSettings";
 import { echoes, echoKey } from "./echoes";
@@ -27,6 +29,18 @@ describe("echo keys", () => {
 });
 
 describe("echoes", () => {
+  it("don't take the end of a word after a link, or either side of markup, for a word", () => {
+    expect(marked("[[Mara]]'s hat and [[Tom]]’s coat, and [[ferry]]s")).toEqual([]);
+    expect(marked("*un*usual and unusual")).toEqual(["un*usual", "unusual"]);
+  });
+
+  it("pass over Story Guide names however their apostrophes are typed", () => {
+    for (const name of ["O’Dell", "O'Dell"]) {
+      const names = [...bibleWords([{ name, aliases: [] } as unknown as GuideEntry])];
+      expect(marked("O’Dell met O'Dell, and O’Dell’s dog", {}, names)).toEqual([]);
+    }
+  });
+
   it.each([30, 75, 150] as const)("reach exactly %i words", (echoDistance) => {
     expect(notes(`Glass ${gap(echoDistance)} glass.`, { echoDistance })).toEqual([
       `“Glass”, again in ${echoDistance} words`, `“glass”, ${echoDistance} words after the last`,

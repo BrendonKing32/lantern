@@ -88,6 +88,17 @@ test("sets a passage aside, keeps it through a reload and puts it back in anothe
   expect(await cutsOf(request, chapter)).toEqual([expect.objectContaining({ body: PASSAGE, put_back_at: expect.any(String) })]);
 });
 
+test("sets a passage aside in a chapter saved with Windows line endings", async ({ page, request }) => {
+  const chapter = await newChapter(request, TEXT.replaceAll("\n", "\r\n"));
+  await openChapter(page, chapter);
+  await selectLine(page, 2);
+  await chooseTool(page, "Set aside");
+  await expect(page.locator(".cm-content")).not.toContainText(PASSAGE);
+  await expect(saveState(page)).toHaveText("Saved");
+  expect((await serverChapter(request, chapter.chapterId)).content).toBe(WITHOUT);
+  expect((await cutsOf(request, chapter)).map((cut) => cut.body)).toEqual([PASSAGE]);
+});
+
 test("Undo in the message takes back only the move, and goes away after more typing", async ({ page, request }) => {
   const chapter = await newChapter(request, TEXT);
   const editor = await openChapter(page, chapter);
