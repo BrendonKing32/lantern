@@ -787,7 +787,12 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             key={rearranged}
             projectId={projectId}
             offline={offline || disconnected}
+            chapters={chapters}
+            entries={linkEntries}
             onOpenPassage={openPassage}
+            onOpenQuote={(id, quote, occurrence) => {
+              if (setView("write")) void openQuote(id, quote, occurrence);
+            }}
             onOpenChapter={openFromBoard}
             onOpenNotes={(id) => {
               requestPanel(id, "notes");

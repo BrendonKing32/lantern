@@ -743,7 +743,7 @@ app and private API protected.
   across devices. Older chapter checks stay on the device where they were run. Run a check again
   to replace that chapter's earlier findings in the list.
   **Book** measures the manuscript as it stands, from saved text (unsaved drafts aren't counted) and
-  scene cards; it needs a connection and changes nothing. **Lengths** lists every chapter in reading
+  scene cards; it needs a connection (except **Habits**, below) and changes nothing. **Lengths** lists every chapter in reading
   order, under its act with the act's share of the book, as a bar split into its scenes (the
   passages between scene breaks). A dashed line marks your typical (median) chapter. A chapter or
   scene at twice the typical length or more is marked **Long**, and at half or less **Short**, with
@@ -767,6 +767,20 @@ app and private API protected.
   longer. In **Milestone comparison**, choose a saved milestone to see chapters added, removed,
   renamed, reordered, or edited, even when the word count stayed the same. Select **Open** to review
   a chapter's changes without changing the current draft.
+  **Habits** finds what you repeat across the whole book, which the **Prose lens** can't show a
+  chapter at a time. Choose **Look for habits**. Lantern reads every chapter as it is on this device,
+  with drafts that aren't saved yet, as **Search** does; the rest of **Book** measures saved text only.
+  **Stop** ends it, and if a chapter can't be read Lantern says which and counts nothing.
+  **Repeated phrases** lists the 50 phrases of three to seven words you use most, from four uses up,
+  with how many times and in how many chapters. *My*, *your*, *his*, *her*, *its*, *our* and *their*
+  count as one word, so "shook his head" and "shook her head" are one phrase. Phrases made only of
+  common words and Story Guide names aren't listed, and a phrase never runs past the end of a sentence
+  or line. Select a phrase to see each use under its chapter, and a use to open the chapter with it
+  selected. A phrase in the list means "look here", not "this is wrong". **Skip dialogue** leaves out
+  what characters say; it's on to begin with, and this device remembers it. Choose **Ignore** to take a
+  phrase off the list in this novel on every device. It goes under **Ignored**, where **Mark again**
+  brings it back; both need a connection. The list stays until you leave the tab, and **Look again**
+  reads the book afresh. It works in English, runs on your device and sends your text nowhere.
 - **Import:** bring in a manuscript you already have with **Import a manuscript** on the shelf (a new
   novel) or **More → Import chapters** in a novel (added after its last chapter). Lantern reads Word
   (.docx), Markdown (.md, or a .zip like the one **Export** makes) and plain text (.txt) on this

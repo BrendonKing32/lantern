@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "./api";
 import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "./proseIgnored";
 
-const NONE = { filter: [], echoes: [], adverbs: [], dialogue: [] };
+const NONE = { filter: [], echoes: [], adverbs: [], dialogue: [], phrases: [] };
 const LAMP = { ...NONE, echoes: ["lamp"] };
 
 beforeEach(() => {
@@ -43,6 +43,19 @@ describe("ignored words on this device", () => {
     answer({ ...LAMP, later: ["word"] });
     expect(await fetchProseIgnored("p")).toMatchObject(LAMP);
     expect(savedProseIgnored("p")).toEqual(LAMP);
+  });
+
+  it("keeps phrases, which an older Worker or an older copy doesn't have", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ filter: [], echoes: ["lamp"], adverbs: [], dialogue: [] })));
+    expect(await fetchProseIgnored("p")).toEqual(LAMP);
+    localStorage.setItem("lantern-prose-ignored:p", '{"filter":["two words"],"echoes":["lamp"],"adverbs":[],"dialogue":[]}');
+    expect(savedProseIgnored("p")).toEqual(LAMP);
+    const phrases = { ...LAMP, phrases: ["shook their head", "o'clock on 3 may"] };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(phrases)));
+    expect(await fetchProseIgnored("p")).toEqual(phrases);
+    expect(savedProseIgnored("p")).toEqual(phrases);
+    await expect(changeProseIgnored("p", "phrases", "let out a breath", true, true)).rejects.toThrow("Ignoring a phrase needs a connection.");
+    await expect(changeProseIgnored("p", "phrases", "let out a breath", false, true)).rejects.toThrow("Marking a phrase again needs a connection.");
   });
 
   it("says a change needs a connection, and keeps nothing for later", async () => {

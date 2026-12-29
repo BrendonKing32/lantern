@@ -660,8 +660,9 @@ export const proseIgnored: Check<ProseIgnored> = object({
   filter: array(string),
   echoes: array(string),
   adverbs: array(string),
-  // An older Worker, during a deploy, doesn't send it.
+  // An older Worker, during a deploy, doesn't send these.
   dialogue: withDefault(array(string), () => []),
+  phrases: withDefault(array(string), () => []),
 });
 
 export const deletedProject: Check<DeletedProject> = object({
