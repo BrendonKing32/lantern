@@ -5,6 +5,7 @@ import { dialogueRanges, inRanges } from "../shared/dialogue";
 import { occurrenceAt } from "../shared/searchQuote";
 import { findLinks } from "../shared/wikilinks";
 import { isCommon } from "./proseLens/commonWords";
+import { echoKey } from "./proseLens/echoes";
 import { readableText, wordsIn, type Word } from "./proseLens/readable";
 import { chapterSentences } from "./readAloud";
 
@@ -19,10 +20,23 @@ export const PHRASE_USES = 4;
 export const USES_ON_ITS_OWN = 4;
 /** The most phrases shown. */
 export const PHRASES_SHOWN = 50;
+/** The fewest uses of a word that crowd a chapter. */
+export const CROWDED_USES = 6;
+/** How many times as often as in the rest of the book, for the chapter's length. */
+export const CROWDED_TIMES = 4;
+/** The most words shown for one chapter. */
+export const CROWDED_SHOWN = 5;
+/** Chapters shorter than this, in words, aren't looked at for crowded words. */
+export const CROWDED_LENGTH = 500;
+/** The fewest chapters with text that make a "rest of the book" to compare with. */
+export const CROWDED_CHAPTERS = 3;
+/** How many words two chapters share when they open or close alike. */
+export const ALIKE_WORDS = 2;
 
 /** These count as one word, so "shook his head" and "shook her head" are one phrase. */
 const POSSESSIVE = new Set(["my", "your", "his", "her", "its", "our", "their"]);
 
+/** A place in a chapter: where a phrase or word is used, or a sentence. */
 export interface PhraseUse {
   /** The chapter's place in the list that was read. */
   chapter: number;
@@ -39,6 +53,46 @@ export interface Phrase {
   /** In reading order. Uses that overlap ("again and again and again") count once. */
   uses: PhraseUse[];
   chapters: number;
+}
+
+export interface CrowdedWord {
+  /** What it's compared by, as in Echoes: *look*, *looked* and *looking* are one word. */
+  key: string;
+  /** Its most common spelling in the chapter. */
+  shown: string;
+  /** In the chapter, in order. */
+  uses: PhraseUse[];
+  /** How many times it's in the rest of the book. */
+  elsewhere: number;
+}
+
+export interface CrowdedChapter {
+  chapter: number;
+  /** Most used first. The page shows the first CROWDED_SHOWN it isn't ignoring. */
+  words: CrowdedWord[];
+}
+
+/** The sentence a chapter opens or closes with. */
+export interface ChapterEnd extends PhraseUse {
+  /** Its first words, or its last. */
+  words: { from: number; to: number };
+  /** The other chapters with the same ones. */
+  alike: number[];
+  /** Whether the chapter opens, or closes, with speech. */
+  speech: boolean;
+}
+
+/** A row for each chapter with text, in reading order. */
+export interface ChapterEnds {
+  openings: ChapterEnd[];
+  endings: ChapterEnd[];
+}
+
+export interface Habits {
+  phrases: Phrase[];
+  /** Null when the book has too few chapters with text to compare. */
+  crowded: CrowdedChapter[] | null;
+  ends: ChapterEnds;
 }
 
 export interface HabitsInput {
@@ -81,6 +135,8 @@ interface BookWords {
   /** By number: the word as compared, and whether it's common or a name. A phrase needs one that's neither. */
   plain: string[];
   passedOver: boolean[];
+  /** By chapter: how many words it has, with those that aren't counted. */
+  lengths: number[];
 }
 
 function bookWords({ texts, names, skipDialogue }: HabitsInput): BookWords {
@@ -89,6 +145,7 @@ function bookWords({ texts, names, skipDialogue }: HabitsInput): BookWords {
   const ids = new Map<string, number>();
   const plain: string[] = [];
   const passedOver: boolean[] = [];
+  const lengths: number[] = [];
   const nameWords = new Set(Array.from(names, (name) => name.replace(/’/g, "'")));
 
   texts.forEach((text, index) => {
@@ -99,7 +156,9 @@ function bookWords({ texts, names, skipDialogue }: HabitsInput): BookWords {
     let spoken = 0;
     let end = 0;
     let broken = true;
-    for (const word of chapterWords(text, readable)) {
+    const all = chapterWords(text, readable);
+    lengths.push(all.length);
+    for (const word of all) {
       // A new sentence or line (a line is a paragraph, as dialogueRanges has it), or speech left out in between.
       while (sentence < sentences.length && sentences[sentence].from <= word.from) { sentence++; broken = true; }
       while (spoken < speech.length && speech[spoken].from <= word.from) { spoken++; broken = true; }
@@ -126,7 +185,7 @@ function bookWords({ texts, names, skipDialogue }: HabitsInput): BookWords {
   });
   return {
     chapter: Int32Array.from(chapter), from: Int32Array.from(from), to: Int32Array.from(to), id: Int32Array.from(id),
-    starts: Uint8Array.from(starts), written, plain, passedOver,
+    starts: Uint8Array.from(starts), written, plain, passedOver, lengths,
   };
 }
 
@@ -198,8 +257,7 @@ function shownAs(spellings: string[]): string {
  * Every phrase worth listing, most used first; the page shows the first PHRASES_SHOWN it isn't
  * ignoring. An ignored phrase stays in, so a shorter one inside it doesn't come up in its place.
  */
-export function findPhrases(input: HabitsInput): Phrase[] {
-  const words = bookWords(input);
+export function findPhrases(input: HabitsInput, words = bookWords(input)): Phrase[] {
   const singles = new Array<number>(words.plain.length).fill(0);
   for (const n of words.id) singles[n]++;
   const levels: Level[] = [];
@@ -250,6 +308,100 @@ function partOfLonger(uses: number[], size: number, levels: Level[], listed: Set
 }
 
 /**
+ * The words each chapter uses far more than the rest of the book does. Words ignored in Echoes
+ * stay in: the page leaves them out. With speech skipped, it's left out of lengths as well as counts.
+ */
+export function findCrowded(input: HabitsInput, words = bookWords(input)): CrowdedChapter[] | null {
+  const { chapter, from, to, id, written, plain, passedOver, lengths } = words;
+  if (lengths.filter((length) => length > 0).length < CROWDED_CHAPTERS) return null;
+  const keys = plain.map((word, n) => (passedOver[n] ? null : echoKey(word)));
+  const inBook = new Map<string, number>();
+  const byChapter = lengths.map(() => ({ counted: 0, uses: new Map<string, number[]>() }));
+  id.forEach((n, at) => {
+    const here = byChapter[chapter[at]];
+    here.counted++;
+    const key = keys[n];
+    if (key === null) return;
+    inBook.set(key, (inBook.get(key) ?? 0) + 1);
+    const list = here.uses.get(key);
+    if (list) list.push(at);
+    else here.uses.set(key, [at]);
+  });
+
+  const found: CrowdedChapter[] = [];
+  byChapter.forEach(({ counted, uses }, index) => {
+    const rest = id.length - counted;
+    if (lengths[index] < CROWDED_LENGTH || rest === 0) return;
+    const crowding: CrowdedWord[] = [];
+    for (const [key, list] of uses) {
+      const elsewhere = inBook.get(key)! - list.length;
+      if (list.length < CROWDED_USES || list.length * rest < CROWDED_TIMES * elsewhere * counted) continue;
+      crowding.push({
+        key,
+        shown: shownAs(list.map((at) => written[at])),
+        uses: list.map((at) => ({ chapter: index, from: from[at], to: to[at] })),
+        elsewhere,
+      });
+    }
+    crowding.sort((a, b) => b.uses.length - a.uses.length || a.elsewhere - b.elsewhere || a.uses[0].from - b.uses[0].from);
+    if (crowding.length) found.push({ chapter: index, words: crowding });
+  });
+  return found;
+}
+
+/** How each chapter opens and closes. Speech is always read here: opening with it is one of the habits. */
+export function findEnds(texts: string[]): ChapterEnds {
+  const openings: ChapterEnd[] = [];
+  const endings: ChapterEnd[] = [];
+  const openingWords: string[] = [];
+  const endingWords: string[] = [];
+  texts.forEach((text, chapter) => {
+    const readable = readableText(text);
+    const words = chapterWords(text, readable);
+    if (!words.length) return;
+    const sentences = chapterSentences(text);
+    const speech = dialogueRanges(text);
+    /** The sentence around a word, on its own line, without the markup at either end. */
+    const around = (word: Word) => {
+      const sentence = sentences.find((s) => s.from <= word.from && s.to > word.from);
+      let from = Math.max(sentence?.from ?? 0, readable.lastIndexOf("\n", word.from) + 1);
+      const lineEnd = readable.indexOf("\n", word.to);
+      let to = Math.min(sentence?.to ?? text.length, lineEnd < 0 ? text.length : lineEnd);
+      while (/\s/.test(readable[from])) from++;
+      while (/\s/.test(readable[to - 1])) to--;
+      return { from, to };
+    };
+    const add = (list: ChapterEnd[], keys: string[], at: { from: number; to: number }, last: boolean) => {
+      const inside = words.filter((word) => word.from >= at.from && word.to <= at.to);
+      const matched = last ? inside.slice(-ALIKE_WORDS) : inside.slice(0, ALIKE_WORDS);
+      keys.push(matched.map((word) => word.plain).join(" "));
+      list.push({
+        chapter, ...at, alike: [],
+        words: { from: matched[0].from, to: matched[matched.length - 1].to },
+        speech: last ? inRanges(speech, at.to - 1, at.to) : inRanges(speech, at.from, at.from + 1),
+      });
+    };
+    add(openings, openingWords, around(words[0]), false);
+    add(endings, endingWords, around(words[words.length - 1]), true);
+  });
+  markAlike(openings, openingWords);
+  markAlike(endings, endingWords);
+  return { openings, endings };
+}
+
+function markAlike(ends: ChapterEnd[], keys: string[]) {
+  const same = new Map<string, number[]>();
+  ends.forEach(({ chapter }, i) => same.set(keys[i], [...(same.get(keys[i]) ?? []), chapter]));
+  ends.forEach((end, i) => { end.alike = same.get(keys[i])!.filter((chapter) => chapter !== end.chapter); });
+}
+
+/** Everything Habits lists. */
+export function findHabits(input: HabitsInput): Habits {
+  const words = bookWords(input);
+  return { phrases: findPhrases(input, words), crowded: findCrowded(input, words), ends: findEnds(input.texts) };
+}
+
+/**
  * The passage for the editor to select, and which copy of it in the chapter it is, counted as Search
  * counts. These are the chapter's own characters; a use that touches a link takes in all of it.
  */
@@ -267,15 +419,26 @@ export function quoteOf(text: string, { from, to }: PhraseUse): { quote: string;
 const BEFORE = 55;
 const AFTER = 75;
 
+/** Characters of an opening or ending kept in the list, besides the words compared. */
+const SENTENCE = 160;
+
+interface Excerpt { before: string; text: string; after: string }
+
 /** A use with the words around it on its line, as a reader sees them. `readable` is the chapter's readableText. */
-export function excerptOf(readable: string, { from, to }: PhraseUse): { before: string; text: string; after: string } {
-  const lineStart = readable.lastIndexOf("\n", from) + 1;
-  const next = readable.indexOf("\n", to);
-  const lineEnd = next < 0 ? readable.length : next;
+export function excerptOf(readable: string, use: { from: number; to: number }): Excerpt {
+  const next = readable.indexOf("\n", use.to);
+  return cut(readable, use, readable.lastIndexOf("\n", use.from) + 1, next < 0 ? readable.length : next, BEFORE, AFTER);
+}
+
+/** An opening or ending as a reader sees it, with the words it's compared by as `text`. A long one keeps the end that matters. */
+export const endExcerpt = (readable: string, { from, to, words }: ChapterEnd): Excerpt =>
+  cut(readable, words, from, to, SENTENCE, SENTENCE);
+
+function cut(readable: string, { from, to }: { from: number; to: number }, lineStart: number, lineEnd: number, before: number, after: number): Excerpt {
   // Cut between words.
-  let left = Math.max(lineStart, from - BEFORE);
+  let left = Math.max(lineStart, from - before);
   while (left > lineStart && left < from && /\S/.test(readable[left - 1])) left++;
-  let right = Math.min(lineEnd, to + AFTER);
+  let right = Math.min(lineEnd, to + after);
   while (right < lineEnd && right > to && /\S/.test(readable[right])) right--;
   // Markup is blanked to spaces, which can leave one before a comma.
   const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/ (?=[,.;:!?…”)])/g, "");

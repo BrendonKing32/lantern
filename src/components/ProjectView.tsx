@@ -40,6 +40,7 @@ import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Attachment, BibleKind, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta } from "../../shared/types";
 import { VIEWS, type View } from "./views";
+import { keepHabits } from "../bookHabitsKept";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
 import { useSceneBoard, useSceneListing } from "./useScenePlans";
 import { useStoryGuideEntries } from "./useStoryGuideEntries";
@@ -580,6 +581,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
 
   // Goes up after a split or a join, for the views that keep their own lists of what's in chapters.
   const [rearranged, setRearranged] = useState(0);
+  // What Habits found in Analytics, for coming back to. Its places in chapters are wrong after a split or a join.
+  const [habits, setHabits] = useState(keepHabits);
   const splitJoin = useSplitJoin({
     projectId, detail, setDetail, onWords, onSaved,
     selectedId: selected?.id,
@@ -591,6 +594,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       captureSearchText(undefined, undefined);
       sceneBoard.forgetSceneMove();
       setRearranged((n) => n + 1);
+      setHabits(keepHabits());
       void outline.loadTrash();
       void sceneListing.reloadScenes().catch(() => cache.forgetList("scenes", projectId));
       return fetchNovel().catch(() => false);
@@ -792,6 +796,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onOpenPassage={openPassage}
             onOpenQuote={(id, quote, occurrence) => {
               if (setView("write")) void openQuote(id, quote, occurrence);
+            }}
+            habits={habits}
+            onOpenEcho={(id, quote, occurrence, note) => {
+              if (!setView("write")) return;
+              setLens("echoes");
+              if (note) cuts.host.say(note, true);
+              void openQuote(id, quote, occurrence);
             }}
             onOpenChapter={openFromBoard}
             onOpenNotes={(id) => {

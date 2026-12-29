@@ -199,25 +199,28 @@ client can read them.
 next. Scene cards, notes and to-do items move with their text, **History** keeps a copy from before,
 and today's words don't change.
 
+**Habits across the book** shipped in #405 and #406 ([spec](design/book-habits.md)). **Habits** in
+**Analytics → Book** lists the phrases a novel repeats, the words that crowd one chapter, and how
+chapters open and close, with those alike marked. It runs on the device, and the results stay while
+the novel is open.
+
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the order
 can change.
 
-1. **Habits across the book** ([spec](design/book-habits.md)). In **Analytics → Book**: phrases used
-   again and again, words that crowd one chapter, and chapters that open or close alike. Two steps.
-2. **Search everything** ([spec](design/search-everything.md)). **Search** also covers scene cards,
+1. **Search everything** ([spec](design/search-everything.md)). **Search** also covers scene cards,
    notes, the **Story Guide**, threads, cuts, letters and to-do items. Two steps.
-3. **Scene cards and the Story Guide** ([spec](design/scene-guide-links.md)). Names on a card find
+2. **Scene cards and the Story Guide** ([spec](design/scene-guide-links.md)). Names on a card find
    their entry, so "Mara" and "Mara Hale" count as one person, and an entry lists its scenes. Three
    steps.
-4. **Relationship map** ([spec](design/relationship-map.md)). A picture of who is joined to whom,
+3. **Relationship map** ([spec](design/relationship-map.md)). A picture of who is joined to whom,
    for one entry or the whole guide. Two steps.
-5. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
+4. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
    scene cards, or from the shape of one of your own books. Two steps.
-6. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
+5. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
    after a chapter or at the end, and shows the answers side by side. Three steps.
-7. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
+6. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
    worked out from **History**, with milestones marked. One step.
 
 ## Not planned
