@@ -1,6 +1,11 @@
 # Search everything: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** in [#407](https://github.com/BrendonKing32/lantern/pull/407) and
+> [#409](https://github.com/BrendonKing32/lantern/pull/409). Differences: readers' feedback on a
+> whole chapter is `kind: "feedback"` and passage comments are notes; **Chapters only** turns into
+> **Everything** once chosen; a group ticked after searching is searched then; coming back to
+> **Search** puts the writer at the result they opened; a passage rewritten since the search says so
+> when opened; and the Worker's logs leave out the query string, which holds the term.
 
 **Search** looks only in chapter text. A writer who remembers writing "the brass key" somewhere may
 have put it on a scene card, in a margin note or in a character's entry. This searches all of it

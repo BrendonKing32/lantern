@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_CUT_NOTE_CHARS } from "../../shared/cuts";
 import type { Cut } from "../../shared/types";
+import { useFound } from "./useFound";
 
 interface Actions {
   setNote: (id: string, note: string) => Promise<void>;
@@ -15,6 +16,8 @@ interface Props {
   offline: boolean;
   /** Why nothing can be put back now, or null when it can. */
   blocked: string | null;
+  /** What a search found: the words to look for, and the cut that was opened. */
+  find?: { term: string; id: string };
   /** Put a passage in the open chapter. False if it can't go in. */
   onInsert: (body: string) => boolean;
   actions: Actions;
@@ -42,8 +45,8 @@ export function findCuts(cuts: readonly Cut[], query: string): Cut[] {
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
 /** The novel's **Cuts** beside the page: passages set aside, to read, copy, put back or delete. */
-export const CutsPanel = memo(function CutsPanel({ cuts, loading, error, offline, blocked, onInsert, actions, onClose }: Props) {
-  const [query, setQuery] = useState("");
+export const CutsPanel = memo(function CutsPanel({ cuts, loading, error, offline, blocked, find, onInsert, actions, onClose }: Props) {
+  const [query, setQuery] = useState(find?.term ?? "");
   const panel = useRef<HTMLElement>(null);
   const close = useRef(() => {});
   close.current = () => onClose(document.activeElement === document.body || !!panel.current?.contains(document.activeElement));
@@ -62,7 +65,7 @@ export const CutsPanel = memo(function CutsPanel({ cuts, loading, error, offline
   const list = (items: Cut[]) => (
     <ul className="cuts-list">
       {items.map((cut) => (
-        <CutItem key={cut.id} cut={cut} offline={offline} blocked={blocked} onInsert={onInsert} actions={actions}
+        <CutItem key={cut.id} cut={cut} found={cut.id === find?.id} offline={offline} blocked={blocked} onInsert={onInsert} actions={actions}
           onDeleted={() => panel.current?.focus({ preventScroll: true })} />
       ))}
     </ul>
@@ -94,7 +97,7 @@ export const CutsPanel = memo(function CutsPanel({ cuts, loading, error, offline
             {!found.length && <p className="history-note">No cut has “{query.trim()}” in its text, note or chapter title.</p>}
             {aside.length > 0 && list(aside)}
             {back.length > 0 && (
-              <details className="cuts-back">
+              <details className="cuts-back" open={query.trim() !== ""}>
                 <summary>Put back ({back.length.toLocaleString()})</summary>
                 {list(back)}
               </details>
@@ -108,11 +111,14 @@ export const CutsPanel = memo(function CutsPanel({ cuts, loading, error, offline
 
 interface ItemProps extends Pick<Props, "offline" | "blocked" | "onInsert" | "actions"> {
   cut: Cut;
+  /** Opened from a search, so all of it shows. */
+  found: boolean;
   onDeleted: () => void;
 }
 
-function CutItem({ cut, offline, blocked, onInsert, actions, onDeleted }: ItemProps) {
-  const [all, setAll] = useState(false);
+function CutItem({ cut, found, offline, blocked, onInsert, actions, onDeleted }: ItemProps) {
+  const [all, setAll] = useState(found);
+  const item = useFound<HTMLLIElement>(found);
   const [note, setNote] = useState(cut.note);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -175,7 +181,7 @@ function CutItem({ cut, offline, blocked, onInsert, actions, onDeleted }: ItemPr
   };
 
   return (
-    <li className="cut">
+    <li className={`cut${found ? " is-found" : ""}`} ref={item} tabIndex={found ? -1 : undefined}>
       <p className="history-meta">
         {cut.chapter_title} · {day(cut.created_at)} · {cut.word_count.toLocaleString()} {cut.word_count === 1 ? "word" : "words"}
         {cut.put_back_at && <> · Put back {day(cut.put_back_at)}</>}

@@ -20,6 +20,8 @@ interface Options {
   title: string;
   offline: boolean;
   notesOpen: boolean;
+  /** The note a search result opened. */
+  foundNote?: string;
   onOpenNotes: () => void;
   onCloseNotes: () => void;
   onOpenReading: (shareId: string) => void;
@@ -56,14 +58,14 @@ export interface ChapterNotesParts {
  * Its effects run in this order: notes to the editor, then note loading.
  */
 export function useChapterNotes({
-  view, chapterId, projectId, title, offline, notesOpen, onOpenNotes, onCloseNotes, onOpenReading, reader, readOnly, closeDraft,
+  view, chapterId, projectId, title, offline, notesOpen, foundNote, onOpenNotes, onCloseNotes, onOpenReading, reader, readOnly, closeDraft,
 }: Options): ChapterNotesParts {
   const [notes, setNotes] = useState<MarginNote[]>([]);
   const [notesLoading, setNotesLoading] = useState(false);
   const [notesError, setNotesError] = useState<string | null>(null);
   const [noteSelectionError, setNoteSelectionError] = useState<string | null>(null);
   const [noteAnchor, setNoteAnchor] = useState<TextAnchor | null>(null);
-  const [selectedNote, setSelectedNote] = useState<string | null>(null);
+  const [selectedNote, setSelectedNote] = useState<string | null>(foundNote ?? null);
   const [noteText, setNoteText] = useState("");
   const noteLoad = useRef(new NoteLoadGate());
 

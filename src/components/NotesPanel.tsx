@@ -69,7 +69,9 @@ export function NotesPanel({ projectId, chapterId, title, open: isOpen, text, no
     api.chapterStops(chapterId).then((list) => { if (live) setStops(list); }, () => { /* Notes still work without review links. */ });
     return () => { live = false; };
   }, [chapterId, isOpen, offline]);
-  useEffect(() => { if (isOpen) selectedRef.current?.scrollIntoView({ block: "nearest" }); }, [selected, isOpen]);
+  // Asked for from Search, a note can be chosen before the notes have loaded.
+  const selectedLoaded = notes.some((note) => note.id === selected);
+  useEffect(() => { if (isOpen) selectedRef.current?.scrollIntoView({ block: "nearest" }); }, [selected, selectedLoaded, isOpen]);
   useEffect(() => {
     if (!isOpen) return;
     const key = (event: KeyboardEvent) => {

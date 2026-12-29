@@ -517,7 +517,7 @@ app and private API protected.
   removes it for good. On a phone, tap **Edit** before setting a passage aside or putting one back.
   Moving a passage either way adds nothing to your daily words. A margin note on it is listed as not
   found until the passage is back in that chapter. Cuts need a connection and hold up to 50,000
-  characters each, 2,000 to a novel. They're private: they aren't in word counts, search, exports,
+  characters each, 2,000 to a novel. They're private: they aren't in word counts, exports,
   review links or milestones, and neither Claude nor an MCP connection can read them.
 - **Read aloud:** choose **Tools → Read aloud** to hear the chapter from the caret, or select a
   passage to hear just that. The sentence being read is highlighted and the page follows it; if you
@@ -534,13 +534,21 @@ app and private API protected.
   **Tools → Add note** and ⌘/Ctrl+Alt+M when nothing is selected. Press ⌘/Ctrl+Alt+P to start
   reading from the caret, or to pause and resume. With focus in the player, Space pauses or
   resumes, ← and → go back and forward, and Escape stops and returns you to the page.
-- **Search:** the **Search** view finds literal words or phrases across the whole book, including
-  drafts saved on this device. Choose whether to match case, then open a result: the chapter
-  editor selects that match and the words around it, even when the word appears many times in the
-  chapter or the same line is repeated. Search shows up to 500 matches at a time. **Replace across the book** previews chapter
-  counts first, includes this device's unsaved drafts, checks for version conflicts, and saves a
+- **Search:** the **Search** view finds literal words or phrases across the whole novel: its
+  chapters, including drafts saved on this device, and its synopses, scene cards, notes and readers'
+  feedback, **Story Guide** (with its series' entries and relationships), threads, cuts, letters and
+  to-do items. Choose whether to match case, and under **Look in** which of these to search;
+  **Chapters only** leaves the rest out. The choice is kept on this device. Results come in groups,
+  chapters first, and each heading folds its group away. Open a result in a chapter and the editor
+  selects that match and the words around it, even when the word appears many times in the chapter
+  or the same line is repeated. Open any other and Lantern goes to it: the card on the
+  **Corkboard** or in **Scenes**, the note beside its chapter, the entry, the thread, the cut, the
+  letter or the to-do item. Come back to **Search** and the results are still there, at the one you
+  opened, until you search again or close the novel. Search shows up to 500 matches in chapters and
+  100 items of each other kind. Everything but the chapters needs a connection.
+  **Replace across the book** changes chapters only. It previews chapter counts first, includes this device's unsaved drafts, checks for version conflicts, and saves a
   restorable copy of each changed chapter in History before replacing. After **Replace all**, the
-  results are cleared; search again to see the changed text. To search every
+  chapter results are cleared; search again to see the changed text. To search every
   novel in a series at once, use **Search series** (see **Series** below).
 - **Review links:** **Share** creates up to 20 unlisted links, each labelled for a reader or round.
   Choose current chapters or a saved milestone; milestone links always show its copied text. Readers
@@ -624,7 +632,7 @@ app and private API protected.
   handle (or Space and the arrow keys) to put the list in your order. **Copy from another novel**
   copies recipients from your other novels; the copies are separate.
   **Query and synopsis** keeps the novel's query letter, synopsis and other short pieces (a bio,
-  a pitch), apart from the chapters: they're not in the book's word count, exports, **Search**,
+  a pitch), apart from the chapters: they're not in the book's word count, exports,
   review links, milestones or the checks, and writing them adds nothing to daily words.
   **Start a query letter** or **Start a synopsis**, or **New letter** for anything else. Letters
   save as you write and keep **History** like chapters do; under the editor is the word count,

@@ -19,13 +19,15 @@ interface Props {
   /** Open a milestone's comparison, from a submission's What was sent. */
   onOpenMilestone?: (milestoneId: string) => void;
   onOverdue?: (count: number) => void;
+  /** The letter a search result opened. */
+  foundLetter?: string;
 }
 
 type Tab = "submissions" | "where" | "letters";
 
 /** The novel's submissions: for now, the **Where to submit** list. */
-export function SubmissionsView({ projectId, novelTitle = "", dialect = "american", offline, onOpenMilestone = () => {}, onOverdue }: Props) {
-  const [tab, setTab] = useState<Tab>("submissions");
+export function SubmissionsView({ projectId, novelTitle = "", dialect = "american", offline, onOpenMilestone = () => {}, onOverdue, foundLetter }: Props) {
+  const [tab, setTab] = useState<Tab>(foundLetter ? "letters" : "submissions");
   const [record, setRecord] = useState<RecordRequest | null>(null);
   const recordOpened = useCallback(() => setRecord(null), []);
   const [recipients, setRecipientsState] = useState<Recipient[] | null>(null);
@@ -90,7 +92,7 @@ export function SubmissionsView({ projectId, novelTitle = "", dialect = "america
     <section className="submissions" aria-label="Submissions">
       <SubmissionTabs tab={tab} onTab={setTab} />
       {tab === "letters" ? (
-        <LetterEditor projectId={projectId} novelTitle={novelTitle} dialect={dialect} offline={offline} />
+        <LetterEditor projectId={projectId} novelTitle={novelTitle} dialect={dialect} offline={offline} startAt={foundLetter} />
       ) : tab === "submissions" && recipients ? (
         <SubmissionsTab
           projectId={projectId}

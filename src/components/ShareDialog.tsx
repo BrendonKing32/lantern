@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, describeError } from "../api";
 import { useModalDialog } from "../modalDialog";
+import { useFound } from "./useFound";
 import { migrateShareToken, shareTokenKey } from "../shareTokens";
 import type { ChapterReading, Milestone, ShareComment, ShareLink } from "../../shared/types";
 
@@ -9,6 +10,8 @@ interface Props {
   projectTitle: string;
   /** Open this link's Reading when the dialog opens. */
   initialReading?: string | null;
+  /** The feedback a search result opened. */
+  foundComment?: string | null;
   /** Open a chapter at a reader's quoted passage. */
   onOpenPassage: (chapterId: string, quote: string) => void;
   onClose: () => void;
@@ -52,7 +55,7 @@ function shareUrl(token: string): string {
   return new URL(`/share/${encodeURIComponent(token)}`, window.location.origin).toString();
 }
 
-export function ShareDialog({ projectId, projectTitle, initialReading = null, onOpenPassage, onClose }: Props) {
+export function ShareDialog({ projectId, projectTitle, initialReading = null, foundComment = null, onOpenPassage, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [links, setLinks] = useState<ShareLink[] | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -151,6 +154,7 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
     setComments((list) => list.filter((item) => item.id !== comment.id));
     setLinks((list) => list?.map((link) => link.id === comment.share_id ? { ...link, feedback_count: link.feedback_count - 1 } : link) ?? null);
   });
+  const foundItem = useFound<HTMLLIElement>(comments.some((comment) => comment.id === foundComment));
   const displayed = comments.filter((comment) => !filter || comment.share_id === filter);
   const feedbackLinks = Array.from(new Map(comments.map((comment) => [comment.share_id, comment.share_label])).entries());
 
@@ -213,7 +217,8 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, on
             {feedbackLinks.map(([id, name]) => <option key={id} value={id}>{name || "Review link"}</option>)}
           </select></label>
           {displayed.length === 0 ? <p className="share-note">No feedback yet.</p> : <ol>
-            {displayed.map((comment) => <li key={comment.id} className="share-comment">
+            {displayed.map((comment) => <li key={comment.id} className={`share-comment${comment.id === foundComment ? " is-found" : ""}`}
+              {...(comment.id === foundComment && { ref: foundItem, tabIndex: -1 })}>
               <div className="share-comment-meta"><strong>{comment.display_name || "Anonymous"}</strong>
                 <span>{comment.share_label || "Review link"} · {comment.chapter_title} · {new Date(comment.created_at).toLocaleString()}{comment.resolved_at ? " · Resolved" : ""}</span></div>
               {comment.quote !== null && <blockquote className="share-comment-quote">{comment.quote}</blockquote>}

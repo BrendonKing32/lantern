@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ChapterMeta, ProjectTask, ProjectTaskInput, SceneMeta, TaskPriority } from "../../shared/types";
 import { api, describeError } from "../api";
+import { useFound } from "./useFound";
 
 interface Props {
   projectId: string;
@@ -10,6 +11,8 @@ interface Props {
   offline: boolean;
   /** Changes when tasks may have moved to another chapter, to list them again. */
   refresh: number;
+  /** The task a search result opened. */
+  foundId?: string;
   onOpenChapter: (id: string) => void;
   onOpenScene: (id: string) => void;
 }
@@ -17,12 +20,13 @@ interface Props {
 const blank = (): ProjectTaskInput => ({ title: "", notes: "", due_date: null, priority: "normal", chapter_id: null, scene_id: null });
 const offlineMessage = "To-do needs a connection. Reconnect and try again.";
 
-export function TasksView({ projectId, chapters, scenes, scenesError, offline, refresh, onOpenChapter, onOpenScene }: Props) {
+export function TasksView({ projectId, chapters, scenes, scenesError, offline, refresh, foundId, onOpenChapter, onOpenScene }: Props) {
   const [tasks, setTasks] = useState<ProjectTask[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [form, setForm] = useState<ProjectTaskInput>(blank);
   const [busy, setBusy] = useState(false);
+  const foundTask = useFound<HTMLLIElement>(!!tasks?.some((t) => t.id === foundId));
 
   useEffect(() => {
     let active = true;
@@ -82,7 +86,7 @@ export function TasksView({ projectId, chapters, scenes, scenesError, offline, r
       {tasks.length === 0 ? <p>No tasks yet.</p> : <ul className="task-list">{[...tasks].sort((a, b) => Number(!!a.completed_at) - Number(!!b.completed_at)).map((task) => {
         const chapter = chapters.find((c) => c.id === task.chapter_id);
         const scene = scenes?.find((s) => s.id === task.scene_id);
-        return <li key={task.id}>
+        return <li key={task.id} {...(task.id === foundId && { ref: foundTask, tabIndex: -1, className: "is-found" })}>
           <label><input type="checkbox" checked={!!task.completed_at} disabled={offline || busy} onChange={(e) => {
             const completed = e.target.checked;
             setTasks((list) => (list ?? []).map((t) => t.id === task.id ? { ...t, completed_at: completed ? new Date().toISOString() : null } : t));

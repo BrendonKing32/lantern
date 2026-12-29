@@ -204,23 +204,25 @@ and today's words don't change.
 chapters open and close, with those alike marked. It runs on the device, and the results stay while
 the novel is open.
 
+**Search everything** shipped in #407 and #409 ([spec](design/search-everything.md)). **Search**
+also covers synopses, scene cards, notes, the **Story Guide**, threads, cuts, letters and to-do
+items, in groups, and keeps its results while the novel is open.
+
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the order
 can change.
 
-1. **Search everything** ([spec](design/search-everything.md)). **Search** also covers scene cards,
-   notes, the **Story Guide**, threads, cuts, letters and to-do items. Two steps.
-2. **Scene cards and the Story Guide** ([spec](design/scene-guide-links.md)). Names on a card find
+1. **Scene cards and the Story Guide** ([spec](design/scene-guide-links.md)). Names on a card find
    their entry, so "Mara" and "Mara Hale" count as one person, and an entry lists its scenes. Three
    steps.
-3. **Relationship map** ([spec](design/relationship-map.md)). A picture of who is joined to whom,
+2. **Relationship map** ([spec](design/relationship-map.md)). A picture of who is joined to whom,
    for one entry or the whole guide. Two steps.
-4. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
+3. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
    scene cards, or from the shape of one of your own books. Two steps.
-5. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
+4. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
    after a chapter or at the end, and shows the answers side by side. Three steps.
-6. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
+5. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
    worked out from **History**, with milestones marked. One step.
 
 ## Not planned

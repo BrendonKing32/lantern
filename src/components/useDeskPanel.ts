@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 
 /** What's open beside the page: History, Notes, Check, Cuts, a link's card or a scene's card. */
 export type DeskPanel =
-  | { kind: "history" } | { kind: "notes" } | { kind: "check" } | { kind: "cuts" }
+  | { kind: "history" } | { kind: "notes" } | { kind: "check" }
+  | { kind: "cuts"; /** What Search found there. */ find?: { term: string; id: string } }
   | { kind: "link"; name: string; /** Reached by a relationship, which points to an entry, not a name. */ entryId?: string } | { kind: "scene"; id: string }
   | null;
 
