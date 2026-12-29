@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorView } from "@codemirror/view";
-import { caretIn, readPlace, showPlace, type TextFrame } from "./textPlace";
+import { caretIn, holdInMiddle, readPlace, showPlace, type TextFrame } from "./textPlace";
 
 const LINE = 20;
 const TOP = 100;
@@ -124,5 +124,29 @@ describe("showing a place", () => {
     const { view, frame, scroller } = editor({ width: 50, lines: 100, scroll: 500 });
     showPlace(view, () => frame, { top: null, caret: { anchor: 0, head: 0 } });
     expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("brings a passage to the middle and keeps it there while the text above settles", () => {
+    const { view, frame, scroller } = editor({ width: 50, lines: 500, guessedOut: 130 });
+    const held = holdInMiddle(view, () => frame, () => 20_000);
+    // Line 400, with the middle of its 20 pixels at the middle of 200.
+    expect(scroller.scrollTop).toBe(7910);
+    scroller.scrollTop = 3000;
+    run(1);
+    expect(scroller.scrollTop).toBe(7910);
+    // It isn't a place for Swap to carry over.
+    expect(held.current()).toBeNull();
+    run(20);
+    expect(listeners.size).toBe(0);
+  });
+
+  it("lets go of a passage as soon as the writer scrolls, and settles for the end of the chapter", () => {
+    const { view, frame, scroller } = editor({ width: 50, lines: 100, scroll: 1800 });
+    holdInMiddle(view, () => frame, () => 4950);
+    expect(scroller.scrollTop).toBe(1800);
+    listeners.get("wheel")!();
+    scroller.scrollTop = 900;
+    run(5);
+    expect(scroller.scrollTop).toBe(900);
   });
 });

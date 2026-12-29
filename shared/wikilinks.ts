@@ -49,12 +49,12 @@ export function entryIndex<E extends { name: string; aliases: string[] }>(entrie
   return map;
 }
 
-/** Lowercased words from the story bible's names and aliases, which checks leave alone. */
+/** Lowercased words from the story bible's names and aliases, with straight apostrophes, which checks leave alone. */
 export function bibleWords(entries: GuideEntry[]): Set<string> {
   const words = new Set<string>();
   for (const e of entries) {
     for (const name of [e.name, ...e.aliases]) {
-      for (const w of name.toLowerCase().split(/[^\p{L}\p{N}'’-]+/u)) if (w) words.add(w);
+      for (const w of name.toLowerCase().replace(/’/g, "'").split(/[^\p{L}\p{N}'’-]+/u)) if (w) words.add(w);
     }
   }
   return words;

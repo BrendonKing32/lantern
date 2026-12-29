@@ -6,7 +6,7 @@ import { occurrenceAt } from "../shared/searchQuote";
 import { findLinks } from "../shared/wikilinks";
 import { isCommon } from "./proseLens/commonWords";
 import { echoKey } from "./proseLens/echoes";
-import { readableText, wordsIn, type Word } from "./proseLens/readable";
+import { chapterWords, readableText, type Word } from "./proseLens/readable";
 import { chapterSentences } from "./readAloud";
 
 // First guesses, to be adjusted after trying them on real books.
@@ -98,28 +98,9 @@ export interface Habits {
 export interface HabitsInput {
   /** The text of each chapter, in reading order. */
   texts: string[];
-  /** Lowercased words from Story Guide names and aliases. */
+  /** Lowercased words from Story Guide names and aliases, with straight apostrophes. */
   names: Set<string>;
   skipDialogue: boolean;
-}
-
-/** Markup inside a word: [[Mara]]'s, [[ferry]]s, *un*believable. */
-const INSIDE_WORD = /^(?:(?:\]\]|[*_~`]+)['’]|\]\]|\*+)$/;
-
-/** The words of a chapter. Markup is read as spaces, so a word with some inside it is put back together. */
-function chapterWords(text: string, readable: string): Word[] {
-  const out: Word[] = [];
-  for (const word of wordsIn(readable)) {
-    const last = out[out.length - 1];
-    const between = last && word.from - last.to < 8 ? text.slice(last.to, word.from) : "";
-    if (last && INSIDE_WORD.test(between)) {
-      const apostrophe = /['’]$/.exec(between)?.[0] ?? "";
-      last.text += apostrophe + word.text;
-      last.plain += (apostrophe && "'") + word.plain;
-      last.to = word.to;
-    } else out.push(word);
-  }
-  return out;
 }
 
 /** Every word of the book that is counted, in order, with a number for each different one. */
@@ -146,7 +127,6 @@ function bookWords({ texts, names, skipDialogue }: HabitsInput): BookWords {
   const plain: string[] = [];
   const passedOver: boolean[] = [];
   const lengths: number[] = [];
-  const nameWords = new Set(Array.from(names, (name) => name.replace(/’/g, "'")));
 
   texts.forEach((text, index) => {
     const readable = readableText(text);
@@ -172,7 +152,7 @@ function bookWords({ texts, names, skipDialogue }: HabitsInput): BookWords {
         n = plain.length;
         ids.set(compared, n);
         plain.push(compared);
-        passedOver.push(isCommon(compared) || nameWords.has(compared) || nameWords.has(compared.replace(/'s$/, "")));
+        passedOver.push(isCommon(compared) || names.has(compared) || names.has(compared.replace(/'s$/, "")));
       }
       chapter.push(index);
       from.push(word.from);

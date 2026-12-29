@@ -69,7 +69,7 @@ interface SetAside {
   editor: Pick<EditorView, "state" | "dispatch">;
   /** Whether this is still the open chapter's editor, showing the text the save session has. */
   isCurrent: () => boolean;
-  /** The chapter's text as the save session has it. */
+  /** The chapter's text as the save session has it, with the editor's line breaks. */
   text: () => string;
   store: (body: string) => Promise<Cut>;
   /** Delete the new cut. False if that failed and it's still in Cuts. */

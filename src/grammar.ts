@@ -283,7 +283,7 @@ export function grammar(host: GrammarHost) {
         const problem = lint.get_problem_text();
         const cat = category(kind);
         // Names from the story bible, and [[links]] to it, aren't errors.
-        if (cat === "spelling" && names.has(problem.toLowerCase())) continue;
+        if (cat === "spelling" && names.has(problem.toLowerCase().replace(/’/g, "'"))) continue;
         if (overlapsLink(links, from, to)) continue;
         // The problem open in the bar stays marked, even with the caret at its end.
         const open = view.state.field(currentProblem, false);
