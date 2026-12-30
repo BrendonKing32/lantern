@@ -1,18 +1,29 @@
 # Relationship map: implementation spec
 
-> **Status: In progress.** Step 1 is built.
+> **Status: Built.** Step 1 is [PR #413](https://github.com/BrendonKing32/lantern/pull/413) and step 2 is
+> [PR #414](https://github.com/BrendonKing32/lantern/pull/414).
 >
 > Differences from the spec, in step 1:
 >
 > - There is no `--text` colour. Names use `--wick`, the app's main text colour.
 > - Every name has the same room on the map, two lines, so that renaming someone moves nobody. A longer
 >   name is cut there and is whole in the lines below.
-> - The list to choose an entry from is there at every width, not only on a phone. Until **Everyone**
->   is built, it's the only way on the map to reach entries that aren't joined to the one shown.
+> - The list to choose an entry from is there at every width, not only on a phone.
 > - With **Two steps**, the picture also has the lines between entries of the first circle, and the
 >   lines below include those of each entry in it. Where one of those extra lines has no room for its
 >   words, only the lines below have them.
 > - Nothing slides or zooms gradually, whatever **Reduce motion** says.
+>
+> And in step 2:
+>
+> - Names are nudged apart within each group before the groups are placed, not after, so one group never
+>   runs into another. Each group is also drawn in towards its middle, so that its names are large enough
+>   to read.
+> - Leaving a kind out of **Everyone** hides it and moves nobody. One entry's circle is laid out again
+>   without it. The entry in the middle stays, whatever its kind.
+> - An entry joined only to kinds that are left out is still drawn under **Everyone**, and is listed as
+>   "Only joined to kinds you've left out".
+> - Names under "Not joined to anyone" open the entry in the list, as they have no circle.
 
 **Relationships** ([`relationships.md`](relationships.md)) are lines of words on each entry. The map
 draws them: who is joined to whom, for one entry or the whole guide. That spec left a picture for

@@ -213,18 +213,20 @@ items, in groups, and keeps its results while the novel is open.
 count as one person. Cards suggest names and open entries, an entry lists its scenes, and renaming
 one offers to keep its old name.
 
+**Relationship map** shipped in #413 and #414 ([spec](design/relationship-map.md)). **Map** in the
+**Story Guide**, and in a series' guide, draws who is joined to whom: everyone at once, or one entry
+with those around it. The lines below say the same in words.
+
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the order
 can change.
 
-1. **Relationship map** ([spec](design/relationship-map.md)). A picture of who is joined to whom,
-   for one entry or the whole guide. Two steps; the first, one entry's circle, is built.
-2. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
+1. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
    scene cards, or from the shape of one of your own books. Two steps.
-3. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
+2. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
    after a chapter or at the end, and shows the answers side by side. Three steps.
-4. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
+3. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
    worked out from **History**, with milestones marked. One step.
 
 ## Not planned

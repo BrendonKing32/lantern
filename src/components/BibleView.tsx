@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { api, describeError } from "../api";
 import { chapterText } from "../sync";
 import { guideIndex, linkKey } from "../../shared/wikilinks";
@@ -13,7 +13,7 @@ import { mayLeave } from "../leaveGuard";
 import { EntryScenes, OldNames, type GuideScenes } from "./EntryScenes";
 import { DeferredBoundary } from "../deferred";
 import { RelationshipMap } from "../deferredViews";
-import type { GuideMap } from "./useGuideMap";
+import { useMapMoves, type GuideMap } from "./useGuideMap";
 import { SeriesEntryMentions, type CurrentNovel } from "./SeriesEntryMentions";
 
 export const KIND_LABEL: Record<BibleKind, string> = {
@@ -64,6 +64,27 @@ interface Props {
   archived?: boolean;
 }
 
+/** **List** and **Map**, at the top of a novel's or a series' guide. */
+export function MapSwitch({ on, onList, onMap }: { on: boolean; onList: () => void; onMap: () => void }) {
+  return (
+    <div className="bible-switch" role="group" aria-label="Show the guide as">
+      <button className={`btn btn-quiet${on ? "" : " is-on"}`} aria-pressed={!on} onClick={onList}>List</button>
+      <button className={`btn btn-quiet${on ? " is-on" : ""}`} aria-pressed={on} onClick={onMap}>Map</button>
+    </div>
+  );
+}
+
+/** The map in a guide's place, loaded on demand. */
+export function GuideMapPane(props: ComponentProps<typeof RelationshipMap>) {
+  return (
+    <div className="bible-map">
+      <DeferredBoundary name="The map" loading="Opening the map…" leave={<button className="btn" onClick={() => props.onMap({ on: false })}>Back to the list</button>}>
+        <RelationshipMap {...props} />
+      </DeferredBoundary>
+    </div>
+  );
+}
+
 /** The story guide: characters, places, things and notes for this novel. */
 export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, relationships, relationshipActions, relationshipsLoaded, map, onMap, sceneCards, disconnected, series, onOpenSeriesEntry, archived = false }: Props) {
   const [query, setQuery] = useState("");
@@ -84,20 +105,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
     if (id === selectedId || mayLeave()) onSelect(id);
   };
 
-  // Going between the list and the map by a button on one of them, the keyboard goes along.
-  const [mapFromEntry, setMapFromEntry] = useState(false);
-  const detail = useRef<HTMLDivElement>(null);
-  const toDetail = useRef(false);
-  useEffect(() => {
-    if (!map.on && toDetail.current) detail.current?.focus();
-    toDetail.current = false;
-  }, [map.on]);
-  /** The map, at one entry if it's given, unless the writer stays with a relationship they haven't saved. */
-  const showMap = (entryId?: string) => {
-    if (map.on || !mayLeave()) return;
-    setMapFromEntry(!!entryId);
-    onMap({ on: true, ...(entryId ? { entryId } : {}) });
-  };
+  const { detail, fromEntry, showMap, showEntry } = useMapMoves(map, onMap);
 
   const create = async (kind: BibleKind) => {
     if (!mayLeave()) return;
@@ -143,33 +151,21 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             </button>
           </div>
         )}
-        <div className="bible-switch" role="group" aria-label="Show the guide as">
-          <button className={`btn btn-quiet${map.on ? "" : " is-on"}`} aria-pressed={!map.on} onClick={() => onMap({ on: false })}>List</button>
-          <button className={`btn btn-quiet${map.on ? " is-on" : ""}`} aria-pressed={map.on} onClick={() => showMap()}>Map</button>
-        </div>
+        <MapSwitch on={map.on} onList={() => onMap({ on: false })} onMap={() => showMap()} />
       </div>
       {map.on ? (
-        <div className="bible-map">
-          <DeferredBoundary name="The map" loading="Opening the map…" leave={<button className="btn" onClick={() => onMap({ on: false })}>Back to the list</button>}>
-            <RelationshipMap
-              entries={entries}
-              seriesEntries={seriesEntries}
-              seriesTitle={series?.series?.title}
-              relationships={relationships}
-              loaded={relationshipsLoaded}
-              entryId={map.entryId}
-              onEntry={(id) => onMap({ entryId: id })}
-              twoSteps={map.twoSteps}
-              onTwoSteps={(twoSteps) => onMap({ twoSteps })}
-              onOpenEntry={(id) => {
-                toDetail.current = true;
-                onSelect(id);
-                onMap({ on: false });
-              }}
-              focusOnOpen={mapFromEntry}
-            />
-          </DeferredBoundary>
-        </div>
+        <GuideMapPane
+          guide="novel"
+          entries={entries}
+          seriesEntries={seriesEntries}
+          seriesTitle={series?.series?.title}
+          relationships={relationships}
+          loaded={relationshipsLoaded}
+          map={map}
+          onMap={onMap}
+          onOpenEntry={(id) => { onSelect(id); showEntry(); }}
+          focusOnOpen={fromEntry}
+        />
       ) : <>
       <div className="bible-list">
         <input
