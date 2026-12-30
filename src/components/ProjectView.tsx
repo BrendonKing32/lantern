@@ -893,6 +893,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
             relationships={relationships}
             relationshipActions={relationshipActions}
+            sceneCards={{ scenes, error: scenesError, resolve: resolveName, onOpen: (id) => { if (setView("scenes")) setSelectedScene(id); } }}
             disconnected={disconnected}
             series={seriesGuide}
             onOpenSeriesEntry={openSeriesEntry}

@@ -135,6 +135,23 @@
 .entry-name:focus {
   outline: none;
 }
+.entry-old-names:focus {
+  outline: none;
+}
+.entry-old-names p {
+  margin: 0.4rem 0;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.entry-old-names .btn {
+  max-width: 100%;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8125rem;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .entry-aliases {
   display: flex;
   align-items: baseline;
@@ -209,6 +226,16 @@
 }
 .mention:hover {
   background: rgb(var(--tint-rgb) / 0.04);
+}
+.entry-scenes .mention > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry-scenes .mention-count {
+  flex: none;
+  max-width: 50%;
+  text-align: right;
+  white-space: normal;
 }
 .mention-count {
   color: var(--text-faint);

@@ -1,7 +1,8 @@
 # Scene cards and the Story Guide: implementation spec
 
-> **Status: In progress.** Steps 1 ([PR #410](https://github.com/BrendonKing32/lantern/pull/410)) and
-> 2 ([PR #411](https://github.com/BrendonKing32/lantern/pull/411)) are built.
+> **Status: Built.** Step 1 is [PR #410](https://github.com/BrendonKing32/lantern/pull/410), step 2 is
+> [PR #411](https://github.com/BrendonKing32/lantern/pull/411) and step 3 is
+> [PR #412](https://github.com/BrendonKing32/lantern/pull/412).
 >
 > Differences from the spec, in step 1:
 >
@@ -19,6 +20,13 @@
 > - The card in **Scenes** has no **Keep open beside the page**: that pane is only in **Write**.
 > - A name the Story Guide would have to change (over 120 characters, or with `[`, `]` or `|`) has no
 >   **Add to the Story Guide**.
+>
+> In step 3:
+>
+> - A name with a comma, or over 100 characters, can't be another name, and an entry can have 30. The
+>   line then says why in place of the button.
+> - Renaming an entry in a series' own guide doesn't show the line: the scene cards and chapters of
+>   the series' novels aren't all on the device to count.
 
 A scene card's **POV**, **Characters** and **Location** are typed by hand. "Mara" on one card and
 "Mara Hale" on another count as two people in **Analytics**, **Timeline** can't see that they clash,

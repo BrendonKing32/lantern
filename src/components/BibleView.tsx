@@ -10,6 +10,7 @@ import { Relationships } from "./Relationships";
 import type { RelationshipActions } from "./useRelationships";
 import { entryNames, relationshipLines } from "../../shared/relationships";
 import { mayLeave } from "../leaveGuard";
+import { EntryScenes, OldNames, type GuideScenes } from "./EntryScenes";
 import { SeriesEntryMentions, type CurrentNovel } from "./SeriesEntryMentions";
 
 export const KIND_LABEL: Record<BibleKind, string> = {
@@ -43,6 +44,8 @@ interface Props {
   /** How the entries relate, the series' included, and changes to the novel's own. */
   relationships: EntryRelationship[];
   relationshipActions: RelationshipActions;
+  /** The novel's scene cards, for the scenes each entry is in. */
+  sceneCards: GuideScenes;
   /** No connection now, though the guide may have loaded with one. */
   disconnected: boolean;
   /** The guide of the series this novel is in, shown read-only below the novel's own entries. */
@@ -54,11 +57,14 @@ interface Props {
 }
 
 /** The story guide: characters, places, things and notes for this novel. */
-export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, relationships, relationshipActions, disconnected, series, onOpenSeriesEntry, archived = false }: Props) {
+export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, relationships, relationshipActions, sceneCards, disconnected, series, onOpenSeriesEntry, archived = false }: Props) {
   const [query, setQuery] = useState("");
   const counts = useMemo(() => attachmentCounts(attachments), [attachments]);
   const [error, setError] = useState<string | null>(null);
   const selected = entries.find((e) => e.id === selectedId) ?? null;
+  // The entry open now, for a delete that is answered after another was chosen.
+  const openNow = useRef(selectedId);
+  openNow.current = selectedId;
   const seriesEntries = series?.series ? series.entries : [];
   const selectedSeries = selected ? null : seriesEntries.find((e) => e.id === selectedId) ?? null;
 
@@ -179,7 +185,12 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             onEdit={onOpenSeriesEntry ? () => onOpenSeriesEntry(selectedSeries.id) : undefined}
             offline={offline}
             current={{ projectId, archived, onOpenChapter }}
-            relationships={related(selectedSeries, false)}
+            extras={
+              <>
+                {related(selectedSeries, false)}
+                <EntryScenes entry={selectedSeries} chapters={chapters} guide={sceneCards} />
+              </>
+            }
           />
         ) : selected ? (
           <EntryEditor
@@ -194,11 +205,22 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             onDeleted={() => {
               onEntries((list) => list.filter((x) => x.id !== selected.id));
               onAttachments(selected.id, []); // the Worker deleted them with the entry
-              onSelect(null);
+              if (openNow.current === selected.id) onSelect(null);
             }}
+            oldNames={(names, onKeep) => (
+              <OldNames
+                names={names}
+                aliases={selected.aliases}
+                chapters={chapters}
+                scenes={sceneCards.scenes ?? (sceneCards.error ? [] : null)}
+                offline={offline || disconnected}
+                onKeep={onKeep}
+              />
+            )}
             extras={
               <>
                 {related(selected, true)}
+                <EntryScenes entry={selected} chapters={chapters} guide={sceneCards} />
                 <section className="entry-attachments" aria-label="Attachments">
                   <h3>Attachments</h3>
                   <AttachmentStrip
@@ -274,7 +296,7 @@ export function EntryGroups({ entries, selectedId, onSelect, counts }: {
  * A series entry seen from a novel in the series: read-only here, edited in the series guide.
  * Names the novel's own entries use are pointed out, since those links go to the novel's entry.
  */
-function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, current, relationships }: {
+function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, current, extras }: {
   entry: SeriesEntry;
   seriesTitle: string;
   local: BibleEntry[];
@@ -283,8 +305,8 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, c
   offline: boolean;
   /** This novel, for the entry's Mentioned in across the series. */
   current: CurrentNovel;
-  /** Its Relationships section, which this novel's own can be changed in. */
-  relationships: ReactNode;
+  /** Its Relationships and this novel's Scenes, under its notes. */
+  extras: ReactNode;
 }) {
   const index = guideIndex(local, series);
   const hidden = [entry.name, ...entry.aliases]
@@ -315,7 +337,7 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, c
         </p>
       )}
       <div className="peek-body series-entry-body">{entry.body.trim() || <span className="peek-empty">No notes yet.</span>}</div>
-      {relationships}
+      {extras}
       <p className="entry-hint">This entry belongs to the whole series. Change it from the series guide.</p>
       <SeriesEntryMentions entry={entry} offline={offline} current={current} />
     </article>
@@ -336,6 +358,8 @@ interface EditorProps<E extends GuideEntry> {
   onDeleted: () => void;
   /** Shown under the notes: a novel entry's attachments and mentions. */
   extras?: ReactNode;
+  /** Shown under the name: the names it had until they were changed here, and a way to keep one as another name. */
+  oldNames?: (names: string[], onKeep: (name: string) => void) => ReactNode;
 }
 
 const SAVE_DELAY = 800;
@@ -367,13 +391,15 @@ const parseAliases = (text: string) => text.split(",").map((a) => a.trim()).filt
 const sameList = (a: string[], b: string[]) => a.join("\n") === b.join("\n");
 
 /** One entry's fields, saved as they're edited. Serves a novel's guide and a series' alike. */
-export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEntry, remove: removeEntry, confirmDelete, onSaved, onDeleted, extras }: EditorProps<E>) {
+export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEntry, remove: removeEntry, confirmDelete, onSaved, onDeleted, extras, oldNames }: EditorProps<E>) {
   const [name, setName] = useState(entry.name);
   const [aliases, setAliases] = useState(entry.aliases.join(", "));
   const [body, setBody] = useState(entry.body);
   const [kind, setKind] = useState(entry.kind);
   const [status, setStatus] = useState<EntryStatus>({ state: "saved" });
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // Every name the entry was saved under since it was opened, forgotten on leaving it.
+  const [formerNames, setFormerNames] = useState<string[]>([]);
   const timer = useRef<number | undefined>(undefined);
   const latest = useRef(entry);
   latest.current = entry;
@@ -421,6 +447,8 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
     await enqueue(async () => {
       try {
         const e = await saveRef.current(entry.id, patch);
+        const before = latest.current.name;
+        if (e.name !== before) setFormerNames((list) => [...list.filter((n) => linkKey(n) !== linkKey(before)), before]);
         onSavedRef.current(e);
         latest.current = e;
         for (const k of keys) failed.current.fields.delete(k);
@@ -483,6 +511,14 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
   const commitAliases = () => {
     const list = parseAliases(aliases);
     if (!sameList(list, entry.aliases)) void save({ aliases: list });
+  };
+
+  const answersTo = new Set([entry.name, ...entry.aliases].map(linkKey));
+  const keepName = (old: string) => {
+    // With what's typed in Also called. The new name may still be there if it was another name before.
+    const list = [...parseAliases(aliases).filter((a) => ![name, old].some((n) => linkKey(n) === linkKey(a))), old];
+    setAliases(list.join(", "));
+    void save({ aliases: list });
   };
 
   const remove = async () => {
@@ -554,6 +590,7 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
         onBlur={commitName}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
+      {oldNames?.(formerNames.filter((n) => !answersTo.has(linkKey(n))), keepName)}
       <label className="entry-aliases">
         Also called
         <input

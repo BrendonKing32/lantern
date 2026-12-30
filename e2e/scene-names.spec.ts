@@ -145,6 +145,76 @@ test("suggests names offline, but can't add one", async ({ page, context, reques
   await context.setOffline(false);
 });
 
+/** A novel whose entry Mara is on two cards and in two links, with her entry open. */
+async function openMara(page: Page, request: APIRequestContext) {
+  const novel = await newChapter(request, "[[Mara]] left at dusk.\n\n***\n\nThey saw [[Mara|her]] on the quay.");
+  const project = `${API}/api/projects/${novel.projectId}`;
+  const entry = await (await request.post(`${project}/bible`, { data: { kind: "character", name: "Mara" } })).json();
+  for (const [data, chapterId] of [
+    [{ title: "Someday", characters: "Mara, Tom" }, null],
+    [{ title: "The quay", pov: "Tom", characters: "mara", link: { passage_index: 1 } }, novel.chapterId],
+    [{ title: "The ferry", pov: "Mara", link: { passage_index: 0 } }, novel.chapterId],
+    [{ title: "Elsewhere", pov: "Tom" }, novel.chapterId],
+  ] as const) {
+    const scene = await (await request.post(`${project}/scenes`, { data: { chapterId } })).json();
+    expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data })).ok()).toBe(true);
+  }
+  const { chapters } = await (await request.get(project)).json();
+  await openChapter(page, novel);
+  await page.getByRole("button", { name: "Story Guide", exact: true }).first().click();
+  await page.locator(".bible-item").filter({ hasText: "Mara" }).click();
+  return { project, entryId: entry.id as string, chapter: chapters[0].title as string };
+}
+const entryScenes = (page: Page) => page.getByRole("region", { name: "Scenes", exact: true });
+
+test("lists an entry's scenes in reading order, offline too, and opens a card", async ({ page, context, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const { chapter } = await openMara(page, request);
+  const scenes = entryScenes(page);
+  await expect(scenes).toContainText("Point of view in 1, in 2 more, set here 0");
+  const rows = [`The ferry${chapter}`, `The quay${chapter}`, "Somedayplanned"];
+  await expect(scenes.getByRole("button")).toHaveText(rows);
+
+  // From the list kept on this device.
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Analytics", exact: true }).first().click();
+  await page.getByRole("button", { name: "Story Guide", exact: true }).first().click();
+  await expect(scenes.getByRole("button")).toHaveText(rows);
+  await context.setOffline(false);
+
+  await scenes.getByRole("button", { name: /The quay/ }).click();
+  await expect(page.locator(".scene-card.scene-selected")).toContainText("The quay");
+});
+
+test("offers to keep an entry's old name when it's renamed", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const { project, entryId } = await openMara(page, request);
+  const name = page.getByLabel("Name", { exact: true });
+  const line = page.getByText("3 scene cards and 2 links still say “Mara”.");
+  await expect(entryScenes(page).getByRole("button")).toHaveCount(3);
+  await name.fill("Mara Hale");
+  await name.press("Enter");
+  await expect(line).toBeVisible();
+  await expect(entryScenes(page)).toContainText("No scene card names Mara Hale yet.");
+
+  // Leaving the entry forgets it, and so does giving the old name back.
+  await page.getByRole("button", { name: "Timeline", exact: true }).first().click();
+  await page.getByRole("button", { name: "Story Guide", exact: true }).first().click();
+  await expect(name).toHaveValue("Mara Hale");
+  await expect(line).toHaveCount(0);
+  await name.fill("Mara");
+  await name.press("Enter");
+  await expect(entryScenes(page).getByRole("button")).toHaveCount(3);
+  await name.fill("Mara Vale");
+  await name.press("Enter");
+  await page.getByRole("button", { name: "Keep “Mara” as another name" }).click();
+  await expect(line).toHaveCount(0);
+  await expect(page.getByLabel("Also called")).toHaveValue("Mara");
+  await expect(entryScenes(page).getByRole("button")).toHaveCount(3);
+  const entries: { id: string; name: string; aliases: string[] }[] = await (await request.get(`${project}/bible`)).json();
+  expect(entries.find((e) => e.id === entryId)).toMatchObject({ name: "Mara Vale", aliases: ["Mara"] });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("chooses a name by touch and keeps the keyboard in the field", async ({ page, request }) => {

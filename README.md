@@ -603,6 +603,14 @@ app and private API protected.
   deleting it takes them out of sight. They're never in exports or review links, or sent to the
   Claude checks, but they are in the nightly backup. Adding and changing them needs a connection;
   offline you can read them.
+  **Scenes** under an entry's relationships lists the scene cards that name it, by its name or another
+  name you gave it: "Point of view in 12, in 9 more, set here 0". They're in reading order with their
+  chapter, and cards not in the text come last, marked **planned**. Select one to open its card in
+  **Scenes**. A series entry's card lists this novel's scenes. You can read the list offline once the
+  novel's scene cards have been on this device.
+  When you rename an entry and scene cards or links still use its old name, a line under the name says
+  so: "3 scene cards and 5 links still say “Mara”." **Keep “Mara” as another name** lets them find the
+  entry again, without changing the cards or your chapters. The line goes when you leave the entry.
   **Attachments** under an entry's notes keep its maps, photos and source documents: **Attach**
   (or drop files on the strip) takes JPEG, PNG, WebP and GIF images and PDFs, up to 20 MB each and
   1 GB across all novels; the line under the strip says how much is used. Lantern keeps each file
