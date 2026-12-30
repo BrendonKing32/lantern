@@ -1,0 +1,261 @@
+// The Story Guide's map: one entry's circle (docs/design/relationship-map.md, step 1).
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { API, newChapter, openChapter, unique } from "./lantern";
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+type Kind = "character" | "place" | "thing" | "note";
+async function made(request: APIRequestContext, path: string, data: object): Promise<string> {
+  const res = await request.post(`${API}${path}`, { data });
+  expect(res.ok(), await res.text()).toBe(true);
+  return (await res.json()).id;
+}
+const relate = (request: APIRequestContext, projectId: string, from: string, to: string, label: string, backLabel = "") =>
+  made(request, `/api/projects/${projectId}/relationships`, { from, to, label, backLabel });
+
+/** Mara is joined to Tom Hale twice and to Mill House. Tom owns The Lamp. Ada is joined to nobody. */
+async function novel(request: APIRequestContext) {
+  const chapter = await newChapter(request, "[[Mara]] saw [[Tom Hale]].");
+  const add = (name: string, kind: Kind) => made(request, `/api/projects/${chapter.projectId}/bible`, { name, kind });
+  const ada = await add("Ada", "character");
+  const mara = await add("Mara", "character");
+  const tom = await add("Tom Hale", "character");
+  const house = await add("Mill House", "place");
+  const lamp = await add("The Lamp", "thing");
+  await relate(request, chapter.projectId, mara, tom, "sister of", "brother of");
+  await relate(request, chapter.projectId, mara, tom, "owes money to");
+  await relate(request, chapter.projectId, mara, house, "lives at");
+  await relate(request, chapter.projectId, tom, lamp, "owner of");
+  return { ...chapter, ada, mara, tom, house, lamp };
+}
+
+const guide = (page: Page) => page.getByRole("region", { name: "Story Guide", exact: true });
+const show = (page: Page, as: "List" | "Map") => guide(page).getByRole("group", { name: "Show the guide as" }).getByRole("button", { name: as, exact: true });
+const picture = (page: Page, name: string) => guide(page).getByRole("group", { name: `Map of ${name}`, exact: true });
+const names = (page: Page) => guide(page).locator(".map-name");
+const labels = (page: Page) => guide(page).locator(".map-label");
+const lines = (page: Page) => guide(page).locator(".map-lines .relationship-text");
+const choose = (page: Page, name: string) => guide(page).locator(".bible-list .bible-item", { hasText: name }).click();
+async function openGuide(page: Page) {
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Story Guide", exact: true }).click();
+}
+/** Where a name is drawn, and how large the map is. */
+const drawnAt = async (page: Page, name: string) => (await names(page).filter({ hasText: name }).boundingBox())!;
+const scale = async (page: Page) => Number(/scale\((.+)\)/.exec((await guide(page).locator(".map-picture > g").getAttribute("transform"))!)![1]);
+
+test("opens an entry's circle from its card, goes to another and back to the list", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await choose(page, "Ada");
+  await expect(guide(page).getByRole("button", { name: "Add a relationship" })).toBeVisible();
+  await expect(guide(page).getByRole("button", { name: "See on the map" })).toHaveCount(0);
+
+  await choose(page, "Mill House");
+  await guide(page).getByRole("button", { name: "See on the map" }).click();
+  await expect(picture(page, "Mill House")).toBeVisible();
+  await expect(names(page)).toHaveCount(2);
+  // As its own card says it, cut to 24 characters.
+  await expect(labels(page).locator("text")).toHaveText(["Mara: lives at Mill", "Hou…"]);
+  await expect(lines(page)).toHaveText(["Mara: lives at Mill House"]);
+
+  await picture(page, "Mill House").getByRole("button", { name: "Mara, character" }).click();
+  await expect(picture(page, "Mara")).toBeVisible();
+  await expect(names(page)).toHaveCount(3);
+  await expect(labels(page).locator("text")).toHaveText(["sister of +1", "lives at"]);
+  await expect(lines(page)).toHaveText(["sister of Tom Hale", "owes money to Tom Hale", "lives at Mill House"]);
+
+  // Two steps adds what those are joined to, on the map and below it.
+  await guide(page).getByLabel("Two steps").check();
+  await expect(names(page)).toHaveCount(4);
+  await expect(labels(page).locator("text")).toHaveText(["sister of +1", "lives at", "owner of"]);
+  await expect(lines(page).last()).toHaveText("owner of The Lamp");
+
+  // The lines below go from entry to entry too.
+  await guide(page).locator(".map-lines").getByRole("button", { name: "The Lamp" }).click();
+  await expect(picture(page, "The Lamp")).toBeVisible();
+
+  // The switch keeps its place for the visit, and a reload.
+  await show(page, "List").click();
+  await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("Mill House");
+  await show(page, "Map").click();
+  await expect(picture(page, "The Lamp")).toBeVisible();
+  await page.reload();
+  await expect(picture(page, "The Lamp")).toBeVisible();
+  await expect(guide(page).getByLabel("Two steps")).toBeChecked();
+
+  await guide(page).getByRole("button", { name: "Open entry" }).click();
+  await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("The Lamp");
+  await expect(show(page, "List")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("opens on the first character with a relationship, and says when there are none", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await show(page, "Map").click();
+  await expect(picture(page, "Mara")).toBeVisible();
+  await expect(guide(page).getByLabel("Entry", { exact: true }).locator("option")).toHaveText(["Mara", "Tom Hale", "Mill House", "The Lamp"]);
+
+  await openChapter(page, await newChapter(request, "Nobody yet."));
+  await openGuide(page);
+  await show(page, "Map").click();
+  await expect(guide(page).getByText("Nobody is joined yet. Open an entry and choose Add a relationship.")).toBeVisible();
+});
+
+test("asks before the map drops a relationship being written, and links still open entries in the list", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await choose(page, "Mara");
+  await guide(page).getByRole("button", { name: "Add a relationship" }).click();
+  await guide(page).getByLabel("How Mara is related").fill("afraid of");
+  let answer = false;
+  let asked = 0;
+  page.on("dialog", (dialog) => { asked++; void (answer ? dialog.accept() : dialog.dismiss()); });
+  await show(page, "Map").click();
+  await guide(page).getByRole("button", { name: "See on the map" }).click();
+  expect(asked).toBe(2);
+  await expect(guide(page).getByLabel("How Mara is related")).toHaveValue("afraid of");
+  answer = true;
+  await show(page, "Map").click();
+  await expect(picture(page, "Mara")).toBeVisible();
+
+  await page.getByRole("button", { name: /Back to/ }).click();
+  await page.locator(".page .cm-content").getByText("Tom Hale", { exact: true }).click();
+  await page.locator("aside.peek").getByRole("button", { name: /Story Guide|Edit|Open/ }).first().click();
+  await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("Tom Hale");
+});
+
+test("works by keyboard, in the list's order", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await choose(page, "Mara");
+  await guide(page).getByRole("button", { name: "See on the map" }).focus();
+  await page.keyboard.press("Enter");
+  const button = (centre: string, name: string) => picture(page, centre).getByRole("button", { name });
+  await expect(button("Mara", "Mara, character")).toBeFocused();
+  await expect(button("Mara", "Mara, character")).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Tab");
+  await expect(button("Mara", "Tom Hale, character")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button("Mara", "Mill House, place")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(button("Tom Hale", "Tom Hale, character")).toBeFocused();
+  await expect(names(page)).toHaveCount(3);
+
+  // Focusing a name that's out of sight brings it into view.
+  for (let i = 0; i < 6; i++) await guide(page).getByRole("button", { name: "Larger" }).click();
+  const frame = (await picture(page, "Tom Hale").boundingBox())!;
+  await button("Tom Hale", "Tom Hale, character").focus();
+  for (const name of ["The Lamp", "Tom Hale", "Mara"]) {
+    await page.keyboard.press(name === "The Lamp" ? "Tab" : "Shift+Tab");
+    const at = await drawnAt(page, name);
+    expect(at.x).toBeGreaterThanOrEqual(frame.x);
+    expect(at.y).toBeGreaterThanOrEqual(frame.y);
+    expect(at.x + at.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(at.y + at.height).toBeLessThanOrEqual(frame.y + frame.height);
+  }
+
+  await guide(page).getByRole("button", { name: "Open entry" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(guide(page).locator(".bible-detail")).toBeFocused();
+});
+
+test("moves by dragging, and changes size with the buttons and Ctrl with the wheel but not the wheel alone", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await show(page, "Map").click();
+  await expect(picture(page, "Mara")).toBeVisible();
+  const start = await drawnAt(page, "Tom Hale");
+  // A drag that starts on a name moves the picture and doesn't choose the name.
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 60, start.y + start.height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  const dragged = await drawnAt(page, "Tom Hale");
+  expect(Math.round(dragged.x - start.x)).toBe(60);
+  expect(Math.round(dragged.y - start.y)).toBe(40);
+  await expect(picture(page, "Mara")).toBeVisible();
+
+  const fit = await scale(page);
+  await guide(page).getByRole("button", { name: "Larger" }).click();
+  expect(await scale(page)).toBeCloseTo(fit * 1.25);
+  await guide(page).getByRole("button", { name: "Smaller" }).click();
+  expect(await scale(page)).toBeCloseTo(fit);
+  await page.mouse.move(dragged.x, dragged.y);
+  await page.mouse.wheel(0, 40);
+  expect(await scale(page)).toBeCloseTo(fit);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -40);
+  await page.keyboard.up("Control");
+  await expect.poll(() => scale(page)).toBeGreaterThan(fit);
+  await guide(page).getByRole("button", { name: "Fit" }).click();
+  expect((await drawnAt(page, "Tom Hale")).x).toBeCloseTo(start.x);
+
+  // Straight after a drag, a click still chooses.
+  await names(page).filter({ hasText: "Tom Hale" }).click();
+  await expect(picture(page, "Tom Hale")).toBeVisible();
+});
+
+test("includes the series' entries, marked in words", async ({ page, request }) => {
+  const book = await novel(request);
+  const title = `Saga ${unique()}`;
+  const list: { id: string; title: string }[] = await (await request.post(`${API}/api/series`, { data: { title } })).json();
+  const seriesId = list.find((s) => s.title === title)!.id;
+  expect((await request.put(`${API}/api/projects/${book.projectId}/series`, { data: { series_id: seriesId } })).ok()).toBe(true);
+  const sea = await made(request, `/api/series/${seriesId}/entries`, { name: "The Sea", kind: "place" });
+  const crown = await made(request, `/api/series/${seriesId}/entries`, { name: "The Crown", kind: "thing" });
+  await made(request, `/api/series/${seriesId}/relationships`, { from: sea, to: crown, label: "hides", backLabel: "" });
+  await relate(request, book.projectId, book.mara, sea, "afraid of");
+  await openChapter(page, book);
+  await openGuide(page);
+  await choose(page, "The Sea");
+  await guide(page).getByRole("button", { name: "See on the map" }).click();
+  await expect(picture(page, "The Sea").getByRole("button")).toHaveCount(3);
+  await expect(picture(page, "The Sea").getByRole("button", { name: "The Crown, thing, series" })).toBeVisible();
+  await expect(lines(page)).toHaveText(["Mara: afraid of The Sea", "hides The Crown series"]);
+});
+
+test("opens offline from this device", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await show(page, "Map").click();
+  await expect(picture(page, "Mara")).toBeVisible();
+  // Nothing but this device's copy: everything the page asks Lantern for fails.
+  await page.route("**/api/**", (route) => route.abort());
+  await page.reload();
+  await expect(picture(page, "Mara")).toBeVisible();
+  await expect(lines(page)).toHaveCount(3);
+  await picture(page, "Mara").getByRole("button", { name: "Tom Hale, character" }).click();
+  await expect(picture(page, "Tom Hale")).toBeVisible();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("shows one entry's circle, chosen from a list, inside the screen", async ({ page, request }) => {
+    const book = await novel(request);
+    await openChapter(page, book);
+    await page.evaluate((id) => sessionStorage.setItem(`lantern:view:${id}`, "bible"), book.projectId);
+    await page.reload();
+    await show(page, "Map").tap();
+    await expect(picture(page, "Mara")).toBeVisible();
+    await guide(page).getByLabel("Entry", { exact: true }).selectOption({ label: "Tom Hale" });
+    await expect(picture(page, "Tom Hale")).toBeVisible();
+    await expect(names(page)).toHaveCount(3);
+    for (const name of ["Mara", "Tom Hale", "The Lamp"]) {
+      const at = await drawnAt(page, name);
+      expect(at.x).toBeGreaterThanOrEqual(0);
+      expect(at.x + at.width).toBeLessThanOrEqual(390);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await names(page).filter({ hasText: "The Lamp" }).tap();
+    await expect(picture(page, "The Lamp")).toBeVisible();
+    await guide(page).getByRole("button", { name: "Open entry" }).tap();
+    await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("The Lamp");
+  });
+});

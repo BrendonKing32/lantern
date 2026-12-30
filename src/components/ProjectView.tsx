@@ -45,6 +45,7 @@ import { VIEWS, type View } from "./views";
 import { keepHabits } from "../bookHabitsKept";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
 import { useSceneBoard, useSceneListing } from "./useScenePlans";
+import { useGuideMap } from "./useGuideMap";
 import { useStoryGuideEntries } from "./useStoryGuideEntries";
 import { useSearchChapter } from "./useSearchChapter";
 import { useSplitJoin } from "./useSplitJoin";
@@ -205,17 +206,19 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const board = view === "board";
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
-  const { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded, relationships, relationshipActions } = useStoryGuideEntries(projectId);
+  const { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded, relationships, relationshipsLoaded, relationshipActions } = useStoryGuideEntries(projectId);
   const resolveName = useMemo(() => nameResolver(index), [index]);
   const openSeriesEntry = (entryId: string) =>
     seriesGuide.series && openSeriesGuide({ seriesId: seriesGuide.series.id, entryId, fromProjectId: projectId });
   const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
+  const { map: guideMap, changeMap: changeGuideMap } = useGuideMap(projectId, open?.view === "bible");
   /** Show an entry in the Story Guide. False if the writer chose to stay with unsaved edits. */
   const openEntry = (id: string): boolean => {
     // setView asks only when it changes the view.
     if (view === "bible" && id !== entryId && !mayLeave()) return false;
     if (!setView("bible")) return false;
     setEntryId(id);
+    changeGuideMap({ on: false });
     return true;
   };
   // Attachments on story guide entries and scene cards: one list per novel, kept for offline.
@@ -274,6 +277,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       const e = await api.createEntry(projectId, { name, kind });
       setEntries((list) => [...list, e]);
       setEntryId(e.id);
+      changeGuideMap({ on: false });
       setView("bible");
     } catch (err) {
       alert(describeError(err));
@@ -579,6 +583,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         if (isSeriesEntry(entry)) openSeriesEntry(entry.id);
         else {
           setEntryId(entry.id);
+          changeGuideMap({ on: false });
           setView("bible");
         }
       },
@@ -893,6 +898,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onAttachments={(entryId, next) => setOwnerAttachments({ entry_id: entryId }, next)}
             relationships={relationships}
             relationshipActions={relationshipActions}
+            relationshipsLoaded={relationshipsLoaded === true && !entriesLoaded ? null : relationshipsLoaded}
+            map={guideMap}
+            onMap={changeGuideMap}
             sceneCards={{ scenes, error: scenesError, resolve: resolveName, onOpen: (id) => { if (setView("scenes")) setSelectedScene(id); } }}
             disconnected={disconnected}
             series={seriesGuide}

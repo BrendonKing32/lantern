@@ -603,6 +603,17 @@ app and private API protected.
   deleting it takes them out of sight. They're never in exports or review links, or sent to the
   Claude checks, but they are in the nightly backup. Adding and changing them needs a connection;
   offline you can read them.
+  **Map** at the top of the view draws them, and **List** goes back. It opens on the first character
+  with a relationship, in the middle of a circle of everyone they're joined to. Each line has your
+  words, as that entry's card says them, cut short if they're long: "sister of +2" stands for three
+  relationships. Select a name to put it in the middle, or choose one from **Entry**. **See on the
+  map** beside an entry's **Relationships** opens the map there, and **Open entry** goes to the entry
+  in the list. **Two steps** adds a second circle: those the first circle's entries are joined to.
+  Characters are rounded, places square, things have cut corners and notes are underlined, each with
+  its kind in words; a series' entries have a dashed outline. Drag to move the map. **+**, **−** and
+  **Fit** change its size, as do pinching and Ctrl or Cmd with the wheel. The lines under the map say
+  everything it shows. The map only draws: relationships are still added and changed on entries. It
+  works offline.
   **Scenes** under an entry's relationships lists the scene cards that name it, by its name or another
   name you gave it: "Point of view in 12, in 9 more, set here 0". They're in reading order with their
   chapter, and cards not in the text come last, marked **planned**. Select one to open its card in

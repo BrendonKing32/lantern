@@ -5,7 +5,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { newChapter, openChapter, saveState, typeAtEnd } from "./lantern";
 
-const DEFERRED = ["SubmissionsView", "TimelineView", "AnalyticsView", "ThemeDesigner"];
+const DEFERRED = ["SubmissionsView", "TimelineView", "AnalyticsView", "ThemeDesigner", "RelationshipMap"];
 /** The deferred views, and the scene parser Write loads on its own (src/sceneParser.ts). */
 const WARMED = [...DEFERRED, "scenes"];
 const chunk = (name: string) => new RegExp(`/assets/${name}-[^/]+\\.js$`);
@@ -117,7 +117,7 @@ test("warms again when the connection returns after a failed attempt", async ({ 
   await openChapter(page, chapter);
 
   // Warming tried every view and failed; nothing broken was kept.
-  await expect.poll(() => new Set(blocked.failed.map((u) => DEFERRED.find((n) => chunk(n).test(u)))).size, { timeout: 20_000 }).toBe(4);
+  await expect.poll(() => new Set(blocked.failed.map((u) => DEFERRED.find((n) => chunk(n).test(u)))).size, { timeout: 20_000 }).toBe(DEFERRED.length);
   expect((await cachedAssets(page)).filter((p) => DEFERRED.some((n) => chunk(n).test(p)))).toEqual([]);
   await blocked.undo();
 

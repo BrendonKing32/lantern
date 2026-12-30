@@ -9,6 +9,8 @@ export const timelineLoader = retryable(() => import("./components/TimelineView"
 /** Analytics, with Book. */
 export const analyticsLoader = retryable(() => import("./components/AnalyticsView"));
 export const themeDesignerLoader = retryable(() => import("./components/ThemeDesigner"));
+/** The Story Guide's **Map**. */
+export const relationshipMapLoader = retryable(() => import("./components/RelationshipMap"));
 /** A series' own Story Guide, opened from the shelf or a novel in the series. */
 export const seriesGuideLoader = retryable(() => import("./components/SeriesGuideView"));
 /** Search series, opened from the shelf or another series page. */
@@ -17,12 +19,13 @@ export const seriesSearchLoader = retryable(() => import("./components/SeriesSea
 export const seriesTimelineLoader = retryable(() => import("./components/SeriesTimelineView"));
 
 /** Every deferred view, and the code the editor and chapter list load on their own, for warming in the background (src/warm.ts). */
-export const deferredLoaders = [submissionsLoader, timelineLoader, analyticsLoader, themeDesignerLoader, seriesGuideLoader, seriesSearchLoader, seriesTimelineLoader, sceneParserLoader, chapterSplitterLoader];
+export const deferredLoaders = [submissionsLoader, timelineLoader, analyticsLoader, themeDesignerLoader, relationshipMapLoader, seriesGuideLoader, seriesSearchLoader, seriesTimelineLoader, sceneParserLoader, chapterSplitterLoader];
 
 export const SubmissionsView = deferredView(submissionsLoader, (m) => m.SubmissionsView);
 export const TimelineView = deferredView(timelineLoader, (m) => m.TimelineView);
 export const AnalyticsView = deferredView(analyticsLoader, (m) => m.AnalyticsView);
 export const ThemeDesigner = deferredView(themeDesignerLoader, (m) => m.ThemeDesigner);
+export const RelationshipMap = deferredView(relationshipMapLoader, (m) => m.RelationshipMap);
 export const SeriesGuideView = deferredView(seriesGuideLoader, (m) => m.SeriesGuideView);
 export const SeriesSearchView = deferredView(seriesSearchLoader, (m) => m.SeriesSearchView);
 export const SeriesTimelineView = deferredView(seriesTimelineLoader, (m) => m.SeriesTimelineView);

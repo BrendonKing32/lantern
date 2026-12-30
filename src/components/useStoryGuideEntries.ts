@@ -23,7 +23,7 @@ export function useStoryGuideEntries(projectId: string) {
   const [seriesGuide, setSeriesGuide] = useState<NovelSeriesGuide>(NO_SERIES);
   // Which guides have loaded, so an entry that isn't there yet isn't taken for a deleted one.
   const [loaded, setLoaded] = useState({ novel: false, series: false });
-  const { relationships, actions: relationshipActions, refresh: refreshRelationships } = useRelationships("novel", projectId);
+  const { relationships, loaded: relationshipsLoaded, actions: relationshipActions, refresh: refreshRelationships } = useRelationships("novel", projectId);
   const setEntries = useCallback(
     (update: (list: BibleEntry[]) => BibleEntry[]) =>
       setEntriesState((list) => {
@@ -50,7 +50,7 @@ export function useStoryGuideEntries(projectId: string) {
     return () => { live = false; stop(); };
   }, [projectId, refreshRelationships]);
   const { index, linkEntries } = useMemo(() => storyGuideLinks(entries, seriesGuide), [entries, seriesGuide]);
-  return { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded: loaded.novel && loaded.series, relationships, relationshipActions };
+  return { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded: loaded.novel && loaded.series, relationships, relationshipsLoaded, relationshipActions };
 }
 
 /** The name lookup and the editor's list for a novel's entries and its series guide. */

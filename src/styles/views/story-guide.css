@@ -10,10 +10,6 @@
   margin: 0 auto;
   padding: 1.25rem 1.5rem 4rem;
 }
-.bible-return {
-  grid-column: 1 / -1;
-  margin-bottom: -1rem;
-}
 .bible-return .btn {
   max-width: 100%;
   overflow: hidden;
@@ -257,8 +253,19 @@ a.mention {
 .relationships {
   margin-top: 1.5rem;
 }
+.relationships-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.relationships-head .btn {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8125rem;
+}
 .relationships h3 {
-  margin: 0 0 0.5rem;
+  margin: 0;
   color: var(--text-faint);
   font-size: 0.75rem;
   font-weight: 600;
@@ -451,8 +458,5 @@ a.mention {
   .bible-back {
     display: inline-block;
     margin-bottom: 0.75rem;
-  }
-  .bible-return {
-    margin-bottom: -0.5rem;
   }
 }
