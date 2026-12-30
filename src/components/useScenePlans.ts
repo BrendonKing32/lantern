@@ -9,8 +9,8 @@ import { withoutThread } from "../../shared/plotThreads";
 import type { View } from "./views";
 
 /**
- * The novel's scene listing, shared by Scenes, Timeline and the Corkboard. The novel view calls
- * this once and passes it to each of them, so there is only ever one copy.
+ * The novel's scene listing, shared by Scenes, Timeline, the Corkboard, To-do and the Story Guide.
+ * The novel view calls this once and passes it to each of them, so there is only ever one copy.
  */
 export function useSceneListing(projectId: string, view: View) {
   const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
@@ -22,15 +22,16 @@ export function useSceneListing(projectId: string, view: View) {
   const [scenesError, setScenesError] = useState<string | null>(null);
   const [scenesOffline, setScenesOffline] = useState(false);
 
-  // Scenes and Timeline load on entry, from this device when offline.
+  // These load on entry, from this device when offline.
   useEffect(() => {
-    if (view !== "scenes" && view !== "timeline" && view !== "tasks") return;
+    if (view !== "scenes" && view !== "timeline" && view !== "tasks" && view !== "bible") return;
     let active = true;
     setScenes(null);
     setScenesError(null);
     loadScenes(projectId).then(({ data: { scenes, placeholders }, offline }) => {
       if (active) { setScenes(scenes); setPlaceholders(placeholders); setScenesOffline(offline); }
     }).catch((e) => { if (active) setScenesError(describeError(e)); });
+    if (view === "bible") return () => { active = false; };
     // Cards show without their threads' names if these don't load.
     setThreadsFailed(false);
     loadThreads(projectId).then(({ data }) => { if (active) setThreads(data); })
