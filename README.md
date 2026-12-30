@@ -446,6 +446,13 @@ app and private API protected.
   moving needs a connection, and **Undo** or **History** can reverse a move. To take a scene
   out of a chapter without placing it in another, cut its text in the editor. Edit summaries,
   POV and locations without changing chapter text.
+  **POV**, **Location** and **Characters** suggest names from the **Story Guide**, and from the
+  series' guide, as you type. Pick one with the arrow keys and Enter or Tab, or select it; Escape
+  closes the list. In **Characters** the suggestions are for the name you're typing between commas.
+  Any other name is fine too: **Add to the Story Guide** beside it makes an entry, as a place from
+  **Location** and a character from the others, and leaves the card open. Adding needs a connection.
+  A saved card keeps names as you typed them, and underlines each one that has an entry; select it
+  to read the entry beside the cards.
   If you leave **Scenes**, turn on **By thread** or edit another card before saving one, Lantern asks
   before dropping your changes. If you keep typing while a card saves, it stays open so you can
   save the rest.

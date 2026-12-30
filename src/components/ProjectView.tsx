@@ -40,7 +40,7 @@ import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
 import { lensById, type LensId } from "../proseLens";
 import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
-import type { Attachment, BibleKind, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta, PlanKind, PlanMatch } from "../../shared/types";
+import type { Attachment, BibleKind, GuideEntry, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta, PlanKind, PlanMatch } from "../../shared/types";
 import { VIEWS, type View } from "./views";
 import { keepHabits } from "../bookHabitsKept";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
@@ -264,6 +264,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     window.addEventListener("lantern:markdown-reference", open);
     return () => window.removeEventListener("lantern:markdown-reference", open);
   }, []);
+  /** Make an entry for a name on a scene card, without leaving the card. */
+  const addNamed = async (name: string, kind: BibleKind) => {
+    const entry = await api.createEntry(projectId, { name, kind });
+    setEntries((list) => [...list, entry]);
+  };
   const createFromLink = async (name: string, kind: BibleKind) => {
     try {
       const e = await api.createEntry(projectId, { name, kind });
@@ -421,6 +426,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     : linkEntries.find((e) => e.id === panel.entryId) ?? index.get(linkKey(panel.name)) ?? null;
   const scenePeek = panel?.kind === "scene" ? panel.id : null;
   const openLink = useCallback((name: string) => openPanel({ kind: "link", name }), [openPanel]);
+  /** Show an entry beside the page or the scene cards. */
+  const showEntry = (entry: GuideEntry) => openPanel({ kind: "link", name: entry.name, entryId: entry.id });
   const closeHistory = useCallback(() => closePanel("history"), [closePanel]);
   const closeCheck = useCallback(() => closePanel("check"), [closePanel]);
   const cuts = useCuts(projectId, panel?.kind === "cuts", offline || disconnected);
@@ -944,6 +951,10 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
                 moving={movingScene}
                 onAdd={sceneBoard.addScene}
                 resolve={resolveName}
+                guide={{
+                  entries: linkEntries, index, seriesTitle: seriesGuide.series?.title, loaded: entriesLoaded,
+                  onAdd: addNamed, onShow: showEntry,
+                }}
                 onUpdate={sceneBoard.updateScene}
                 threads={threads}
                 onAddThread={sceneBoard.addThread}
@@ -1050,7 +1061,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         )}
         <CutsNotice notice={cuts.notice} canUndo={!readOnly || focus} onDismiss={cuts.dismiss} />
 
-        {view === "write" && peek !== null && (
+        {(view === "write" || view === "scenes") && peek !== null && (
           <LinkPeek
             name={peek}
             entry={peekEntry}
@@ -1063,16 +1074,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               entries: linkEntries,
               onShowEntry: (id) => {
                 const entry = linkEntries.find((e) => e.id === id);
-                if (entry) openPanel({ kind: "link", name: entry.name, entryId: id });
+                if (entry) showEntry(entry);
               },
               onOpenEntry: openEntry,
             }}
-            onEdit={(e) => {
-              setEntryId(e.id);
-              setView("bible");
-            }}
+            onEdit={(e) => openEntry(e.id)}
             onCreate={createFromLink}
-            onKeepOpen={reference.fits && !focus ? (e) => {
+            onKeepOpen={view === "write" && reference.fits && !focus ? (e) => {
               closePeek();
               reference.show({ kind: "entry", id: e.id });
             } : undefined}

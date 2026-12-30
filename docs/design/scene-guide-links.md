@@ -1,6 +1,7 @@
 # Scene cards and the Story Guide: implementation spec
 
-> **Status: In progress.** Step 1 is built ([PR #410](https://github.com/BrendonKing32/lantern/pull/410)).
+> **Status: In progress.** Steps 1 ([PR #410](https://github.com/BrendonKing32/lantern/pull/410)) and
+> 2 ([PR #411](https://github.com/BrendonKing32/lantern/pull/411)) are built.
 >
 > Differences from the spec, in step 1:
 >
@@ -11,6 +12,13 @@
 > - In **By point of view**, names with no entry share a lane when only capitals differ, as they
 >   already did everywhere else.
 > - `e2e/scene-names.spec.ts` starts in step 1. Step 2 extends it.
+>
+> In step 2:
+>
+> - No suggestion is chosen until an arrow key picks one, so Enter and Tab leave a new name as typed.
+> - The card in **Scenes** has no **Keep open beside the page**: that pane is only in **Write**.
+> - A name the Story Guide would have to change (over 120 characters, or with `[`, `]` or `|`) has no
+>   **Add to the Story Guide**.
 
 A scene card's **POV**, **Characters** and **Location** are typed by hand. "Mara" on one card and
 "Mara Hale" on another count as two people in **Analytics**, **Timeline** can't see that they clash,

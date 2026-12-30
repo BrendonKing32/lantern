@@ -1,5 +1,5 @@
 // Names on scene cards that mean the same Story Guide entry count as one person.
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API, newChapter, openChapter } from "./lantern";
 
 test("counts one person once in Analytics and Timeline, and opens their entry", async ({ page, request }) => {
@@ -34,4 +34,128 @@ test("counts one person once in Analytics and Timeline, and opens their entry", 
   await expect(characters.getByRole("button", { name: /in the Story Guide/ })).toHaveCount(1);
   await pov.getByRole("button", { name: "Mara Hale" }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Mara Hale");
+});
+
+/** A novel with a card called The ferry, three entries, and Scenes open. */
+async function openCard(page: Page, request: APIRequestContext, card: Record<string, string> = {}) {
+  const novel = await newChapter(request, "Rain fell on the roof.");
+  const project = `${API}/api/projects/${novel.projectId}`;
+  for (const data of [
+    { kind: "character", name: "Mara Hale", aliases: ["Mara"], body: "Keeps the lamps." },
+    { kind: "character", name: "Reed, Tom", aliases: ["Tom Reed"] },
+    { kind: "place", name: "Marsh End" },
+  ]) expect((await request.post(`${project}/bible`, { data })).ok()).toBe(true);
+  const scene = await (await request.post(`${project}/scenes`, { data: { chapterId: null } })).json();
+  expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data: { title: "The ferry", ...card } })).ok()).toBe(true);
+  await page.addInitScript((key) => sessionStorage.setItem(key, "scenes"), `lantern:view:${novel.projectId}`);
+  await page.goto(`/#/p/${novel.projectId}/${novel.chapterId}`);
+  const found = page.locator(".scene-card").filter({ hasText: "The ferry" });
+  await expect(found).toBeVisible({ timeout: 15_000 });
+  return { project, edit: () => found.getByRole("button", { name: "Edit", exact: true }) };
+}
+// The menus on the page have options of their own.
+const options = (page: Page) => page.locator(".name-suggestions").getByRole("option");
+const field = (page: Page, name: string | RegExp) => page.getByRole("combobox", { name });
+
+test("chooses names with the keyboard, and leaves a new name as it's typed", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const { edit } = await openCard(page, request);
+  await edit().click();
+
+  // Characters come first in POV, places in Location.
+  const pov = field(page, "POV");
+  await pov.pressSequentially("mar");
+  await expect(options(page)).toHaveText(["Mara HaleCharacter", "Marsh EndPlace"]);
+  // Escape closes the list, not the card.
+  await pov.press("Escape");
+  await expect(options(page)).toHaveCount(0);
+  await expect(pov).toHaveValue("mar");
+  await pov.press("ArrowDown");
+  await pov.press("ArrowDown");
+  await expect(page.locator(".name-suggestions").getByRole("option", { selected: true })).toContainText("Mara Hale");
+  await pov.press("Enter");
+  await expect(pov).toHaveValue("Mara Hale");
+  await expect(options(page)).toHaveCount(0);
+
+  // Tab with nothing chosen moves on and keeps what was typed.
+  const place = field(page, "Location");
+  await place.pressSequentially("mar");
+  await expect(options(page).first()).toContainText("Marsh End");
+  await place.press("Tab");
+  await expect(place).toHaveValue("mar");
+  await expect(place).not.toBeFocused();
+  await place.fill("");
+
+  // Several characters: each name on its own, and one with a comma goes in by another of its names.
+  const characters = field(page, /^Characters/);
+  await characters.pressSequentially("Mara, Wren");
+  await characters.press("Home");
+  await characters.press("ArrowDown");
+  await characters.press("ArrowDown");
+  await characters.press("Tab");
+  await expect(characters).toHaveValue("Mara Hale, Wren");
+  await characters.press("End");
+  await characters.pressSequentially(", reed");
+  await expect(options(page)).toHaveText(["Tom ReedCharacter"]);
+  await characters.press("ArrowDown");
+  await characters.press("Enter");
+  await expect(characters).toHaveValue("Mara Hale, Wren, Tom Reed");
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("POV: Mara Hale · Characters: Mara Hale, Wren, Tom Reed", { exact: true })).toBeVisible();
+});
+
+test("opens a name's entry beside the cards, and adds a new name to the Story Guide", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const { project, edit } = await openCard(page, request, { pov: "Mara", characters: "Mara, Wren", location: "The quay" });
+
+  await page.getByRole("button", { name: "Mara", exact: true }).first().click();
+  const peek = page.getByRole("complementary", { name: "Story Guide: Mara Hale" });
+  await expect(peek).toContainText("Keeps the lamps.");
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Wren", exact: true })).toHaveCount(0);
+
+  await edit().click();
+  await page.getByLabel("Summary").fill("Not saved yet.");
+  await page.getByRole("button", { name: "Add to the Story Guide: Wren" }).click();
+  await expect(page.getByRole("button", { name: "Add to the Story Guide: Wren" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add to the Story Guide: The quay" }).click();
+  await expect(page.getByText("Added The quay to the Story Guide as a place.")).toBeAttached();
+  // The card is still open, with what was typed.
+  await expect(page.getByLabel("Summary")).toHaveValue("Not saved yet.");
+  const entries: { name: string; kind: string }[] = await (await request.get(`${project}/bible`)).json();
+  expect(entries.filter((e) => ["Wren", "The quay"].includes(e.name)).map((e) => [e.name, e.kind]).sort()).toEqual([["The quay", "place"], ["Wren", "character"]]);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Wren", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Story Guide: Wren" })).toBeVisible();
+});
+
+test("suggests names offline, but can't add one", async ({ page, context, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const { edit } = await openCard(page, request, { pov: "Wren" });
+  await edit().click();
+  const add = page.getByRole("button", { name: "Add to the Story Guide: Wren" });
+  await expect(add).toBeEnabled();
+  await context.setOffline(true);
+  await expect(add).toBeDisabled();
+  await field(page, "Location").pressSequentially("marsh");
+  await options(page).first().click();
+  await expect(field(page, "Location")).toHaveValue("Marsh End");
+  await context.setOffline(false);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("chooses a name by touch and keeps the keyboard in the field", async ({ page, request }) => {
+    const { edit } = await openCard(page, request);
+    await edit().tap();
+    const characters = field(page, /^Characters/);
+    await characters.tap();
+    await page.keyboard.type("Wren, mar");
+    await options(page).first().tap();
+    await expect(characters).toHaveValue("Wren, Mara Hale");
+    await expect(characters).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
 });

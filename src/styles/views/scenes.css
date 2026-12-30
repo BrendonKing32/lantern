@@ -218,3 +218,87 @@
   grid-template-columns: 1fr 1fr;
   gap: 0.55rem;
 }
+/* Names from the Story Guide on scene cards. */
+.scene-name-field {
+  position: relative;
+  min-width: 0;
+}
+.name-suggestions {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  left: 0;
+  max-height: 16rem;
+  margin: 0.2rem 0 0;
+  padding: 0.3rem;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--shade);
+  box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 0.35);
+  list-style: none;
+}
+.name-suggestions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.6rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 5px;
+  color: var(--wick);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.name-suggestions li:hover,
+.name-suggestions li[aria-selected="true"] {
+  background: rgb(var(--lamp-rgb) / 0.16);
+}
+.name-suggestions li[aria-selected="true"] {
+  outline: 1px solid var(--lamp);
+}
+.name-suggestion-kind {
+  color: var(--text-soft);
+  font-size: 0.75rem;
+}
+.scene-missing-names {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.scene-missing-names li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.scene-missing-names .btn {
+  padding: 0.2rem 0.4rem;
+  font-size: 0.75rem;
+}
+.scene-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--lamp-rgb) / 0.6);
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.scene-name:hover {
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  .name-suggestions li {
+    padding: 0.7rem 0.5rem;
+  }
+}
