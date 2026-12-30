@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { circleLayout, joinedEntries, LABEL_ROOM, lineLabel, NAME_ROOM, textWidth, wrapText, type MapCircle, type Point, type Size } from "./relationshipMap";
+import { circleLayout, everyoneLayout, joinedEntries, LABEL_ROOM, lineLabel, MAX_EVERYONE, NAME_ROOM, textWidth, wrapText, type MapCircle, type MapDrawing, type Point, type Size } from "./relationshipMap";
 import type { BibleKind } from "../shared/types";
 
 const entry = (id: string, kind: BibleKind = "character") => ({ id, kind });
@@ -8,7 +8,7 @@ const KINDS: BibleKind[] = ["character", "place", "thing", "note"];
 const many = (n: number, prefix = "e") => Array.from({ length: n }, (_, i) => entry(`${prefix}${String(i).padStart(3, "0")}`, KINDS[i % 4]));
 
 /** Any two names or labels that cover part of each other. */
-function overlapping(map: MapCircle): string[] {
+function overlapping(map: MapDrawing): string[] {
   const boxes: (Point & Size & { of: string })[] = [
     ...map.places.map((p) => ({ x: p.x, y: p.y, ...NAME_ROOM, of: p.id })),
     ...map.lines.flatMap((l) => (l.label ? [{ ...l.label, ...LABEL_ROOM, of: `${l.from}-${l.to}` }] : [])),
@@ -106,6 +106,85 @@ describe("circleLayout", () => {
     expect(line.label).not.toBeNull();
     expect(overlapping(map)).toEqual([]);
     expect(map.bounds.right).toBeGreaterThanOrEqual(Math.max(...map.places.map((p) => p.x)) + NAME_ROOM.w / 2);
+  });
+});
+
+describe("everyoneLayout", () => {
+  /** A guide whose entries are joined in no particular pattern, but the same one each time. */
+  const guide = (count: number, joins: number) => {
+    const entries = many(count);
+    let seed = 7;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const pick = () => entries[Math.floor(next() * count)].id;
+    return { entries, relationships: Array.from({ length: joins }, () => rel(pick(), pick())) };
+  };
+  const at = (map: MapDrawing) => new Map(map.places.map(({ id, x, y }) => [id, { x, y }]));
+  /** How far a group reaches. */
+  const reach = (map: MapDrawing, ids: string[]) => {
+    const points = map.places.filter((p) => ids.includes(p.id));
+    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+    return { left: Math.min(...xs) - NAME_ROOM.w / 2, right: Math.max(...xs) + NAME_ROOM.w / 2, top: Math.min(...ys) - NAME_ROOM.h / 2, bottom: Math.max(...ys) + NAME_ROOM.h / 2 };
+  };
+
+  it("keeps groups that aren't joined to each other apart, largest first", () => {
+    const trio = [rel("x", "y"), rel("y", "z"), rel("z", "x")];
+    const map = everyoneLayout([..."abcdxyz"].map((id) => entry(id)), [rel("a", "b"), rel("c", "d"), ...trio]);
+    expect(map.places.map((p) => p.id)).toEqual(["x", "y", "z", "a", "b", "c", "d"]);
+    expect(overlapping(map)).toEqual([]);
+    const groups = [["x", "y", "z"], ["a", "b"], ["c", "d"]].map((ids) => reach(map, ids));
+    groups.forEach((a, i) => groups.slice(i + 1).forEach((b) => {
+      expect(a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top).toBe(true);
+    }));
+    expect(map.bounds).toMatchObject({ left: Math.min(...groups.map((g) => g.left)), bottom: Math.max(...groups.map((g) => g.bottom)) });
+  });
+
+  it("puts joined entries nearer each other than the rest", () => {
+    // Two rings of six, with one line between them.
+    const ring = (prefix: string) => Array.from({ length: 6 }, (_, i) => rel(`${prefix}${i}`, `${prefix}${(i + 1) % 6}`));
+    const map = everyoneLayout([..."ab"].flatMap((p) => [0, 1, 2, 3, 4, 5].map((i) => entry(`${p}${i}`))), [...ring("a"), ...ring("b"), rel("a0", "b0")]);
+    const places = at(map);
+    const mean = (pairs: [string, string][]) => pairs.reduce((sum, [a, b]) =>
+      sum + Math.hypot(places.get(a)!.x - places.get(b)!.x, places.get(a)!.y - places.get(b)!.y), 0) / pairs.length;
+    const ids = [...places.keys()];
+    const all = ids.flatMap((a, i) => ids.slice(i + 1).map((b): [string, string] => [a, b]));
+    expect(mean(map.lines.map((l) => [l.from, l.to]))).toBeLessThan(mean(all) * 0.7);
+  });
+
+  it("gives the same picture whatever order the entries and relationships come in", () => {
+    const { entries, relationships } = guide(60, 80);
+    const map = everyoneLayout(entries, relationships);
+    expect(everyoneLayout([...entries].reverse(), relationships.map(({ from, to }) => rel(to, from)).reverse())).toEqual(map);
+    // A second relationship between two entries is the same line.
+    expect(everyoneLayout(entries, [...relationships, ...relationships])).toEqual(map);
+  });
+
+  it("moves nobody when an entry joined to nobody is added", () => {
+    const { entries, relationships } = guide(40, 40);
+    const map = everyoneLayout(entries, relationships);
+    expect(everyoneLayout([entry("aaa"), ...entries, entry("zzz", "note")], relationships)).toEqual(map);
+    expect(everyoneLayout([entry("a")], []).places).toEqual([]);
+  });
+
+  it.each<[string, { id: string; kind: BibleKind }[], { from: string; to: string }[]]>([
+    ["one entry joined to 100", [entry("m"), ...many(100)], many(100).map((e) => rel("m", e.id))],
+    ["a chain of 80", many(80), many(80).slice(1).map((e, i) => rel(many(80)[i].id, e.id))],
+    ["20 all joined to each other", many(20), many(20).flatMap((a) => many(20).filter((b) => a.id < b.id).map((b) => rel(a.id, b.id)))],
+    ["60 pairs", many(120), many(60).map((_, i) => rel(many(120)[2 * i].id, many(120)[2 * i + 1].id))],
+    ["400 in no pattern", guide(400, 900).entries, guide(400, 900).relationships],
+  ])("lets no names overlap: %s", (_, entries, relationships) => {
+    expect(overlapping(everyoneLayout(entries, relationships))).toEqual([]);
+  });
+
+  it("lays out 200 entries and 400 relationships in under 200 ms", () => {
+    const { entries, relationships } = guide(200, 400);
+    // The best of a few, as other work on the machine can slow any one.
+    const times = Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      everyoneLayout(entries, relationships);
+      return performance.now() - start;
+    });
+    expect(Math.min(...times)).toBeLessThan(200);
+    expect(MAX_EVERYONE).toBe(400);
   });
 });
 

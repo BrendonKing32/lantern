@@ -1,4 +1,4 @@
-// The Story Guide's map: one entry's circle (docs/design/relationship-map.md, step 1).
+// The Story Guide's map: everyone, and one entry's circle (docs/design/relationship-map.md).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API, newChapter, openChapter, unique } from "./lantern";
 
@@ -29,7 +29,7 @@ async function novel(request: APIRequestContext) {
   return { ...chapter, ada, mara, tom, house, lamp };
 }
 
-const guide = (page: Page) => page.getByRole("region", { name: "Story Guide", exact: true });
+const guide = (page: Page) => page.getByRole("region", { name: /^(Series )?Story Guide$/ });
 const show = (page: Page, as: "List" | "Map") => guide(page).getByRole("group", { name: "Show the guide as" }).getByRole("button", { name: as, exact: true });
 const picture = (page: Page, name: string) => guide(page).getByRole("group", { name: `Map of ${name}`, exact: true });
 const names = (page: Page) => guide(page).locator(".map-name");
@@ -39,6 +39,12 @@ const choose = (page: Page, name: string) => guide(page).locator(".bible-list .b
 async function openGuide(page: Page) {
   await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Story Guide", exact: true }).click();
 }
+/** The map as it opens, on everyone. */
+async function openMap(page: Page) {
+  await show(page, "Map").click();
+  await expect(picture(page, "everyone")).toBeVisible();
+}
+const inPicture = (page: Page, name: string) => names(page).filter({ hasText: name });
 /** Where a name is drawn, and how large the map is. */
 const drawnAt = async (page: Page, name: string) => (await names(page).filter({ hasText: name }).boundingBox())!;
 const scale = async (page: Page) => Number(/scale\((.+)\)/.exec((await guide(page).locator(".map-picture > g").getAttribute("transform"))!)![1]);
@@ -89,18 +95,95 @@ test("opens an entry's circle from its card, goes to another and back to the lis
   await expect(show(page, "List")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("opens on the first character with a relationship, and says when there are none", async ({ page, request }) => {
+test("opens on everyone, goes to one entry and back, and says when nobody is joined", async ({ page, request }) => {
   const book = await novel(request);
   await openChapter(page, book);
   await openGuide(page);
-  await show(page, "Map").click();
-  await expect(picture(page, "Mara")).toBeVisible();
-  await expect(guide(page).getByLabel("Entry", { exact: true }).locator("option")).toHaveText(["Mara", "Tom Hale", "Mill House", "The Lamp"]);
+  await openMap(page);
+  await expect(names(page)).toHaveCount(4);
+  await expect(guide(page).locator(".map-line")).toHaveCount(3);
+  await expect(labels(page)).toHaveCount(0);
+  await expect(guide(page).getByRole("button", { name: "Open entry" })).toHaveCount(0);
+  await expect(guide(page).getByLabel("Two steps")).toHaveCount(0);
+  const everyone = guide(page).getByRole("button", { name: "Everyone", exact: true });
+  await expect(everyone).toHaveAttribute("aria-pressed", "true");
+  await expect(guide(page).getByLabel("Entry", { exact: true }).locator("option")).toHaveText(["Choose an entry…", "Mara", "Tom Hale", "Mill House", "The Lamp"]);
+
+  // Below, each joined entry with its lines, as its own card says them, then those joined to nobody.
+  const below = guide(page).getByRole("region", { name: "Everyone's relationships" });
+  await expect(below.getByRole("heading", { level: 4 })).toHaveText(["Mara", "Tom Hale", "Mill House", "The Lamp", "Not joined to anyone (1)"]);
+  await expect(lines(page)).toHaveText([
+    "sister of Tom Hale", "owes money to Tom Hale", "lives at Mill House",
+    "brother of Mara", "Mara: owes money to Tom Hale", "owner of The Lamp",
+    "Mara: lives at Mill House", "Tom Hale: owner of The Lamp",
+  ]);
+
+  const before = await drawnAt(page, "Tom Hale");
+  await inPicture(page, "Tom Hale").click();
+  await expect(picture(page, "Tom Hale")).toBeVisible();
+  await expect(everyone).toHaveAttribute("aria-pressed", "false");
+  await everyone.click();
+  await expect(picture(page, "everyone")).toBeVisible();
+  // The same guide gives the same picture.
+  await expect.poll(() => drawnAt(page, "Tom Hale")).toEqual(before);
+
+  await below.getByRole("button", { name: "Ada" }).click();
+  await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("Ada");
+  await expect(guide(page).locator(".bible-detail")).toBeFocused();
 
   await openChapter(page, await newChapter(request, "Nobody yet."));
   await openGuide(page);
   await show(page, "Map").click();
   await expect(guide(page).getByText("Nobody is joined yet. Open an entry and choose Add a relationship.")).toBeVisible();
+});
+
+test("leaves out kinds of entry without moving the rest, and keeps that for the visit", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await openMap(page);
+  const kinds = guide(page).getByRole("group", { name: "Kinds to show" });
+  const before = await drawnAt(page, "Mara");
+  await kinds.getByLabel("Things").uncheck();
+  await expect(names(page)).toHaveCount(3);
+  await expect(guide(page).locator(".map-line")).toHaveCount(2);
+  await expect(lines(page).filter({ hasText: "The Lamp" })).toHaveCount(0);
+  expect(await drawnAt(page, "Mara")).toEqual(before);
+  await kinds.getByLabel("Characters").uncheck();
+  await expect(names(page)).toHaveCount(1);
+  await expect(guide(page).getByRole("heading", { name: "Only joined to kinds you've left out (1)" })).toBeVisible();
+  await expect(guide(page).getByRole("heading", { name: /Not joined/ })).toHaveCount(0);
+
+  // An entry that was chosen stays in the middle, whatever its kind.
+  await guide(page).getByLabel("Entry", { exact: true }).selectOption({ label: "Mara" });
+  await expect(names(page)).toHaveText([/Mara/, /Mill House/]);
+  await expect(lines(page)).toHaveText(["lives at Mill House"]);
+  await page.reload();
+  await expect(names(page)).toHaveText([/Mara/, /Mill House/]);
+  await kinds.getByLabel("Places").uncheck();
+  await expect(guide(page).getByText("Everyone Mara is joined to is of a kind you've left out.")).toBeVisible();
+  await guide(page).getByRole("button", { name: "Everyone", exact: true }).click();
+  await expect(guide(page).getByText("Nobody of the kinds you've ticked is joined.")).toBeVisible();
+  await kinds.getByLabel("Characters").check();
+  await expect(names(page)).toHaveCount(2);
+});
+
+test("goes from everyone to one entry by keyboard", async ({ page, request }) => {
+  const book = await novel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await openMap(page);
+  const button = (of: string, name: string) => picture(page, of).getByRole("button", { name });
+  await button("everyone", "Mara, character").focus();
+  await page.keyboard.press("Tab");
+  await expect(button("everyone", "Tom Hale, character")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button("Tom Hale", "Tom Hale, character")).toBeFocused();
+  const everyone = guide(page).getByRole("button", { name: "Everyone", exact: true });
+  await everyone.focus();
+  await page.keyboard.press("Enter");
+  await expect(picture(page, "everyone")).toBeVisible();
+  await expect(everyone).toBeFocused();
 });
 
 test("asks before the map drops a relationship being written, and links still open entries in the list", async ({ page, request }) => {
@@ -118,8 +201,7 @@ test("asks before the map drops a relationship being written, and links still op
   expect(asked).toBe(2);
   await expect(guide(page).getByLabel("How Mara is related")).toHaveValue("afraid of");
   answer = true;
-  await show(page, "Map").click();
-  await expect(picture(page, "Mara")).toBeVisible();
+  await openMap(page);
 
   await page.getByRole("button", { name: /Back to/ }).click();
   await page.locator(".page .cm-content").getByText("Tom Hale", { exact: true }).click();
@@ -171,7 +253,8 @@ test("moves by dragging, and changes size with the buttons and Ctrl with the whe
   const book = await novel(request);
   await openChapter(page, book);
   await openGuide(page);
-  await show(page, "Map").click();
+  await openMap(page);
+  await inPicture(page, "Mara").click();
   await expect(picture(page, "Mara")).toBeVisible();
   const start = await drawnAt(page, "Tom Hale");
   // A drag that starts on a name moves the picture and doesn't choose the name.
@@ -224,20 +307,38 @@ test("includes the series' entries, marked in words", async ({ page, request }) 
   await expect(picture(page, "The Sea").getByRole("button")).toHaveCount(3);
   await expect(picture(page, "The Sea").getByRole("button", { name: "The Crown, thing, series" })).toBeVisible();
   await expect(lines(page)).toHaveText(["Mara: afraid of The Sea", "hides The Crown series"]);
+  await guide(page).getByRole("button", { name: "Everyone", exact: true }).click();
+  await expect(names(page)).toHaveCount(6);
+  await expect(guide(page).locator(".map-name.is-series")).toHaveCount(2);
+
+  // The series' own guide has the same map, of its own entries, which aren't marked there.
+  await page.goto(`/#/series/${seriesId}/guide`);
+  await guide(page).locator(".bible-item", { hasText: "The Crown" }).click();
+  await guide(page).getByRole("button", { name: "See on the map" }).click();
+  await expect(picture(page, "The Crown").getByRole("button", { name: "The Crown, thing", exact: true })).toBeFocused();
+  await expect(lines(page)).toHaveText(["The Sea: hides The Crown"]);
+  await guide(page).getByRole("button", { name: "Everyone", exact: true }).click();
+  await expect(names(page)).toHaveCount(2);
+  await expect(guide(page).locator(".map-name.is-series")).toHaveCount(0);
+  await expect(guide(page).getByText("Mara")).toHaveCount(0);
+  await page.reload();
+  await inPicture(page, "The Sea").click();
+  await guide(page).getByRole("button", { name: "Open entry" }).click();
+  await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("The Sea");
+  await expect(guide(page).locator(".bible-detail")).toBeFocused();
 });
 
 test("opens offline from this device", async ({ page, request }) => {
   const book = await novel(request);
   await openChapter(page, book);
   await openGuide(page);
-  await show(page, "Map").click();
-  await expect(picture(page, "Mara")).toBeVisible();
+  await openMap(page);
   // Nothing but this device's copy: everything the page asks Lantern for fails.
   await page.route("**/api/**", (route) => route.abort());
   await page.reload();
-  await expect(picture(page, "Mara")).toBeVisible();
-  await expect(lines(page)).toHaveCount(3);
-  await picture(page, "Mara").getByRole("button", { name: "Tom Hale, character" }).click();
+  await expect(picture(page, "everyone")).toBeVisible();
+  await expect(lines(page)).toHaveCount(8);
+  await picture(page, "everyone").getByRole("button", { name: "Tom Hale, character" }).click();
   await expect(picture(page, "Tom Hale")).toBeVisible();
 });
 
@@ -249,7 +350,11 @@ test.describe("on a phone", () => {
     await page.evaluate((id) => sessionStorage.setItem(`lantern:view:${id}`, "bible"), book.projectId);
     await page.reload();
     await show(page, "Map").tap();
-    await expect(picture(page, "Mara")).toBeVisible();
+    // Everyone is only its lines here.
+    await expect(guide(page).getByRole("region", { name: "Everyone's relationships" })).toBeVisible();
+    await expect(lines(page)).toHaveCount(8);
+    await expect(guide(page).locator(".map-picture")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await guide(page).getByLabel("Entry", { exact: true }).selectOption({ label: "Tom Hale" });
     await expect(picture(page, "Tom Hale")).toBeVisible();
     await expect(names(page)).toHaveCount(3);

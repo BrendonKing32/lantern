@@ -603,17 +603,21 @@ app and private API protected.
   deleting it takes them out of sight. They're never in exports or review links, or sent to the
   Claude checks, but they are in the nightly backup. Adding and changing them needs a connection;
   offline you can read them.
-  **Map** at the top of the view draws them, and **List** goes back. It opens on the first character
-  with a relationship, in the middle of a circle of everyone they're joined to. Each line has your
-  words, as that entry's card says them, cut short if they're long: "sister of +2" stands for three
-  relationships. Select a name to put it in the middle, or choose one from **Entry**. **See on the
+  **Map** at the top of the view draws them, and **List** goes back. It opens on **Everyone**: every
+  entry that's joined to another, those joined to each other near together. Select a name, or choose one
+  from **Entry**, to put it in the middle of a circle of everyone it's joined to; **Everyone** goes
+  back. In a circle, each line has your words, as that entry's card says them, cut short if they're
+  long: "sister of +2" stands for three relationships. Untick **Characters**, **Places**, **Things** or
+  **Notes** to leave a kind out; the entry in the middle always stays. **See on the
   map** beside an entry's **Relationships** opens the map there, and **Open entry** goes to the entry
   in the list. **Two steps** adds a second circle: those the first circle's entries are joined to.
   Characters are rounded, places square, things have cut corners and notes are underlined, each with
   its kind in words; a series' entries have a dashed outline. Drag to move the map. **+**, **−** and
   **Fit** change its size, as do pinching and Ctrl or Cmd with the wheel. The lines under the map say
-  everything it shows. The map only draws: relationships are still added and changed on entries. It
-  works offline.
+  everything it shows, and under **Everyone** they end with the entries not joined to anyone. The same
+  guide always gives the same picture. Past 400 joined entries, **Everyone** is only the lines, as it
+  is on a phone, where the map draws one entry's circle at a time. The map only draws: relationships
+  are still added and changed on entries. It works offline.
   **Scenes** under an entry's relationships lists the scene cards that name it, by its name or another
   name you gave it: "Point of view in 12, in 9 more, set here 0". They're in reading order with their
   chapter, and cards not in the text come last, marked **planned**. Select one to open its card in
@@ -964,7 +968,9 @@ app and private API protected.
   100 an entry can have. Deleting a series entry takes all its relationships out of sight, the
   novels' included, and removing the series deletes them. They're in the nightly backup but not in
   **Download everything**, which leaves out series guides.
-  Under them, **Mentioned in** lists the chapters across the series' novels
+  **Map** at the top of the series guide draws its entries and their relationships, as a novel's does,
+  and **List** goes back. A novel's own map also has the series' entries, with a dashed outline.
+  Under an entry's relationships, **Mentioned in** lists the chapters across the series' novels
   that mention it, linked or not, grouped by book, as "2 links, 1 unlinked"; open one to go to that
   chapter in its novel. It counts saved chapters only, not changes still on this device, and leaves
   archived novels out unless you tick **Include archived novels**. In a novel whose own entry uses

@@ -1,5 +1,5 @@
-// The layout of the relationship map (docs/design/relationship-map.md): where one entry's circle puts
-// each name, line and label. No DOM. Positions come only from the entries' ids and kinds and from who is
+// The layout of the relationship map (docs/design/relationship-map.md): where one entry's circle, or
+// everyone's map, puts each name, line and label. No DOM. Positions come only from the entries' ids and kinds and from who is
 // joined to whom, so the same guide always gives the same picture and renaming someone moves nobody:
 // every name has the same room, whatever its length, and is fitted into it afterwards.
 
@@ -31,11 +31,13 @@ export interface MapLine {
   /** The middle of the line's words. Null when there's no room for them on the map. */
   label: Point | null;
 }
-export interface MapCircle {
-  places: MapPlace[];
+/** What's drawn: names, the lines between them, and how far it all reaches. */
+export interface MapDrawing {
+  places: (Point & { id: string })[];
   lines: MapLine[];
-  bounds: { left: number; top: number; right: number; bottom: number };
+  bounds: Box;
 }
+export interface MapCircle extends MapDrawing { places: MapPlace[] }
 
 /** Who each entry is joined to. Entries joined to nobody aren't in it. */
 export function joinedEntries(entries: readonly { id: string }[], relationships: readonly Ends[]): Map<string, Set<string>> {
@@ -124,15 +126,178 @@ export function circleLayout(centre: string, entries: readonly MapEntry[], relat
 
   // A bend can reach past the names.
   const bends = lines.flatMap((l) => (l.bend ? [box(l.bend, { w: 0, h: 0 })] : []));
-  const all = [...boxes, ...bends];
-  return {
-    places,
-    lines,
-    bounds: {
-      left: Math.min(...all.map((b) => b.left)), top: Math.min(...all.map((b) => b.top)),
-      right: Math.max(...all.map((b) => b.right)), bottom: Math.max(...all.map((b) => b.bottom)),
-    },
-  };
+  return { places, lines, bounds: around([...boxes, ...bends]) };
+}
+
+// ---------- everyone ----------
+
+/** The most joined entries that **Everyone** draws. */
+export const MAX_EVERYONE = 400;
+const ROUNDS = 300;
+/** How far apart joined names settle, across and down: more across, as names are wide. */
+const SPREAD: Size = { w: 130, h: 85 };
+/** How strongly a group is drawn in towards its middle, so that it's compact and its names can be read. */
+const INWARD = 0.4;
+/** The space between groups, and how much wider than tall the rows of them are. */
+const GROUP_GAP = 48;
+const ROWS_SHAPE = 1.7;
+
+/**
+ * Everyone joined to anyone. Those joined to each other are a group, laid out by itself, and the groups
+ * are in rows, largest first. Entries joined to nobody aren't in it, so adding one moves nobody.
+ */
+export function everyoneLayout(entries: readonly { id: string }[], relationships: readonly Ends[]): MapDrawing {
+  const joined = joinedEntries(entries, relationships);
+  const groups = joinedGroups(joined).map((ids) => {
+    const points = groupLayout(ids, joined);
+    return { ids, points, bounds: around(points.map((p) => box(p, NAME_ROOM))) };
+  });
+
+  const width = (b: Box) => b.right - b.left;
+  const height = (b: Box) => b.bottom - b.top;
+  const area = groups.reduce((sum, { bounds: b }) => sum + (width(b) + GROUP_GAP) * (height(b) + GROUP_GAP), 0);
+  const across = Math.max(Math.sqrt(area * ROWS_SHAPE), ...groups.map((g) => width(g.bounds)));
+  const rows: (typeof groups)[] = [];
+  let used = Infinity;
+  for (const group of groups) {
+    if (used + width(group.bounds) > across) {
+      rows.push([]);
+      used = 0;
+    }
+    rows[rows.length - 1].push(group);
+    used += width(group.bounds) + GROUP_GAP;
+  }
+
+  const places: MapDrawing["places"] = [];
+  let top = 0;
+  for (const row of rows) {
+    const tall = Math.max(...row.map((g) => height(g.bounds)));
+    let left = 0;
+    for (const { ids, points, bounds } of row) {
+      const [dx, dy] = [left - bounds.left, top + (tall - height(bounds)) / 2 - bounds.top];
+      ids.forEach((id, i) => places.push({ id, ...rounded({ x: points[i].x + dx, y: points[i].y + dy }) }));
+      left += width(bounds) + GROUP_GAP;
+    }
+    top += tall + GROUP_GAP;
+  }
+  const lines = groups.flatMap(({ ids }) => ids.flatMap((from) =>
+    [...joined.get(from)!].filter((to) => from < to).sort().map((to): MapLine => ({ from, to, bend: null, label: null }))));
+  return { places, lines, bounds: around(places.map((p) => box(p, NAME_ROOM))) };
+}
+
+/** The entries that can be reached from each other, each group in id order, largest first. */
+function joinedGroups(joined: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
+  const seen = new Set<string>();
+  const groups: string[][] = [];
+  for (const first of [...joined.keys()].sort()) {
+    if (seen.has(first)) continue;
+    seen.add(first);
+    const group = [first];
+    // The group grows as it's gone through.
+    for (const id of group) {
+      for (const other of joined.get(id)!) {
+        if (seen.has(other)) continue;
+        seen.add(other);
+        group.push(other);
+      }
+    }
+    groups.push(group.sort());
+  }
+  // Groups of one size stay in the order of their first ids.
+  return groups.sort((a, b) => b.length - a.length);
+}
+
+/** One group: all pushed apart and joined ones pulled together, for a fixed number of rounds, then names moved off each other. */
+function groupLayout(ids: string[], joined: ReadonlyMap<string, ReadonlySet<string>>): Point[] {
+  const n = ids.length;
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const pairs = ids.flatMap((id, i) => [...joined.get(id)!].map((o) => index.get(o)!).filter((j) => i < j).sort((a, b) => a - b).map((j) => [i, j]));
+  // Counted in SPREADs, so that joined entries settle about 1 apart.
+  const size = Math.sqrt(n);
+  const x = ids.map((id) => size * Math.cos(angleFrom(id)));
+  const y = ids.map((id) => size * Math.sin(angleFrom(id)));
+  const px = new Float64Array(n);
+  const py = new Float64Array(n);
+  for (let round = 0; round < ROUNDS; round++) {
+    px.fill(0);
+    py.fill(0);
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = x[i] - x[j];
+        const dy = y[i] - y[j];
+        const push = 1 / Math.max(dx * dx + dy * dy, 0.0001);
+        px[i] += dx * push;
+        py[i] += dy * push;
+        px[j] -= dx * push;
+        py[j] -= dy * push;
+      }
+    }
+    for (const [i, j] of pairs) {
+      const dx = x[i] - x[j];
+      const dy = y[i] - y[j];
+      const pull = Math.sqrt(dx * dx + dy * dy);
+      px[i] -= dx * pull;
+      py[i] -= dy * pull;
+      px[j] += dx * pull;
+      py[j] += dy * pull;
+    }
+    for (let i = 0; i < n; i++) {
+      px[i] -= x[i] * INWARD;
+      py[i] -= y[i] * INWARD;
+    }
+    // Each round moves an entry less far than the one before, so that it settles.
+    const most = (size / 4) * (1 - round / ROUNDS);
+    for (let i = 0; i < n; i++) {
+      const length = Math.sqrt(px[i] * px[i] + py[i] * py[i]);
+      if (!length) continue;
+      const step = Math.min(length, most) / length;
+      x[i] += px[i] * step;
+      y[i] += py[i] * step;
+    }
+  }
+  return apart(ids.map((_, i) => ({ x: x[i] * SPREAD.w, y: y[i] * SPREAD.h })));
+}
+
+/** An angle that depends on an id alone. */
+function angleFrom(id: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193);
+  // Ids that differ only at the end would otherwise be side by side.
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return (((hash ^ (hash >>> 16)) >>> 0) / 2 ** 32) * 2 * Math.PI;
+}
+
+/** Points moved as far as it takes for their names not to overlap. */
+function apart(points: Point[]): Point[] {
+  const at = points.map((p) => ({ ...p }));
+  // A little more than the gap, so that rounding doesn't use it up.
+  const [w, h] = [NAME_ROOM.w + GAP + 1, NAME_ROOM.h + GAP + 1];
+  for (let pass = 0; ; pass++) {
+    let moved = false;
+    for (let i = 0; i < at.length; i++) {
+      for (let j = i + 1; j < at.length; j++) {
+        const dx = at[j].x - at[i].x;
+        const dy = at[j].y - at[i].y;
+        const [overX, overY] = [w - Math.abs(dx), h - Math.abs(dy)];
+        // What's left of a push can be too small to matter.
+        if (overX <= 0.01 || overY <= 0.01) continue;
+        moved = true;
+        if (overX / w < overY / h) {
+          const by = (dx < 0 ? -overX : overX) / 2;
+          at[i].x -= by;
+          at[j].x += by;
+        } else {
+          const by = (dy < 0 ? -overY : overY) / 2;
+          at[i].y -= by;
+          at[j].y += by;
+        }
+      }
+    }
+    if (!moved) return at;
+    // Where names are too crowded to sort out between themselves, the whole group grows until they can.
+    if (pass > 30) for (const p of at) { p.x *= 1.03; p.y *= 1.03; }
+  }
 }
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
@@ -266,6 +431,12 @@ interface Box { left: number; top: number; right: number; bottom: number }
 const box = ({ x, y }: Point, { w, h }: Size): Box => ({ left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 });
 const touching = (a: Box, b: Box) =>
   a.left < b.right + GAP / 2 && b.left < a.right + GAP / 2 && a.top < b.bottom + GAP / 2 && b.top < a.bottom + GAP / 2;
+
+/** The smallest box that holds them all. */
+const around = (boxes: readonly Box[]): Box => ({
+  left: Math.min(...boxes.map((b) => b.left)), top: Math.min(...boxes.map((b) => b.top)),
+  right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)),
+});
 
 function overlaps(boxes: Box[]): boolean {
   const sorted = [...boxes].sort((a, b) => a.left - b.left);

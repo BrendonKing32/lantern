@@ -6,8 +6,9 @@ import { BIBLE_KINDS, type BibleKind, type Series, type SeriesEntry } from "../.
 import type { SeriesGuideRoute } from "../router";
 import { mayLeave } from "../leaveGuard";
 import { entryNames, relationshipLines } from "../../shared/relationships";
-import { EntryEditor, EntryGroups, KIND_ONE, seriesEntryDeleteConfirm } from "./BibleView";
+import { EntryEditor, EntryGroups, GuideMapPane, KIND_ONE, MapSwitch, seriesEntryDeleteConfirm } from "./BibleView";
 import { Relationships } from "./Relationships";
+import { useGuideMap, useMapMoves } from "./useGuideMap";
 import { useRelationships } from "./useRelationships";
 import { SeriesEntryMentions } from "./SeriesEntryMentions";
 import { SeriesNav } from "./SeriesNav";
@@ -46,6 +47,8 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
   const [error, setError] = useState<string | null>(null);
   const offline = useOffline(fromCache);
   const { relationships, loaded: relationshipsLoaded, actions } = useRelationships("series", seriesId);
+  const { map, changeMap } = useGuideMap(`series:${seriesId}`, !!entryId);
+  const { detail, fromEntry, showMap, showEntry } = useMapMoves(map, changeMap);
 
   useEffect(() => {
     let live = true;
@@ -141,7 +144,22 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
               novel's own entry first, then one here. They never appear in review links, exports or checks.
             </p>
           </div>
-          <section className={`bible${selected ? " has-selection" : ""}`} aria-label="Series Story Guide">
+          <section className={`bible${!map.on && selected ? " has-selection" : ""}`} aria-label="Series Story Guide">
+            <div className="bible-top">
+              <MapSwitch on={map.on} onList={() => changeMap({ on: false })} onMap={() => showMap()} />
+            </div>
+            {map.on ? (
+              <GuideMapPane
+                guide="series"
+                entries={entries}
+                relationships={relationships}
+                loaded={loading.state === "ready" ? relationshipsLoaded : null}
+                map={map}
+                onMap={changeMap}
+                onOpenEntry={(id) => { setSelectedId(id); showEntry(); }}
+                focusOnOpen={fromEntry}
+              />
+            ) : <>
             <div className="bible-list">
               <input
                 className="bible-search"
@@ -175,7 +193,7 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
               {query && shown.length === 0 && <p className="bible-note">No entries match “{query}”.</p>}
             </div>
 
-            <div className="bible-detail">
+            <div className="bible-detail" ref={detail} tabIndex={-1}>
               {selected && (
                 <button className="btn btn-quiet bible-back" onClick={() => select(null)}>
                   ← All entries
@@ -213,6 +231,7 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
                           entries={entries}
                           offline={offline}
                           onShow={select}
+                          onMap={() => showMap(selected.id)}
                         />
                       )}
                       <SeriesEntryMentions entry={selected} offline={offline} />
@@ -225,6 +244,7 @@ export function SeriesGuideView({ seriesId, entryId, fromProjectId }: SeriesGuid
                 </p>
               )}
             </div>
+            </>}
           </section>
         </>
       )}

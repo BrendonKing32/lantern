@@ -1,49 +1,71 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { BIBLE_KINDS, type BibleEntry, type EntryRelationship, type GuideEntry, type SeriesEntry } from "../../shared/types";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { BIBLE_KINDS, type EntryRelationship, type GuideEntry, type SeriesEntry } from "../../shared/types";
 import { entryNames, relationshipLines, type RelationshipLine } from "../../shared/relationships";
 import { isSeriesEntry } from "../../shared/wikilinks";
-import { circleLayout, joinedEntries, LABEL_ROOM, lineLabel, NAME_ROOM, textWidth, wrapText, type MapCircle, type Point } from "../relationshipMap";
+import { circleLayout, everyoneLayout, joinedEntries, LABEL_ROOM, lineLabel, MAX_EVERYONE, NAME_ROOM, textWidth, wrapText, type MapDrawing, type Point } from "../relationshipMap";
 import { KIND_LABEL, KIND_ONE } from "./BibleView";
 import { EntryOptions, FromSeries, LineText } from "./Relationships";
+import type { GuideMap } from "./useGuideMap";
+import { useMediaQuery } from "./useMediaQuery";
+
+/** Where only one entry's circle is drawn: **Everyone** is too small to read there. */
+const PHONE = "(max-width: 600px)";
 
 interface Props {
-  /** The novel's own entries and its series', each as the list has them. */
-  entries: BibleEntry[];
-  seriesEntries: SeriesEntry[];
+  /** The guide this is in. In a novel's, its series' entries and relationships are marked. */
+  guide: EntryRelationship["owner"];
+  /** The guide's own entries and, in a novel, its series', each as the list has them. */
+  entries: GuideEntry[];
+  seriesEntries?: SeriesEntry[];
   seriesTitle?: string;
   relationships: EntryRelationship[];
   /** Null until it's known whether the entries and relationships could be read. */
   loaded: boolean | null;
-  /** The entry to show, if one was chosen. */
-  entryId: string | null;
-  onEntry: (id: string) => void;
-  twoSteps: boolean;
-  onTwoSteps: (on: boolean) => void;
+  map: GuideMap;
+  onMap: (change: Partial<GuideMap>) => void;
   /** Open an entry in the list. */
   onOpenEntry: (id: string) => void;
   /** Put the keyboard on the entry in the middle when the map opens. */
   focusOnOpen: boolean;
 }
 
-/** The Story Guide's **Map**: one entry, with those it's joined to around it. */
-export function RelationshipMap({ entries, seriesEntries, seriesTitle, relationships, loaded, entryId, onEntry, twoSteps, onTwoSteps, onOpenEntry, focusOnOpen }: Props) {
+const NO_ENTRIES: SeriesEntry[] = [];
+
+/** The Story Guide's **Map**: **Everyone**, or one entry with those it's joined to around it. */
+export function RelationshipMap({ guide, entries, seriesEntries = NO_ENTRIES, seriesTitle, relationships, loaded, map, onMap, onOpenEntry, focusOnOpen }: Props) {
   // In the order the list has them.
   const everyone = useMemo<GuideEntry[]>(
     () => [...BIBLE_KINDS.flatMap((kind) => entries.filter((e) => e.kind === kind)), ...seriesEntries], [entries, seriesEntries]);
-  const names = useMemo(() => entryNames(everyone), [everyone]);
   const field = useId();
+  const phone = useMediaQuery(PHONE);
   const joined = useMemo(() => joinedEntries(everyone, relationships), [everyone, relationships]);
-  const onMap = everyone.filter((e) => joined.has(e.id));
-  const centre = onMap.find((e) => e.id === entryId) ?? onMap.find((e) => e.kind === "character") ?? onMap[0];
+  const joinedList = everyone.filter((e) => joined.has(e.id));
+  const centre = joinedList.find((e) => e.id === map.entryId) ?? null;
+  const { twoSteps, without } = map;
+  // The entry in the middle stays, whatever its kind.
+  const shown = useMemo(
+    () => everyone.filter((e) => e.id === centre?.id || !without.includes(e.kind)), [everyone, centre?.id, without]);
 
   // Laid out again only when who there is or who is joined changes, not when an entry's words do.
   const shape = JSON.stringify([everyone.map((e) => [e.id, e.kind]), relationships.map((r) => [r.from, r.to])]);
   const circle = useMemo(
-    () => (centre ? circleLayout(centre.id, everyone, relationships, twoSteps) : null),
+    () => (centre ? circleLayout(centre.id, shown, relationships, twoSteps) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shape, centre?.id, twoSteps]);
+    [shape, centre?.id, twoSteps, without]);
+  // Kept while one entry is looked at. Leaving a kind out only hides it, so nobody else moves.
+  const everyoneDrawing = useMemo(() => {
+    let made: MapDrawing | undefined;
+    return () => (made ??= everyoneLayout(everyone, relationships));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape]);
 
-  if (!centre || !circle) {
+  const drawn = useMemo(() => shown.filter((e) => joined.has(e.id)), [shown, joined]);
+  const names = useMemo(() => entryNames(shown), [shown]);
+  const linesOf = useCallback(
+    (id: string) => relationshipLines(id, relationships, names).filter((l) => l.other.id !== id), [relationships, names]);
+  const onEntry = useCallback((entryId: string) => onMap({ entryId }), [onMap]);
+
+  if (!joinedList.length || (loaded === null && map.entryId && !centre)) {
     return (
       <div className="map">
         <p className="bible-note">
@@ -55,52 +77,115 @@ export function RelationshipMap({ entries, seriesEntries, seriesTitle, relations
     );
   }
 
-  const inner = circle.places.filter((p) => p.step === 1).map((p) => p.id);
-  const linesOf = (id: string) => relationshipLines(id, relationships, names).filter((l) => l.other.id !== id);
+  const fromSeries = (e: GuideEntry) => guide === "novel" && isSeriesEntry(e);
+  const tooMany = !centre && joinedList.length > MAX_EVERYONE;
   return (
     <div className="map">
       <div className="map-bar">
+        <button className={`btn btn-quiet map-everyone${centre ? "" : " is-on"}`} aria-pressed={!centre} onClick={() => onMap({ entryId: null })}>Everyone</button>
         <div className="map-entry">
           <label htmlFor={field}>Entry</label>
-          <select id={field} value={centre.id} onChange={(e) => onEntry(e.target.value)}>
+          <select id={field} value={centre?.id ?? ""} onChange={(e) => onEntry(e.target.value)}>
+            {!centre && <option value="">Choose an entry…</option>}
             {BIBLE_KINDS.map((kind) => (
-              <EntryOptions key={kind} label={KIND_LABEL[kind]} entries={onMap.filter((e) => e.kind === kind && !isSeriesEntry(e))} />
+              <EntryOptions key={kind} label={KIND_LABEL[kind]} entries={joinedList.filter((e) => e.kind === kind && !fromSeries(e))} />
             ))}
-            <EntryOptions label={seriesTitle ? `From the series “${seriesTitle}”` : "From the series"} entries={onMap.filter(isSeriesEntry)} />
+            <EntryOptions label={seriesTitle ? `From the series “${seriesTitle}”` : "From the series"} entries={joinedList.filter(fromSeries)} />
           </select>
         </div>
-        <label className="map-steps">
-          <input type="checkbox" checked={twoSteps} onChange={(e) => onTwoSteps(e.target.checked)} />
-          Two steps
-        </label>
+        {centre && (
+          <label className="map-tick">
+            <input type="checkbox" checked={twoSteps} onChange={(e) => onMap({ twoSteps: e.target.checked })} />
+            Two steps
+          </label>
+        )}
+        <div className="map-kinds" role="group" aria-label="Kinds to show">
+          {BIBLE_KINDS.map((kind) => (
+            <label key={kind} className="map-tick">
+              <input type="checkbox" checked={!without.includes(kind)}
+                onChange={(e) => onMap({ without: e.target.checked ? without.filter((k) => k !== kind) : [...without, kind] })} />
+              {KIND_LABEL[kind]}
+            </label>
+          ))}
+        </div>
         <span className="desk-spacer" />
-        <button className="btn btn-quiet" onClick={() => onOpenEntry(centre.id)}>Open entry</button>
+        {centre && <button className="btn btn-quiet" onClick={() => onOpenEntry(centre.id)}>Open entry</button>}
       </div>
-      <Picture circle={circle} centre={centre} everyone={everyone} linesOf={linesOf} onEntry={onEntry} focusOnOpen={focusOnOpen} />
-      <section className="map-lines" aria-label={`${centre.name}'s relationships`}>
-        <h3>{centre.name}</h3>
-        <Lines lines={linesOf(centre.id)} onShow={onEntry} />
-        {twoSteps && inner.map((id) => {
-          const further = linesOf(id).filter((l) => l.other.id !== centre.id);
-          return further.length > 0 && (
-            <div key={id}>
-              <h4>{names.get(id)}</h4>
-              <Lines lines={further} onShow={onEntry} />
-            </div>
-          );
-        })}
-      </section>
+      {tooMany ? <p className="bible-note">There are too many entries to draw at once. Choose one to see who it's joined to.</p>
+        : !drawn.length ? <p className="bible-note">Nobody of the kinds you've ticked is joined. Tick another kind to see more.</p>
+        : (centre || !phone) && (
+          <Picture guide={guide} drawing={circle ?? everyoneDrawing()} centre={centre} entries={drawn} linesOf={linesOf} onEntry={onEntry} focusOnOpen={focusOnOpen} />
+        )}
+      {centre && circle ? (
+        <section className="map-lines" aria-label={`${centre.name}'s relationships`}>
+          <h3>{centre.name}</h3>
+          {circle.places.length > 1 ? <Lines guide={guide} lines={linesOf(centre.id)} onShow={onEntry} />
+            : <p className="bible-note">Everyone {centre.name} is joined to is of a kind you've left out.</p>}
+          {twoSteps && circle.places.filter((p) => p.step === 1).map(({ id }) => {
+            const further = linesOf(id).filter((l) => l.other.id !== centre.id);
+            return further.length > 0 && (
+              <div key={id}>
+                <h4>{names.get(id)}</h4>
+                <Lines guide={guide} lines={further} onShow={onEntry} />
+              </div>
+            );
+          })}
+        </section>
+      ) : <EveryoneLines guide={guide} drawn={drawn} alone={shown.filter((e) => !joined.has(e.id))} linesOf={linesOf} onEntry={onEntry} onOpenEntry={onOpenEntry} />}
     </div>
   );
 }
 
-function Lines({ lines, onShow }: { lines: RelationshipLine<EntryRelationship>[]; onShow: (id: string) => void }) {
+/** Under **Everyone**: each joined entry with its lines, then those joined to nobody. */
+function EveryoneLines({ guide, drawn, alone, linesOf, onEntry, onOpenEntry }: {
+  guide: EntryRelationship["owner"];
+  drawn: GuideEntry[];
+  alone: GuideEntry[];
+  linesOf: (id: string) => RelationshipLine<EntryRelationship>[];
+  onEntry: (id: string) => void;
+  onOpenEntry: (id: string) => void;
+}) {
+  const each = drawn.map((entry) => ({ entry, lines: linesOf(entry.id) }));
+  return (
+    <section className="map-lines" aria-label="Everyone's relationships">
+      <h3>Everyone</h3>
+      {each.filter((e) => e.lines.length).map(({ entry, lines }) => (
+        <div key={entry.id}>
+          <h4>{entry.name}</h4>
+          <Lines guide={guide} lines={lines} onShow={onEntry} />
+        </div>
+      ))}
+      <NameList guide={guide} title="Only joined to kinds you've left out" entries={each.filter((e) => !e.lines.length).map((e) => e.entry)} onShow={onEntry} />
+      {/* They have no circle, so their names open them in the list, where they can be joined. */}
+      <NameList guide={guide} title="Not joined to anyone" entries={alone} onShow={onOpenEntry} />
+    </section>
+  );
+}
+
+function NameList({ guide, title, entries, onShow }: { guide: EntryRelationship["owner"]; title: string; entries: GuideEntry[]; onShow: (id: string) => void }) {
+  if (!entries.length) return null;
+  return (
+    <div className="map-names">
+      <h4>{title} ({entries.length})</h4>
+      <ul className="relationship-list">
+        {entries.map((e) => (
+          <li key={e.id}>
+            <button type="button" className="relationship-name" onClick={() => onShow(e.id)}>{e.name}</button>
+            {guide === "novel" && isSeriesEntry(e) && <FromSeries />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Lines({ guide, lines, onShow }: { guide: EntryRelationship["owner"]; lines: RelationshipLine<EntryRelationship>[]; onShow: (id: string) => void }) {
   return (
     <ul className="relationship-list">
       {lines.map((line) => (
         <li key={line.relationship.id} className="relationship-text">
           <LineText line={line} onShow={onShow} />
-          {line.relationship.owner === "series" && <FromSeries />}
+          {line.relationship.owner !== guide && <FromSeries />}
         </li>
       ))}
     </ul>
@@ -123,7 +208,7 @@ const DRAG = 4;
 interface View extends Point { scale: number }
 interface Room { width: number; height: number }
 
-function fitted({ bounds }: MapCircle, { width, height }: Room): View {
+function fitted({ bounds }: MapDrawing, { width, height }: Room): View {
   const margin = 12;
   const scale = Math.min(1, Math.max(MIN_SCALE, Math.min(
     (width - 2 * margin) / (bounds.right - bounds.left), (height - 2 * margin) / (bounds.bottom - bounds.top))));
@@ -137,25 +222,28 @@ function scaled(view: View, by: number, at: Point): View {
   return { scale, x: at.x - (at.x - view.x) * real, y: at.y - (at.y - view.y) * real };
 }
 
-function Picture({ circle, centre, everyone, linesOf, onEntry, focusOnOpen }: {
-  circle: MapCircle;
-  centre: GuideEntry;
-  everyone: GuideEntry[];
+function Picture({ guide, drawing, centre, entries, linesOf, onEntry, focusOnOpen }: {
+  guide: EntryRelationship["owner"];
+  drawing: MapDrawing;
+  /** The entry in the middle. Null for **Everyone**. */
+  centre: GuideEntry | null;
+  /** Those to draw, in the list's order. Any other in the drawing is left out, with its lines. */
+  entries: GuideEntry[];
   linesOf: (id: string) => RelationshipLine<EntryRelationship>[];
   onEntry: (id: string) => void;
   focusOnOpen: boolean;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [room, setRoom] = useState<Room | null>(null);
-  // Null while the whole circle is fitted in, as it is until the writer moves it or changes its size.
-  const [moved, setMoved] = useState<{ circle: MapCircle; view: View } | null>(null);
-  const view = moved?.circle === circle ? moved.view : room ? fitted(circle, room) : { x: 0, y: 0, scale: 1 };
+  // Null while the whole map is fitted in, as it is until the writer moves it or changes its size.
+  const [moved, setMoved] = useState<{ drawing: MapDrawing; view: View } | null>(null);
+  const view = moved?.drawing === drawing ? moved.view : room ? fitted(drawing, room) : { x: 0, y: 0, scale: 1 };
   // The view as last set, for several moves between two draws.
   const latest = useRef(view);
   latest.current = view;
   const move = (next: View) => {
     latest.current = next;
-    setMoved({ circle, view: next });
+    setMoved({ drawing, view: next });
   };
   const moveRef = useRef(move);
   moveRef.current = move;
@@ -232,11 +320,10 @@ function Picture({ circle, centre, everyone, linesOf, onEntry, focusOnOpen }: {
     if (!pointers.current.size) window.setTimeout(() => { if (!pointers.current.size) dragging.current = false; });
   };
 
-  const shown = new Map(circle.places.map((p) => [p.id, p]));
   /** Bring a name into view when the keyboard reaches it. */
   const reveal = (id: string) => {
     if (!room) return;
-    const place = shown.get(id)!;
+    const place = drawing.places.find((p) => p.id === id)!;
     const v = latest.current;
     const [x, y] = [v.x + place.x * v.scale, v.y + place.y * v.scale];
     const [w, h] = [(NAME_ROOM.w / 2) * v.scale + 8, (NAME_ROOM.h / 2) * v.scale + 8];
@@ -252,18 +339,55 @@ function Picture({ circle, centre, everyone, linesOf, onEntry, focusOnOpen }: {
   useLayoutEffect(() => {
     if (follow.current) middle.current?.focus();
     follow.current = false;
-  }, [centre.id]);
+  }, [centre?.id]);
   const choose = (id: string) => {
-    if (id === centre.id) return;
+    if (id === centre?.id) return;
     follow.current = true;
     onEntry(id);
   };
 
-  const words = new Map<string, RelationshipLine<EntryRelationship>[]>();
-  const wordsFor = (from: string, to: string) => {
-    if (!words.has(from)) words.set(from, linesOf(from));
-    return words.get(from)!.filter((l) => l.other.id === to).map((l) => l.before.trim() || `${l.other.name}${l.after}`);
-  };
+  const acts = useRef({ choose, reveal });
+  acts.current = { choose, reveal };
+
+  // Not drawn again as the picture moves: there can be hundreds of names.
+  const centreId = centre?.id;
+  const drawn = useMemo(() => {
+    const kept = new Set(entries.map((e) => e.id));
+    const shown = new Map(drawing.places.filter((p) => kept.has(p.id)).map((p) => [p.id, p]));
+    const lines = drawing.lines.filter((l) => shown.has(l.from) && shown.has(l.to));
+    const words = new Map<string, RelationshipLine<EntryRelationship>[]>();
+    const wordsFor = (from: string, to: string) => {
+      if (!words.has(from)) words.set(from, linesOf(from));
+      return words.get(from)!.filter((l) => l.other.id === to).map((l) => l.before.trim() || `${l.other.name}${l.after}`);
+    };
+    return (
+      <>
+        <g aria-hidden="true">
+          {lines.map(({ from, to, bend }) => {
+            const [a, b] = [shown.get(from)!, shown.get(to)!];
+            return <path key={`${from} ${to}`} className="map-line" d={`M${a.x} ${a.y}${bend ? `Q${bend.x} ${bend.y} ` : "L"}${b.x} ${b.y}`} />;
+          })}
+          {lines.map(({ from, to, label }) => label && <Label key={`${from} ${to}`} at={label} words={wordsFor(from, to)} />)}
+        </g>
+        {entries.flatMap((entry) => {
+          const place = shown.get(entry.id);
+          return place ? [
+            <Name
+              key={entry.id}
+              ref={entry.id === centreId ? middle : undefined}
+              entry={entry}
+              inSeries={guide === "novel" && isSeriesEntry(entry)}
+              at={place}
+              selected={entry.id === centreId}
+              onChoose={() => acts.current.choose(entry.id)}
+              onClick={() => { if (!dragging.current) acts.current.choose(entry.id); }}
+              onReach={() => acts.current.reveal(entry.id)}
+            />,
+          ] : [];
+        })}
+      </>
+    );
+  }, [guide, drawing, centreId, entries, linesOf]);
 
   return (
     <div className="map-frame">
@@ -271,35 +395,14 @@ function Picture({ circle, centre, everyone, linesOf, onEntry, focusOnOpen }: {
         ref={svg}
         className="map-picture"
         role="group"
-        aria-label={`Map of ${centre.name}`}
+        aria-label={`Map of ${centre?.name ?? "everyone"}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
       >
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-          <g aria-hidden="true">
-            {circle.lines.map(({ from, to, bend }) => {
-              const [a, b] = [shown.get(from)!, shown.get(to)!];
-              return <path key={`${from} ${to}`} className="map-line" d={`M${a.x} ${a.y}${bend ? `Q${bend.x} ${bend.y} ` : "L"}${b.x} ${b.y}`} />;
-            })}
-            {circle.lines.map(({ from, to, label }) => label && <Label key={`${from} ${to}`} at={label} words={wordsFor(from, to)} />)}
-          </g>
-          {everyone.flatMap((entry) => {
-            const place = shown.get(entry.id);
-            return place ? [
-              <Name
-                key={entry.id}
-                ref={entry.id === centre.id ? middle : undefined}
-                entry={entry}
-                at={place}
-                selected={entry.id === centre.id}
-                onChoose={() => choose(entry.id)}
-                onClick={() => { if (!dragging.current) choose(entry.id); }}
-                onReach={() => reveal(entry.id)}
-              />,
-            ] : [];
-          })}
+          {drawn}
         </g>
       </svg>
       <div className="map-size" role="group" aria-label="Size of the map">
@@ -328,8 +431,10 @@ function Label({ at, words }: { at: Point; words: string[] }) {
 }
 
 /** An entry's name in its kind's outline, with the kind in words. */
-function Name({ entry, at, selected, onChoose, onClick, onReach, ref }: {
+function Name({ entry, inSeries, at, selected, onChoose, onClick, onReach, ref }: {
   entry: GuideEntry;
+  /** From the series, in a novel's map. */
+  inSeries: boolean;
   at: Point;
   selected: boolean;
   onChoose: () => void;
@@ -337,7 +442,6 @@ function Name({ entry, at, selected, onChoose, onClick, onReach, ref }: {
   onReach: () => void;
   ref?: React.Ref<SVGGElement>;
 }) {
-  const inSeries = isSeriesEntry(entry);
   const kind = `${KIND_ONE[entry.kind]}${inSeries ? ", series" : ""}`;
   const padding = 11;
   const name = wrapText(entry.name, (NAME_ROOM.w - 2 * padding) / NAME_SIZE, 2);

@@ -16,10 +16,12 @@
   display: flex;
   gap: 0.4rem;
 }
-.bible-switch .btn {
+.bible-switch .btn,
+.map-everyone {
   padding: 0.3rem 0.8rem;
 }
-.bible-switch .btn.is-on {
+.bible-switch .btn.is-on,
+.map-everyone.is-on {
   color: var(--lamp);
   border-color: var(--rule);
   background: var(--shade);
@@ -40,7 +42,7 @@
   margin-bottom: 0.75rem;
 }
 .map-entry,
-.map-steps {
+.map-tick {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -57,7 +59,12 @@
   background: var(--shade);
   color: var(--wick);
 }
-.map-steps input {
+.map-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+.map-tick input {
   accent-color: var(--lamp);
 }
 .map-frame {
@@ -159,6 +166,11 @@
 }
 .map-lines li {
   padding: 0.15rem 0;
+}
+.map-names .relationship-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
 }
 @media (max-width: 800px) {
   .bible-top {
