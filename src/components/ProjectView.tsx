@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, describeError } from "../api";
+import { nameResolver } from "../../shared/sceneNames";
 import { navigate, openSeriesGuide, type OpenItem } from "../router";
 import { loadProject } from "../sync";
 import { ExportDialog } from "./ExportDialog";
@@ -205,6 +206,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
 
   // Story guide entries, for the Story Guide view and [[links]] in chapters.
   const { entries, setEntries, index, seriesGuide, linkEntries, entriesLoaded, relationships, relationshipActions } = useStoryGuideEntries(projectId);
+  const resolveName = useMemo(() => nameResolver(index), [index]);
   const openSeriesEntry = (entryId: string) =>
     seriesGuide.series && openSeriesGuide({ seriesId: seriesGuide.series.id, entryId, fromProjectId: projectId });
   const [entryId, setEntryId] = useState<string | null>(open?.view === "bible" ? open.id : null);
@@ -858,6 +860,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               void openQuote(id, quote, occurrence);
             }}
             onOpenChapter={openFromBoard}
+            onOpenEntry={openEntry}
             onOpenNotes={(id) => {
               requestPanel(id, "notes");
               openFromBoard(id);
@@ -912,7 +915,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             </div>
           ) : scenes ? (
             view === "timeline" ? <DeferredBoundary name="Timeline" loading="Opening Timeline…" leave={backToWrite}>
-              <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts}
+              <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts} resolve={resolveName}
               onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} />
             </DeferredBoundary> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
@@ -940,6 +943,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
                 selectedId={selectedScene}
                 moving={movingScene}
                 onAdd={sceneBoard.addScene}
+                resolve={resolveName}
                 onUpdate={sceneBoard.updateScene}
                 threads={threads}
                 onAddThread={sceneBoard.addThread}

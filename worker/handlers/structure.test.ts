@@ -86,9 +86,31 @@ describe("GET /api/projects/:id/structure", () => {
     const first = { chapter_id: "a", passage_index: 0 };
     const next = { chapter_id: "b", passage_index: 0 };
     expect(book.characters).toEqual([
-      { name: "Mara", scenes: [first, next], longest_gap: { words: 3, next } },
-      { name: "Wren", scenes: [first], longest_gap: null },
+      { name: "Mara", entry_id: null, scenes: [first, next], longest_gap: { words: 3, next } },
+      { name: "Wren", entry_id: null, scenes: [first], longest_gap: null },
     ]);
+  });
+});
+
+describe("names in the Story Guide", () => {
+  it("counts other names as one entry, from the novel's guide and its series', leaving out deleted entries", async () => {
+    db.raw.exec(`INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '${ts}', '${ts}');
+      INSERT INTO series_books (series_id, project_id, position, added_at) VALUES ('s', 'p', 0, '${ts}');`);
+    const mara = await (await request("POST", "/api/projects/p/bible", { kind: "character", name: "Mara Hale", aliases: ["Mara"] })).json() as { id: string };
+    const ivo = await (await request("POST", "/api/series/s/entries", { kind: "character", name: "Ivo Brandt", aliases: ["Ivo"] })).json() as { id: string };
+    await request("PUT", "/api/chapters/a", { content: "One two.\n\n***\n\nThree four.", baseVersion: 0 });
+    for (const [i, fields] of [{ pov: "Mara", characters: "Ivo" }, { pov: "Mara Hale", characters: "Ivo Brandt, ivo" }].entries()) {
+      const card = await (await request("POST", "/api/projects/p/scenes", { chapterId: "a" })).json() as { id: string };
+      expect((await request("PATCH", `/api/scenes/${card.id}`, { ...fields, link: { passage_index: i } })).status).toBe(200);
+    }
+    const read = async () => await (await request("GET", "/api/projects/p/structure")).json() as BookStructure;
+    let book = await read();
+    expect(book.pov.map((r) => [r.name, r.entry_id, r.scenes])).toEqual([["Mara Hale", mara.id, 2]]);
+    expect(book.characters.map((c) => [c.name, c.entry_id, c.scenes.length])).toEqual([["Ivo Brandt", ivo.id, 2]]);
+
+    expect((await request("DELETE", `/api/bible/${mara.id}`)).ok).toBe(true);
+    book = await read();
+    expect(book.pov.map((r) => [r.name, r.entry_id])).toEqual([["Mara", null], ["Mara Hale", null]]);
   });
 });
 

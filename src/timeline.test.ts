@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { SceneMeta } from "../shared/types";
+import { nameResolver } from "../shared/sceneNames";
+import type { BibleEntry, SceneMeta } from "../shared/types";
+import { guideIndex } from "../shared/wikilinks";
 import { DAY, parseStoryTime } from "../shared/storyTime";
 import { arrangeTimeline, findClashes, sceneOrderNumbers } from "./timeline";
 
@@ -102,7 +104,28 @@ describe("arrangeTimeline", () => {
       card("day", "Day 1"), card("part", "Day 2, evening", { pov: "Mara", story_minutes: 120 }),
       card("instant", "Day 3, 10:00", { pov: "Ivo" }), card("again", "Day 4", { pov: "Mara" }),
     ], ["c"]);
-    expect(timeline.lanes).toEqual(["Mara", "Ivo", ""]);
+    expect(timeline.lanes.map((lane) => lane.name)).toEqual(["Mara", "Ivo", ""]);
     expect(timeline.rows.map((row) => row.end - row.start)).toEqual([DAY, 120, 0, DAY]);
+  });
+
+  describe("with a Story Guide", () => {
+    const entry = (id: string, name: string, aliases: string[]): BibleEntry =>
+      ({ id, project_id: "p", kind: "character", name, aliases, body: "", created_at: "", updated_at: "" }) as BibleEntry;
+    const resolve = nameResolver(guideIndex([entry("mara", "Mara Hale", ["Mara"]), entry("quay", "The quay", ["Harbour"])], []));
+
+    it("gives one person one lane, under the entry's name", () => {
+      const scenes = [card("a", "Day 1", { pov: "Mara" }), card("b", "Day 2", { pov: "mara hale" }), card("c", "Day 3", { pov: "tom" }), card("d", "Day 4", { pov: "Tom" })];
+      expect(arrangeTimeline(scenes, ["c"], resolve).lanes).toEqual([{ key: "mara", name: "Mara Hale" }, { key: "tom", name: "tom" }]);
+      expect(arrangeTimeline(scenes, ["c"]).lanes).toHaveLength(3);
+    });
+
+    it("finds a clash across two names for one person, and none between two names for one place", () => {
+      const at = (location: string) => arrangeTimeline([
+        card("a", "Day 1", { pov: "Mara", location: "Harbour" }), card("b", "Day 1", { pov: "Mara Hale", location }),
+      ], ["c"], resolve);
+      expect(findClashes(at("Lighthouse"), resolve).map(({ pov, a, b }) => [pov, a.scene.id, b.scene.id])).toEqual([["Mara Hale", "a", "b"]]);
+      expect(findClashes(at("the quay"), resolve)).toEqual([]);
+      expect(findClashes(at("Lighthouse"))).toEqual([]);
+    });
   });
 });

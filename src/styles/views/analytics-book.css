@@ -203,6 +203,21 @@
   font-size: 0.9375rem;
   overflow-wrap: anywhere;
 }
+.book-entry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--lamp-rgb) / 0.6);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.book-entry:hover {
+  text-decoration-color: currentColor;
+}
 .book-note-inline {
   color: var(--text-faint);
   font-size: 0.8125rem;

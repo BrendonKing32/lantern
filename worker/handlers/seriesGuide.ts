@@ -1,8 +1,9 @@
-import type { NovelSeriesGuide, SeriesEntry } from "../../shared/types";
+import type { BibleEntry, NovelSeriesGuide, SeriesEntry } from "../../shared/types";
+import { guideIndex } from "../../shared/wikilinks";
 import { requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
-import { assertNameFree, newEntryFields, SERIES_GUIDE, toEntry, writeEntryPatch } from "./bible";
+import { assertNameFree, BIBLE_COLS, type BibleRow, newEntryFields, SERIES_GUIDE, toEntry, writeEntryPatch } from "./bible";
 
 // A series' shared Story Guide. Entries have the same kinds, names, aliases and notes as a
 // novel's and go through the same cleaning and uniqueness checks, against the series' own
@@ -88,6 +89,21 @@ export async function seriesGuideOf(env: Env, projectId: string): Promise<NovelS
     "SELECT s.id, s.title FROM series_books b JOIN series s ON s.id = b.series_id WHERE b.project_id = ?",
   ).bind(projectId).first<{ id: string; title: string }>();
   return series ? { series, entries: await entriesOf(env, series.id) } : { series: null, entries: [] };
+}
+
+/**
+ * A novel's own Story Guide entries and the series guide its links fall back to, with the index a
+ * [[link]] resolves through (novel first, then series), as the app builds it.
+ */
+export async function storyGuide(env: Env, projectId: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT ${BIBLE_COLS} FROM bible_entries WHERE project_id = ? AND deleted_at IS NULL`,
+  )
+    .bind(projectId)
+    .all<BibleRow>();
+  const local: BibleEntry[] = results.map(toEntry);
+  const series = await seriesGuideOf(env, projectId);
+  return { local, series, index: guideIndex(local, series.entries) };
 }
 
 /** The series a live series entry belongs to, or null when the id isn't one. */

@@ -1,6 +1,16 @@
 # Scene cards and the Story Guide: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: In progress.** Step 1 is built ([PR #410](https://github.com/BrendonKing32/lantern/pull/410)).
+>
+> Differences from the spec, in step 1:
+>
+> - **Analytics → Book** opening an entry, and its line about names being matched, are in section 3
+>   but in no step. Step 1 has them.
+> - Under **Character appearances** a name already opens its list of scenes, so the entry has its own
+>   button, **Open in Story Guide**.
+> - In **By point of view**, names with no entry share a lane when only capitals differ, as they
+>   already did everywhere else.
+> - `e2e/scene-names.spec.ts` starts in step 1. Step 2 extends it.
 
 A scene card's **POV**, **Characters** and **Location** are typed by hand. "Mara" on one card and
 "Mara Hale" on another count as two people in **Analytics**, **Timeline** can't see that they clash,

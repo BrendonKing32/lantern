@@ -55,9 +55,9 @@ export function minimumNote(s: BookStructure): string {
 
 export { plural as countOf };
 
-/** "Mara · 41,300 words · 52% · 38 scenes", with shares of the words in carded passages. */
-export function shareLine(row: { name: string; words: number; scenes: number }, carded: number): string {
-  return `${row.name} · ${plural(row.words, "word")} · ${share(row.words, carded)}% · ${plural(row.scenes, "scene")}`;
+/** "41,300 words · 52% · 38 scenes", after the name, with shares of the words in carded passages. */
+export function shareLine(row: { words: number; scenes: number }, carded: number): string {
+  return `${plural(row.words, "word")} · ${share(row.words, carded)}% · ${plural(row.scenes, "scene")}`;
 }
 
 /** How much of the book's passages scene cards cover, as a whole percentage. */
