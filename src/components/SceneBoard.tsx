@@ -13,6 +13,7 @@ import { SceneThreadsEditor } from "./SceneThreads";
 import { threadLine } from "../../shared/plotThreads";
 import { actRows } from "../acts";
 import { formatStoryTime, parseDuration, parseStoryTime } from "../../shared/storyTime";
+import { CardNamesLine, NameField, type CardGuide } from "./SceneNames";
 import { arrangeTimeline, findClashes } from "../timeline";
 import { bySpelling, type NameResolver } from "../../shared/sceneNames";
 
@@ -53,6 +54,8 @@ interface Props {
   onAddThread?: (name: string) => Promise<PlotThread>;
   /** Finds the Story Guide entry a name on a card means, for clashes. */
   resolve?: NameResolver;
+  /** The Story Guide, for suggesting names and opening their entries. */
+  guide?: CardGuide;
 }
 
 type BoardItem = { scene: SceneMeta; index: number } | { placeholder: ScenePlaceholder };
@@ -167,7 +170,7 @@ function SortableScene({ scene, disabled, selected, children }: { scene: SceneMe
   </li>;
 }
 
-export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments, threads = [], onAddThread, resolve = bySpelling }: Props) {
+export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments, threads = [], onAddThread, resolve = bySpelling, guide }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ sceneId: string; id: string } | null>(null);
   const cardAttachments = (scene: SceneMeta) => ownerAttachments(attachments, { scene_id: scene.id });
@@ -338,16 +341,13 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                           <textarea maxLength={2000} value={draft.summary ?? ""} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} />
                         </label>
                         <div className="scene-fields">
-                          <label>POV
-                            <input maxLength={120} value={draft.pov ?? ""} onChange={(e) => setDraft({ ...draft, pov: e.target.value })} />
-                          </label>
-                          <label>Location
-                            <input maxLength={120} value={draft.location ?? ""} onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
-                          </label>
+                          <NameField label="POV" maxLength={120} kind="character" guide={guide} offline={offline}
+                            value={draft.pov ?? ""} onChange={(pov) => setDraft((current) => ({ ...current, pov }))} />
+                          <NameField label="Location" maxLength={120} kind="place" guide={guide} offline={offline}
+                            value={draft.location ?? ""} onChange={(location) => setDraft((current) => ({ ...current, location }))} />
                         </div>
-                        <label>Characters (separate names with commas)
-                          <input maxLength={1000} value={draft.characters ?? ""} onChange={(e) => setDraft({ ...draft, characters: e.target.value })} />
-                        </label>
+                        <NameField label="Characters (separate names with commas)" maxLength={1000} many kind="character" guide={guide} offline={offline}
+                          value={draft.characters ?? ""} onChange={(characters) => setDraft((current) => ({ ...current, characters }))} />
                         <div className="scene-fields">
                           <label>When
                             <input maxLength={80} placeholder="14 June 1888, Day 3, evening…" value={draft.story_time ?? ""}
@@ -416,9 +416,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         <p className={scene.summary ? "scene-summary" : "scene-summary scene-empty"}>
                           {scene.summary || "Add a summary"}
                         </p>
-                        {(scene.pov || scene.location || scene.story_time || scene.characters) && (
-                          <p className="scene-meta">{[scene.pov && `POV: ${scene.pov}`, scene.location && `Location: ${scene.location}`, scene.story_time, scene.characters && `Characters: ${scene.characters}`].filter(Boolean).join(" · ")}</p>
-                        )}
+                        <CardNamesLine scene={scene} guide={guide} />
                         {threadLine(threads ?? [], scene.threads) && (
                           <p className="scene-meta">Threads: {threadLine(threads ?? [], scene.threads)}</p>
                         )}

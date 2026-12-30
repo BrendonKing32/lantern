@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pointerWithin } from "@dnd-kit/core";
-import type { ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import type { BibleEntry, ChapterMeta, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { guideIndex } from "../../shared/wikilinks";
+import { CardNamesLine } from "./SceneNames";
 import { cardEdited, SceneBoard, sceneDragOrder, sceneDrop } from "./SceneBoard";
 import { api, INVALID_RESPONSE } from "../api";
 
@@ -38,6 +40,23 @@ describe("unsaved card edits", () => {
     expect(cardEdited(tagged, { ...draft, threads: [] })).toBe(true);
     expect(cardEdited(tagged, { ...draft, threads: [{ id: "a", resolves: true }, { id: "b", resolves: true }] })).toBe(true);
     expect(cardEdited(tagged, { ...draft, threads: [...tagged.threads].reverse() })).toBe(false);
+  });
+});
+
+describe("names on a saved card", () => {
+  const mara = { id: "m", project_id: "p", kind: "character", name: "Mara Hale", aliases: ["Mara"] } as unknown as BibleEntry;
+  const guide = { entries: [mara], index: guideIndex([mara], []), loaded: true, onAdd: async () => {}, onShow: () => {} };
+  const named = { ...card, pov: "Mara", location: "Harbour", story_time: "Day 3", characters: "mara hale, Tom," };
+
+  it("makes a name with an entry a button, as typed, and leaves the rest as text", () => {
+    const html = renderToStaticMarkup(<CardNamesLine scene={named} guide={guide} />);
+    expect(html.replace(/<[^>]+>/g, "")).toBe("POV: Mara · Location: Harbour · Day 3 · Characters: mara hale, Tom");
+    expect([...html.matchAll(/<button[^>]*>([^<]+)/g)].map((m) => m[1])).toEqual(["Mara", "mara hale"]);
+  });
+
+  it("shows plain names without a guide, and nothing on an empty card", () => {
+    expect(renderToStaticMarkup(<CardNamesLine scene={named} />)).not.toContain("<button");
+    expect(renderToStaticMarkup(<CardNamesLine scene={card} guide={guide} />)).toBe("");
   });
 });
 
