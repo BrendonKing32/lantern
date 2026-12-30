@@ -152,11 +152,14 @@ test("works by keyboard, in the list's order", async ({ page, request }) => {
   await button("Tom Hale", "Tom Hale, character").focus();
   for (const name of ["The Lamp", "Tom Hale", "Mara"]) {
     await page.keyboard.press(name === "The Lamp" ? "Tab" : "Shift+Tab");
-    const at = await drawnAt(page, name);
-    expect(at.x).toBeGreaterThanOrEqual(frame.x);
-    expect(at.y).toBeGreaterThanOrEqual(frame.y);
-    expect(at.x + at.width).toBeLessThanOrEqual(frame.x + frame.width);
-    expect(at.y + at.height).toBeLessThanOrEqual(frame.y + frame.height);
+    // The map is drawn a moment after the key.
+    await expect(async () => {
+      const at = await drawnAt(page, name);
+      expect(at.x).toBeGreaterThanOrEqual(frame.x);
+      expect(at.y).toBeGreaterThanOrEqual(frame.y);
+      expect(at.x + at.width).toBeLessThanOrEqual(frame.x + frame.width);
+      expect(at.y + at.height).toBeLessThanOrEqual(frame.y + frame.height);
+    }).toPass({ timeout: 5000 });
   }
 
   await guide(page).getByRole("button", { name: "Open entry" }).focus();
@@ -176,16 +179,19 @@ test("moves by dragging, and changes size with the buttons and Ctrl with the whe
   await page.mouse.down();
   await page.mouse.move(start.x + start.width / 2 + 60, start.y + start.height / 2 + 40, { steps: 4 });
   await page.mouse.up();
+  // The map is drawn a moment after the pointer moves.
+  await expect.poll(async () => {
+    const at = await drawnAt(page, "Tom Hale");
+    return [Math.round(at.x - start.x), Math.round(at.y - start.y)];
+  }).toEqual([60, 40]);
   const dragged = await drawnAt(page, "Tom Hale");
-  expect(Math.round(dragged.x - start.x)).toBe(60);
-  expect(Math.round(dragged.y - start.y)).toBe(40);
   await expect(picture(page, "Mara")).toBeVisible();
 
   const fit = await scale(page);
   await guide(page).getByRole("button", { name: "Larger" }).click();
-  expect(await scale(page)).toBeCloseTo(fit * 1.25);
+  await expect.poll(() => scale(page)).toBeCloseTo(fit * 1.25);
   await guide(page).getByRole("button", { name: "Smaller" }).click();
-  expect(await scale(page)).toBeCloseTo(fit);
+  await expect.poll(() => scale(page)).toBeCloseTo(fit);
   await page.mouse.move(dragged.x, dragged.y);
   await page.mouse.wheel(0, 40);
   expect(await scale(page)).toBeCloseTo(fit);
@@ -194,7 +200,7 @@ test("moves by dragging, and changes size with the buttons and Ctrl with the whe
   await page.keyboard.up("Control");
   await expect.poll(() => scale(page)).toBeGreaterThan(fit);
   await guide(page).getByRole("button", { name: "Fit" }).click();
-  expect((await drawnAt(page, "Tom Hale")).x).toBeCloseTo(start.x);
+  await expect.poll(async () => (await drawnAt(page, "Tom Hale")).x).toBeCloseTo(start.x);
 
   // Straight after a drag, a click still chooses.
   await names(page).filter({ hasText: "Tom Hale" }).click();
