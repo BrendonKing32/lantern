@@ -1,0 +1,179 @@
+/* ---------- the Story Guide's map (docs/design/relationship-map.md) ---------- */
+
+.bible-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  grid-column: 1 / -1;
+  margin-bottom: -1rem;
+}
+.bible-top .bible-return {
+  min-width: 0;
+  margin: 0;
+}
+.bible-switch {
+  display: flex;
+  gap: 0.4rem;
+}
+.bible-switch .btn {
+  padding: 0.3rem 0.8rem;
+}
+.bible-switch .btn.is-on {
+  color: var(--lamp);
+  border-color: var(--rule);
+  background: var(--shade);
+}
+.bible-map {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.bible-detail:focus {
+  outline: none;
+}
+
+.map-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 0.75rem;
+}
+.map-entry,
+.map-steps {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.map-entry select {
+  min-width: 0;
+  max-width: 18rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--shade);
+  color: var(--wick);
+}
+.map-steps input {
+  accent-color: var(--lamp);
+}
+.map-frame {
+  position: relative;
+}
+.map-picture {
+  display: block;
+  width: 100%;
+  height: clamp(20rem, 65vh, 44rem);
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  /* Plain, so the ground behind a line's words doesn't show against the lamp's glow. */
+  background: var(--night);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.map-picture:active {
+  cursor: grabbing;
+}
+.map-picture text {
+  fill: var(--wick);
+  font-family: var(--font-ui);
+  text-anchor: middle;
+}
+.map-line {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.map-label rect,
+.map-ground {
+  fill: var(--night);
+}
+.map-picture .map-label text {
+  fill: var(--text-soft);
+}
+.map-name {
+  cursor: pointer;
+}
+.map-name:focus {
+  outline: none;
+}
+.map-outline {
+  fill: var(--night);
+  stroke: var(--rule);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.map-name:hover .map-outline {
+  stroke: var(--text-faint);
+}
+.map-name.is-series .map-outline {
+  stroke-dasharray: 5 4;
+}
+.map-name.is-selected .map-outline {
+  stroke: var(--lamp);
+  stroke-width: 2;
+}
+.map-picture .map-kind {
+  fill: var(--text-faint);
+}
+.map-focus {
+  fill: none;
+  stroke: none;
+}
+.map-name:focus-visible .map-focus {
+  stroke: var(--lamp);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.map-size {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  display: flex;
+  gap: 0.35rem;
+}
+.map-size .btn {
+  min-width: 2.2rem;
+  padding: 0.25rem 0.6rem;
+  background: var(--shade);
+}
+.map-lines {
+  margin-top: 1.25rem;
+}
+.map-lines h3 {
+  margin: 0 0 0.4rem;
+  font: 600 1.25rem/1.3 var(--font-prose);
+  overflow-wrap: anywhere;
+}
+.map-lines h4 {
+  margin: 0.9rem 0 0.2rem;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.map-lines li {
+  padding: 0.15rem 0;
+}
+@media (max-width: 800px) {
+  .bible-top {
+    margin-bottom: -0.5rem;
+  }
+}
+@media (max-width: 600px) {
+  .map-entry {
+    flex: 1 1 100%;
+  }
+  .map-entry select {
+    flex: 1;
+    max-width: none;
+  }
+  .map-picture {
+    height: clamp(18rem, 55vh, 30rem);
+  }
+}

@@ -1,6 +1,18 @@
 # Relationship map: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: In progress.** Step 1 is built.
+>
+> Differences from the spec, in step 1:
+>
+> - There is no `--text` colour. Names use `--wick`, the app's main text colour.
+> - Every name has the same room on the map, two lines, so that renaming someone moves nobody. A longer
+>   name is cut there and is whole in the lines below.
+> - The list to choose an entry from is there at every width, not only on a phone. Until **Everyone**
+>   is built, it's the only way on the map to reach entries that aren't joined to the one shown.
+> - With **Two steps**, the picture also has the lines between entries of the first circle, and the
+>   lines below include those of each entry in it. Where one of those extra lines has no room for its
+>   words, only the lines below have them.
+> - Nothing slides or zooms gradually, whatever **Reduce motion** says.
 
 **Relationships** ([`relationships.md`](relationships.md)) are lines of words on each entry. The map
 draws them: who is joined to whom, for one entry or the whole guide. That spec left a picture for

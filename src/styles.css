@@ -27,6 +27,7 @@
 @import "./styles/views/threads.css";
 @import "./styles/views/corkboard-cards.css";
 @import "./styles/views/story-guide.css";
+@import "./styles/views/relationship-map.css";
 @import "./styles/views/claude-setup.css";
 @import "./styles/views/continuity-check.css";
 @import "./styles/shared/side-panels.css";

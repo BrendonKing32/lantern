@@ -219,7 +219,7 @@ In order. Each has a spec and ships one pull request per step. None depends on a
 can change.
 
 1. **Relationship map** ([spec](design/relationship-map.md)). A picture of who is joined to whom,
-   for one entry or the whole guide. Two steps.
+   for one entry or the whole guide. Two steps; the first, one entry's circle, is built.
 2. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
    scene cards, or from the shape of one of your own books. Two steps.
 3. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions

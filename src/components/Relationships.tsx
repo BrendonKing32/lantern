@@ -12,7 +12,7 @@ type Line = RelationshipLine<EntryRelationship>;
 const PEEK_LINES = 6;
 
 /** "sister of Tom Hale", with the name a button that shows that entry. */
-function LineText({ line, onShow }: { line: Line; onShow: (entryId: string) => void }) {
+export function LineText({ line, onShow }: { line: Line; onShow: (entryId: string) => void }) {
   return (
     <>
       {line.before}
@@ -23,7 +23,7 @@ function LineText({ line, onShow }: { line: Line; onShow: (entryId: string) => v
 }
 
 /** Marks a series' line in a novel, where it's read-only. */
-const FromSeries = () => <span className="relationship-owner"> series</span>;
+export const FromSeries = () => <span className="relationship-owner"> series</span>;
 
 /** An entry's relationships to read, for the link peek and the reference pane. */
 export function PeekRelationships({ entryId, relationships, entries, onShow, onMore }: {
@@ -71,10 +71,12 @@ interface Props {
   canAdd?: boolean;
   offline: boolean;
   onShow: (entryId: string) => void;
+  /** Show the entry on the map, where the guide has one. */
+  onMap?: () => void;
 }
 
 /** An entry's **Relationships**: other entries it's joined to, in the writer's words. Key it by the entry. */
-export function Relationships({ entry, guide, relationships, actions, entries, seriesEntries = [], seriesTitle, canAdd = true, offline, onShow }: Props) {
+export function Relationships({ entry, guide, relationships, actions, entries, seriesEntries = [], seriesTitle, canAdd = true, offline, onShow, onMap }: Props) {
   const names = useMemo(() => entryNames([...entries, ...seriesEntries]), [entries, seriesEntries]);
   const lines = relationshipLines(entry.id, relationships, names);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -212,7 +214,10 @@ export function Relationships({ entry, guide, relationships, actions, entries, s
 
   return (
     <section className="relationships" aria-label="Relationships" ref={section}>
-      <h3>Relationships</h3>
+      <div className="relationships-head">
+        <h3>Relationships</h3>
+        {onMap && lines.length > 0 && <button type="button" className="btn btn-quiet" onClick={onMap}>See on the map</button>}
+      </div>
       {offline && <p className="bible-note">Offline: relationships can be read but not changed.</p>}
       {lines.length > 0 && (
         <ul className="relationship-list">
@@ -259,7 +264,7 @@ export function Relationships({ entry, guide, relationships, actions, entries, s
   );
 }
 
-function EntryOptions({ label, entries }: { label: string; entries: GuideEntry[] }) {
+export function EntryOptions({ label, entries }: { label: string; entries: GuideEntry[] }) {
   if (!entries.length) return null;
   return <optgroup label={label}>{entries.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>;
 }

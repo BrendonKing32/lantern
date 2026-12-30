@@ -11,6 +11,9 @@ import type { RelationshipActions } from "./useRelationships";
 import { entryNames, relationshipLines } from "../../shared/relationships";
 import { mayLeave } from "../leaveGuard";
 import { EntryScenes, OldNames, type GuideScenes } from "./EntryScenes";
+import { DeferredBoundary } from "../deferred";
+import { RelationshipMap } from "../deferredViews";
+import type { GuideMap } from "./useGuideMap";
 import { SeriesEntryMentions, type CurrentNovel } from "./SeriesEntryMentions";
 
 export const KIND_LABEL: Record<BibleKind, string> = {
@@ -44,6 +47,11 @@ interface Props {
   /** How the entries relate, the series' included, and changes to the novel's own. */
   relationships: EntryRelationship[];
   relationshipActions: RelationshipActions;
+  /** Null until it's known whether the guide and its relationships could be read. */
+  relationshipsLoaded: boolean | null;
+  /** **List** or **Map**, and what the map shows. */
+  map: GuideMap;
+  onMap: (change: Partial<GuideMap>) => void;
   /** The novel's scene cards, for the scenes each entry is in. */
   sceneCards: GuideScenes;
   /** No connection now, though the guide may have loaded with one. */
@@ -57,7 +65,7 @@ interface Props {
 }
 
 /** The story guide: characters, places, things and notes for this novel. */
-export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, relationships, relationshipActions, sceneCards, disconnected, series, onOpenSeriesEntry, archived = false }: Props) {
+export function BibleView({ projectId, entries, onEntries, selectedId, onSelect, chapters, onOpenChapter, returnChapter, onReturn, offline, attachments, onAttachments, relationships, relationshipActions, relationshipsLoaded, map, onMap, sceneCards, disconnected, series, onOpenSeriesEntry, archived = false }: Props) {
   const [query, setQuery] = useState("");
   const counts = useMemo(() => attachmentCounts(attachments), [attachments]);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +82,21 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
   /** Another entry, unless the writer stays with a relationship they haven't saved. */
   const select = (id: string | null) => {
     if (id === selectedId || mayLeave()) onSelect(id);
+  };
+
+  // Going between the list and the map by a button on one of them, the keyboard goes along.
+  const [mapFromEntry, setMapFromEntry] = useState(false);
+  const detail = useRef<HTMLDivElement>(null);
+  const toDetail = useRef(false);
+  useEffect(() => {
+    if (!map.on && toDetail.current) detail.current?.focus();
+    toDetail.current = false;
+  }, [map.on]);
+  /** The map, at one entry if it's given, unless the writer stays with a relationship they haven't saved. */
+  const showMap = (entryId?: string) => {
+    if (map.on || !mayLeave()) return;
+    setMapFromEntry(!!entryId);
+    onMap({ on: true, ...(entryId ? { entryId } : {}) });
   };
 
   const create = async (kind: BibleKind) => {
@@ -106,18 +129,48 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
       canAdd={canAdd}
       offline={offline || disconnected}
       onShow={select}
+      onMap={() => showMap(entry.id)}
     />
   );
 
   return (
-    <section className={`bible${selected || selectedSeries ? " has-selection" : ""}`} aria-label="Story Guide">
-      {returnChapter && (
-        <div className="bible-return">
-          <button className="btn btn-quiet" onClick={onReturn} title="Back to where you were writing">
-            ← Back to <span className="bible-return-title">{returnChapter.title}</span>
-          </button>
+    <section className={`bible${!map.on && (selected || selectedSeries) ? " has-selection" : ""}`} aria-label="Story Guide">
+      <div className="bible-top">
+        {returnChapter && (
+          <div className="bible-return">
+            <button className="btn btn-quiet" onClick={onReturn} title="Back to where you were writing">
+              ← Back to <span className="bible-return-title">{returnChapter.title}</span>
+            </button>
+          </div>
+        )}
+        <div className="bible-switch" role="group" aria-label="Show the guide as">
+          <button className={`btn btn-quiet${map.on ? "" : " is-on"}`} aria-pressed={!map.on} onClick={() => onMap({ on: false })}>List</button>
+          <button className={`btn btn-quiet${map.on ? " is-on" : ""}`} aria-pressed={map.on} onClick={() => showMap()}>Map</button>
         </div>
-      )}
+      </div>
+      {map.on ? (
+        <div className="bible-map">
+          <DeferredBoundary name="The map" loading="Opening the map…" leave={<button className="btn" onClick={() => onMap({ on: false })}>Back to the list</button>}>
+            <RelationshipMap
+              entries={entries}
+              seriesEntries={seriesEntries}
+              seriesTitle={series?.series?.title}
+              relationships={relationships}
+              loaded={relationshipsLoaded}
+              entryId={map.entryId}
+              onEntry={(id) => onMap({ entryId: id })}
+              twoSteps={map.twoSteps}
+              onTwoSteps={(twoSteps) => onMap({ twoSteps })}
+              onOpenEntry={(id) => {
+                toDetail.current = true;
+                onSelect(id);
+                onMap({ on: false });
+              }}
+              focusOnOpen={mapFromEntry}
+            />
+          </DeferredBoundary>
+        </div>
+      ) : <>
       <div className="bible-list">
         <input
           className="bible-search"
@@ -169,7 +222,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
         {query && shown.length === 0 && shownSeries.length === 0 && <p className="bible-note">No entries match “{query}”.</p>}
       </div>
 
-      <div className="bible-detail">
+      <div className="bible-detail" ref={detail} tabIndex={-1}>
         {(selected || selectedSeries) && (
           <button className="btn btn-quiet bible-back" onClick={() => select(null)}>
             ← All entries
@@ -241,6 +294,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
           </p>
         )}
       </div>
+      </>}
     </section>
   );
 }
