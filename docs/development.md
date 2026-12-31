@@ -35,6 +35,18 @@ running. They cover writing that must never be lost: autosave and reload, writin
 devices saving the same chapter, accepting and discarding an AI draft, and a reader's comment from
 a review link.
 
+## Screenshots
+
+The README's pictures come from a made-up novel, never a real manuscript. To retake them after the
+app changes, start the browser tests' Worker and UI in two terminals:
+
+```sh
+node scripts/e2e-api.mjs
+LANTERN_API_URL=http://127.0.0.1:8788 npx vite --host 127.0.0.1 --port 5174 --strictPort
+```
+
+Then run `node scripts/screenshots.mjs`. It writes to `docs/images/` and removes the novel afterward.
+
 ## How it's built
 
 - **Front end:** React, TypeScript, and CodeMirror 6, served as static assets.

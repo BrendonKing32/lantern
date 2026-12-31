@@ -10,6 +10,8 @@ Each copy of Lantern belongs to one writer. It's a personal project, so there's 
 the copy at `lantern.bkbuilds.dev` is private to its author. The code is here for anyone curious
 about how it works.
 
+![The writing page: chapters listed on the left, and the opening of a novel in the middle](docs/images/write.jpg)
+
 ## What it does
 
 **Write**
@@ -40,6 +42,27 @@ about how it works.
 - Track which agents and publishers you've queried, what you sent and who owes you a reply.
 - Bring in a Word, Markdown or text manuscript.
 - Export to Word, PDF, EPUB or Markdown.
+
+## A closer look
+
+**Corkboard.** See the whole book as index cards, and drag them to change the order.
+
+![Six chapter cards on the corkboard, each with a synopsis and its scenes](docs/images/corkboard.jpg)
+
+**Story Guide map.** See how your characters, places and things are connected.
+
+![A map of characters, places and things joined by lines](docs/images/story-guide-map.jpg)
+
+**Plot threads.** Follow each story line through the book and spot the gaps. This one is in
+**Parchment**, a light theme.
+
+![Three plot threads drawn as lines of dots across six chapters](docs/images/threads.jpg)
+
+**On your phone.** Read and write anywhere, even offline.
+
+<img src="docs/images/phone.jpg" alt="A chapter open for reading on a phone" width="280">
+
+The novel in these pictures is made up.
 
 ## Your writing stays yours
 
