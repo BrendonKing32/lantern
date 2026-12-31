@@ -7,7 +7,7 @@
 // With --offsite, the Worker first copies that night from the off-site bucket into
 // lantern-backups, checking every file, and the restore then goes on as for any backup.
 //
-// Restore the database first (see Backups → Restore in the README). The Worker does the copying,
+// Restore the database first (see docs/backups.md). The Worker does the copying,
 // so this runs on any machine with Node. Against a deployed Lantern it signs in to Cloudflare
 // Access with a service token from LANTERN_ACCESS_CLIENT_ID and LANTERN_ACCESS_CLIENT_SECRET.
 // Leave out --backup to use the last complete backup Lantern recorded.

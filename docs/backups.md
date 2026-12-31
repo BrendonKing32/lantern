@@ -41,7 +41,7 @@ The backup bucket is separate but in the same Cloudflare account, so it helps
 recover from accidental changes or loss of the primary bucket/database; it
 doesn't protect against loss of the entire Cloudflare account. For that, set
 up an [off-site copy](#off-site-copy), or use **Download everything** at the
-foot of the shelf now and then (see [Using it](../README.md#using-it)) and keep
+foot of the shelf now and then (see the [user guide](user-guide.md#download-everything)) and keep
 the zip somewhere else.
 
 ## Off-site copy
@@ -215,7 +215,7 @@ To restore a novel from **Download everything**, choose **Import a manuscript**
 on the shelf, pick the ZIP, then choose the novel and press **Restore**. This
 creates a new copy, including its **Story Guide**, **Scenes**, margin notes,
 letters, attachments, recipients, submissions and publication pages and
-settings. It never overwrites an existing novel. See [Using it](../README.md#using-it)
+settings. It never overwrites an existing novel. See the [user guide](user-guide.md#download-everything)
 for limits and older-ZIP compatibility.
 
 ## Restore the app from a nightly backup

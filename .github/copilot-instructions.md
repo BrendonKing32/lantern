@@ -2,7 +2,8 @@
 
 Lantern is a single-writer markdown novel app on Cloudflare. The React + CodeMirror 6 front end is in
 `src/`; one Cloudflare Worker API is in `worker/`; shared code is in `shared/`. Chapter text lives in
-R2 and metadata in D1. The README is both the user manual and setup guide.
+R2 and metadata in D1. The README introduces Lantern to
+the general public; the user manual is `docs/user-guide.md`.
 
 ## Commands
 
@@ -86,7 +87,9 @@ an OAuth-capable MCP client at `http://127.0.0.1:8787/mcp`.
 - Use plain, direct sentences from the writer's side of the screen. Name UI labels as shown
   (**Scenes**, **History**, **Story Guide**) and bold them.
 - Errors say what happened and what to do next, without apologizing.
-- Update the README's **Using it** section whenever user-visible behaviour changes.
+- Update `docs/user-guide.md` (or `docs/ai-connector.md` for the connector) whenever user-visible
+  behaviour changes. Older specs call this the README's **Using it** section. Keep the README short
+  and free of jargon; change it only when its overview is no longer true.
 - Commit subjects are imperative sentences describing the change for the writer, e.g. "Let scenes
   exist on their own, outside any chapter". Do not use `feat:`-style prefixes. The body has a short
   summary followed by bullets per area (migration, API, UI, connector).
