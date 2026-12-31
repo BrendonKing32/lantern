@@ -9,5 +9,7 @@ Operator procedures for deploying and maintaining Lantern:
 - [MCP setup](mcp-setup.md): Access and OAuth configuration, client setup,
   disconnecting clients, and local testing.
 
-The [README](../README.md) remains the guide to using Lantern, including
-writing, reviewing, and connecting AI clients.
+- [Built-in Claude setup](ai-setup.md): the Anthropic API key and spending limits.
+
+The [user guide](user-guide.md) covers using Lantern, and
+[Connect an AI client](ai-connector.md) covers what connected AI apps can do.

@@ -62,7 +62,7 @@ AI_MONTHLY_BUDGET_USD = "10"   # estimated spend per calendar month (UTC)
 MCP_REDIRECT_HOSTS = "claude.ai,claude.com,chatgpt.com,grok.com,oauth-redirect.googleusercontent.com"
 # Exact callbacks for other clients, including HTTP loopback callbacks on desktop.
 # Copy the full URL from the client's authorization request; no wildcards.
-# The one below is Gemini CLI's, once its redirectUri is pinned to port 7777 (see README).
+# The one below is Gemini CLI's, once its redirectUri is pinned to port 7777 (see docs/mcp-setup.md).
 MCP_REDIRECT_URIS = "http://localhost:7777/oauth/callback"
 
 # Off-site copy of the nightly backups (docs/backups.md). Off while these are blank.

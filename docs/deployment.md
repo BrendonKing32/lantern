@@ -37,6 +37,15 @@ for `lantern.bkbuilds.dev/share/*`, `lantern.bkbuilds.dev/api/share/*`, and
 The `/assets/*` path exposes only the app's built JavaScript and styles; the
 manuscript is returned only after the share token is checked by the Worker.
 
+### Allow installing as an app
+
+The manifest and app icons contain no private data. If Cloudflare Access blocks
+Chromium from fetching them when you install Lantern as an app, add Access
+**Bypass** applications for `lantern.bkbuilds.dev/manifest.webmanifest` and
+`lantern.bkbuilds.dev/icons/*`, each with an **Everyone** policy. Keep the
+writing app and private API protected. Safari uses the icon at
+`/icons/apple-touch-icon.png`.
+
 ## Deploy
 
 ```sh

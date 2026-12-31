@@ -81,6 +81,32 @@
 .card-scenes li span:last-child {
   flex: none;
 }
+/* The card is cream in every theme, so its menu keeps the card's own ink and opens light. */
+.chapter-status {
+  appearance: none;
+  align-self: flex-start;
+  margin-bottom: 0.35rem;
+  padding: 0.15rem 1.35rem 0.15rem 0.55rem;
+  border: 1px solid rgb(43 37 25 / 0.25);
+  border-radius: 999px;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) right 0.8rem center / 0.25rem 0.25rem no-repeat,
+    linear-gradient(-45deg, transparent 50%, currentColor 50%) right 0.55rem center / 0.25rem 0.25rem no-repeat,
+    var(--card-paper);
+  color: var(--card-ink);
+  color-scheme: light;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.chapter-status:hover:not(:disabled) {
+  border-color: var(--card-faint);
+}
+.chapter-status:disabled {
+  border-style: dashed;
+  color: var(--card-faint);
+  cursor: default;
+  opacity: 1; /* the browser's own fade is too faint on cream */
+}
 .card-synopsis,
 .card-synopsis-input {
   flex: 1;

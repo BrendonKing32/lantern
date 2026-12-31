@@ -90,12 +90,6 @@
 .scene-done {
   color: var(--sage);
 }
-.chapter-status {
-  color: var(--text-faint);
-  background: var(--chip);
-  font-size: 0.7rem;
-  max-width: 7rem;
-}
 .scene-placeholder {
   border-style: dashed;
 }
