@@ -4,7 +4,28 @@ import { flushSync } from "react-dom";
 /** Where the chapter list is a drawer over the desk. Keep in step with .sidebar in styles.css. */
 const DRAWER = "(max-width: 1024px)";
 
+/** Whether the chapter list is hidden on wide screens. Kept per device. */
+const HIDDEN_KEY = "lantern:chapters:hidden";
+
+function hiddenRemembered(): boolean {
+  try {
+    return localStorage.getItem(HIDDEN_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+function rememberHidden(on: boolean): void {
+  try {
+    localStorage.setItem(HIDDEN_KEY, on ? "on" : "off");
+  } catch {
+    // Storage can be unavailable (private windows); the choice just isn't kept.
+  }
+}
+
 /**
+ * The chapter list. On wide screens it sits beside the desk until the writer hides it.
+ *
  * The chapter drawer on tablets and phones: focus moves in when it opens, Tab stays inside, and
  * closing it gives focus back to **Chapters**.
  */
@@ -13,6 +34,20 @@ export function useDrawer() {
   const sidebarRef = useRef<HTMLElement>(null);
   const drawerToggleRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const [chaptersHidden, setChaptersHidden] = useState(hiddenRemembered);
+  const hideRef = useRef<HTMLButtonElement>(null);
+  const changeHidden = useCallback((hidden: boolean) => {
+    // Commit first: the button that takes focus only shows once the list has changed.
+    flushSync(() => setChaptersHidden(hidden));
+    rememberHidden(hidden);
+    (hidden ? drawerToggleRef : hideRef).current?.focus();
+  }, []);
+  const hideChapters = useCallback(() => changeHidden(true), [changeHidden]);
+  /** **Chapters** in the desk bar: opens the drawer, or on wide screens brings the list back. */
+  const openChapters = useCallback(() => {
+    if (window.matchMedia(DRAWER).matches) setDrawerOpen(true);
+    else changeHidden(false);
+  }, [changeHidden]);
   const closeDrawer = useCallback(() => {
     // Commit first so the desk is no longer inert when focus returns to it.
     flushSync(() => setDrawerOpen(false));
@@ -76,5 +111,10 @@ export function useDrawer() {
     sidebarRef,
     drawerToggleRef,
     drawerCloseRef,
+    /** The writer hid the list. Only wide screens go by it; the drawer opens and closes as usual. */
+    chaptersHidden,
+    hideChapters,
+    openChapters,
+    hideRef,
   };
 }

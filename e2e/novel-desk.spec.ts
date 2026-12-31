@@ -609,6 +609,43 @@ test.describe("focus mode", () => {
   });
 });
 
+test("the chapter list hides on a wide screen, stays hidden after a reload, and comes back", async ({ page, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  await openChapter(page, chapter);
+  const sidebar = page.locator(".sidebar");
+  const hide = page.getByRole("button", { name: "Hide chapters" });
+  const show = page.getByRole("button", { name: "Chapters", exact: true });
+  await expect(show).toBeHidden();
+  const deskWidth = async () => (await page.locator(".desk").boundingBox())!.width;
+  const before = await deskWidth();
+
+  await hide.click();
+  await expect(sidebar).toBeHidden();
+  await expect(show).toBeFocused();
+  expect(await deskWidth()).toBeGreaterThan(before);
+
+  await page.reload();
+  await expect(show).toBeVisible();
+  await expect(sidebar).toBeHidden();
+
+  // In a narrow window the list is a drawer, hidden or not.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await show.click();
+  const drawer = page.getByRole("dialog", { name: "Novel" });
+  await expect(drawer).toBeVisible();
+  await expect(hide).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+
+  await page.setViewportSize(wide);
+  await expect(sidebar).toBeHidden();
+  await show.click();
+  await expect(sidebar).toBeVisible();
+  await expect(hide).toBeFocused();
+  await expect(show).toBeHidden();
+});
+
 test.describe("the chapter drawer at 1,024 pixels wide", () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 

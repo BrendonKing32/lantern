@@ -123,7 +123,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [foundFeedback, setFoundFeedback] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
   const [unseenChanges, setUnseenChanges] = useState(0);
-  const { drawerOpen, setDrawerOpen, closeDrawer, sidebarRef, drawerToggleRef, drawerCloseRef } = useDrawer();
+  const { drawerOpen, setDrawerOpen, closeDrawer, sidebarRef, drawerToggleRef, drawerCloseRef, chaptersHidden, hideChapters, openChapters, hideRef } = useDrawer();
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
       for (const menu of deskMenus()) {
@@ -735,12 +735,14 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   };
 
   return (
-    <div className={`workspace${drawerOpen ? " drawer-open" : ""}${focus ? " focus-mode" : ""}${focus && typewriterOn ? " typewriter" : ""}${focus && !stirred ? " focus-calm" : ""}`}>
+    <div className={`workspace${drawerOpen ? " drawer-open" : ""}${chaptersHidden ? " chapters-hidden" : ""}${focus ? " focus-mode" : ""}${focus && typewriterOn ? " typewriter" : ""}${focus && !stirred ? " focus-calm" : ""}`}>
       <NovelSidebar
         sidebarRef={sidebarRef}
         closeRef={drawerCloseRef}
         drawerOpen={drawerOpen}
         onCloseDrawer={closeDrawer}
+        hideRef={hideRef}
+        onHide={hideChapters}
         project={detail.project}
         onRename={(title) => void outline.renameProject(title)}
         onTarget={(t) => setDetail((d) => (d ? { ...d, project: { ...d.project, ...t } } : d))}
@@ -785,7 +787,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           layout={{ phone, viewMenu, themeInMore }}
           quiet={quietBar}
           drawerOpen={drawerOpen}
-          onOpenDrawer={() => setDrawerOpen(true)}
+          onOpenDrawer={openChapters}
           view={view}
           onView={setView}
           onSearch={openSearch}

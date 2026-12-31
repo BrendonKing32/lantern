@@ -24,6 +24,7 @@ interface Props {
   /** Faded while the writer types. */
   quiet: boolean;
   drawerOpen: boolean;
+  /** Opens the drawer, or on wide screens shows the hidden chapter list. */
   onOpenDrawer: () => void;
   view: View;
   onView: (v: View) => void;

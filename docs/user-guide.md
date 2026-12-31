@@ -39,6 +39,10 @@ checking and the **Prose lens**); **More** keeps Import, **Milestones**, Export,
 changes**, **Lock** and **Lock settings**. In the sidebar, click the word count to show the target
 and your change since the latest milestone.
 
+To give the page more room, press **Hide** at the top of the sidebar. **Chapters**, at the left of
+the desk bar, brings it back. Lantern remembers the choice on that device. In narrower windows the
+sidebar is already out of the way, and **Chapters** opens it over the page.
+
 The line at the bottom is one row: save state, chapter words, and today's goal (or this session's
 words if you have no goal).
 
