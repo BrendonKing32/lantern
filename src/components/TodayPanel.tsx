@@ -5,10 +5,30 @@ import type { Stats } from "../../shared/types";
 
 const WEEKS = 12;
 
-/** Today's words, the daily goal, the streak and a 12-week calendar, for the shelf. */
+/** Whether **Writing activity** is open. Kept per device; closed at first, so the novels come first. */
+const ACTIVITY_KEY = "lantern:shelf:activity";
+
+function activityOpenRemembered(): boolean {
+  try {
+    return localStorage.getItem(ACTIVITY_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+
+function rememberActivityOpen(open: boolean): void {
+  try {
+    localStorage.setItem(ACTIVITY_KEY, open ? "open" : "closed");
+  } catch {
+    // Storage can be unavailable (private windows); the choice just isn't kept.
+  }
+}
+
+/** Today's words, the daily goal and the streak, with a 12-week calendar folded below, for the shelf. */
 export function TodayPanel() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(activityOpenRemembered);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,12 +82,6 @@ export function TodayPanel() {
         )}
       </div>
 
-      <label>
-        <input type="checkbox" checked={stats.streak_counts_revision} onChange={(e) => {
-          const enabled = e.currentTarget.checked;
-          void api.setStreakRevision(enabled).then(() => api.stats()).then((value) => { setStats(value); setError(null); }).catch((err) => setError(describeError(err)));
-        }} /> Count revising toward my streak
-      </label>
       {error && !editing && <p className="shelf-error" role="alert">{error}</p>}
 
       {goal !== null && (
@@ -96,7 +110,23 @@ export function TodayPanel() {
         </form>
       )}
 
-      <Calendar stats={stats} />
+      <details
+        className="today-activity"
+        open={open}
+        onToggle={(e) => {
+          setOpen(e.currentTarget.open);
+          rememberActivityOpen(e.currentTarget.open);
+        }}
+      >
+        <summary>Writing activity</summary>
+        <Calendar stats={stats} />
+        <label className="streak-revision">
+          <input type="checkbox" checked={stats.streak_counts_revision} onChange={(e) => {
+            const enabled = e.currentTarget.checked;
+            void api.setStreakRevision(enabled).then(() => api.stats()).then((value) => { setStats(value); setError(null); }).catch((err) => setError(describeError(err)));
+          }} /> Count revising toward my streak
+        </label>
+      </details>
     </section>
   );
 }
@@ -136,7 +166,7 @@ export function Calendar({ stats }: { stats: Stats }) {
   }
   return (
     <div className="calendar-section">
-      <p className="calendar-range">Writing activity: {start.toLocaleDateString(undefined, dateOptions)} – {now.toLocaleDateString(undefined, dateOptions)}</p>
+      <p className="calendar-range">{start.toLocaleDateString(undefined, dateOptions)} – {now.toLocaleDateString(undefined, dateOptions)}</p>
       <div className="calendar" aria-label="Writing activity over the last 12 weeks">
         {cells}
       </div>
@@ -149,7 +179,7 @@ export function Calendar({ stats }: { stats: Stats }) {
         <span className="cal-day lv4" aria-hidden="true" />
         <span>More</span>
       </div>
-      <p className="calendar-hint">Darker means more net words, in quarters of {goal === null ? "the busiest day's count" : "the daily goal"}; the darkest shade means 100% or more. The lightest shade means zero or fewer net words.</p>
+      <p className="calendar-hint">Stronger shades mean more net words, in quarters of {goal === null ? "the busiest day's count" : "the daily goal"}; the strongest means 100% or more. The faintest means zero or fewer net words.</p>
       <div className="calendar-inspect">
         <label htmlFor="calendar-date">Inspect a date</label>
         <input id="calendar-date" type="date" min={firstDay} max={today} value={selectedDay} onChange={(e) => setSelectedDay(e.currentTarget.value)} />

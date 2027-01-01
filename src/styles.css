@@ -19,6 +19,7 @@
 @import "./styles/views/analytics.css";
 @import "./styles/views/export.css";
 @import "./styles/shared/desk-bar.css";
+@import "./styles/shared/view-page.css";
 @import "./styles/views/corkboard.css";
 @import "./styles/views/search.css";
 @import "./styles/views/sharing.css";

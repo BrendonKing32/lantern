@@ -2,8 +2,10 @@
 .timeline-view,
 .scene-board {
   flex: 1;
-  width: 100%;
   max-width: 76rem;
+}
+.book-search {
+  width: 100%;
   margin: 0 auto;
   padding: 1.5rem 1.5rem 4rem;
 }

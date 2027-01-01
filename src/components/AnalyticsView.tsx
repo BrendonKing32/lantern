@@ -60,7 +60,8 @@ export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onO
     rememberTab(next);
   };
   return (
-    <div className="analytics-tabs-wrap">
+    <div className="analytics-tabs-wrap view-page">
+      <h2 className="view-title">Analytics</h2>
       <div className="analytics-tabs" role="tablist" aria-label="Analytics">
         {(["writing", "book"] as const).map((t) => (
           <button
@@ -81,9 +82,6 @@ export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onO
           <WritingAnalytics projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenNotes={onOpenNotes} />
         ) : (
           <section className="analytics" aria-label="Book structure">
-            <header className="analytics-head">
-              <h2>Book</h2>
-            </header>
             <MilestonePicker key={projectId} milestones={milestones} error={milestonesError} offline={offline} onCompare={onCompareMilestone} />
             <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} onOpenEntry={onOpenEntry} />
             <BookHabits key={`habits-${projectId}`} projectId={projectId} chapters={chapters} entries={entries} offline={offline} onOpenQuote={onOpenQuote}
@@ -202,11 +200,6 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
 
   return (
     <section className="analytics" aria-label="Writing analytics">
-      <header className="analytics-head">
-        <h2>Analytics</h2>
-        <p>{heading}</p>
-      </header>
-
       <div className="analytics-range" role="radiogroup" aria-label="Range">
         <span className="analytics-range-label" aria-hidden="true">Range</span>
         {ANALYTICS_RANGES.map((option) => (
@@ -220,6 +213,7 @@ function WritingAnalytics({ projectId, offline, onOpenChapter, onOpenNotes }: Pi
             {RANGE_NAMES[option]}
           </button>
         ))}
+        <span className="analytics-when">{heading}</span>
       </div>
 
       <div className="analytics-cards">

@@ -63,8 +63,10 @@ for (const viewport of [
 }
 
 for (const viewport of [
-  { width: 1300, height: 800 },
+  { width: 1380, height: 800 },
   { width: 1440, height: 900 },
+  { width: 1639, height: 900 }, // the widest bar with the theme menu in More
+  { width: 1640, height: 900 },
 ]) {
   test.describe(`at ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport });
@@ -74,20 +76,79 @@ for (const viewport of [
       await expect(viewSwitch(page)).toBeVisible();
       await expect(viewSwitch(page).getByRole("button", { name: "Write" })).toHaveAttribute("aria-pressed", "true");
       await expect(viewMenu(page)).toHaveCount(0);
+
+      // One row in Write, which has the most buttons, so the page doesn't jump between views.
+      const barHeight = async () => (await page.locator(".desk-bar").boundingBox())!.height;
+      const writing = await barHeight();
+      await viewSwitch(page).getByRole("button", { name: "Corkboard" }).click();
+      await expect(page.getByRole("region", { name: "Corkboard" })).toBeVisible();
+      expect(await barHeight()).toBe(writing);
+      const more = await page.locator(".desk-more > summary", { hasText: "More" }).boundingBox();
+      expect(writing).toBeLessThan(more!.height * 2);
     });
   });
 }
 
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("keeps the views under More", async ({ page, request }) => {
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`the Story Guide starts at the top at ${viewport.width}×${viewport.height}`, async ({ page, request }) => {
     const chapter = await newChapter(request, "Lamplight.");
+    await page.setViewportSize(viewport);
     await page.goto(`/#/p/${chapter.projectId}/${chapter.chapterId}`);
     await expect(page.locator(".desk-more > summary", { hasText: "More" })).toBeVisible();
-    await expect(viewMenu(page)).toHaveCount(0);
-    await expect(viewSwitch(page)).toHaveCount(0);
-    await page.locator(".desk-more > summary", { hasText: "More" }).click();
-    await expect(page.locator(".desk-more-menu").getByRole("group", { name: "View" }).getByRole("button", { name: "Story Guide" })).toBeVisible();
+    if (viewport.width < 600) await viewMenuButton(page).click();
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Story Guide" }).click();
+    const search = page.locator(".bible-search");
+    await expect(search).toBeVisible();
+    const bar = (await page.locator(".desk-bar").boundingBox())!;
+    // Room for the heading and, on a phone, the link back to the chapter on a line of its own.
+    expect((await search.boundingBox())!.y - (bar.y + bar.height)).toBeLessThan(140);
   });
-});
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+  test.describe(`on a phone at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test("has a View menu in the bar, on one row in every view", async ({ page, request }) => {
+      await openChapter(page, await newChapter(request, "Lamplight."));
+      const more = page.locator(".desk-more > summary", { hasText: "More" });
+      const expectOneRow = async () => {
+        const bar = (await page.locator(".desk-bar").boundingBox())!;
+        expect(bar.height).toBeLessThan((await more.boundingBox())!.height * 2);
+        expect(await page.locator(".desk-bar").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      };
+      await expect(viewSwitch(page)).toHaveCount(0);
+      await expect(viewMenuButton(page)).toHaveAccessibleName("View: Write");
+      await expectOneRow();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+      await expectOneRow();
+
+      // More no longer lists the views, and opening one menu closes the other.
+      await more.click();
+      await expect(page.getByRole("group", { name: "View", exact: true })).toHaveCount(0);
+      await viewMenuButton(page).click();
+      await expect(page.locator(".desk-more:not(.view-menu)[open]")).toHaveCount(0);
+
+      // The menu is all on screen, and its items are easy to tap.
+      const menu = page.getByRole("group", { name: "View", exact: true });
+      const box = (await menu.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+
+      const names = ["Corkboard", "Scenes", "Timeline", "Story Guide", "Submissions", "Analytics", "Revision pass", "To-do"];
+      for (const name of names) {
+        if (!(await menu.isVisible())) await viewMenuButton(page).click();
+        const item = menu.getByRole("button", { name, exact: true });
+        expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await item.click();
+        await expect(viewMenuButton(page)).toHaveAccessibleName(`View: ${name}`);
+        await expect(viewMenu(page)).not.toHaveAttribute("open");
+        await expectOneRow();
+        // The whole name shows.
+        expect(await page.locator(".view-menu-name").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      }
+    });
+  });
+}

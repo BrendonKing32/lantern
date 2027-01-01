@@ -55,8 +55,8 @@ export function TasksView({ projectId, chapters, scenes, scenesError, offline, r
   const link = form.chapter_id ? `chapter:${form.chapter_id}` : form.scene_id ? `scene:${form.scene_id}` : "";
   const missingLink = link && !(form.chapter_id ? chapters.some((c) => c.id === form.chapter_id) : scenes?.some((s) => s.id === form.scene_id));
 
-  return <section className="tasks-view" aria-label="To-do">
-    <h2>To-do</h2>
+  return <section className="tasks-view view-page" aria-label="To-do">
+    <h2 className="view-title">To-do</h2>
     <p>Keep track of actions for this novel.</p>
     {offline && <p role="status">{offlineMessage}</p>}
     {error && <p role="alert">{error}</p>}

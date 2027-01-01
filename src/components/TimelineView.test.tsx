@@ -17,7 +17,7 @@ const card: SceneMeta = {
   story_kind: "day", story_at: 0, story_precision: "day", story_minutes: null, threads: [], created_at: "", updated_at: "",
 };
 const render = (scenes: SceneMeta[]) => renderToStaticMarkup(
-  <TimelineView scenes={scenes} chapters={[chapter]} offline onCard={() => {}} onOpen={() => {}} />,
+  <TimelineView scenes={scenes} chapters={[chapter]} offline onCard={() => {}} onOpen={() => {}} onOpenScenes={() => {}} />,
 );
 afterEach(() => vi.clearAllMocks());
 
@@ -30,7 +30,9 @@ describe("TimelineView", () => {
       "Unplaced", "Before the war", "No story time", "the rest of the book uses day numbers", "Show in chapter", "Offline:"]) {
       expect(html).toContain(text);
     }
+    expect(html).not.toContain("Open Scenes");
     expect(render([])).toContain("Give scene cards a story time");
+    expect(render([])).toContain("Open Scenes");
   });
 
   it("renders labelled lanes in first-appearance order", () => {
