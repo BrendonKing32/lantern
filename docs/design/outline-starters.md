@@ -1,6 +1,6 @@
 # Outline starters: implementation spec
 
-> **Status: Step 1 is built** in PR_LINK. Step 2 isn't.
+> **Status: Step 1 is built** in [PR #419](https://github.com/BrendonKing32/lantern/pull/419). Step 2 isn't.
 >
 > Differences from the spec, in step 1:
 >
