@@ -100,7 +100,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const search = page.locator(".bible-search");
     await expect(search).toBeVisible();
     const bar = (await page.locator(".desk-bar").boundingBox())!;
-    expect((await search.boundingBox())!.y - (bar.y + bar.height)).toBeLessThan(120);
+    // Room for the heading and, on a phone, the link back to the chapter on a line of its own.
+    expect((await search.boundingBox())!.y - (bar.y + bar.height)).toBeLessThan(140);
   });
 }
 
