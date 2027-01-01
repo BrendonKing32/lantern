@@ -3,6 +3,7 @@ import type { Act, ChapterMeta, DeletedProject, ProjectDetail, ProjectSummary } 
 import { CHAPTER_COLS, insertChapter, projectQuery, requireProject } from "../db";
 import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
 import { actsQuery } from "./acts";
+import { createFromStarter } from "./starters";
 
 const PROJECT_SUMMARY = `
   SELECT p.id, p.title, p.created_at, p.updated_at, p.archived_at, p.deleted_at,
@@ -44,10 +45,11 @@ export const restoreProject: Handler = async (_req, env, p) => {
 };
 
 export const createProject: Handler = async (req, env) => {
-  const b = await body<{ title?: string }>(req);
+  const b = await body<{ title?: string; starter?: unknown; operationId?: unknown }>(req);
+  const title = cleanTitle(b.title, "Untitled novel");
+  if (b.starter !== undefined) return createFromStarter(env, title, b.starter, b.operationId);
   const id = newId();
   const ts = now();
-  const title = cleanTitle(b.title, "Untitled novel");
   await env.DB.prepare("INSERT INTO projects (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)")
     .bind(id, title, ts, ts)
     .run();

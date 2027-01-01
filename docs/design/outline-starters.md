@@ -1,6 +1,18 @@
 # Outline starters: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Step 1 is built** in PR_LINK. Step 2 isn't.
+>
+> Differences from the spec, in step 1:
+>
+> - Only the novel's id is worked out from `operationId`. Chapter, act and card ids are new for each
+>   request, so no two requests share an R2 key. With shared keys, a second request still running
+>   when the first one finished could empty or remove a chapter the author had begun.
+> - The **Corkboard** shows a chapter for each act, but only lists scenes that are in the text. The
+>   planned cards are in **Scenes**.
+> - With **Blank** chosen, the line on what will be made is "One empty chapter."
+> - Sending the same request after deleting the novel it made is refused, and trying again then makes
+>   another.
+> - The manual is now [`docs/user-guide.md`](../user-guide.md), not the README.
 
 A new novel opens on one empty chapter. Some writers want that. Others start by planning, and have
 to make every act and card by hand first. A starter fills a new novel with empty acts, chapters and

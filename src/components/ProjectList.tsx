@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { NewNovelForm } from "./NewNovelForm";
 import { ImportDialog } from "./ImportDialog";
 import { QuickCapture } from "./QuickCapture";
 import { captureNovels } from "../quickCapture";
@@ -31,8 +32,6 @@ const lastEdited = (iso: string) => ago("Edited", iso);
 export function ProjectList() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [creating, setCreating] = useState(false);
   const [offline, setOffline] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
   const [deleted, setDeleted] = useState<DeletedProject[]>([]);
@@ -113,19 +112,6 @@ export function ProjectList() {
   // A scene card moves its novel up the shelf; refresh the order (and the saved shelf) after a capture.
   const refreshShelf = () => {
     loadShelf().then(({ data, offline }) => { if (!offline) setProjects(data); }).catch(() => {});
-  };
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    if (creating) return;
-    setCreating(true);
-    try {
-      const p = await api.createProject(title.trim() || "Untitled novel");
-      navigate(p.id);
-    } catch (err) {
-      setError(describeError(err));
-      setCreating(false);
-    }
   };
 
   return (
@@ -209,28 +195,11 @@ export function ProjectList() {
       )}
 
       {projects && (
-        <form className="new-book" onSubmit={create}>
-          <label htmlFor="new-title" className="new-book-label">
-            {active.length ? "Start another novel" : "Novel title"}
-          </label>
-          <div className="new-book-row">
-            <input
-              id="new-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Untitled novel"
-              maxLength={200}
-            />
-            <button className="btn btn-lamp" type="submit" disabled={creating}>
-              {creating ? "Creating…" : "Create novel"}
-            </button>
-          </div>
-          {!offline && (
-            <button type="button" className="btn btn-quiet new-book-import" onClick={() => setImportOpen(true)}>
-              Import a manuscript
-            </button>
-          )}
-        </form>
+        <NewNovelForm
+          label={active.length ? "Start another novel" : "Novel title"}
+          disconnected={disconnected}
+          onImport={offline ? undefined : () => setImportOpen(true)}
+        />
       )}
       {projects && projects.length > 0 && !offline && (
         <div className="series-start-row">
