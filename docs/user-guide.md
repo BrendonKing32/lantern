@@ -454,8 +454,8 @@ timeline, and says under the field how it reads what you typed; anything else (`
 is kept as written but not placed.
 
 In-text cards show their word counts and excerpts; **Open** takes you to the passage in **Write**.
-For a passage with no card, use **Add card** or **This is…** to link a planned card. Check
-suggested matches with **Looks right** or **Not this one**.
+For a passage with no card, use **Add card**, or choose one of the chapter's planned cards under
+**This is…** if it has any. Check suggested matches with **Looks right** or **Not this one**.
 
 Drag an in-text card within its chapter or into another chapter to move its passage with it. Drop
 on a passage to insert before it, or on the chapter to add at the end.
@@ -944,7 +944,8 @@ The **Submissions** tab, where the view opens, is the record of everywhere the n
 **Record a submission** (there, or on a **Where to submit** row) notes who it went to, the day,
 which milestone it sent, which letters went (those the recipient wants are checked), the sample
 ("First 3 chapters", filled in from what they want), when a reply is due (from how long they
-usually take, or **No reminder**) and whether it's exclusive.
+usually take, or **No reminder**) and whether it's exclusive. Until someone is on **Where to submit**,
+the button there reads **Add someone to submit to** and opens that tab.
 
 Lantern saves any unsaved letter first and keeps a copy of each letter as it was that day, so
 later edits never change the record; before **Record** it warns about an exclusive elsewhere, an

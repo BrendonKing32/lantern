@@ -102,6 +102,7 @@ export function SubmissionsView({ projectId, novelTitle = "", dialect = "america
           recipients={recipients}
           record={record}
           onRecordOpened={recordOpened}
+          onAddRecipient={() => setTab("where")}
           onOpenMilestone={onOpenMilestone}
           onOverdue={onOverdue}
         />

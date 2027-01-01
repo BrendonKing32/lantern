@@ -108,7 +108,8 @@
   color: var(--text-faint);
   font-size: 0.8rem;
 }
-.scene-place {
+.scene-place,
+.scene-choose {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -116,7 +117,13 @@
   color: var(--text-faint);
   font-size: 0.8rem;
 }
-.scene-place select {
+.scene-choose {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+}
+.scene-place select,
+.scene-choose select {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--rule);
@@ -124,6 +131,12 @@
   background: var(--shade);
   padding: 0.3rem 0.45rem;
   font-size: 0.8rem;
+}
+@media (hover: none), (pointer: coarse) {
+  .scene-place select,
+  .scene-choose select {
+    min-height: 2.75rem;
+  }
 }
 .scene-actions {
   display: flex;

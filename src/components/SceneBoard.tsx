@@ -321,13 +321,15 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                     <p className="scene-meta">{item.placeholder.words.toLocaleString()} words</p>
                     <div className="scene-actions">
                       <button className="btn btn-quiet" disabled={offline || moving} onClick={() => void addCard(item.placeholder)}>Add card</button>
-                      <label>This is… <select disabled={offline || moving} value="" onChange={(e) => {
-                        const scene = group.find((card) => card.id === e.target.value);
-                        if (scene) void onUpdate(scene, { link: { passage_index: item.placeholder.passage_index } }).catch(() => {});
-                      }}>
-                        <option value="">Choose a planned card</option>
-                        {group.filter((card) => !card.in_text).map((card) => <option value={card.id} key={card.id}>{card.title}</option>)}
-                      </select></label>
+                      {group.some((card) => !card.in_text) && (
+                        <label className="scene-choose">This is… <select disabled={offline || moving} value="" onChange={(e) => {
+                          const scene = group.find((card) => card.id === e.target.value);
+                          if (scene) void onUpdate(scene, { link: { passage_index: item.placeholder.passage_index } }).catch(() => {});
+                        }}>
+                          <option value="">Choose a planned card</option>
+                          {group.filter((card) => !card.in_text).map((card) => <option value={card.id} key={card.id}>{card.title}</option>)}
+                        </select></label>
+                      )}
                     </div>
                   </PlaceholderTarget>
                 ) : (({ scene, index: i }) => (

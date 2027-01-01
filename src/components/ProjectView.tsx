@@ -945,7 +945,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           ) : scenes ? (
             view === "timeline" ? <DeferredBoundary name="Timeline" loading="Opening Timeline…" leave={backToWrite}>
               <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts} resolve={resolveName}
-              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} />
+              onOpen={openScene} onOpenScenes={() => setView("scenes")} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} />
             </DeferredBoundary> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void sceneBoard.undoSceneMove()}>Undo</button>

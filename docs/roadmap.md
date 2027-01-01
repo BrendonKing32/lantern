@@ -220,8 +220,7 @@ with those around it. The lines below say the same in words.
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the order
-can change. The remaining steps of [UI refinements](design/ui-refinements.md), small changes to menus,
-the shelf and how the views match, can go between them.
+can change.
 
 1. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
    scene cards, or from the shape of one of your own books. Two steps.

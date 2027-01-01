@@ -117,7 +117,13 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
       <p className="revision-pass-intro">Open notes, reader feedback, check findings and AI drafts, gathered by chapter.</p>
       {error && <p className="history-note history-error" role="alert">Revision items didn't load or update. {error}</p>}
       {loaded && !error && items.length === 0 && (
-        <p className="revision-pass-empty">Nothing is waiting for revision.</p>
+        <div className="revision-pass-empty">
+          <p>Nothing is waiting for revision.</p>
+          <p>
+            Your margin notes, comments from review links, findings from the chapter and whole-book checks, and AI drafts
+            appear here until you deal with them.
+          </p>
+        </div>
       )}
       <div className="revision-pass-chapters">
         {groups.map(([chapterId, group]) => (

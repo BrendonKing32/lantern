@@ -11,6 +11,7 @@ interface Props {
   offline: boolean;
   onCard: (scene: SceneMeta) => void;
   onOpen: (scene: SceneMeta) => void;
+  onOpenScenes: () => void;
   /** How many attachments each scene card has. */
   attachmentCounts?: Map<string, number>;
   /** Finds the Story Guide entry a name on a card means. */
@@ -23,7 +24,7 @@ function gapLabel(minutes: number): string {
   return years >= 2 ? `${years} years later` : `${days} ${days === 1 ? "day" : "days"} later`;
 }
 
-export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attachmentCounts, resolve = bySpelling }: Props) {
+export function TimelineView({ scenes, chapters, offline, onCard, onOpen, onOpenScenes, attachmentCounts, resolve = bySpelling }: Props) {
   const [byPov, setByPov] = useState(false);
   const timeline = arrangeTimeline(scenes, chapters.map((chapter) => chapter.id), resolve);
   const clashes = findClashes(timeline, resolve);
@@ -44,7 +45,10 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
         <button className="btn btn-quiet" onClick={() => onCard(b.scene)}>{b.scene.title}</button>
       </div>)}
     </aside>}
-    {timeline.rows.length === 0 && <p>Give scene cards a story time in <strong>Scenes</strong> (<strong>When</strong>) to see them here in story order.</p>}
+    {timeline.rows.length === 0 && <div className="timeline-empty">
+      <p>Give scene cards a story time in <strong>Scenes</strong> (<strong>When</strong>) to see them here in story order.</p>
+      <button className="btn btn-lamp" onClick={onOpenScenes}>Open Scenes</button>
+    </div>}
     <div className="timeline-grid" style={{ "--timeline-lanes": Math.max(1, timeline.lanes.length) } as React.CSSProperties}>
       {byPov && timeline.lanes.map((lane) => <h3 className="timeline-lane" key={lane.key}>{lane.name || "No point of view"}</h3>)}
       {timeline.rows.map((row, i) => {

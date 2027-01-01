@@ -130,6 +130,7 @@
 }
 .revision-pass-intro { margin: 0 0 1rem; color: var(--text-faint); }
 .revision-pass-empty { color: var(--text-faint); padding: 1rem 0; }
+.revision-pass-empty p { max-width: 40rem; margin: 0 0 0.5rem; }
 .revision-pass-chapter {
   margin-top: 1rem;
   border: 1px solid var(--rule);
