@@ -2,7 +2,7 @@
 .entry-attachments {
   margin-top: 1.5rem;
 }
-.entry-attachments h3 {
+.entry-attachments :is(h3, h4) {
   margin: 0 0 0.5rem;
   color: var(--text-faint);
   font-size: 0.75rem;

@@ -36,13 +36,15 @@ interface Props {
   /** A form to open on arrival (from a Where to submit row); cleared once opened. */
   record: RecordRequest | null;
   onRecordOpened: () => void;
+  /** Opens the Where to submit tab. */
+  onAddRecipient: () => void;
   onOpenMilestone: (milestoneId: string) => void;
   /** Told the overdue count whenever the list changes, for the Submissions button. */
   onOverdue?: (count: number) => void;
 }
 
 /** The **Submissions** tab: what's overdue, what to send, and every submission with its replies. */
-export function SubmissionsTab({ projectId, novelTitle, offline, recipients, record, onRecordOpened, onOpenMilestone, onOverdue }: Props) {
+export function SubmissionsTab({ projectId, novelTitle, offline, recipients, record, onRecordOpened, onAddRecipient, onOpenMilestone, onOverdue }: Props) {
   const [list, setListState] = useState<Submission[] | null>(null);
   const [cached, setCached] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,13 +112,16 @@ export function SubmissionsTab({ projectId, novelTitle, offline, recipients, rec
   return (
     <div className="submission-tab">
       <div className="submissions-bar">
-        <button className="btn btn-lamp" disabled={locked || recipients.length === 0} onClick={() => setForm({})}>
-          Record a submission
-        </button>
-        {locked && <span className="submissions-note">{OFFLINE_SUBMISSIONS}</span>}
-        {!locked && recipients.length === 0 && (
-          <span className="submissions-note">Add someone to <strong>Where to submit</strong> first.</span>
+        {!locked && recipients.length === 0 ? (
+          <button className="btn btn-lamp" onClick={onAddRecipient}>
+            Add someone to submit to
+          </button>
+        ) : (
+          <button className="btn btn-lamp" disabled={locked} onClick={() => setForm({})}>
+            Record a submission
+          </button>
         )}
+        {locked && <span className="submissions-note">{OFFLINE_SUBMISSIONS}</span>}
       </div>
       {error && (
         <p className="submissions-note bible-error" role="alert">

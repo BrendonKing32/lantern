@@ -132,7 +132,7 @@ test.describe("on a phone", () => {
     await expect(editor.locator(".cm-line").last()).toHaveText("Next **scene**. Turned.");
     // History beside the text in landscape closes on turning back: writing on a phone starts with nothing over it.
     await page.locator(".desk-more > summary", { hasText: "Tools" }).click();
-    await page.locator(".history-toggle").click();
+    await page.locator(".desk-more-menu").getByRole("button", { name: "History", exact: true }).click();
     await expect(page.locator(".history")).toHaveCount(1);
 
     await page.setViewportSize(PHONE);

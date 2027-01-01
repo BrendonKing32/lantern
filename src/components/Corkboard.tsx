@@ -99,7 +99,8 @@ export function Corkboard({ chapters, acts, scenes, wordsFor, selectedId, foundI
   };
 
   return (
-    <section className="board" aria-label="Corkboard">
+    <section className="board view-page" aria-label="Corkboard">
+      <h2 className="view-title">Corkboard</h2>
       <p className="board-hint">
         Drag cards to reorder chapters; a card dropped on another joins that card's act. Click a synopsis to write one; open a card to write the chapter.
       </p>

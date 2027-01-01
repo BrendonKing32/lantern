@@ -143,8 +143,10 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
   );
 
   return (
-    <section className={`bible${!map.on && (selected || selectedSeries) ? " has-selection" : ""}`} aria-label="Story Guide">
+    <section className={`bible view-page${!map.on && (selected || selectedSeries) ? " has-selection" : ""}`} aria-label="Story Guide">
       <div className="bible-top">
+        <h2 className="view-title">Story Guide</h2>
+        <MapSwitch on={map.on} onList={() => onMap({ on: false })} onMap={() => showMap()} />
         {returnChapter && (
           <div className="bible-return">
             <button className="btn btn-quiet" onClick={onReturn} title="Back to where you were writing">
@@ -152,7 +154,6 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             </button>
           </div>
         )}
-        <MapSwitch on={map.on} onList={() => onMap({ on: false })} onMap={() => showMap()} />
       </div>
       {map.on ? (
         <GuideMapPane
@@ -375,7 +376,7 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, c
           </button>
         )}
       </header>
-      <h2 className="entry-name">{entry.name}</h2>
+      <h3 className="entry-name">{entry.name}</h3>
       {entry.aliases.length > 0 && <p className="entry-hint">Also called {entry.aliases.join(", ")}</p>}
       {hidden.length > 0 && (
         <p className="bible-note">

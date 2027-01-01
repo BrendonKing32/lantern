@@ -11,6 +11,7 @@ interface Props {
   offline: boolean;
   onCard: (scene: SceneMeta) => void;
   onOpen: (scene: SceneMeta) => void;
+  onOpenScenes: () => void;
   /** How many attachments each scene card has. */
   attachmentCounts?: Map<string, number>;
   /** Finds the Story Guide entry a name on a card means. */
@@ -23,28 +24,31 @@ function gapLabel(minutes: number): string {
   return years >= 2 ? `${years} years later` : `${days} ${days === 1 ? "day" : "days"} later`;
 }
 
-export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attachmentCounts, resolve = bySpelling }: Props) {
+export function TimelineView({ scenes, chapters, offline, onCard, onOpen, onOpenScenes, attachmentCounts, resolve = bySpelling }: Props) {
   const [byPov, setByPov] = useState(false);
   const timeline = arrangeTimeline(scenes, chapters.map((chapter) => chapter.id), resolve);
   const clashes = findClashes(timeline, resolve);
   const clashing = new Set(clashes.flatMap(({ a, b }) => [a.scene.id, b.scene.id]));
   const chapterNumbers = useMemo(() => new Map(chapters.map((chapter, index) => [chapter.id, index + 1])), [chapters]);
   const sceneNumbers = useMemo(() => sceneOrderNumbers(scenes), [scenes]);
-  return <section className={`timeline-view${byPov ? " timeline-by-pov" : ""}`} aria-label="Story timeline">
-    <header className="scene-group-head">
-      <h2>Timeline</h2>
+  return <section className={`timeline-view view-page${byPov ? " timeline-by-pov" : ""}`} aria-label="Story timeline">
+    <header className="view-head">
+      <h2 className="view-title">Timeline</h2>
       <button className="btn btn-quiet timeline-layout" aria-pressed={byPov} onClick={() => setByPov(!byPov)}>By point of view</button>
     </header>
     {offline && <p className="board-hint">Offline: showing scene cards kept on this device. Reconnect to edit them.</p>}
     {clashes.length > 0 && <aside className="timeline-clashes" aria-label="Timeline clashes">
-      <h2>Clashes</h2>
+      <h3>Clashes</h3>
       {clashes.map(({ pov, a, b }) => <div key={`${a.scene.id}:${b.scene.id}`}>
         <p>{pov} is at the {a.scene.location.trim()} and at the {b.scene.location.trim()} on {b.scene.story_time}</p>
         <button className="btn btn-quiet" onClick={() => onCard(a.scene)}>{a.scene.title}</button>
         <button className="btn btn-quiet" onClick={() => onCard(b.scene)}>{b.scene.title}</button>
       </div>)}
     </aside>}
-    {timeline.rows.length === 0 && <p>Give scene cards a story time in <strong>Scenes</strong> (<strong>When</strong>) to see them here in story order.</p>}
+    {timeline.rows.length === 0 && <div className="timeline-empty">
+      <p>Give scene cards a story time in <strong>Scenes</strong> (<strong>When</strong>) to see them here in story order.</p>
+      <button className="btn btn-lamp" onClick={onOpenScenes}>Open Scenes</button>
+    </div>}
     <div className="timeline-grid" style={{ "--timeline-lanes": Math.max(1, timeline.lanes.length) } as React.CSSProperties}>
       {byPov && timeline.lanes.map((lane) => <h3 className="timeline-lane" key={lane.key}>{lane.name || "No point of view"}</h3>)}
       {timeline.rows.map((row, i) => {
@@ -70,7 +74,7 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
       })}
     </div>
     {timeline.unplaced.length > 0 && <section aria-label="Unplaced">
-      <h2>Unplaced</h2>
+      <h3>Unplaced</h3>
       <ul className="timeline-unplaced">{timeline.unplaced.map(({ scene, reason }) => <li key={scene.id}>
         <button className="btn btn-quiet" onClick={() => onCard(scene)}>{scene.title}</button>
         <p className="scene-meta">{reason === "none" ? "No story time" : reason === "unread" ? `Lantern can't read '${scene.story_time}'` :

@@ -1,8 +1,6 @@
 /* Submissions: the Where to submit list */
 .submissions {
-  width: min(52rem, 100%);
-  margin: 0 auto;
-  padding: 1.25rem 1rem 3rem;
+  max-width: 52rem;
 }
 .submissions-tabs {
   display: flex;

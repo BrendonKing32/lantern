@@ -55,7 +55,7 @@ describe("attachments on scene cards", () => {
     expect(board).toContain('aria-label="1 attachment"');
     expect(board).not.toContain("<img");
     const timeline = renderToStaticMarkup(<TimelineView scenes={scenes} chapters={[chapter]} offline={false}
-      onCard={() => {}} onOpen={() => {}} attachmentCounts={counts} />);
+      onCard={() => {}} onOpen={() => {}} onOpenScenes={() => {}} attachmentCounts={counts} />);
     expect(timeline).toContain('aria-label="3 attachments"');
     expect(timeline).not.toContain("<img");
   });

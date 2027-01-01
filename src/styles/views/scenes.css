@@ -9,7 +9,7 @@
   padding-bottom: 0.55rem;
   border-bottom: 1px solid var(--rule);
 }
-.scene-group-head h2 {
+.scene-group-head h3 {
   margin: 0;
   font: 400 1.2rem/1.3 var(--font-prose);
 }
@@ -56,12 +56,11 @@
 .timeline-unplaced { list-style: none; padding: 0; }
 .timeline-unplaced li { border-top: 1px solid var(--rule); padding: 0.5rem 0; }
 @media (max-width: 600px) {
-  .timeline-view { padding: 1rem; }
   .timeline-layout, .timeline-by-pov .timeline-lane { display: none; }
   .timeline-by-pov .timeline-grid { display: flex; flex-direction: column; }
   .timeline-by-pov .timeline-slot { display: block; }
 }
-.scene-card-head h3 {
+.scene-card-head h4 {
   margin: 0;
   font: 600 1rem/1.3 var(--font-prose);
 }
@@ -109,7 +108,8 @@
   color: var(--text-faint);
   font-size: 0.8rem;
 }
-.scene-place {
+.scene-place,
+.scene-choose {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -117,7 +117,13 @@
   color: var(--text-faint);
   font-size: 0.8rem;
 }
-.scene-place select {
+.scene-choose {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+}
+.scene-place select,
+.scene-choose select {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--rule);
@@ -125,6 +131,12 @@
   background: var(--shade);
   padding: 0.3rem 0.45rem;
   font-size: 0.8rem;
+}
+@media (hover: none), (pointer: coarse) {
+  .scene-place select,
+  .scene-choose select {
+    min-height: 2.75rem;
+  }
 }
 .scene-actions {
   display: flex;

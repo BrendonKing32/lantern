@@ -1,18 +1,6 @@
 /* ---------- analytics ---------- */
 
-.analytics {
-  width: min(980px, calc(100% - 2rem));
-  margin: 1.5rem auto 3rem;
-}
-.analytics-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-.analytics-head h2 { margin: 0; }
-.analytics-head p,
+.analytics-when { margin-left: auto; color: var(--text-faint); }
 .analytics-small { color: var(--text-faint); }
 .analytics-range {
   display: flex;
@@ -137,20 +125,12 @@
 .analytics-went-more { margin-top: 0.5rem; }
 
 .revision-pass {
-  width: min(100% - 2rem, 76rem);
-  margin: 1.5rem auto;
+  max-width: 79rem; /* 76rem inside the margins */
   color: var(--page-text);
 }
-.revision-pass-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-.revision-pass-head h2 { margin: 0; font: 500 1.35rem/1.2 var(--font-prose); }
-.revision-pass-head p { margin: 0.35rem 0 0; color: var(--text-faint); }
+.revision-pass-intro { margin: 0 0 1rem; color: var(--text-faint); }
 .revision-pass-empty { color: var(--text-faint); padding: 1rem 0; }
+.revision-pass-empty p { max-width: 40rem; margin: 0 0 0.5rem; }
 .revision-pass-chapter {
   margin-top: 1rem;
   border: 1px solid var(--rule);
@@ -190,15 +170,11 @@
 .revision-pass-item-actions { display: flex; flex: 0 0 auto; gap: 0.35rem; }
 .revision-done { color: var(--sage); font-size: 0.8rem !important; }
 @media (max-width: 700px) {
-  .revision-pass { width: calc(100% - 1rem); }
-  .revision-pass-head { align-items: flex-start; }
   .revision-pass-item { flex-direction: column; }
   .revision-pass-item-actions { flex-wrap: wrap; }
 }
 
 @media (max-width: 700px) {
-  .analytics { width: calc(100% - 1rem); }
-  .analytics-head { align-items: flex-start; }
   .analytics-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .analytics-records { grid-template-columns: 1fr; }
   .analytics-grid { grid-template-columns: 1fr; }
@@ -237,6 +213,29 @@
 }
 .today .meter {
   margin-bottom: 1.1rem;
+}
+.today-activity > summary {
+  width: fit-content;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.today-activity:not([open]) > summary {
+  margin-bottom: 0;
+}
+.today-activity > summary:hover {
+  color: var(--wick);
+}
+.streak-revision {
+  display: block;
+  margin-top: 0.9rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+@media (hover: none), (pointer: coarse) {
+  .today-activity > summary,
+  .streak-revision {
+    padding-block: 0.75rem;
+  }
 }
 .goal-form {
   display: flex;

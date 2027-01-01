@@ -68,13 +68,13 @@ export { peekScene, useLabelSnapshot };
 
 const PHONE = "(max-width: 600px)";
 /** Keep in step with the compact desk bar in styles.css. */
-const THEME_IN_MORE = "(max-width: 1439px)";
+const THEME_IN_MORE = "(max-width: 1639px)";
 /**
  * Where the views don't fit in the switch beside Search, Focus, Tools and
- * More, they go in a View menu (docs/design/tablet-view-menu.md). Phones keep
- * the views under More. Keep in step with .view-menu in styles.css.
+ * More, they go in a View menu (docs/design/tablet-view-menu.md), on phones
+ * too. Keep in step with .view-menu in styles.css.
  */
-const VIEW_MENU = "(min-width: 601px) and (max-width: 1299px)";
+const VIEW_MENU = "(max-width: 1379px)";
 
 /** Where the shelf asks a novel to open, once. */
 export const openViewKey = (projectId: string) => `lantern:open-view:${projectId}`;
@@ -945,7 +945,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           ) : scenes ? (
             view === "timeline" ? <DeferredBoundary name="Timeline" loading="Opening Timeline…" leave={backToWrite}>
               <TimelineView scenes={scenes} chapters={chapters} offline={offline || disconnected || scenesOffline} attachmentCounts={sceneAttachmentCounts} resolve={resolveName}
-              onOpen={openScene} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} />
+              onOpen={openScene} onOpenScenes={() => setView("scenes")} onCard={(scene) => { setSelectedScene(scene.id); setView("scenes"); }} />
             </DeferredBoundary> : <>
             {sceneMove && <p className="check-notice" role="status">Moved {sceneMove.title}{sceneMove.kind === "across" ? ` to ${sceneMove.to.title}` : ""}.{" "}
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void sceneBoard.undoSceneMove()}>Undo</button>

@@ -609,6 +609,38 @@ test.describe("focus mode", () => {
   });
 });
 
+test("Tools are in groups, show their shortcuts and fit a laptop window", async ({ page, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await openChapter(page, chapter);
+  await page.locator(".desk-more > summary", { hasText: "Tools" }).click();
+  const menu = page.locator(".tools-menu");
+  for (const [name, items] of [
+    ["Panels", ["History", "Notes", "Cuts", "Reference"]],
+    ["This chapter", ["Add note", "Set aside", "Split chapter here", "Read aloud"]],
+    ["Checking", ["Check", "Grammar problems"]],
+    ["Writing", ["Scene labels", "Pomodoro timer", "Markdown shortcuts"]],
+  ] as const) {
+    const group = menu.getByRole("group", { name, exact: true });
+    await expect(group.getByRole("button")).toHaveCount(items.length);
+    // The shortcut is beside the name, not part of it.
+    for (const item of items) await expect(group.getByRole("button", { name: item, exact: true })).toBeVisible();
+  }
+  const checking = menu.getByRole("group", { name: "Checking" });
+  await expect(checking.getByRole("combobox", { name: "Grammar checking" })).toBeVisible();
+  await expect(checking.getByRole("combobox", { name: "Prose lens" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Add note" })).toContainText(/Ctrl\+Alt\+M|⌘⌥M/);
+
+  const size = await menu.evaluate((el) => ({ content: el.scrollHeight, shown: el.clientHeight, bottom: el.getBoundingClientRect().bottom }));
+  expect(size.content).toBeLessThanOrEqual(size.shown);
+  expect(size.bottom).toBeLessThanOrEqual(700);
+
+  // A short window scrolls the menu rather than cutting it off.
+  await page.setViewportSize({ width: 1100, height: 420 });
+  await menu.getByRole("button", { name: "Markdown shortcuts" }).click();
+  await expect(page.getByRole("dialog", { name: "Markdown shortcuts" })).toBeVisible();
+});
+
 test("the chapter list hides on a wide screen, stays hidden after a reload, and comes back", async ({ page, request }) => {
   const chapter = await newChapter(request, "It was a dark night.");
   await openChapter(page, chapter);

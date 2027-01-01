@@ -32,12 +32,18 @@ no longer available, Lantern opens the first chapter instead.
 ### A quieter desk
 
 While you type, the bar along the top fades out. Move the pointer to the top of the window, click,
-or press Tab to bring it back. **Tools** holds the writing tools (**History**, **Notes**, **Add
-note**, **Cuts**, **Reference**, **Set aside**, **Split chapter here**, **Read aloud**, **Pomodoro
-timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar
-checking and the **Prose lens**); **More** keeps Import, **Milestones**, Export, **Share**, **AI
-changes**, **Lock** and **Lock settings**. In the sidebar, click the word count to show the target
-and your change since the latest milestone.
+or press Tab to bring it back.
+
+**Tools** holds the writing tools, with their shortcuts beside them:
+
+- **Panels:** **History**, **Notes**, **Cuts** and **Reference**.
+- **This chapter:** **Add note**, **Set aside**, **Split chapter here** and **Read aloud**.
+- **Checking:** **Check**, **Grammar problems**, grammar checking and the **Prose lens**.
+- **Writing:** **Scene labels**, **Pomodoro timer** and **Markdown shortcuts**.
+
+**More** keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock
+settings**. In the sidebar, click the word count to show the target and your change since the latest
+milestone.
 
 To give the page more room, press **Hide** at the top of the sidebar. **Chapters**, at the left of
 the desk bar, brings it back. Lantern remembers the choice on that device. In narrower windows the
@@ -84,8 +90,11 @@ in. Opening another chapter starts in reading again.
 
 Panels such as **History**, **Notes** and **Cuts** open below the bar, so **Chapters**, **Edit** /
 **Done** and **More** stay in reach. Tapping **Edit** closes an open panel and leaves your writing
-as it was. The other views, Search, the theme and the writing tools (**Tools** on larger screens)
-are under **More**, and **Chapters** opens the list.
+as it was.
+
+**Chapters** opens the list. The menu beside it shows the view you're in, such as **Write**, and
+opens the others; a dot on it means submission replies are overdue. Search, Focus, the theme and the
+writing tools (**Tools** on larger screens) are under **More**.
 
 ### Themes
 
@@ -93,7 +102,7 @@ Pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, *
 **Clay** (warm greys and terracotta, like the Claude desktop app), **Halloween** (pumpkin orange
 on aubergine black), **Christmas** (cranberry red and gold on evergreen), or **Parchment** (a
 light theme) from the menu on the shelf or in the desk bar. Each device remembers its own choice.
-On tablets and smaller laptops the theme menu is under **More**, so the desk bar stays one row.
+On tablets and most laptops the theme menu is under **More**, so the desk bar stays one row.
 
 ### Theme designer
 
@@ -291,14 +300,15 @@ meet the goal; without one, at 1,000 words in a session.
 
 ### Daily goal and streak
 
-The panel at the top of the shelf shows today's words, your streak and the last 12 weeks. **Set a
-daily goal** to count only days that meet it toward the streak; with no goal, any day with writing
+The panel at the top of the shelf shows today's words and your streak. Open **Writing activity** in it
+to see the last 12 weeks; Lantern remembers on that device whether you left it open. **Set a daily
+goal** to count only days that meet it toward the streak; with no goal, any day with writing
 counts. Today never breaks a streak before it ends. Words are net (deleting counts against the
 day), credited to your local date, and restoring a version from History doesn't count; your edits
 after a restore do.
 
-The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward
-my streak** to count a day when either net words or revised words meet the goal; it's off by
+The panel also shows words revised (inserted and deleted words). Under **Writing activity**, turn on
+**Count revising toward my streak** to count a day when either net words or revised words meet the goal; it's off by
 default.
 
 ### Novel target
@@ -461,8 +471,8 @@ timeline, and says under the field how it reads what you typed; anything else (`
 is kept as written but not placed.
 
 In-text cards show their word counts and excerpts; **Open** takes you to the passage in **Write**.
-For a passage with no card, use **Add card** or **This is…** to link a planned card. Check
-suggested matches with **Looks right** or **Not this one**.
+For a passage with no card, use **Add card**, or choose one of the chapter's planned cards under
+**This is…** if it has any. Check suggested matches with **Looks right** or **Not this one**.
 
 Drag an in-text card within its chapter or into another chapter to move its passage with it. Drop
 on a passage to insert before it, or on the chapter to add at the end.
@@ -951,7 +961,8 @@ The **Submissions** tab, where the view opens, is the record of everywhere the n
 **Record a submission** (there, or on a **Where to submit** row) notes who it went to, the day,
 which milestone it sent, which letters went (those the recipient wants are checked), the sample
 ("First 3 chapters", filled in from what they want), when a reply is due (from how long they
-usually take, or **No reminder**) and whether it's exclusive.
+usually take, or **No reminder**) and whether it's exclusive. Until someone is on **Where to submit**,
+the button there reads **Add someone to submit to** and opens that tab.
 
 Lantern saves any unsaved letter first and keeps a copy of each letter as it was that day, so
 later edits never change the record; before **Record** it warns about an exclusive elsewhere, an
