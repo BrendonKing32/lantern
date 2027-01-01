@@ -1,6 +1,6 @@
 # UI refinements: implementation spec
 
-> **Status: In progress.** Steps 1 to 3 are built.
+> **Status: In progress.** Steps 1 to 4 are built.
 
 A look through every view at desktop and phone size found nine things to tidy: three plain faults,
 three menus or panels that take more room than they should, and three places where the views don't

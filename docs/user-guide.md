@@ -283,14 +283,15 @@ meet the goal; without one, at 1,000 words in a session.
 
 ### Daily goal and streak
 
-The panel at the top of the shelf shows today's words, your streak and the last 12 weeks. **Set a
-daily goal** to count only days that meet it toward the streak; with no goal, any day with writing
+The panel at the top of the shelf shows today's words and your streak. Open **Writing activity** in it
+to see the last 12 weeks; Lantern remembers on that device whether you left it open. **Set a daily
+goal** to count only days that meet it toward the streak; with no goal, any day with writing
 counts. Today never breaks a streak before it ends. Words are net (deleting counts against the
 day), credited to your local date, and restoring a version from History doesn't count; your edits
 after a restore do.
 
-The panel also shows words revised (inserted and deleted words). Turn on **Count revising toward
-my streak** to count a day when either net words or revised words meet the goal; it's off by
+The panel also shows words revised (inserted and deleted words). Under **Writing activity**, turn on
+**Count revising toward my streak** to count a day when either net words or revised words meet the goal; it's off by
 default.
 
 ### Novel target

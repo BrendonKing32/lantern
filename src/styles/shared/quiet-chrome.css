@@ -9,16 +9,19 @@
     transition: none;
   }
 }
-.book-progress > summary {
+.book-progress > summary,
+.today-activity > summary {
   display: block;
   margin-bottom: 0.6rem;
   list-style: none;
   cursor: pointer;
 }
-.book-progress > summary::-webkit-details-marker {
+.book-progress > summary::-webkit-details-marker,
+.today-activity > summary::-webkit-details-marker {
   display: none;
 }
-.book-progress > summary::after {
+.book-progress > summary::after,
+.today-activity > summary::after {
   display: inline-block;
   width: 0.32rem;
   height: 0.32rem;
@@ -28,11 +31,13 @@
   content: "";
   transform: rotate(45deg);
 }
-.book-progress[open] > summary::after {
+.book-progress[open] > summary::after,
+.today-activity[open] > summary::after {
   margin-bottom: -0.1rem;
   transform: rotate(225deg);
 }
-.book-progress > summary:focus-visible {
+.book-progress > summary:focus-visible,
+.today-activity > summary:focus-visible {
   outline: 2px solid var(--lamp);
   outline-offset: 2px;
 }

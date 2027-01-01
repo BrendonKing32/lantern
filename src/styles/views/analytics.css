@@ -238,6 +238,29 @@
 .today .meter {
   margin-bottom: 1.1rem;
 }
+.today-activity > summary {
+  width: fit-content;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.today-activity:not([open]) > summary {
+  margin-bottom: 0;
+}
+.today-activity > summary:hover {
+  color: var(--wick);
+}
+.streak-revision {
+  display: block;
+  margin-top: 0.9rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+@media (hover: none), (pointer: coarse) {
+  .today-activity > summary,
+  .streak-revision {
+    padding-block: 0.75rem;
+  }
+}
 .goal-form {
   display: flex;
   flex-wrap: wrap;
