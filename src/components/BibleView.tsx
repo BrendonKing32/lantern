@@ -11,6 +11,7 @@ import type { RelationshipActions } from "./useRelationships";
 import { entryNames, relationshipLines } from "../../shared/relationships";
 import { mayLeave } from "../leaveGuard";
 import { EntryScenes, OldNames, type GuideScenes } from "./EntryScenes";
+import { lostNames } from "../entryScenes";
 import { DeferredBoundary } from "../deferred";
 import { RelationshipMap } from "../deferredViews";
 import { useMapMoves, type GuideMap } from "./useGuideMap";
@@ -258,7 +259,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
             }}
             oldNames={(names, onKeep) => (
               <OldNames
-                names={names}
+                names={lostNames(names, sceneCards.resolve)}
                 aliases={selected.aliases}
                 chapters={chapters}
                 scenes={sceneCards.scenes ?? (sceneCards.error ? [] : null)}
