@@ -37,6 +37,9 @@
   .drawer-close {
     display: inline-block;
   }
+  .sidebar-hide {
+    display: none;
+  }
   .page {
     padding-top: 2vh;
   }

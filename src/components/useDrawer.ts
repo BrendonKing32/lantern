@@ -4,7 +4,35 @@ import { flushSync } from "react-dom";
 /** Where the chapter list is a drawer over the desk. Keep in step with .sidebar in styles.css. */
 const DRAWER = "(max-width: 1024px)";
 
+/** Whether the chapter list is hidden on wide screens. Kept per device. */
+const HIDDEN_KEY = "lantern:chapters:hidden";
+
+function hiddenRemembered(): boolean {
+  try {
+    return localStorage.getItem(HIDDEN_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+function rememberHidden(on: boolean): void {
+  try {
+    localStorage.setItem(HIDDEN_KEY, on ? "on" : "off");
+  } catch {
+    // Storage can be unavailable (private windows); the choice just isn't kept.
+  }
+}
+
+/** Ctrl+Alt+S (⌘⌥S on a Mac) hides or shows the chapters, alongside Lantern's other Ctrl+Alt shortcuts. */
+export function isChaptersShortcut(e: Pick<KeyboardEvent, "code" | "key" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): boolean {
+  // On a Mac, Option changes e.key (⌥S types “ß”), so match the physical key too.
+  const isS = e.code === "KeyS" || e.key.toLowerCase() === "s";
+  return isS && e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey);
+}
+
 /**
+ * The chapter list. On wide screens it sits beside the desk until the writer hides it.
+ *
  * The chapter drawer on tablets and phones: focus moves in when it opens, Tab stays inside, and
  * closing it gives focus back to **Chapters**.
  */
@@ -13,11 +41,35 @@ export function useDrawer() {
   const sidebarRef = useRef<HTMLElement>(null);
   const drawerToggleRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const [chaptersHidden, setChaptersHidden] = useState(hiddenRemembered);
+  const hideRef = useRef<HTMLButtonElement>(null);
+  const changeHidden = useCallback((hidden: boolean) => {
+    // From the page, the shortcut leaves the caret where it is. Otherwise focus would go with the button or list.
+    const active = document.activeElement;
+    const losesFocus = hidden ? sidebarRef.current?.contains(active) : active === drawerToggleRef.current;
+    // Commit first: the button that takes focus only shows once the list has changed.
+    flushSync(() => setChaptersHidden(hidden));
+    rememberHidden(hidden);
+    if (losesFocus) (hidden ? drawerToggleRef : hideRef).current?.focus();
+  }, []);
+  const hideChapters = useCallback(() => changeHidden(true), [changeHidden]);
+  /** **Chapters** in the desk bar: opens the drawer, or on wide screens brings the list back. */
+  const openChapters = useCallback(() => {
+    if (window.matchMedia(DRAWER).matches) setDrawerOpen(true);
+    else changeHidden(false);
+  }, [changeHidden]);
   const closeDrawer = useCallback(() => {
     // Commit first so the desk is no longer inert when focus returns to it.
     flushSync(() => setDrawerOpen(false));
     if (window.matchMedia(DRAWER).matches) drawerToggleRef.current?.focus();
   }, []);
+
+  /** The keyboard shortcut: hides or shows the list, or opens or closes the drawer. */
+  const toggleChapters = useCallback(() => {
+    if (!window.matchMedia(DRAWER).matches) changeHidden(!chaptersHidden);
+    else if (drawerOpen) closeDrawer();
+    else setDrawerOpen(true);
+  }, [changeHidden, chaptersHidden, closeDrawer, drawerOpen]);
 
   useEffect(() => {
     const mobile = window.matchMedia(DRAWER);
@@ -76,5 +128,11 @@ export function useDrawer() {
     sidebarRef,
     drawerToggleRef,
     drawerCloseRef,
+    /** The writer hid the list. Only wide screens go by it; the drawer opens and closes as usual. */
+    chaptersHidden,
+    hideChapters,
+    openChapters,
+    toggleChapters,
+    hideRef,
   };
 }

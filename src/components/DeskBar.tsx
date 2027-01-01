@@ -24,6 +24,7 @@ interface Props {
   /** Faded while the writer types. */
   quiet: boolean;
   drawerOpen: boolean;
+  /** Opens the drawer, or on wide screens shows the hidden chapter list. */
   onOpenDrawer: () => void;
   view: View;
   onView: (v: View) => void;
@@ -277,7 +278,7 @@ export function DeskBar({
 
   return (
     <header ref={barRef} className={`desk-bar${quiet ? " is-quiet" : ""}`}>
-      <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} onClick={onOpenDrawer}>
+      <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} title="Show the chapter list (Ctrl+Alt+S)" onClick={onOpenDrawer}>
         Chapters
       </button>
       {!phone && viewMenu && (

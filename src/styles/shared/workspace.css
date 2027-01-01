@@ -23,6 +23,23 @@
 .drawer-close {
   display: none;
 }
+/* Level with the Lantern link, without making the row taller. */
+.sidebar-hide {
+  margin-block: -0.3rem;
+}
+/* The writer can hide the chapter list; Chapters in the desk bar brings it back.
+   On narrower screens it's a drawer, which opens whether or not it's hidden here. */
+@media (min-width: 1025px) {
+  .chapters-hidden {
+    grid-template-columns: 1fr;
+  }
+  .chapters-hidden .sidebar {
+    display: none;
+  }
+  .chapters-hidden .desk-bar .drawer-toggle {
+    display: inline-block;
+  }
+}
 .home-link {
   align-self: flex-start;
   display: inline-flex;

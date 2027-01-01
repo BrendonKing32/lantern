@@ -13,6 +13,9 @@ interface Props {
   /** On narrow screens the sidebar is a drawer over the desk. */
   drawerOpen: boolean;
   onCloseDrawer: () => void;
+  /** On wide screens the sidebar can be hidden; **Chapters** in the desk bar brings it back. */
+  hideRef: RefObject<HTMLButtonElement | null>;
+  onHide: () => void;
   project: ProjectDetail["project"];
   /** Called with whatever was typed; it may be blank or unchanged. */
   onRename: (title: string) => void;
@@ -32,7 +35,7 @@ interface Props {
 
 /** The novel's title, progress and chapters, beside the desk. */
 export function NovelSidebar({
-  sidebarRef, closeRef, drawerOpen, onCloseDrawer, project, onRename, onTarget, bookWords, milestone, offline,
+  sidebarRef, closeRef, drawerOpen, onCloseDrawer, hideRef, onHide, project, onRename, onTarget, bookWords, milestone, offline,
   chapterList, onAddChapter, onAddAct, trash, onRestore,
 }: Props) {
   const { chapters, acts } = chapterList;
@@ -51,6 +54,9 @@ export function NovelSidebar({
         </button>
         <button ref={closeRef} className="btn btn-quiet drawer-close" onClick={onCloseDrawer}>
           Close
+        </button>
+        <button ref={hideRef} className="btn btn-quiet sidebar-hide" aria-label="Hide chapters" title="Hide the chapter list (Ctrl+Alt+S)" onClick={onHide}>
+          Hide
         </button>
       </div>
 
