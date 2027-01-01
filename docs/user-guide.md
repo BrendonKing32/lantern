@@ -93,7 +93,7 @@ Pick **Lantern**, **Hearth**, **Pine**, **Tide**, **Shadow**, **GitHub Dark**, *
 **Clay** (warm greys and terracotta, like the Claude desktop app), **Halloween** (pumpkin orange
 on aubergine black), **Christmas** (cranberry red and gold on evergreen), or **Parchment** (a
 light theme) from the menu on the shelf or in the desk bar. Each device remembers its own choice.
-On tablets and smaller laptops the theme menu is under **More**, so the desk bar stays one row.
+On tablets and most laptops the theme menu is under **More**, so the desk bar stays one row.
 
 ### Theme designer
 

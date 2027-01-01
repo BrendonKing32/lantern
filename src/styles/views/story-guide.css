@@ -3,6 +3,7 @@
 .bible {
   flex: 1;
   display: grid;
+  align-content: start; /* spare height goes below the list, not between the rows */
   grid-template-columns: minmax(14rem, 18rem) 1fr;
   gap: 2rem;
   width: 100%;

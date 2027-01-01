@@ -63,8 +63,10 @@ for (const viewport of [
 }
 
 for (const viewport of [
-  { width: 1300, height: 800 },
+  { width: 1380, height: 800 },
   { width: 1440, height: 900 },
+  { width: 1639, height: 900 }, // the widest bar with the theme menu in More
+  { width: 1640, height: 900 },
 ]) {
   test.describe(`at ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport });
@@ -74,7 +76,32 @@ for (const viewport of [
       await expect(viewSwitch(page)).toBeVisible();
       await expect(viewSwitch(page).getByRole("button", { name: "Write" })).toHaveAttribute("aria-pressed", "true");
       await expect(viewMenu(page)).toHaveCount(0);
+
+      // One row in Write, which has the most buttons, so the page doesn't jump between views.
+      const barHeight = async () => (await page.locator(".desk-bar").boundingBox())!.height;
+      const writing = await barHeight();
+      await viewSwitch(page).getByRole("button", { name: "Corkboard" }).click();
+      await expect(page.getByRole("region", { name: "Corkboard" })).toBeVisible();
+      expect(await barHeight()).toBe(writing);
+      const more = await page.locator(".desk-more > summary", { hasText: "More" }).boundingBox();
+      expect(writing).toBeLessThan(more!.height * 2);
     });
+  });
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`the Story Guide starts at the top at ${viewport.width}×${viewport.height}`, async ({ page, request }) => {
+    const chapter = await newChapter(request, "Lamplight.");
+    await page.setViewportSize(viewport);
+    await page.goto(`/#/p/${chapter.projectId}/${chapter.chapterId}`);
+    const more = page.locator(".desk-more > summary", { hasText: "More" });
+    await expect(more).toBeVisible();
+    if (viewport.width < 600) await more.click();
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Story Guide" }).click();
+    const search = page.locator(".bible-search");
+    await expect(search).toBeVisible();
+    const bar = (await page.locator(".desk-bar").boundingBox())!;
+    expect((await search.boundingBox())!.y - (bar.y + bar.height)).toBeLessThan(120);
   });
 }
 

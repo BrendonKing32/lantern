@@ -68,13 +68,13 @@ export { peekScene, useLabelSnapshot };
 
 const PHONE = "(max-width: 600px)";
 /** Keep in step with the compact desk bar in styles.css. */
-const THEME_IN_MORE = "(max-width: 1439px)";
+const THEME_IN_MORE = "(max-width: 1639px)";
 /**
  * Where the views don't fit in the switch beside Search, Focus, Tools and
  * More, they go in a View menu (docs/design/tablet-view-menu.md). Phones keep
  * the views under More. Keep in step with .view-menu in styles.css.
  */
-const VIEW_MENU = "(min-width: 601px) and (max-width: 1299px)";
+const VIEW_MENU = "(min-width: 601px) and (max-width: 1379px)";
 
 /** Where the shelf asks a novel to open, once. */
 export const openViewKey = (projectId: string) => `lantern:open-view:${projectId}`;
