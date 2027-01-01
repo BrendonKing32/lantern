@@ -198,6 +198,7 @@ export function ProjectList() {
         <NewNovelForm
           label={active.length ? "Start another novel" : "Novel title"}
           disconnected={disconnected}
+          novels={projects}
           onImport={offline ? undefined : () => setImportOpen(true)}
         />
       )}

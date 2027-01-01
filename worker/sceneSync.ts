@@ -1,4 +1,4 @@
-import { matchScenes, splitScenes, type MatchCard } from "../shared/scenes";
+import { matchScenes, splitScenes, type MatchCard, type Passage } from "../shared/scenes";
 import type { ChapterMeta, SceneStatus } from "../shared/types";
 import type { Env } from "./env";
 import { HttpError } from "./http";
@@ -20,6 +20,11 @@ export function matchCards(rows: SceneSyncRow[]): MatchCard[] {
   return rows.map((row) => ({ ...row, in_text: !!row.in_text }));
 }
 
+/** Whether a chapter's cards have never been matched, and there is one for each passage: they then go in order. */
+export function pairsInOrder(scenesVersion: number, rows: SceneSyncRow[], passages: Passage[]): boolean {
+  return scenesVersion === -1 && rows.length > 0 && rows.length === passages.length && rows.every((row) => !row.in_text);
+}
+
 /** Match a chapter's scene cards to text just written. Never throws. */
 export async function afterChapterWrite(
   env: Env, chapter: ChapterMeta, text: string, version: number,
@@ -38,8 +43,7 @@ export async function afterChapterWrite(
       "SELECT id, chapter_id, position, status, in_text, anchor_head, anchor_tail, word_count, unlinked_at, unconfirmed FROM scenes WHERE chapter_id = ? ORDER BY position",
     ).bind(chapter.id).all<SceneSyncRow>();
     const passages = splitScenes(text, chapter.title);
-    const initial = state.scenes_version === -1 && rows.length > 0 && rows.length === passages.length &&
-      rows.every((row) => !row.in_text);
+    const initial = pairsInOrder(state.scenes_version, rows, passages);
     const cards = matchCards(rows);
     if (initial) cards.forEach((card, i) => {
       card.in_text = true;

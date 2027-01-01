@@ -217,16 +217,19 @@ one offers to keep its old name.
 **Story Guide**, and in a series' guide, draws who is joined to whom: everyone at once, or one entry
 with those around it. The lines below say the same in words.
 
+**Outline starters** shipped in #419 and #420 ([spec](design/outline-starters.md)). A new novel can
+start with acts, empty chapters and planned scene cards: from **Three acts**, **A journey** or **A
+mystery**, whose cards ask questions, or from the shape of one of the writer's own novels, with how
+long each scene was and none of its text.
+
 ## Next
 
 In order. Each has a spec and ships one pull request per step. None depends on another, so the order
 can change.
 
-1. **Outline starters** ([spec](design/outline-starters.md)). Start a novel from a set of blank
-   scene cards, or from the shape of one of your own books. Two steps.
-2. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
+1. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
    after a chapter or at the end, and shows the answers side by side. Three steps.
-3. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
+2. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
    worked out from **History**, with milestones marked. One step.
 
 ## Not planned

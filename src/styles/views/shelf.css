@@ -147,6 +147,26 @@
   margin: 0;
   accent-color: var(--lamp);
 }
+.new-book-shape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+  align-items: center;
+  margin-top: 0.6rem;
+  color: var(--text-soft);
+  font-size: 0.9rem;
+}
+.new-book-shape select {
+  flex: 0 1 20rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--shade);
+  color: var(--wick);
+  font: inherit;
+}
 .new-book-makes,
 .new-book-note {
   margin: 0.4rem 0 0;
@@ -162,4 +182,6 @@
 @media (max-width: 600px) {
   .new-book-starters { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
   .new-book-starter { min-height: 44px; }
+  .new-book-starter-novel { grid-column: 1 / -1; }
+  .new-book-shape select { flex: 1 1 100%; min-height: 44px; }
 }
