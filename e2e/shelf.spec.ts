@@ -42,6 +42,7 @@ test.describe("on a phone", () => {
       await route.fulfill({ response, json: novels.filter((novel) => ids.includes(novel.id)) });
     });
     await page.route("**/api/series", (route) => route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.fallback());
+    await page.route("**/api/trash/projects", (route) => route.fulfill({ json: [] }));
     await page.goto("/");
 
     const panel = page.getByRole("region", { name: "Today's writing" });
