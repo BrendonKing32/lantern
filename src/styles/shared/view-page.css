@@ -1,0 +1,28 @@
+/* Every view but Write: the same margins, and one heading in one style
+   (docs/design/ui-refinements.md, step 5). Each view sets its own max-width.
+   Comes before the views' files so they can adjust it. */
+.view-page {
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 4rem;
+}
+/* As tall as a button, so the heading sits at the same height with or without one beside it. */
+.view-title {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin: 0;
+  font: 500 1.35rem/1.2 var(--font-prose);
+}
+.view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+@media (max-width: 600px) {
+  .view-page {
+    padding-inline: 1rem;
+  }
+}

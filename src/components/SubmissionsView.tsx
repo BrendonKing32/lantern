@@ -89,7 +89,8 @@ export function SubmissionsView({ projectId, novelTitle = "", dialect = "america
   };
 
   return (
-    <section className="submissions" aria-label="Submissions">
+    <section className="submissions view-page" aria-label="Submissions">
+      <h2 className="view-title">Submissions</h2>
       <SubmissionTabs tab={tab} onTab={setTab} />
       {tab === "letters" ? (
         <LetterEditor projectId={projectId} novelTitle={novelTitle} dialect={dialect} offline={offline} startAt={foundLetter} />

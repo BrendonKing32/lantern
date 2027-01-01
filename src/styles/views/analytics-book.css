@@ -2,11 +2,10 @@
 .analytics-tabs {
   display: flex;
   gap: 0.4rem;
-  width: min(980px, calc(100% - 2rem));
-  margin: 1.25rem auto 0;
+  margin: 0.25rem 0 1rem;
 }
-.analytics-tabs-wrap .analytics {
-  margin-top: 1rem;
+.analytics-tabs-wrap {
+  max-width: calc(980px + 3rem); /* 980px inside the margins */
 }
 .book-summary {
   margin: 0 0 1rem;

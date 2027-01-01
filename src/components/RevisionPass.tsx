@@ -109,14 +109,12 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
   if (!loaded && !error) return <div className="screen-message">Loading revision items…</div>;
 
   return (
-    <section className="revision-pass" aria-labelledby="revision-pass-title">
-      <header className="revision-pass-head">
-        <div>
-          <h2 id="revision-pass-title">Revision pass</h2>
-          <p>Open notes, reader feedback, check findings and AI drafts, gathered by chapter.</p>
-        </div>
+    <section className="revision-pass view-page" aria-labelledby="revision-pass-title">
+      <header className="view-head">
+        <h2 className="view-title" id="revision-pass-title">Revision pass</h2>
         <button className="btn btn-quiet" onClick={() => void load()} disabled={!!busy}>Refresh</button>
       </header>
+      <p className="revision-pass-intro">Open notes, reader feedback, check findings and AI drafts, gathered by chapter.</p>
       {error && <p className="history-note history-error" role="alert">Revision items didn't load or update. {error}</p>}
       {loaded && !error && items.length === 0 && (
         <p className="revision-pass-empty">Nothing is waiting for revision.</p>

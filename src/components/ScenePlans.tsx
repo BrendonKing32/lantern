@@ -34,8 +34,8 @@ export function ScenePlans({ listing, chapters, offline, selectedId, onSelect, f
   }, [onSelect]);
 
   return <>
-    <header className="scene-plans-head">
-      <h2>Scenes</h2>
+    <header className="scene-plans-head view-page view-head">
+      <h2 className="view-title">Scenes</h2>
       <button type="button" className="btn btn-quiet" aria-pressed={byThread} onClick={() => { if (mayLeave()) setByThread(!byThread); }}>By thread</button>
     </header>
     {byThread ? <ThreadsLook listing={listing} chapters={chapters} offline={offline} foundThread={foundThread} onCard={openCard} {...actions} /> : children}
@@ -45,7 +45,7 @@ export function ScenePlans({ listing, chapters, offline, selectedId, onSelect, f
 function ThreadsLook({ listing: { scenes, placeholders, threads, threadsFailed }, chapters, offline, foundThread, onCard, ...actions }:
   Omit<Props, "selectedId" | "onSelect" | "children"> & { onCard: (sceneId: string) => void }) {
   return (
-    <section className="thread-view" aria-label="Scenes by thread">
+    <section className="thread-view view-page" aria-label="Scenes by thread">
       {offline && <p className="board-hint">Offline: showing the threads and scene cards kept on this device. Reconnect to change threads.</p>}
       {threads ? <>
         <ThreadManager threads={threads} scenes={scenes ?? []} offline={offline} foundId={foundThread} {...actions} />

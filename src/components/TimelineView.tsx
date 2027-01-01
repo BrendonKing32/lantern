@@ -30,14 +30,14 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
   const clashing = new Set(clashes.flatMap(({ a, b }) => [a.scene.id, b.scene.id]));
   const chapterNumbers = useMemo(() => new Map(chapters.map((chapter, index) => [chapter.id, index + 1])), [chapters]);
   const sceneNumbers = useMemo(() => sceneOrderNumbers(scenes), [scenes]);
-  return <section className={`timeline-view${byPov ? " timeline-by-pov" : ""}`} aria-label="Story timeline">
-    <header className="scene-group-head">
-      <h2>Timeline</h2>
+  return <section className={`timeline-view view-page${byPov ? " timeline-by-pov" : ""}`} aria-label="Story timeline">
+    <header className="view-head">
+      <h2 className="view-title">Timeline</h2>
       <button className="btn btn-quiet timeline-layout" aria-pressed={byPov} onClick={() => setByPov(!byPov)}>By point of view</button>
     </header>
     {offline && <p className="board-hint">Offline: showing scene cards kept on this device. Reconnect to edit them.</p>}
     {clashes.length > 0 && <aside className="timeline-clashes" aria-label="Timeline clashes">
-      <h2>Clashes</h2>
+      <h3>Clashes</h3>
       {clashes.map(({ pov, a, b }) => <div key={`${a.scene.id}:${b.scene.id}`}>
         <p>{pov} is at the {a.scene.location.trim()} and at the {b.scene.location.trim()} on {b.scene.story_time}</p>
         <button className="btn btn-quiet" onClick={() => onCard(a.scene)}>{a.scene.title}</button>
@@ -70,7 +70,7 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, attach
       })}
     </div>
     {timeline.unplaced.length > 0 && <section aria-label="Unplaced">
-      <h2>Unplaced</h2>
+      <h3>Unplaced</h3>
       <ul className="timeline-unplaced">{timeline.unplaced.map(({ scene, reason }) => <li key={scene.id}>
         <button className="btn btn-quiet" onClick={() => onCard(scene)}>{scene.title}</button>
         <p className="scene-meta">{reason === "none" ? "No story time" : reason === "unread" ? `Lantern can't read '${scene.story_time}'` :

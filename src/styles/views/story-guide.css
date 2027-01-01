@@ -9,6 +9,9 @@
   width: 100%;
   max-width: 68rem;
   margin: 0 auto;
+}
+/* A series' guide has its own page heading above it. */
+.bible:not(.view-page) {
   padding: 1.25rem 1.5rem 4rem;
 }
 .bible-return .btn {
@@ -449,6 +452,8 @@ a.mention {
   .bible {
     grid-template-columns: 1fr;
     gap: 1.25rem;
+  }
+  .bible:not(.view-page) {
     padding: 1rem 1rem 4rem;
   }
   /* One pane at a time on a phone: the list, or the open entry. */

@@ -1,7 +1,5 @@
 .tasks-view {
-  width: min(55rem, 100%);
-  margin: 0 auto;
-  padding: 1.5rem;
+  max-width: 55rem;
 }
 .task-form, .task-list {
   display: grid;

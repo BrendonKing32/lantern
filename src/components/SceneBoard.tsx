@@ -280,7 +280,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
   };
 
   return (
-    <section className="scene-board" aria-label="Scene planning board">
+    <section className="scene-board view-page" aria-label="Scene planning board">
       <p className="board-hint">
         Cards can be planned or linked to passages in the text. Drag an in-text card to move its passage, including to another chapter.
         {offline && " Reconnect to edit scene plans."}
@@ -302,9 +302,9 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
         const firstInAct = act && rows.find((row) => row.kind === "chapter" && row.chapter.act_id === act.id);
         return (
           <DropGroup id={g.id} label={g.label} key={g.id ?? "unassigned"}>
-            {act && firstInAct?.kind === "chapter" && firstInAct.chapter.id === g.id && <h2 className="act-name">{act.title}</h2>}
+            {act && firstInAct?.kind === "chapter" && firstInAct.chapter.id === g.id && <h3 className="act-name">{act.title}</h3>}
             <header className="scene-group-head">
-              <h2>{g.heading}</h2>
+              <h3>{g.heading}</h3>
               <button className="btn btn-quiet" disabled={offline || moving} onClick={async () => {
                 if (!mayLeave()) return;
                 const scene = await onAdd(g.id);
@@ -387,7 +387,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         )}
                         {onAttachments && (
                           <section className="entry-attachments" aria-label="Attachments">
-                            <h3>Attachments</h3>
+                            <h4>Attachments</h4>
                             <AttachmentStrip
                               projectId={projectId}
                               owner={{ scene_id: scene.id }}
@@ -408,7 +408,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                           {handle}
                           <span className={`scene-status ${scene.in_text ? "scene-drafted" : "scene-planned"}`}>{scene.in_text ? "In the text" : "Planned"}</span>
                           <span className={`scene-status scene-${scene.status}`}>{scene.status}</span>
-                          <h3>{scene.title}</h3>
+                          <h4>{scene.title}</h4>
                           <CardAttachment attachments={cardAttachments(scene)} onView={(id) => setViewing({ sceneId: scene.id, id })} />
                         </div>
                         {scene.in_text && <><p className="scene-meta">{scene.word_count.toLocaleString()} words</p><p className="scene-excerpt">{scene.excerpt}</p></>}
