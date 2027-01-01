@@ -1,7 +1,8 @@
-import type { Ref, RefObject } from "react";
+import { useId, type ReactNode, type Ref, type RefObject } from "react";
 import { openLockSettings, requestLock } from "../lock";
 import { LENSES, lensById, type LensId } from "../proseLens";
 import { DIALECTS, type Dialect } from "../../shared/types";
+import { ariaShortcut, shortcutLabel } from "../shortcuts";
 import type { EditorControls } from "./ChapterEditor";
 import { ThemePicker } from "./ThemePicker";
 import { overdueWords } from "./useOverdueReplies";
@@ -62,6 +63,26 @@ interface Props {
   onChanges: () => void;
 }
 
+interface ToolOptions {
+  /** For a tool that stays on: whether it is. */
+  on?: boolean;
+  /** Its shortcut, as src/shortcuts.ts writes them. */
+  keys?: string;
+  disabled?: boolean;
+  title?: string;
+}
+
+/** Some of the tools, under a heading. */
+function ToolGroup({ name, children }: { name: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className="tool-group" role="group" aria-labelledby={id}>
+      <span className="tool-group-name" id={id}>{name}</span>
+      {children}
+    </div>
+  );
+}
+
 /** The bar over the desk: the views, and the View, Tools and More menus. */
 export function DeskBar({
   barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
@@ -106,173 +127,100 @@ export function DeskBar({
     </button>
   );
 
+  /** One item in the tools: closes the menu, then does its job. Phones have no shortcuts to show. */
+  const tool = (label: string, onClick: () => void, { on, keys, disabled, title }: ToolOptions = {}) => (
+    <button
+      className={`btn btn-quiet${on ? " is-on" : ""}`}
+      aria-pressed={on}
+      aria-keyshortcuts={keys && ariaShortcut(keys)}
+      disabled={disabled}
+      title={title}
+      onClick={() => {
+        closeMenus();
+        onClick();
+      }}
+    >
+      {label}
+      {keys && !phone && <span className="tool-keys" aria-hidden="true">{shortcutLabel(keys)}</span>}
+    </button>
+  );
   const toolItems = (
     <>
-      <button
-        className={`btn btn-quiet history-toggle${historyOpen ? " is-on" : ""}`}
-        aria-pressed={historyOpen}
-        onClick={() => {
-          closeMenus();
-          panels.onToggle("history");
-        }}
-      >
-        History
-      </button>
-      <button
-        className={`btn btn-quiet${notesOpen ? " is-on" : ""}`}
-        aria-pressed={notesOpen}
-        disabled={!hasChapter}
-        onClick={() => {
-          closeMenus();
-          panels.onToggle("notes");
-        }}
-      >
-        Notes
-      </button>
-      <button className="btn btn-quiet" disabled={!hasChapter} onClick={() => {
-        closeMenus();
-        controls.current?.addNote?.();
-      }}>
-        Add note
-      </button>
-      <button
-        className={`btn btn-quiet${cutsOpen ? " is-on" : ""}`}
-        aria-pressed={cutsOpen}
-        title="Passages set aside from this novel"
-        onClick={() => {
-          closeMenus();
-          panels.onToggle("cuts");
-        }}
-      >
-        Cuts
-      </button>
-      {!phone && (
-        <button
-          className={`btn btn-quiet${referenceOpen ? " is-on" : ""}`}
-          aria-pressed={referenceOpen}
-          disabled={!hasChapter || !reference.fits}
-          title={reference.fits ? "Keep another chapter or a guide entry open beside the page" : "Reference needs a wider window"}
-          onClick={() => {
+      <ToolGroup name="Panels">
+        {tool("History", () => panels.onToggle("history"), { on: historyOpen })}
+        {tool("Notes", () => panels.onToggle("notes"), { on: notesOpen, disabled: !hasChapter })}
+        {tool("Cuts", () => panels.onToggle("cuts"), { on: cutsOpen, title: "Passages set aside from this novel" })}
+        {!phone && tool("Reference", reference.onToggle, {
+          on: referenceOpen,
+          disabled: !hasChapter || !reference.fits,
+          title: reference.fits ? "Keep another chapter or a guide entry open beside the page" : "Reference needs a wider window",
+        })}
+      </ToolGroup>
+      <ToolGroup name="This chapter">
+        {tool("Add note", () => controls.current?.addNote?.(), { keys: "Mod+Alt+M", disabled: !hasChapter })}
+        {tool("Set aside", () => controls.current?.setAside?.(), {
+          keys: "Mod+Alt+A",
+          disabled: !hasChapter || phoneEditing.readOnly,
+          title: phoneEditing.readOnly ? "Choose Edit to set a passage aside" : "Take the selected passage out of the chapter and keep it in Cuts",
+        })}
+        {tool("Split chapter here", splitting.onSplit, {
+          disabled: !hasChapter || splitting.blocked !== null,
+          title: splitting.blocked ?? "Start a new chapter from the caret",
+        })}
+        {tool("Read aloud", () => controls.current?.readAloud?.(), {
+          keys: "Mod+Alt+P",
+          disabled: !hasChapter || readAloudBlocked !== null,
+          title: readAloudBlocked ?? "Read the chapter from the caret, or just the selection",
+        })}
+      </ToolGroup>
+      <ToolGroup name="Checking">
+        {tool("Check", () => panels.onToggle("check"), { on: checkOpen, title: "Check this chapter against the story guide" })}
+        {tool("Grammar problems", () => controls.current?.grammarProblems?.(), {
+          keys: "F8",
+          disabled: !hasChapter || !grammar.on,
+          title: grammar.on ? "Go through this chapter's grammar and spelling problems" : "Turn on grammar checking to use this",
+        })}
+        <select
+          className={`theme-picker grammar-picker desk-more-select${grammar.on ? " is-on" : ""}`}
+          aria-label="Grammar checking"
+          title="Underline grammar and spelling problems (checked on this device by Harper)"
+          value={grammar.on ? grammar.dialect : "off"}
+          onChange={(e) => {
             closeMenus();
-            reference.onToggle();
+            grammar.onChange(e.target.value as Dialect | "off");
           }}
         >
-          Reference
-        </button>
-      )}
-      <button
-        className="btn btn-quiet"
-        disabled={!hasChapter || phoneEditing.readOnly}
-        title={phoneEditing.readOnly ? "Choose Edit to set a passage aside" : "Take the selected passage out of the chapter and keep it in Cuts (Ctrl+Alt+A)"}
-        onClick={() => {
-          closeMenus();
-          controls.current?.setAside?.();
-        }}
-      >
-        Set aside
-      </button>
-      <button
-        className="btn btn-quiet"
-        disabled={!hasChapter || splitting.blocked !== null}
-        title={splitting.blocked ?? "Start a new chapter from the caret"}
-        onClick={() => {
-          closeMenus();
-          splitting.onSplit();
-        }}
-      >
-        Split chapter here
-      </button>
-      <button
-        className="btn btn-quiet"
-        disabled={!hasChapter || readAloudBlocked !== null}
-        title={readAloudBlocked ?? "Read the chapter from the caret, or just the selection (Ctrl+Alt+P)"}
-        onClick={() => {
-          closeMenus();
-          controls.current?.readAloud?.();
-        }}
-      >
-        Read aloud
-      </button>
-      <button className="btn btn-quiet" onClick={() => {
-        closeMenus();
-        onPomodoro();
-      }}>
-        Pomodoro timer
-      </button>
-      <button className="btn btn-quiet" onClick={() => {
-        closeMenus();
-        onMarkdownShortcuts();
-      }}>
-        Markdown shortcuts
-      </button>
-      <button
-        className={`btn btn-quiet${checkOpen ? " is-on" : ""}`}
-        aria-pressed={checkOpen}
-        title="Check this chapter against the story guide"
-        onClick={() => {
-          closeMenus();
-          panels.onToggle("check");
-        }}
-      >
-        Check
-      </button>
-      <button
-        className="btn btn-quiet"
-        disabled={!hasChapter || !grammar.on}
-        title={grammar.on ? "Go through this chapter's grammar and spelling problems (F8)" : "Turn on grammar checking to use this"}
-        onClick={() => {
-          closeMenus();
-          controls.current?.grammarProblems?.();
-        }}
-      >
-        Grammar problems
-      </button>
-      <span className="desk-more-divider" />
-      <button
-        className={`btn btn-quiet${sceneLabels.on ? " is-on" : ""}`}
-        aria-pressed={sceneLabels.on}
-        onClick={() => {
-          closeMenus();
-          sceneLabels.onToggle();
-        }}
-      >
-        Scene labels
-      </button>
-      <select
-        className={`theme-picker grammar-picker desk-more-select${grammar.on ? " is-on" : ""}`}
-        aria-label="Grammar checking"
-        title="Underline grammar and spelling problems (checked on this device by Harper)"
-        value={grammar.on ? grammar.dialect : "off"}
-        onChange={(e) => {
-          closeMenus();
-          grammar.onChange(e.target.value as Dialect | "off");
-        }}
-      >
-        <option value="off">Grammar off</option>
-        {DIALECTS.map((d) => (
-          <option key={d.id} value={d.id}>
-            Grammar: {d.name}
-          </option>
-        ))}
-      </select>
-      <select
-        className={`theme-picker grammar-picker desk-more-select${lens.id ? " is-on" : ""}`}
-        aria-label="Prose lens"
-        title="Mark one habit of style at a time, to look at while revising"
-        disabled={!hasChapter}
-        value={lens.id ?? "off"}
-        onChange={(e) => {
-          closeMenus();
-          lens.onChange(lensById(e.target.value)?.id ?? null);
-        }}
-      >
-        <option value="off">Lens off</option>
-        {LENSES.map((l) => (
-          <option key={l.id} value={l.id}>
-            Lens: {l.label}
-          </option>
-        ))}
-      </select>
+          <option value="off">Grammar off</option>
+          {DIALECTS.map((d) => (
+            <option key={d.id} value={d.id}>
+              Grammar: {d.name}
+            </option>
+          ))}
+        </select>
+        <select
+          className={`theme-picker grammar-picker desk-more-select${lens.id ? " is-on" : ""}`}
+          aria-label="Prose lens"
+          title="Mark one habit of style at a time, to look at while revising"
+          disabled={!hasChapter}
+          value={lens.id ?? "off"}
+          onChange={(e) => {
+            closeMenus();
+            lens.onChange(lensById(e.target.value)?.id ?? null);
+          }}
+        >
+          <option value="off">Lens off</option>
+          {LENSES.map((l) => (
+            <option key={l.id} value={l.id}>
+              Lens: {l.label}
+            </option>
+          ))}
+        </select>
+      </ToolGroup>
+      <ToolGroup name="Writing">
+        {tool("Scene labels", sceneLabels.onToggle, { on: sceneLabels.on })}
+        {tool("Pomodoro timer", onPomodoro, { keys: "Mod+Alt+O" })}
+        {tool("Markdown shortcuts", onMarkdownShortcuts, { keys: "Mod+Shift+/" })}
+      </ToolGroup>
     </>
   );
 
@@ -310,7 +258,7 @@ export function DeskBar({
             <summary className={`btn btn-quiet${historyOpen || checkOpen || notesOpen || cutsOpen || referenceOpen || grammar.on || lens.id ? " is-on" : ""}`}>
               Tools
             </summary>
-            <div className="desk-more-menu">{toolItems}</div>
+            <div className="desk-more-menu tools-menu">{toolItems}</div>
           </details>
         )}
         <details className="desk-more" ref={menuRefs.more} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>

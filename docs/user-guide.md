@@ -32,12 +32,18 @@ no longer available, Lantern opens the first chapter instead.
 ### A quieter desk
 
 While you type, the bar along the top fades out. Move the pointer to the top of the window, click,
-or press Tab to bring it back. **Tools** holds the writing tools (**History**, **Notes**, **Add
-note**, **Cuts**, **Reference**, **Set aside**, **Split chapter here**, **Read aloud**, **Pomodoro
-timer**, **Markdown shortcuts**, **Check**, **Grammar problems**, **Scene labels**, grammar
-checking and the **Prose lens**); **More** keeps Import, **Milestones**, Export, **Share**, **AI
-changes**, **Lock** and **Lock settings**. In the sidebar, click the word count to show the target
-and your change since the latest milestone.
+or press Tab to bring it back.
+
+**Tools** holds the writing tools, with their shortcuts beside them:
+
+- **Panels:** **History**, **Notes**, **Cuts** and **Reference**.
+- **This chapter:** **Add note**, **Set aside**, **Split chapter here** and **Read aloud**.
+- **Checking:** **Check**, **Grammar problems**, grammar checking and the **Prose lens**.
+- **Writing:** **Scene labels**, **Pomodoro timer** and **Markdown shortcuts**.
+
+**More** keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock
+settings**. In the sidebar, click the word count to show the target and your change since the latest
+milestone.
 
 To give the page more room, press **Hide** at the top of the sidebar. **Chapters**, at the left of
 the desk bar, brings it back. Lantern remembers the choice on that device. In narrower windows the

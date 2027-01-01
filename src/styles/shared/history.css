@@ -1,9 +1,5 @@
 /* ---------- version history ---------- */
 
-.history-toggle.is-on {
-  color: var(--lamp);
-  border-color: var(--lamp);
-}
 .history {
   position: fixed;
   top: 0;

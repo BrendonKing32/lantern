@@ -101,6 +101,52 @@
   margin: 0.2rem 0.35rem;
   background: var(--rule);
 }
+/* The tools, in groups: in Tools, or under More on a phone. */
+.tool-group {
+  display: grid;
+  gap: 0.15rem;
+}
+.tool-group-name {
+  padding: 0.5rem 0.65rem 0.1rem;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.tool-group:first-child .tool-group-name {
+  padding-top: 0.2rem;
+}
+.tool-group .btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  white-space: nowrap;
+}
+.tool-keys {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+/* A short window scrolls the menu, not the page. The allowance is the bar and the gaps round the menu. */
+.tools-menu {
+  min-width: 17rem;
+  max-height: calc(100dvh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* With a mouse the rows can sit closer, so the whole menu fits a laptop window. */
+@media (hover: hover) and (pointer: fine) {
+  .tools-menu,
+  .tools-menu .tool-group {
+    gap: 0;
+  }
+  .tools-menu .tool-group .btn,
+  .tools-menu .tool-group .desk-more-select {
+    padding-block: 0.2rem;
+  }
+}
 .desk-more-menu .theme-picker {
   width: 100%;
   padding: 0.45rem 0.65rem;
