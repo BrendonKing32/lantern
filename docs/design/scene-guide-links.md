@@ -27,6 +27,8 @@
 >   line then says why in place of the button.
 > - Renaming an entry in a series' own guide doesn't show the line: the scene cards and chapters of
 >   the series' novels aren't all on the device to count.
+> - The line doesn't show when the old name finds another entry, such as the series' own: those cards
+>   and links aren't broken.
 
 A scene card's **POV**, **Characters** and **Location** are typed by hand. "Mara" on one card and
 "Mara Hale" on another count as two people in **Analytics**, **Timeline** can't see that they clash,

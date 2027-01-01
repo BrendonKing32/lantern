@@ -215,6 +215,36 @@ test("offers to keep an entry's old name when it's renamed", async ({ page, requ
   expect(entries.find((e) => e.id === entryId)).toMatchObject({ name: "Mara Vale", aliases: ["Mara"] });
 });
 
+test("lists a novel's scenes on a series entry, and leaves an old name alone once it finds that entry", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const { project } = await openMara(page, request);
+  const title = `Saga ${Date.now()}`;
+  const list: { id: string; title: string }[] = await (await request.post(`${API}/api/series`, { data: { title } })).json();
+  const series = list.find((s) => s.title === title)!;
+  expect((await request.post(`${API}/api/series/${series.id}/entries`, { data: { kind: "character", name: "Mara" } })).ok()).toBe(true);
+  expect((await request.put(`${project}/series`, { data: { series_id: series.id } })).ok()).toBe(true);
+  await page.reload();
+  await page.getByRole("button", { name: "Story Guide", exact: true }).first().click();
+  const items = page.locator(".bible-item").filter({ hasText: "Mara" });
+  await expect(items).toHaveCount(2);
+
+  // The novel's own Mara has the cards until she's renamed. Then they find the series' Mara.
+  await items.first().click();
+  await expect(entryScenes(page).getByRole("button")).toHaveCount(3);
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill("Wren");
+  await name.press("Enter");
+  await expect(entryScenes(page)).toContainText("No scene card names Wren yet.");
+  await expect(page.locator(".entry-status")).toContainText("Saved");
+  await page.waitForTimeout(500); // Time for the chapters to be read, which the line waits for.
+  await expect(page.getByText(/still says? “Mara”/)).toHaveCount(0);
+
+  await items.click();
+  await expect(entryScenes(page)).toContainText("Point of view in 1, in 2 more, set here 0");
+  await entryScenes(page).getByRole("button", { name: /The ferry/ }).click();
+  await expect(page.locator(".scene-card.scene-selected")).toContainText("The ferry");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("chooses a name by touch and keeps the keyboard in the field", async ({ page, request }) => {

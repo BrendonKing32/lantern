@@ -65,6 +65,9 @@ export function cardsWithName(scenes: SceneMeta[], name: string): number {
 export const linksToName = (text: string, name: string) =>
   findLinks(text).filter((link) => linkKey(link.name) === linkKey(name)).length;
 
+/** The old names that find no entry now. One that finds another entry, such as the series' own, isn't broken. */
+export const lostNames = (names: string[], resolve: NameResolver) => names.filter((name) => !resolve(name).entry);
+
 /** "3 scene cards and 5 links still say “Mara”.", or "" when nothing does. */
 export function stillSay(name: string, cards: number, links: number): string {
   const parts = [cards && count(cards, "scene card"), links && count(links, "link")].filter(Boolean);

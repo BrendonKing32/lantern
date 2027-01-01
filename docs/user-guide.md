@@ -614,7 +614,7 @@ offline once the novel's scene cards have been on this device.
 When you rename an entry and scene cards or links still use its old name, a line under the name
 says so: "3 scene cards and 5 links still say “Mara”." **Keep “Mara” as another name** lets them
 find the entry again, without changing the cards or your chapters. The line goes when you leave
-the entry.
+the entry, and doesn't show when the old name finds another entry, such as one in the series' guide.
 
 #### Attachments
 
