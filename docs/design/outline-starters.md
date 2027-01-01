@@ -1,6 +1,7 @@
 # Outline starters: implementation spec
 
-> **Status: Step 1 is built** in [PR #419](https://github.com/BrendonKing32/lantern/pull/419). Step 2 isn't.
+> **Status: Built.** Step 1 is [PR #419](https://github.com/BrendonKing32/lantern/pull/419) and step 2 is
+> [PR #420](https://github.com/BrendonKing32/lantern/pull/420).
 >
 > Differences from the spec, in step 1:
 >
@@ -13,6 +14,20 @@
 > - Sending the same request after deleting the novel it made is refused, and trying again then makes
 >   another.
 > - The manual is now [`docs/user-guide.md`](../user-guide.md), not the README.
+>
+> And in step 2:
+>
+> - A passage of under 25 words, which would round to 0, is "fewer than 25 words".
+> - A passage with no words, and so a chapter with no text, makes no card. **Scenes** lists one there.
+> - A card with no title or no point of view leaves that part out of the summary.
+> - **Leave out what happened there** also drops the old novel's title from the cards: "About 1,850
+>   words." Acts keep their names, as section 3 has them copied.
+> - A very long name in a summary is cut with "…" at the length its own field allows.
+> - A novel whose chapters are all deleted gives one empty chapter, so there is somewhere to write.
+> - The shelf knows how many chapters a novel has, but not its acts or scenes without reading it. The
+>   line is "12 chapters in the same acts, with a scene card for each scene."
+> - The choice isn't offered until there is a novel to copy.
+> - If one chapter of the old novel can't be read, nothing is made.
 
 A new novel opens on one empty chapter. Some writers want that. Others start by planning, and have
 to make every act and card by hand first. A starter fills a new novel with empty acts, chapters and

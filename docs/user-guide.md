@@ -222,7 +222,8 @@ you close the page first, check **Story Guide** or **Scenes** before capturing i
 
 When you name a new novel on the shelf, **Start with** sets what it opens with. **Blank** is one
 empty chapter. **Three acts**, **A journey** and **A mystery** each make acts, an empty chapter in
-each act, and planned scene cards to fill in; the line under the choices says how many.
+each act, and planned scene cards to fill in; the line under the choices says how many. **The shape
+of one of my novels…** copies the outline of a book you've already written.
 
 Each card has a title and a question, such as **Something happens**: "What breaks the routine?" The
 questions are only on the cards, never in your chapters, and add nothing to your daily words. The
@@ -231,8 +232,23 @@ acts, chapters and cards are ordinary ones: rename, move or delete any of them.
 The novel opens on the **Corkboard**, with a chapter for each act. The cards are in **Scenes**,
 under their chapters. An outline can't be added to a novel you already have.
 
+**The shape of one of my novels…** asks which novel, archived ones included; it isn't there until you
+have one. The new novel gets that novel's acts, with their names, an empty chapter for each of its
+chapters, named "Chapter 1" and on, and a planned card for each scene in its text. A card says how
+long the old scene was and what its card said: "In The Salt Road: The ferry, about 1,850 words,
+Mara's point of view." Lengths are to the nearest 50 words.
+
+Tick **Leave out what happened there** for only the length on each card: "About 1,850 words." The
+acts keep their names either way.
+
+None of the old novel's text, chapter titles, synopses, notes, **Story Guide** or threads are copied,
+nor planned cards that never reached its text, and nothing in it changes. A chapter with no text
+makes a chapter with no cards. The copy is made from what has been saved, so changes still waiting
+on a device aren't in it. A novel can have up to 500 chapters and 2,000 scenes for its shape to be
+copied.
+
 Starting with an outline needs a connection. If the novel can't be made, the form keeps your title
-and choice and says what went wrong. Unless you change them, **Create novel** sends the same request
+and choices and says what went wrong. Unless you change them, **Create novel** sends the same request
 again and never makes a second copy.
 
 ### Cuts

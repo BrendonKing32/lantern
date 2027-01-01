@@ -4,7 +4,10 @@
 export type BuiltInStarterId = "three-acts" | "journey" | "mystery";
 
 /** What POST /api/projects takes as `starter`. */
-export type Starter = { kind: "built-in"; id: BuiltInStarterId };
+export type Starter =
+  | { kind: "built-in"; id: BuiltInStarterId }
+  /** The shape of one of the writer's own novels. `lengthsOnly` leaves out what its cards said. */
+  | { kind: "novel"; projectId: string; lengthsOnly?: boolean };
 
 interface BuiltInStarter {
   id: BuiltInStarterId;
@@ -134,10 +137,80 @@ export function builtInOutline(id: unknown): NovelOutline | null {
   };
 }
 
+/** The longest novel whose shape can be copied. */
+export const MAX_SHAPE_CHAPTERS = 500;
+export const MAX_SHAPE_CARDS = 2000;
+
+/** What a novel's shape is made from: its acts, and how long each passage of each chapter is. */
+export interface NovelShape {
+  title: string;
+  acts: { id: string; title: string }[];
+  /** Live chapters in book order. */
+  chapters: {
+    act_id: string | null;
+    /** In order, each with what its scene card says, if it has one. */
+    passages: { words: number; card: { title: string; pov: string } | null }[];
+  }[];
+}
+
+/** One line of at most `max` characters, as long as a card's own fields can be. */
+function oneLine(text: string, max: number): string {
+  const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  // Never half of a character that takes two places, such as an emoji.
+  return line.length <= max ? line : `${line.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
+}
+
+/** A passage's length to the nearest 50 words. */
+export function aboutWords(words: number): string {
+  const rounded = Math.round(words / 50) * 50;
+  return rounded ? `about ${rounded.toLocaleString("en-US")} words` : "fewer than 25 words";
+}
+
+/** "In The Salt Road: The ferry, about 1,850 words, Mara's point of view." */
+function passageSummary(novel: string, { words, card }: NovelShape["chapters"][number]["passages"][number]): string {
+  const title = oneLine(card?.title ?? "", 200);
+  const pov = oneLine(card?.pov ?? "", 120);
+  const said = [title, aboutWords(words), pov && `${pov}'s point of view`].filter(Boolean).join(", ");
+  return `In ${oneLine(novel, 200)}: ${said}.`;
+}
+
+/**
+ * The outline that copies a novel's shape and none of its story: its acts, a numbered chapter for
+ * each of its chapters, and a numbered card for each passage with words in it.
+ */
+export function novelOutline({ title, acts, chapters }: NovelShape, lengthsOnly = false): NovelOutline {
+  const actIndex = new Map(acts.map((act, i) => [act.id, i]));
+  const copied = chapters.map(({ act_id, passages }, i) => ({
+    title: `Chapter ${i + 1}`,
+    act: (act_id === null ? undefined : actIndex.get(act_id)) ?? null,
+    cards: passages.filter(({ words }) => words > 0).map((passage, n) => {
+      const length = aboutWords(passage.words);
+      return {
+        title: `Scene ${n + 1}`,
+        summary: lengthsOnly ? `${length[0].toUpperCase()}${length.slice(1)}.` : passageSummary(title, passage),
+      };
+    }),
+  }));
+  return {
+    acts: acts.map((act) => act.title),
+    // A new novel always has a chapter to write in, even from one whose chapters are all deleted.
+    chapters: copied.length ? copied : [{ title: "Chapter 1", act: null, cards: [] }],
+  };
+}
+
 const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 
 /** What an outline will make, in a line: "3 acts, 3 chapters and 10 scene cards." */
 export function outlineCounts({ acts, chapters }: NovelOutline): string {
   const cards = chapters.reduce((sum, chapter) => sum + chapter.cards.length, 0);
-  return `${count(acts.length, "act")}, ${count(chapters.length, "chapter")} and ${count(cards, "scene card")}.`;
+  const made = `${count(chapters.length, "chapter")} and ${count(cards, "scene card")}.`;
+  return acts.length ? `${count(acts.length, "act")}, ${made}` : made;
+}
+
+/**
+ * The same line for a novel's shape. The shelf knows only how many chapters a novel has; counting
+ * its scenes would mean reading the whole book.
+ */
+export function shapeCounts(chapters: number): string {
+  return `${count(Math.max(1, chapters), "chapter")} in the same acts, with a scene card for each scene.`;
 }
