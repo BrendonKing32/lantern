@@ -23,6 +23,13 @@ function rememberHidden(on: boolean): void {
   }
 }
 
+/** Ctrl+Alt+S (⌘⌥S on a Mac) hides or shows the chapters, alongside Lantern's other Ctrl+Alt shortcuts. */
+export function isChaptersShortcut(e: Pick<KeyboardEvent, "code" | "key" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): boolean {
+  // On a Mac, Option changes e.key (⌥S types “ß”), so match the physical key too.
+  const isS = e.code === "KeyS" || e.key.toLowerCase() === "s";
+  return isS && e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey);
+}
+
 /**
  * The chapter list. On wide screens it sits beside the desk until the writer hides it.
  *
@@ -37,10 +44,13 @@ export function useDrawer() {
   const [chaptersHidden, setChaptersHidden] = useState(hiddenRemembered);
   const hideRef = useRef<HTMLButtonElement>(null);
   const changeHidden = useCallback((hidden: boolean) => {
+    // From the page, the shortcut leaves the caret where it is. Otherwise focus would go with the button or list.
+    const active = document.activeElement;
+    const losesFocus = hidden ? sidebarRef.current?.contains(active) : active === drawerToggleRef.current;
     // Commit first: the button that takes focus only shows once the list has changed.
     flushSync(() => setChaptersHidden(hidden));
     rememberHidden(hidden);
-    (hidden ? drawerToggleRef : hideRef).current?.focus();
+    if (losesFocus) (hidden ? drawerToggleRef : hideRef).current?.focus();
   }, []);
   const hideChapters = useCallback(() => changeHidden(true), [changeHidden]);
   /** **Chapters** in the desk bar: opens the drawer, or on wide screens brings the list back. */
@@ -53,6 +63,13 @@ export function useDrawer() {
     flushSync(() => setDrawerOpen(false));
     if (window.matchMedia(DRAWER).matches) drawerToggleRef.current?.focus();
   }, []);
+
+  /** The keyboard shortcut: hides or shows the list, or opens or closes the drawer. */
+  const toggleChapters = useCallback(() => {
+    if (!window.matchMedia(DRAWER).matches) changeHidden(!chaptersHidden);
+    else if (drawerOpen) closeDrawer();
+    else setDrawerOpen(true);
+  }, [changeHidden, chaptersHidden, closeDrawer, drawerOpen]);
 
   useEffect(() => {
     const mobile = window.matchMedia(DRAWER);
@@ -115,6 +132,7 @@ export function useDrawer() {
     chaptersHidden,
     hideChapters,
     openChapters,
+    toggleChapters,
     hideRef,
   };
 }

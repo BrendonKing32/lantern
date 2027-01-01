@@ -646,6 +646,34 @@ test("the chapter list hides on a wide screen, stays hidden after a reload, and 
   await expect(show).toBeHidden();
 });
 
+test("Ctrl+Alt+S hides and shows the chapter list without interrupting the writing", async ({ page, request }) => {
+  const chapter = await newChapter(request, "It was a dark night.");
+  await openChapter(page, chapter);
+  const sidebar = page.locator(".sidebar");
+  await typeAtEnd(page, " One");
+  await page.keyboard.press("Control+Alt+KeyS");
+  await expect(sidebar).toBeHidden();
+  await page.keyboard.type(" two");
+  await page.keyboard.press("Control+Alt+KeyS");
+  await expect(sidebar).toBeVisible();
+  await page.keyboard.type(" three.");
+  await expect.poll(async () => (await serverChapter(request, chapter.chapterId)).content).toBe("It was a dark night. One two three.");
+
+  // Focus mode has no list to show, so the shortcut leaves things as they were.
+  await page.keyboard.press("Control+Alt+KeyF");
+  await page.keyboard.press("Control+Alt+KeyS");
+  await page.keyboard.press("Control+Alt+KeyF");
+  await expect(sidebar).toBeVisible();
+
+  // In a narrow window it opens and closes the drawer.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const drawer = page.getByRole("dialog", { name: "Novel" });
+  await page.keyboard.press("Control+Alt+KeyS");
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Control+Alt+KeyS");
+  await expect(drawer).toHaveCount(0);
+});
+
 test.describe("the chapter drawer at 1,024 pixels wide", () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 

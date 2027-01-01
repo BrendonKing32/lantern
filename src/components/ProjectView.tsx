@@ -55,7 +55,7 @@ import { useMilestones } from "./useMilestones";
 import { mayLeave } from "../leaveGuard";
 import { useNovelOutline } from "./useNovelOutline";
 import { useDeskPanel } from "./useDeskPanel";
-import { useDrawer } from "./useDrawer";
+import { isChaptersShortcut, useDrawer } from "./useDrawer";
 import { useFocusMode } from "./useFocusMode";
 import { useMediaQuery } from "./useMediaQuery";
 import { usePanelRequest } from "./usePanelRequest";
@@ -123,7 +123,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [foundFeedback, setFoundFeedback] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
   const [unseenChanges, setUnseenChanges] = useState(0);
-  const { drawerOpen, setDrawerOpen, closeDrawer, sidebarRef, drawerToggleRef, drawerCloseRef, chaptersHidden, hideChapters, openChapters, hideRef } = useDrawer();
+  const { drawerOpen, setDrawerOpen, closeDrawer, sidebarRef, drawerToggleRef, drawerCloseRef, chaptersHidden, hideChapters, openChapters, toggleChapters, hideRef } = useDrawer();
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
       for (const menu of deskMenus()) {
@@ -570,6 +570,17 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     canReadAloud: view === "write" && Boolean(selected) && readAloudUnavailable(voiceList) === null,
     controls: editorControls,
   });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isChaptersShortcut(e)) return;
+      e.preventDefault();
+      // Focus mode has no chapter list, and an open dialog covers it.
+      if (e.repeat || focus || document.querySelector("dialog[open]")) return;
+      toggleChapters();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focus, toggleChapters]);
 
   const reference = useReference({
     projectId,

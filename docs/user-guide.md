@@ -41,7 +41,9 @@ and your change since the latest milestone.
 
 To give the page more room, press **Hide** at the top of the sidebar. **Chapters**, at the left of
 the desk bar, brings it back. Lantern remembers the choice on that device. In narrower windows the
-sidebar is already out of the way, and **Chapters** opens it over the page.
+sidebar is already out of the way, and **Chapters** opens it over the page. Ctrl+Alt+S (⌘⌥S on a
+Mac) does the same as these buttons, and in wide windows leaves your cursor where it is. It does
+nothing in Focus mode.
 
 The line at the bottom is one row: save state, chapter words, and today's goal (or this session's
 words if you have no goal).

@@ -55,7 +55,7 @@ export function NovelSidebar({
         <button ref={closeRef} className="btn btn-quiet drawer-close" onClick={onCloseDrawer}>
           Close
         </button>
-        <button ref={hideRef} className="btn btn-quiet sidebar-hide" aria-label="Hide chapters" title="Hide the chapter list" onClick={onHide}>
+        <button ref={hideRef} className="btn btn-quiet sidebar-hide" aria-label="Hide chapters" title="Hide the chapter list (Ctrl+Alt+S)" onClick={onHide}>
           Hide
         </button>
       </div>
