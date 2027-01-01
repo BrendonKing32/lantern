@@ -90,8 +90,11 @@ in. Opening another chapter starts in reading again.
 
 Panels such as **History**, **Notes** and **Cuts** open below the bar, so **Chapters**, **Edit** /
 **Done** and **More** stay in reach. Tapping **Edit** closes an open panel and leaves your writing
-as it was. The other views, Search, the theme and the writing tools (**Tools** on larger screens)
-are under **More**, and **Chapters** opens the list.
+as it was.
+
+**Chapters** opens the list. The menu beside it shows the view you're in, such as **Write**, and
+opens the others; a dot on it means submission replies are overdue. Search, Focus, the theme and the
+writing tools (**Tools** on larger screens) are under **More**.
 
 ### Themes
 

@@ -33,8 +33,20 @@
     padding: 0.45rem 0.85rem;
     font-size: 0.9375rem;
   }
+  /* The actions sit at the right by their own margin; a spacer would take room from the view's name. */
   .desk-spacer {
-    order: 0;
+    display: none;
+  }
+  /* The view's name gives way before the bar wraps. */
+  .view-menu {
+    flex: 1 1 4.5rem;
+    min-width: 0;
+    max-width: max-content;
+  }
+  .view-menu-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .desk-actions {
     order: 0;
@@ -52,6 +64,9 @@
     max-height: calc(100dvh - 100% - 1.5rem);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .view-menu > .desk-more-menu {
+    left: max(0.6rem, env(safe-area-inset-left));
   }
   .desk-more-menu .btn,
   .desk-more-menu .theme-picker,

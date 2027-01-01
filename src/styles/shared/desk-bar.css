@@ -85,7 +85,7 @@
   border-radius: 8px;
   text-align: left;
 }
-/* The View menu stands in for the view switch on tablets (VIEW_MENU in ProjectView).
+/* The View menu stands in for the view switch in narrower windows (VIEW_MENU in ProjectView).
    It sits at the left of the bar, so its panel opens from its left edge. */
 .view-menu > .desk-more-menu {
   right: auto;

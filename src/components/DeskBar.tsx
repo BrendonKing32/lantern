@@ -229,16 +229,18 @@ export function DeskBar({
       <button ref={drawerToggleRef} className="btn btn-quiet drawer-toggle" aria-controls="novel-sidebar" aria-expanded={drawerOpen} title="Show the chapter list (Ctrl+Alt+S)" onClick={onOpenDrawer}>
         Chapters
       </button>
-      {!phone && viewMenu && (
+      {viewMenu && (
         <details className="desk-more view-menu" ref={menuRefs.view} onToggle={(e) => closeSiblingMenus(e.currentTarget)}>
           <summary className={`btn btn-quiet${overdueCount > 0 ? " has-news" : ""}`}>
-            {currentViewLabel ? <><span className="visually-hidden">View: </span>{currentViewLabel}</> : "View"}
+            <span className="view-menu-name">
+              {currentViewLabel ? <><span className="visually-hidden">View: </span>{currentViewLabel}</> : "View"}
+            </span>
             {overdueCount > 0 && <span className="visually-hidden"> ({overdueWords(overdueCount)})</span>}
           </summary>
           <div className="desk-more-menu" role="group" aria-label="View">{viewButtons}</div>
         </details>
       )}
-      {!phone && !viewMenu && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
+      {!viewMenu && <div className="view-switch" role="group" aria-label="View">{viewButtons}</div>}
       {phone && view === "write" && hasChapter && (
         <button
           className={`btn${phoneEditing.readOnly ? " btn-quiet" : " btn-lamp"}`}
@@ -269,7 +271,6 @@ export function DeskBar({
           <div className="desk-more-menu">
             {phone && (
               <>
-                <div role="group" aria-label="View">{viewButtons}</div>
                 {searchButton}
                 {focusButton}
                 <ThemePicker />
