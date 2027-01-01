@@ -14,7 +14,7 @@ AI app, such as Claude or ChatGPT, that you've [connected to Lantern](ai-connect
 ## Contents
 
 - **[Getting around](#getting-around):** [Continue writing](#continue-writing), [A quieter desk](#a-quieter-desk), [Install as an app](#install-as-an-app), [Tablets and smaller laptop windows](#tablets-and-smaller-laptop-windows), [Phones](#phones), [Themes](#themes), [Theme designer](#theme-designer), [Lock](#lock)
-- **[Writing](#writing):** [The page](#the-page), [Formatting](#formatting), [Markdown shortcuts](#markdown-shortcuts), [Reference](#reference), [Quick capture](#quick-capture), [Cuts](#cuts), [Read aloud](#read-aloud), [Pomodoro timer](#pomodoro-timer), [The lamp](#the-lamp), [Daily goal and streak](#daily-goal-and-streak), [Novel target](#novel-target)
+- **[Writing](#writing):** [The page](#the-page), [Formatting](#formatting), [Markdown shortcuts](#markdown-shortcuts), [Reference](#reference), [Quick capture](#quick-capture), [Start with an outline](#start-with-an-outline), [Cuts](#cuts), [Read aloud](#read-aloud), [Pomodoro timer](#pomodoro-timer), [The lamp](#the-lamp), [Daily goal and streak](#daily-goal-and-streak), [Novel target](#novel-target)
 - **[Organizing your novels](#organizing-your-novels):** [Rename a chapter or novel](#rename-a-chapter-or-novel), [Reorder chapters](#reorder-chapters), [Split or join chapters](#split-or-join-chapters), [Acts](#acts), [Series](#series), [Archive a novel](#archive-a-novel), [Deleted chapters](#deleted-chapters), [Delete a novel](#delete-a-novel)
 - **[Planning the story](#planning-the-story):** [Corkboard](#corkboard), [Scenes](#scenes), [Timeline](#timeline), [Story guide](#story-guide), [To-do](#to-do)
 - **[Revising](#revising):** [Search](#search), [Notes](#notes), [Grammar and spelling](#grammar-and-spelling), [Prose lens](#prose-lens), [Analytics](#analytics), [Revision pass](#revision-pass), [Continuity check](#continuity-check), [Whole-book check](#whole-book-check), [AI draft](#ai-draft)
@@ -217,6 +217,23 @@ capture (a name already in use, say), your text stays in the form to fix.
 If the connection drops before Lantern answers, it may or may not have been saved: **Try again**
 sends the same capture and never makes a second copy, and the text stays locked until it does. If
 you close the page first, check **Story Guide** or **Scenes** before capturing it again.
+
+### Start with an outline
+
+When you name a new novel on the shelf, **Start with** sets what it opens with. **Blank** is one
+empty chapter. **Three acts**, **A journey** and **A mystery** each make acts, an empty chapter in
+each act, and planned scene cards to fill in; the line under the choices says how many.
+
+Each card has a title and a question, such as **Something happens**: "What breaks the routine?" The
+questions are only on the cards, never in your chapters, and add nothing to your daily words. The
+acts, chapters and cards are ordinary ones: rename, move or delete any of them.
+
+The novel opens on the **Corkboard**, with a chapter for each act. The cards are in **Scenes**,
+under their chapters. An outline can't be added to a novel you already have.
+
+Starting with an outline needs a connection. If the novel can't be made, the form keeps your title
+and choice and says what went wrong. Unless you change them, **Create novel** sends the same request
+again and never makes a second copy.
 
 ### Cuts
 

@@ -15,6 +15,7 @@ export interface SubmissionInput {
 import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import type { IgnoringLens } from "../shared/proseIgnored";
+import type { Starter } from "../shared/starters";
 import * as schema from "./schemas";
 import { array, type Check, nullable, ShapeError } from "./validate";
 import { localDay } from "./when";
@@ -117,7 +118,9 @@ export const api = {
   clearLock: (current: string) => request(schema.lockStatus, "DELETE", "/api/lock", { current }),
   listProjects: () => request(array(schema.projectSummary), "GET", "/api/projects"),
   changelog: () => request(array(schema.changelogEntry), "GET", "/api/changelog"),
-  createProject: (title: string) => request(schema.projectRef, "POST", "/api/projects", { title }),
+  /** Make a novel: blank, or from a starter. The page makes `operationId` (a UUID); the same one again finds the same novel. */
+  createProject: (title: string, from?: { starter: Starter; operationId: string }) =>
+    request(schema.projectRef, "POST", "/api/projects", { title, ...from }),
   importManuscript: (input: import("./import/request").ImportRequest) => request(schema.importResult, "POST", "/api/imports", input),
   restoreNovel: (input: { importId: string; title: string; backup: import("../shared/restore").RestoreBackup }) =>
     request(schema.importResult, "POST", "/api/restores", input),

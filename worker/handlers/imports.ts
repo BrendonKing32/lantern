@@ -1,5 +1,6 @@
 import { countWords } from "../../shared/wordcount";
 import { chapterKey, chapterPut, lastActId, MAX_CHAPTER_BYTES, requireProject } from "../db";
+import { derivedId, sha256, UUID } from "../derivedIds";
 import type { Env } from "../env";
 import { body, cleanTitle, HttpError, json, now, type Handler } from "../http";
 
@@ -7,7 +8,6 @@ export const MAX_IMPORT_CHAPTERS = 500;
 export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 const MAX_IMPORT_REQUEST_BYTES = 64 * 1024 * 1024;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOO_LARGE = "This manuscript is larger than Lantern can import at once (20 MB of text or 500 chapters). " +
   "Split it into two files and import each into the same novel.";
 
@@ -50,17 +50,6 @@ interface ImportResult {
   firstChapterId: string;
   chapters: number;
   words: number;
-}
-
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** An id derived from the import, so a retry writes the same R2 keys and rows. */
-async function derivedId(importId: string, part: string): Promise<string> {
-  const h = await sha256(`${importId}:${part}`);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${(8 + (parseInt(h[16], 16) % 4)).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 function parse(input: unknown): ImportBody {
