@@ -731,6 +731,14 @@ first circle's entries are joined to. Characters are rounded, places square, thi
 corners and notes are underlined, each with its kind in words; a series' entries have a dashed
 outline. Drag to move the map.
 
+**At** shows the map at one chapter: only the relationships that hold there. Under **Everyone**
+nobody moves, and those joined to nobody at that point stay, in a softer colour. An entry's circle is
+drawn again with only those it's joined to there. With **At** selected, ↑ and ↓ step through the book,
+and a line above the map says what changed: "2 more than in chapter 11, 1 fewer." **The whole book**
+has every relationship, with a dashed line for one that holds in only part of it, and the lines
+under the map say which chapters. Your choice lasts for the visit. A series guide's map has no
+**At**, as its relationships always hold.
+
 **+**, **−** and **Fit** change its size, as do pinching and Ctrl or Cmd with the wheel. The lines
 under the map say everything it shows, and under **Everyone** they end with the entries not joined
 to anyone. The same guide always gives the same picture. Past 400 joined entries, **Everyone** is
