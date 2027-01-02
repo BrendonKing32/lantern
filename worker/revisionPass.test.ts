@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { RevisionPassItem } from "../shared/types";
+import { revisionPass } from "../src/schemas";
 import worker, { type Env } from "./index";
 import { memoryR2, sqliteD1 } from "./testing/d1";
 
@@ -106,5 +108,69 @@ describe("Revision pass", () => {
 
     const response = await request("GET", "/api/projects/p/revision-pass");
     expect(await response.text()).not.toContain("Private comment");
+  });
+
+  describe("with readers' answers", () => {
+    const KEY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const question = (id: string, chapterId: string | null, body: string, share = "share") => db.raw.prepare(
+      "INSERT INTO share_questions (id, share_id, chapter_id, body, position, created_at) VALUES (?, ?, ?, ?, 0, ?)").run(id, share, chapterId, body, stamp);
+    const answer = (id: string, body: string, key = KEY, at = stamp, resolvedAt: string | null = null) => db.raw.prepare(
+      "INSERT INTO share_answers (question_id, answer_key, display_name, body, resolved_at, created_at, updated_at) VALUES (?, ?, 'Kim', ?, ?, ?, ?)")
+      .run(id, key, body, resolvedAt, at, at);
+    const pass = async () => {
+      const response = await request("GET", "/api/projects/p/revision-pass");
+      expect(response.status).toBe(200);
+      return revisionPass(await response.json(), "pass").items;
+    };
+    const words = (items: RevisionPassItem[]) => items.map((item) => "body" in item ? item.body : item.kind);
+
+    it("lists open ones with their question, by chapter and then the end of the book", async () => {
+      addChecks();
+      question("end", null, "Did you guess?");
+      question("first", "c1", "Did you like Tom?");
+      answer("end", "On page one.", KEY, "2026-12-09T00:00:00.000Z");
+      answer("first", "Not much.", KEY, "2026-12-02T00:00:00.000Z");
+      answer("first", "A lot.", OTHER, "2026-12-03T00:00:00.000Z");
+      answer("first", "Dealt with.", "done", stamp, stamp);
+      const items = await pass();
+      expect(words(items)).toEqual(["A lot.", "Not much.", "finding", "finding", "On page one."]);
+      expect(items[1]).toEqual({
+        kind: "answer", question_id: "first", answer_key: KEY, chapter_id: "c1", chapter_title: "First", question: "Did you like Tom?",
+        reader_name: "Kim", body: "Not much.", share_label: "Beta round", created_at: "2026-12-02T00:00:00.000Z", updated_at: "2026-12-02T00:00:00.000Z",
+      });
+      expect(items[4]).toMatchObject({ kind: "answer", chapter_id: null, chapter_title: null, question: "Did you guess?" });
+    });
+
+    it("keeps those of a revoked link or a chapter its link doesn't show, but not someone else's or a deleted chapter's", async () => {
+      db.raw.exec(`INSERT INTO milestones (id, project_id, name, created_at, chapter_count, word_count) VALUES ('m', 'p', 'Draft', '${stamp}', 0, 0);
+        INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, label, milestone_id) VALUES ('old', 'p', 'dev@localhost', 'h1', '${stamp}', 'Old draft', 'm');
+        INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, label) VALUES ('theirs', 'p', 'someone-else', 'h2', '${stamp}', 'Private');
+        UPDATE project_shares SET revoked_at = '${stamp}' WHERE id = 'share';
+        UPDATE chapters SET deleted_at = '${stamp}' WHERE id = 'c2';`);
+      question("revoked", "c1", "Revoked?");
+      question("not-shown", "c1", "Not in the copy?", "old");
+      question("deleted", "c2", "Deleted?");
+      question("theirs", null, "Theirs?", "theirs");
+      for (const id of ["revoked", "not-shown", "deleted", "theirs"]) answer(id, id);
+      expect(words(await pass()).sort()).toEqual(["not-shown", "revoked"]);
+    });
+
+    it("drops one marked done on a revoked link, and lists it again when the reader changes it", async () => {
+      const link = await (await request("POST", "/api/projects/p/shares", { label: "Round two" })).json() as { id: string; token: string };
+      const asked = await (await request("POST", `/api/shares/${link.id}/questions`, { chapterId: null, body: "Did you guess?" })).json() as { id: string };
+      const send = async (body: string) => expect((await request("PUT", `/api/share/${link.token}/questions/${asked.id}/answer`,
+        { key: KEY, question: "Did you guess?", displayName: "", body })).status).toBe(200);
+      const done = async () => expect((await request("PATCH", `/api/share-questions/${asked.id}/answers`, { key: KEY, resolved: true })).status).toBe(200);
+      await send("No.");
+      await done();
+      expect(await pass()).toEqual([]);
+      await send("Yes, in the end.");
+      expect(words(await pass())).toEqual(["Yes, in the end."]);
+      await request("DELETE", `/api/shares/${link.id}`);
+      expect(words(await pass())).toEqual(["Yes, in the end."]);
+      await done();
+      expect(await pass()).toEqual([]);
+    });
   });
 });

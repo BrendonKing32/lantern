@@ -1,7 +1,8 @@
 # Questions for readers: implementation spec
 
-> **Status: Steps 1 and 2 are built.** Step 1 is [PR #421](https://github.com/BrendonKing32/lantern/pull/421)
-> and step 2 is [PR #422](https://github.com/BrendonKing32/lantern/pull/422). Step 3 isn't built.
+> **Status: Built.** Step 1 is [PR #421](https://github.com/BrendonKing32/lantern/pull/421), step 2 is
+> [PR #422](https://github.com/BrendonKing32/lantern/pull/422) and step 3 is
+> [PR #423](https://github.com/BrendonKing32/lantern/pull/423).
 >
 > Differences from the spec, in step 1:
 >
@@ -35,6 +36,18 @@
 >   "No name (2)". A changed answer's date is when it was changed.
 > - **Copy questions from…** offers links with questions, and revoked links that have answers.
 > - The manual is now [`docs/user-guide.md`](../user-guide.md), not the README.
+>
+> And in step 3:
+>
+> - **Revision pass** includes answers from revoked links, and answers to questions their link no longer
+>   shows, as it is the only screen where those can be marked done. Like comments, answers about a
+>   deleted chapter are left out.
+> - Answers about the end of the book come after the last chapter, under **The end of the book**, with
+>   no **Open chapter**.
+> - A changed answer shows and sorts by the date it changed in **Revision pass**. The connector keeps it
+>   in its first place, so that paging skips nothing, and gives both dates.
+> - In the connector an answer's `id` is null, as it has none without the reader's key. With
+>   `chapter_id`, answers about the end of the book are left out.
 
 A review link gives a reader the book and an empty comment box. Writers usually have particular
 questions: "Where did you guess the ending?", "Did you believe Tom in this chapter?" This lets a

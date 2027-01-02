@@ -59,7 +59,7 @@ export const lastChapterCheck: Handler = async (_req, env, p) => {
 export const getRevisionPass: Handler = async (_req, env, p, email = "") => {
   if (!email || email === "unknown") throw new HttpError(403, "A verified email is required to manage revision items");
   await requireProject(env, p.id);
-  const [{ results: chapters }, { results: notes }, { results: feedback }, { results: drafts }, { results: chapterChecks }, bookCheck, { results: doneRows }] =
+  const [{ results: chapters }, { results: notes }, { results: feedback }, { results: answers }, { results: drafts }, { results: chapterChecks }, bookCheck, { results: doneRows }] =
     await Promise.all([
       env.DB.prepare("SELECT id, title, position FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position")
         .bind(p.id).all<ChapterRow>(),
@@ -93,6 +93,18 @@ export const getRevisionPass: Handler = async (_req, env, p, email = "") => {
         feedback_kind: "chapter" | "passage"; id: string; chapter_id: string; chapter_title: string;
         reader_name: string; body: string; quote: string | null; share_label: string; created_at: string;
       }>(),
+      // Revoked links too, and questions their link no longer shows: this is where those answers can be marked done.
+      env.DB.prepare(
+        `SELECT q.id AS question_id, answers.answer_key, q.chapter_id, chapters.title AS chapter_title, q.body AS question,
+                answers.display_name AS reader_name, answers.body, shares.label AS share_label, answers.created_at, answers.updated_at
+           FROM share_answers AS answers
+           JOIN share_questions AS q ON q.id = answers.question_id
+           JOIN project_shares AS shares ON shares.id = q.share_id
+           LEFT JOIN chapters ON chapters.id = q.chapter_id AND chapters.deleted_at IS NULL
+          WHERE shares.project_id = ? AND shares.owner_email = ? AND answers.resolved_at IS NULL
+            AND (q.chapter_id IS NULL OR chapters.id IS NOT NULL)
+          ORDER BY q.position, q.rowid, answers.created_at, answers.rowid`,
+      ).bind(p.id, email).all<Omit<Extract<RevisionPassItem, { kind: "answer" }>, "kind">>(),
       env.DB.prepare(
         `SELECT d.chapter_id, c.title AS chapter_title, d.version, d.word_count, d.updated_at
            FROM claude_drafts d JOIN chapters c ON c.id = d.chapter_id
@@ -126,6 +138,7 @@ export const getRevisionPass: Handler = async (_req, env, p, email = "") => {
   const items: RevisionPassItem[] = [
     ...notes.map((note) => ({ kind: "note" as const, ...note })),
     ...feedback.map((item) => ({ kind: "feedback" as const, ...item })),
+    ...answers.map((answer) => ({ kind: "answer" as const, ...answer })),
     ...drafts.map((draft) => ({
       kind: "draft" as const,
       ...draft,
@@ -145,12 +158,14 @@ export const getRevisionPass: Handler = async (_req, env, p, email = "") => {
     const result = JSON.parse(bookCheck.result) as BookCheckResult;
     const liveChapters = new Set(chapters.map((chapter) => chapter.id));
     items.push(...findingItems(result, bookCheck.id, "book", "", bookCheck.created_at, doneByCheck.get(bookCheck.id) ?? new Set())
-      .filter((item) => liveChapters.has(item.chapter_id)));
+      .filter((item) => item.chapter_id !== null && liveChapters.has(item.chapter_id)));
   }
 
   const order = new Map(chapters.map((chapter, index) => [chapter.id, index]));
-  items.sort((a, b) => (order.get(a.chapter_id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.chapter_id) ?? Number.MAX_SAFE_INTEGER)
-    || b.created_at.localeCompare(a.created_at));
+  // The end of the book has no chapter, so it comes after the last one.
+  const place = (item: RevisionPassItem) => order.get(item.chapter_id ?? "") ?? Number.MAX_SAFE_INTEGER;
+  const date = (item: RevisionPassItem) => item.kind === "answer" ? item.updated_at : item.created_at;
+  items.sort((a, b) => place(a) - place(b) || date(b).localeCompare(date(a)));
   return json({ items });
 };
 
