@@ -19,7 +19,7 @@ AI app, such as Claude or ChatGPT, that you've [connected to Lantern](ai-connect
 - **[Planning the story](#planning-the-story):** [Corkboard](#corkboard), [Scenes](#scenes), [Timeline](#timeline), [Story guide](#story-guide), [To-do](#to-do)
 - **[Revising](#revising):** [Search](#search), [Notes](#notes), [Grammar and spelling](#grammar-and-spelling), [Prose lens](#prose-lens), [Analytics](#analytics), [Revision pass](#revision-pass), [Continuity check](#continuity-check), [Whole-book check](#whole-book-check), [AI draft](#ai-draft)
 - **[Sharing and submitting](#sharing-and-submitting):** [Review links](#review-links), [Where readers stopped](#where-readers-stopped), [Submissions](#submissions)
-- **[Importing and exporting](#importing-and-exporting):** [Import](#import), [Export](#export), [Publication pages and settings](#publication-pages-and-settings), [Download everything](#download-everything)
+- **[Importing and exporting](#importing-and-exporting):** [Import](#import), [Export](#export), [Publication pages and settings](#publication-pages-and-settings), [Style sheet](#style-sheet), [Download everything](#download-everything)
 - **[Keeping your work safe](#keeping-your-work-safe):** [Saving](#saving), [Offline](#offline), [Two devices](#two-devices), [History](#history), [Milestones](#milestones), [Backups](#backups)
 
 ## Getting around
@@ -456,9 +456,15 @@ then chapter and scene order. Cards with no story time, or one Lantern can't rea
 story time** in book and reading order.
 
 Each card shows its story time as Lantern reads it and as you wrote it, with its novel and
-chapter; select a title to open the card in its novel's **Scenes**. The series timeline leaves out
-archived novels unless you include them, can be read offline once opened, and never changes a
-card.
+chapter; select a title to open the card in its novel's **Scenes**. When the series' **Story Guide**
+says when a character was **Born**, dated cards give [their age](#when-a-character-was-born) after
+their name, and the top of the timeline counts the scenes dated before someone was born. If a novel
+has its own entry with the same name, that novel's cards show no age here; its own **Timeline** uses
+its own entry. An age on a day, such as `34 on Day 1`, counts from each novel's own Day 1, so give a
+date to a character who gets older from book to book.
+
+The series timeline leaves out archived novels unless you include them, can be read offline once
+opened, and never changes a card.
 
 ### Archive a novel
 
@@ -518,7 +524,7 @@ Any other name is fine too: **Add to the Story Guide** beside it makes an entry,
 A saved card keeps names as you typed them, and underlines each one that has an entry; select it
 to read the entry beside the cards.
 
-If you leave **Scenes**, turn on **By thread** or edit another card before saving one, Lantern
+If you leave **Scenes**, turn on **By thread** or **Payoffs**, or edit another card before saving one, Lantern
 asks before dropping your changes. If you keep typing while a card saves, it stays open so you can
 save the rest.
 
@@ -570,6 +576,32 @@ thread's name in that list.
 needs a connection. Threads are for planning: they aren't in exports, review links or word counts.
 An [MCP connection](ai-connector.md) can read them but not change them; the built-in **Claude**
 panel and checks don't see them.
+
+#### Payoffs across the book
+
+**Payoffs** at the top of **Scenes** lists every clue, secret and promise by how it stands:
+
+- **Paid off too soon:** a scene pays it off before any scene plants it.
+- **Never planted:** scenes remind the reader of it or pay it off, and none plants it.
+- **Not paid off:** it's planted, and no scene pays it off.
+- **Left open:** the same, where you chose **Leave open on purpose**.
+- **Paid off:** it's planted, then paid off.
+- **Not in a scene yet:** no card in a chapter carries it.
+
+Lantern goes by the order the book is read in, so a flashback counts where it is read. Each item names
+its scenes, and one that isn't paid off says how many words are left after its last one: "Planted in
+The ferry, chapter 4. Not paid off; 41,000 words to the end." Select a scene's name to go to its card.
+Planned cards count, come after their chapter's text and are marked **(planned)**. Cards in no
+chapter don't count toward the order.
+
+**Edit** renames an item or gives it a note of up to 2,000 characters. **Leave open on purpose** takes
+it out of **Not paid off**; choose it again to put it back. **Delete** takes it off its scene cards,
+which stay.
+
+**What does the reader know by…** lists what has been planted by the end of the scene you pick, with
+what is already paid off apart. It starts at the last card of the chapter open in **Write**.
+
+**Payoffs** works offline from the cards kept on this device. Changes need a connection.
 
 #### Attachments and labels
 
@@ -703,6 +735,14 @@ and **Open entry** goes to the entry in the list. **Two steps** adds a second ci
 first circle's entries are joined to. Characters are rounded, places square, things have cut
 corners and notes are underlined, each with its kind in words; a series' entries have a dashed
 outline. Drag to move the map.
+
+**At** shows the map at one chapter: only the relationships that hold there. Under **Everyone**
+nobody moves, and those joined to nobody at that point stay, in a softer colour. An entry's circle is
+drawn again with only those it's joined to there. With **At** selected, ↑ and ↓ step through the book,
+and a line above the map says what changed: "2 more than in chapter 11, 1 fewer." **The whole book**
+has every relationship, with a dashed line for one that holds in only part of it, and the lines
+under the map say which chapters. Your choice lasts for the visit. A series guide's map has no
+**At**, as its relationships always hold.
 
 **+**, **−** and **Fit** change its size, as do pinching and Ctrl or Cmd with the wheel. The lines
 under the map say everything it shows, and under **Everyone** they end with the entries not joined
@@ -1046,6 +1086,26 @@ Chapter check findings are saved across
 devices. Older chapter checks stay on the device where they were run. Run a check again to replace
 that chapter's earlier findings in the list.
 
+#### Rounds
+
+A **round** is one pass through the book with one aim, such as reading only for dialogue. Choose
+**Start a round** at the top of **Revision pass**, say what the aim is, and add a note if you like.
+Lantern saves your unsaved writing and keeps a [milestone](#milestones) named after the aim, so you
+can go back to the book as it was. One round is open at a time.
+
+The round lists every chapter in order, with how its length has changed since the round began. Tick
+a chapter when you're done with it in this round. **Next chapter** opens the first one without a
+tick. While you write, **Tools → Done in this round** (under **More** on phones) ticks the open
+chapter, or takes its tick off, and the chapter list shows a small tick beside each one that's done.
+Ticks are apart from **Drafting**, **Revising** and **Done**, and neither changes the other.
+
+Chapters you add join the round without a tick. Splitting a ticked chapter ticks both halves; a
+joined chapter keeps its tick only if both had one. **Finish** ends the round, and asks first if
+chapters are left.
+
+Rounds need a connection. Offline you can read the open round as it last loaded on this device.
+They are in the nightly backup but not in **Download everything**, which has no milestones.
+
 ### Continuity check
 
 While writing, **Check** sends the chapter on screen to Claude with the story guide entries it
@@ -1241,6 +1301,36 @@ all following pages count from 1, including matter. Margins are a generous, symm
 not mirrored. There is no bleed, wraparound cover or automatic recto-only pagination. Proof the
 file against your printer's requirements before publishing.
 
+### Style sheet
+
+A copy editor works from a style sheet: how names are spelled, and the rules you keep to. **Export →
+Style sheet** makes one from the book each time you open it, so it can't fall behind. It changes
+nothing in the book.
+
+- **General:** the title, US or UK English, the word count and today's date.
+- **People**, **Places** and **Things:** each name in the **Story Guide** that the book mentions, with
+  its other names and the chapter it first appears in. In a series, names from the series' guide that
+  this book mentions are there too. Entries the book never mentions are left out, and the page says
+  how many. Entries of the kind **Note** are never in it.
+- **Other words:** the words in the novel's dictionary that aren't part of one of those names.
+- **Rules:** your own words, one rule to a line, such as "No comma before \*too\*."
+
+Anything with nothing in it is left out. Only names and words go in: an entry's notes, **Born**,
+relationships and pictures never do.
+
+Read it before you send it. Untick a name to leave it out, or untick just one of someone's other
+names, when it would give something away. The chapter named is then the first to use a name that's
+still ticked, and **Other words** leaves the hidden name out as well. Your ticks and rules are saved
+with the novel as you change them, on every device.
+
+**Save as Word** and **Save as Markdown** make a file to send, and **Copy** puts the page on the
+clipboard. There's no link to share. The Word file has ordinary headings, so an editor can add to it.
+
+Offline, the page opens with what this device has and can be saved. Changing ticks or rules needs a
+connection. If a chapter can't be read, the page says which, and leaves out where names first appear.
+If the sheet changed on another device, your text stays on the page: copy it, then open the style
+sheet again to load that version.
+
 ### Download everything
 
 At the foot of the shelf, **Download everything** saves one zip of every novel, archived ones
@@ -1257,7 +1347,7 @@ chapters, acts, **Story Guide** with the relationships between its entries, **Sc
 threads, plants and payoffs, and anchors, margin notes (including resolved notes and reader attribution), **Cuts**,
 letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
 publication pages and settings from **Export**, with the EPUB cover pointing at the restored
-image.
+image, and the **Style sheet** rules and ticks.
 
 You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived novels
 stay archived. Restoration adds no daily words and lands whole or not at all; after a connection

@@ -214,8 +214,8 @@ it means pruning frees space later rather than at once.
 To restore a novel from **Download everything**, choose **Import a manuscript**
 on the shelf, pick the ZIP, then choose the novel and press **Restore**. This
 creates a new copy, including its **Story Guide**, **Scenes**, margin notes,
-letters, attachments, recipients, submissions and publication pages and
-settings. It never overwrites an existing novel. See the [user guide](user-guide.md#download-everything)
+letters, attachments, recipients, submissions, publication pages and
+settings, and style sheet rules. It never overwrites an existing novel. See the [user guide](user-guide.md#download-everything)
 for limits and older-ZIP compatibility.
 
 ## Restore the app from a nightly backup

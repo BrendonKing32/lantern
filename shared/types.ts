@@ -199,6 +199,7 @@ export interface SeriesTimelineScene {
   summary: string;
   pov: string;
   location: string;
+  characters: string;
   /** Order within its chapter, or among the novel's unassigned cards. */
   position: number;
   story_time: string;
@@ -212,6 +213,8 @@ export interface SeriesTimeline {
   /** Live chapters of those novels, each novel's in chapter order. */
   chapters: { id: string; project_id: string; title: string; position: number }[];
   scenes: SeriesTimelineScene[];
+  /** Every name the novels' own entries use. On that novel's cards they don't mean the series' entry. */
+  own_names: { project_id: string; name: string }[];
 }
 
 /** What a planning search looks through, in the order its results come. */
@@ -734,6 +737,26 @@ export interface MilestoneChapter {
   act_title: string | null;
   version: number;
   word_count: number;
+}
+
+/** A pass through the book with one aim (docs/design/revision-rounds.md). At most one is open at a time. */
+export interface RevisionRound {
+  id: string;
+  project_id: string;
+  /** The aim, in the writer's words. */
+  name: string;
+  note: string;
+  /** How much of the book to cut, or null when the aim isn't length. */
+  cut_percent: number | null;
+  /** The milestone saved when it began, or null once that's deleted. */
+  milestone_id: string | null;
+  /** The book's length when it began, and when it finished. */
+  start_words: number;
+  end_words: number | null;
+  started_at: string;
+  finished_at: string | null;
+  /** Ticked chapters, in the order they were ticked. Some may be in Recently deleted. */
+  done_chapter_ids: string[];
 }
 
 export interface ChapterWithContent extends ChapterMeta {

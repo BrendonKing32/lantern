@@ -94,6 +94,16 @@ const questionsIn = (share: string, chapter: string) =>
   all("SELECT body FROM share_questions WHERE share_id = ? AND chapter_id = ? ORDER BY position", share, chapter).map((row) => row.body);
 const answered = () => all("SELECT COUNT(*) AS n FROM share_answers")[0].n;
 
+/** An open round and a finished one, with ticks for some chapters in each. */
+function addRounds(open: string[], finished: string[] = []) {
+  db.raw.exec(`INSERT INTO revision_rounds (id, project_id, name, start_words, started_at, finished_at) VALUES
+    ('open', 'p', 'Dialogue', 10, '${ts}', NULL), ('finished', 'p', 'Pace', 10, '${ts}', '${ts}')`);
+  for (const [round, ids] of [["open", open], ["finished", finished]] as const) {
+    for (const id of ids) db.raw.prepare("INSERT INTO revision_round_chapters (round_id, chapter_id, done_at) VALUES (?, ?, ?)").run(round, id, ts);
+  }
+}
+const ticks = (round: string) => all("SELECT chapter_id FROM revision_round_chapters WHERE round_id = ? ORDER BY chapter_id", round).map((row) => row.chapter_id);
+
 /** Relationships that hold from, until, and only in each of the chapters a and b. */
 function addRelationships() {
   db.raw.exec(`INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES
@@ -308,6 +318,24 @@ describe("joining a chapter to the next", () => {
     // The second chapter restored from Recently deleted doesn't take them back.
     await request("POST", "/api/chapters/b/restore");
     expect(questionsIn("live", "a")).toEqual(["a1", "a2", "b1", "b2"]);
+  });
+
+  it.each([
+    ["both were", ["a", "b"], ["a", "b"]],
+    ["only the first was", ["a", "c"], ["c"]],
+    ["only the second was", ["b"], ["b"]],
+    ["neither was", ["c"], ["c"]],
+  ])("keeps the tick in the open round only if both had one: %s", async (_what, before, after) => {
+    await setup();
+    addRounds(before, ["a"]);
+    expect((await join()).status).toBe(200);
+    // The second's own tick is still with it in Recently deleted.
+    expect(ticks("open")).toEqual(after);
+    expect(ticks("finished")).toEqual(["a"]);
+    // Ticked since, and sent again: it finds the join already made.
+    expect((await request("PUT", "/api/rounds/open/chapters/a", { done: true })).status).toBe(200);
+    expect((await join()).status).toBe(200);
+    expect(ticks("open")).toContain("a");
   });
 
   it("joins a chapter with no text yet", async () => {
@@ -562,6 +590,7 @@ describe("a join that fails partway", () => {
     scenes: all("SELECT id, chapter_id, position, in_text, anchor_head, anchor_tail FROM scenes ORDER BY id"),
     notes: all("SELECT * FROM margin_notes ORDER BY id"), tasks: all("SELECT * FROM project_tasks ORDER BY id"),
     questions: all("SELECT * FROM share_questions ORDER BY id"),
+    ticks: all("SELECT * FROM revision_round_chapters ORDER BY round_id, chapter_id"),
     relationships: all("SELECT * FROM entry_relationships ORDER BY id"),
   });
   const unlock = () => db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE moving_until IS NOT NULL").run(ts);
@@ -575,6 +604,7 @@ describe("a join that fails partway", () => {
     expect(held(), at).toEqual(JOINED);
     expect(all("SELECT chapter_id FROM project_tasks"), at).toEqual([{ chapter_id: "a" }]);
     expect(questionsIn("live", "a"), at).toEqual(["a1", "a2", "b1", "b2"]);
+    expect([ticks("open"), ticks("finished")], at).toEqual([["c"], ["a"]]);
   };
 
   it.each(["before", "after", "down"] as const)("never loses the passage, whichever write fails (%s it lands)", async (mode) => {
@@ -585,6 +615,7 @@ describe("a join that fails partway", () => {
       reset();
       await setup();
       addQuestions();
+      addRounds(["a", "c"], ["a"]);
       addRelationships();
       const original = layout();
       const words = all("SELECT * FROM daily_words");

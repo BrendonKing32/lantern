@@ -45,6 +45,7 @@ import {
   type Outline,
   type Milestone,
   type MilestoneChapter,
+  type RevisionRound,
   type ProjectAnalytics,
   type RevisionPass,
   type ProjectDetail,
@@ -80,6 +81,7 @@ import {
   type Stats,
 } from "../shared/types";
 import type { ProseIgnored } from "../shared/proseIgnored";
+import type { HiddenName, StyleSheet } from "../shared/styleSheet";
 import type { SpellingChoice } from "../shared/spellings";
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
@@ -96,6 +98,10 @@ export const publication: Check<Publication> = object({
   trim: literal(...PRINT_TRIMS.map((trim) => trim.id)),
   cover_id: nullable(string), version: number,
 });
+
+const hiddenAlias = object({ id: string, alias: string });
+const hiddenName: Check<HiddenName> = (value, path) => (typeof value === "string" ? value : hiddenAlias(value, path));
+export const styleSheet: Check<StyleSheet> = object({ rules: string, hidden: array(hiddenName), version: number });
 
 export const changelogEntry: Check<ChangelogEntry> = object({
   number,
@@ -163,6 +169,12 @@ const milestoneChapterFields = {
 };
 export const milestoneChapter: Check<MilestoneChapter> = object(milestoneChapterFields);
 export const milestoneChapterWithContent = object({ ...milestoneChapterFields, content: string });
+
+export const revisionRound: Check<RevisionRound> = object({
+  id: string, project_id: string, name: string, note: string, cut_percent: nullable(number), milestone_id: nullable(string),
+  start_words: number, end_words: nullable(number), started_at: string, finished_at: nullable(string),
+  done_chapter_ids: array(string),
+});
 
 export const projectArchived = object({ id: string, archived_at: nullable(string) });
 
@@ -312,10 +324,12 @@ export const seriesTimeline: Check<SeriesTimeline> = object({
     summary: string,
     pov: string,
     location: string,
+    characters: withDefault(string, () => ""),
     position: number,
     story_time: string,
     story_minutes: nullable(number),
   })),
+  own_names: withDefault(array(object({ project_id: string, name: string })), () => []),
 });
 
 export const attachment: Check<Attachment> = object({

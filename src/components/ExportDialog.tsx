@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { MATTER_PAGES, PRINT_TRIMS, type Attachment, type Milestone, type ProjectDetail, type Publication } from "../../shared/types";
 import type { ExportFormat } from "../export";
 import { api } from "../api";
+import { DeferredBoundary } from "../deferred";
+import { StyleSheetView } from "../deferredViews";
 
 const AUTHOR_KEY = "lantern:author";
 
@@ -28,6 +30,8 @@ interface Props {
 
 export function ExportDialog({ detail, milestone, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [styleSheet, setStyleSheet] = useState(false);
+  const leaveSheet = useRef<(() => Promise<boolean>) | null>(null);
   const [format, setFormat] = useState<ExportFormat>("docx");
   const [author, setAuthor] = useState(savedAuthor);
   const [busy, setBusy] = useState(false);
@@ -60,8 +64,13 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
     return () => { active = false; };
   }, [detail.project.id, milestone]);
 
-  const close = () => {
+  const backToExport = async () => {
+    if (leaveSheet.current && !(await leaveSheet.current())) return;
+    setStyleSheet(false);
+  };
+  const close = async () => {
     if (busy) return;
+    if (leaveSheet.current && !(await leaveSheet.current())) return;
     if (!dirty || window.confirm("Discard unsaved publication pages and settings?")) onClose();
   };
 
@@ -110,8 +119,12 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
   };
 
   return (
-    <dialog ref={ref} className="export" onClose={onClose} onCancel={(e) => { e.preventDefault(); close(); }} aria-labelledby="export-title">
-      <form
+    <dialog ref={ref} className={`export${styleSheet ? " is-style-sheet" : ""}`} onClose={onClose} onCancel={(e) => { e.preventDefault(); void close(); }} aria-labelledby="export-title">
+      {styleSheet ? (
+        <DeferredBoundary name="The style sheet" loading="Opening the style sheet…" leave={<button type="button" className="btn" onClick={() => void backToExport()}>Back to Export</button>}>
+          <StyleSheetView detail={detail} leaving={leaveSheet} onBack={() => void backToExport()} />
+        </DeferredBoundary>
+      ) : <form
         method="dialog"
         onSubmit={(e) => {
           e.preventDefault();
@@ -220,6 +233,13 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
           </details>
         )}
 
+        {!milestone && (
+          <div className="export-sheet">
+            <button type="button" className="btn" disabled={busy} onClick={() => setStyleSheet(true)}>Style sheet</button>
+            <span className="export-detail">Names, words and your own rules on a page, for a copy editor.</span>
+          </div>
+        )}
+
         <p className="export-note">
           {milestone
             ? `Includes all ${milestone.chapter_count} chapters as they were in this milestone.`
@@ -232,14 +252,14 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
         )}
 
         <div className="export-actions">
-          <button type="button" className="btn btn-quiet" disabled={busy} onClick={close}>
+          <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void close()}>
             Cancel
           </button>
           <button type="submit" className="btn btn-lamp" disabled={busy || dirty || (publishing && !savedPublication)}>
             {busy ? "Exporting…" : "Export"}
           </button>
         </div>
-      </form>
+      </form>}
     </dialog>
   );
 }

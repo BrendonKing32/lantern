@@ -22,11 +22,13 @@ export function threadLine(threads: readonly { id: string; name: string }[], tag
   }).join(", ");
 }
 
+/** What putting scene cards in reading order needs from each. */
+export type PlacedScene = Pick<SceneMeta, "id" | "chapter_id" | "in_text" | "passage_index" | "word_count" | "position">;
 /** What working out the threads needs from a scene card. */
-export type ThreadScene = Pick<SceneMeta, "id" | "chapter_id" | "in_text" | "passage_index" | "word_count" | "position" | "threads">;
+export type ThreadScene = PlacedScene & Pick<SceneMeta, "threads">;
 
 /** One scene of the book in reading order: a passage of the text, or a card that isn't in the text. */
-export interface SceneColumn<S extends ThreadScene = ThreadScene> {
+export interface SceneColumn<S extends PlacedScene = PlacedScene> {
   /** Null for a card that isn't in a chapter. */
   chapter_id: string | null;
   /** Null for a passage with no card. */
@@ -38,9 +40,9 @@ export interface SceneColumn<S extends ThreadScene = ThreadScene> {
 
 /**
  * Every scene in reading order: each chapter's passages, with and without cards, then its cards that
- * aren't in the text; and last the cards in no chapter. A card whose chapter isn't in the list is left out.
+ * aren't in the text; and last the cards in no chapter. Plants and payoffs (shared/payoffs.ts) use it too. A card whose chapter isn't in the list is left out.
  */
-export function sceneColumns<S extends ThreadScene>(
+export function sceneColumns<S extends PlacedScene>(
   scenes: readonly S[], placeholders: readonly ScenePlaceholder[], chapters: readonly { id: string }[],
 ): SceneColumn<S>[] {
   const cards = new Map<string | null, S[]>();

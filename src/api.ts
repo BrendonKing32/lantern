@@ -16,6 +16,7 @@ import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import type { IgnoringLens } from "../shared/proseIgnored";
 import type { Starter } from "../shared/starters";
+import type { StyleSheet } from "../shared/styleSheet";
 import * as schema from "./schemas";
 import { array, type Check, nullable, ShapeError } from "./validate";
 import { localDay } from "./when";
@@ -131,6 +132,9 @@ export const api = {
   publication: (id: string) => request(schema.publication, "GET", `/api/projects/${id}/publication`),
   savePublication: (id: string, value: Publication) =>
     request(schema.publication, "PUT", `/api/projects/${id}/publication`, value),
+  styleSheet: (id: string) => request(schema.styleSheet, "GET", `/api/projects/${id}/style-sheet`),
+  saveStyleSheet: (id: string, { version, ...sheet }: StyleSheet) =>
+    request(schema.styleSheet, "PUT", `/api/projects/${id}/style-sheet`, { ...sheet, baseVersion: version }),
   publicationCover: async (id: string): Promise<{ bytes: Uint8Array; type: "image/jpeg" | "image/png" }> => {
     const res = await fetch(`/api/attachments/${id}`, { credentials: "same-origin" });
     if (!res.ok) throw await errorFrom(res);
@@ -267,6 +271,14 @@ export const api = {
   updateRevisionFinding: (projectId: string, checkId: string, findingIndex: number, done: boolean) =>
     request(schema.ok, "PATCH", `/api/projects/${projectId}/revision-pass/${checkId}`, { finding_index: findingIndex, done }),
   setGoal: (dailyGoal: number | null) => request(schema.goal, "PUT", "/api/goal", { daily_goal: dailyGoal }),
+  /** The novel's revision rounds, newest first. */
+  rounds: (projectId: string) => request(array(schema.revisionRound), "GET", `/api/projects/${projectId}/rounds`),
+  /** The page makes the id, so sending the same round again finds it rather than starting another. */
+  startRound: (projectId: string, input: { id: string; name: string; note: string; milestoneId: string }) =>
+    request(schema.revisionRound, "POST", `/api/projects/${projectId}/rounds`, input),
+  updateRound: (id: string, input: { finished?: boolean }) => request(schema.revisionRound, "PATCH", `/api/rounds/${id}`, input),
+  tickRoundChapter: (id: string, chapterId: string, done: boolean) =>
+    request(schema.ok, "PUT", `/api/rounds/${id}/chapters/${chapterId}`, { done }),
   setStreakRevision: (enabled: boolean) => request(schema.streakRevision, "PUT", "/api/streak-revision", { streak_counts_revision: enabled }),
   setTarget: (projectId: string, words: number | null, date: string | null) =>
     request(schema.target, "PUT", `/api/projects/${projectId}/target`, { target_words: words, target_date: date }),
@@ -420,6 +432,10 @@ export const api = {
   payoffs: (projectId: string) => request(array(schema.payoff), "GET", `/api/projects/${projectId}/payoffs`),
   createPayoff: (projectId: string, input: { name: string; note?: string }) =>
     request(schema.payoff, "POST", `/api/projects/${projectId}/payoffs`, input),
+  updatePayoff: (id: string, input: { name?: string; note?: string; left_open?: boolean }) =>
+    request(schema.payoff, "PATCH", `/api/payoffs/${id}`, input),
+  /** Deletes the item and its marks; its scene cards stay. */
+  deletePayoff: (id: string) => request(schema.ok, "DELETE", `/api/payoffs/${id}`),
   deleteScene: (id: string) => request(schema.ok, "DELETE", `/api/scenes/${id}`),
   reorderScenes: (projectId: string, chapterId: string | null, sceneIds: string[]) =>
     request(schema.ok, "PUT", `/api/projects/${projectId}/scenes/order`, { chapterId, sceneIds }),

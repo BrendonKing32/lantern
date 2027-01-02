@@ -5,7 +5,8 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NovelSeriesGuide, Payoff, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NovelSeriesGuide, Payoff, PlotThread, ProjectDetail, ProjectSummary, RevisionRound, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { StyleSheet } from "../shared/styleSheet";
 import { movedWordsToSend } from "../shared/wordcount";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
@@ -383,6 +384,11 @@ export const cache = {
     run<NovelSeriesGuide>("cache", "readonly", (s) => s.get(`seriesGuide:${projectId}`)).then((v) => v ?? null),
   setNovelSeriesGuide: (projectId: string, guide: NovelSeriesGuide) =>
     run("cache", "readwrite", (s) => s.put(guide, `seriesGuide:${projectId}`)),
+  /** The novel's style rules and the names left out of its style sheet, so a sheet made offline leaves them out too. */
+  styleSheet: (projectId: string) =>
+    run<StyleSheet>("cache", "readonly", (s) => s.get(`styleSheet:${projectId}`)).then((v) => v ?? null),
+  setStyleSheet: (projectId: string, sheet: StyleSheet) =>
+    run("cache", "readwrite", (s) => s.put(sheet, `styleSheet:${projectId}`)),
   seriesEntries: (seriesId: string) =>
     run<SeriesEntry[]>("cache", "readonly", (s) => s.get(`seriesEntries:${seriesId}`)).then((v) => v ?? null),
   setSeriesEntries: (seriesId: string, list: SeriesEntry[]) =>
@@ -426,6 +432,14 @@ export const cache = {
   payoffs: (projectId: string) =>
     run<Payoff[]>("cache", "readonly", (s) => s.get(`payoffs:${projectId}`)).then((v) => v ?? null),
   setPayoffs: (projectId: string, list: Payoff[]) => run("cache", "readwrite", (s) => s.put(list, `payoffs:${projectId}`)),
+  /** The novel's revision rounds, and how long each chapter was when the open one began. */
+  rounds: (projectId: string) =>
+    run<RevisionRound[]>("cache", "readonly", (s) => s.get(`rounds:${projectId}`)).then((v) => v ?? null),
+  setRounds: (projectId: string, list: RevisionRound[]) => run("cache", "readwrite", (s) => s.put(list, `rounds:${projectId}`)),
+  roundStart: (projectId: string) =>
+    run<{ milestoneId: string; words: Record<string, number> }>("cache", "readonly", (s) => s.get(`roundStart:${projectId}`)).then((v) => v ?? null),
+  setRoundStart: (projectId: string, start: { milestoneId: string; words: Record<string, number> }) =>
+    run("cache", "readwrite", (s) => s.put(start, `roundStart:${projectId}`)),
   /** Drop a novel's saved Story Guide or scene list, so an offline read can't show an older one as current. */
   forgetList: (kind: "bible" | "scenes", projectId: string) => run("cache", "readwrite", (s) => s.delete(`${kind}:${projectId}`)),
 };

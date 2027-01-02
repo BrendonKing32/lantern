@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { circleLayout, everyoneLayout, joinedEntries, LABEL_ROOM, lineLabel, MAX_EVERYONE, NAME_ROOM, textWidth, wrapText, type MapCircle, type MapDrawing, type Point, type Size } from "./relationshipMap";
+import { chapterPlaces, holdsIn } from "../shared/relationships";
+import { changeWords, circleLayout, drawingAt, everyoneLayout, joinedEntries, LABEL_ROOM, lineLabel, MAX_EVERYONE, NAME_ROOM, textWidth, wrapText, type MapCircle, type MapDrawing, type Point, type Size } from "./relationshipMap";
 import type { BibleKind } from "../shared/types";
 
 const entry = (id: string, kind: BibleKind = "character") => ({ id, kind });
@@ -165,6 +166,28 @@ describe("everyoneLayout", () => {
     expect(everyoneLayout([entry("a")], []).places).toEqual([]);
   });
 
+  it("keeps everyone in the same place at every chapter, whoever is joined there", () => {
+    const { entries, relationships } = guide(60, 90);
+    const ids = ["c1", "c2", "c3", "c4", "c5", "c6"];
+    const chapters = chapterPlaces(ids.map((id) => ({ id, title: id })));
+    const changing = relationships.map((r, i) => ({
+      ...r, from_chapter_id: i % 3 ? ids[i % 4] : null, until_chapter_id: i % 3 === 1 ? ids[i % 4 === 3 ? 4 : 2] : null,
+    }));
+    const whole = everyoneLayout(entries, changing);
+    expect(whole).toEqual(everyoneLayout(entries, relationships));
+    const counts = ids.map((chapter) => {
+      const joined = joinedEntries(entries, changing.filter((r) => holdsIn(r, chapter, chapters)));
+      const map = drawingAt(whole, joined);
+      expect(map.places).toEqual(whole.places);
+      for (const { from, to } of map.lines) expect(joined.get(from)!.has(to)).toBe(true);
+      expect(map.places.filter((p) => !map.apart.has(p.id)).map((p) => p.id).sort()).toEqual([...joined.keys()].sort());
+      return map.lines.length;
+    });
+    // They do differ, or this would show nothing.
+    expect(new Set(counts).size).toBeGreaterThan(2);
+    expect(Math.max(...counts)).toBeLessThan(whole.lines.length);
+  });
+
   it.each<[string, { id: string; kind: BibleKind }[], { from: string; to: string }[]]>([
     ["one entry joined to 100", [entry("m"), ...many(100)], many(100).map((e) => rel("m", e.id))],
     ["a chain of 80", many(80), many(80).slice(1).map((e, i) => rel(many(80)[i].id, e.id))],
@@ -198,6 +221,14 @@ describe("words on the map", () => {
       expect(lines[1]).toMatch(/…$/);
       for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(9);
     }
+  });
+
+  it("says how one chapter differs from another", () => {
+    const words = (now: string, before: string) => changeWords(new Set(now), new Set(before), 11);
+    expect(words("abc", "ad")).toBe("2 more than in chapter 11, 1 fewer.");
+    expect(words("abc", "ab")).toBe("1 more than in chapter 11.");
+    expect(words("", "ab")).toBe("2 fewer than in chapter 11.");
+    expect(words("ab", "ba")).toBe("The same as in chapter 11.");
   });
 
   it("cuts a line's words to 24 characters and counts the rest", () => {

@@ -2,6 +2,7 @@
 // Handlers live in ./handlers, one module per feature area.
 import { AiError } from "./ai";
 import { getPublication, savePublication } from "./handlers/publication";
+import { getStyleSheet, saveStyleSheet } from "./handlers/styleSheet";
 import { accessIdentity } from "./auth";
 import { runScheduledBackup } from "./backups";
 import { cleanupMcpOperations } from "./mcp/operations";
@@ -107,6 +108,7 @@ import {
 } from "./handlers/sharing";
 import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
 import { getRevisionPass, lastChapterCheck, updateRevisionFinding } from "./handlers/revisionPass";
+import { deleteRound, listRounds, startRound, tickRoundChapter, updateRound } from "./handlers/revisionRounds";
 import { clearLock, getLock, lockActive, lockNow, requireUnlocked, setLock, unlockLock } from "./handlers/lock";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
@@ -132,6 +134,8 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects", listProjects],
   ["GET", "/api/projects/:id/publication", getPublication],
   ["PUT", "/api/projects/:id/publication", savePublication],
+  ["GET", "/api/projects/:id/style-sheet", getStyleSheet],
+  ["PUT", "/api/projects/:id/style-sheet", saveStyleSheet],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
   ["GET", "/api/projects/:id/attachments", listAttachments],
@@ -151,6 +155,11 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
   ["GET", "/api/projects/:id/revision-pass", getRevisionPass],
   ["PATCH", "/api/projects/:id/revision-pass/:checkId", updateRevisionFinding],
+  ["GET", "/api/projects/:id/rounds", listRounds],
+  ["POST", "/api/projects/:id/rounds", startRound],
+  ["PATCH", "/api/rounds/:id", updateRound],
+  ["PUT", "/api/rounds/:id/chapters/:chapterId", tickRoundChapter],
+  ["DELETE", "/api/rounds/:id", deleteRound],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],

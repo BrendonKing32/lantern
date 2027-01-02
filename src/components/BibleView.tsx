@@ -165,6 +165,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
           seriesEntries={seriesEntries}
           seriesTitle={series?.series?.title}
           relationships={relationships}
+          chapters={places}
           loaded={relationshipsLoaded}
           map={map}
           onMap={onMap}

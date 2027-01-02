@@ -20,6 +20,7 @@ import { payoffParts } from "../../shared/payoffs";
 import type { PayoffRole } from "../../shared/types";
 import { threadLine } from "../../shared/plotThreads";
 import { chapterPlaces, entryNames, lineText, relationshipLines } from "../../shared/relationships";
+import { storedHiddenNames } from "../../shared/styleSheet";
 import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
 import type { Env } from "../env";
 import { liveRelationship } from "./relationships";
@@ -100,6 +101,7 @@ const QUERIES = {
   publications: `SELECT project_id, title_page, copyright, dedication, epigraph, acknowledgements, about_author,
       author, series, language, trim, cover_id
     FROM publications WHERE project_id IN (${LIVE_PROJECTS})`,
+  style_sheets: `SELECT project_id, rules, hidden FROM style_sheets WHERE project_id IN (${LIVE_PROJECTS})`,
 } as const;
 
 type Shelf = Record<keyof typeof QUERIES, Row[]>;
@@ -143,6 +145,10 @@ function publicationFor(row: Row | undefined, attachments: Row[]): Row | null {
   const coverIncluded = attachments.some((a) => a.id === publication.cover_id);
   return { ...publication, cover_id: coverIncluded ? publication.cover_id : null };
 }
+
+/** A novel's style rules and the names left out of its style sheet, or null. */
+const styleSheetFor = (row: Row | undefined) => (row ? { rules: row.rules, hidden: storedHiddenNames(row.hidden) } : null);
+
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const ensureNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
 
@@ -256,7 +262,7 @@ counted words in: their text is missing, so look in History or the nightly backu
 To restore a novel as a new copy, choose Import a manuscript on the shelf and pick this
 zip. History, milestones, review links and AI drafts aren't included: the nightly backup keeps those.
 Sent-letter copies are included with the submissions they belong to, and publication pages and
-settings from Export are in lantern.json. Restore keeps originals of
+settings and style sheet rules from Export are in lantern.json. Restore keeps originals of
 attachments; thumbnails aren't included. Relationships to entries in a series' Story Guide are listed
 in the story-guide files but aren't restored, as the series guide isn't in this zip.
 `;
@@ -467,6 +473,7 @@ async function writeNovel(
     recipients,
     submissions: submissions.map((s) => ({ ...s, replies: shelf.replies.filter((r) => r.submission_id === s.id) })),
     publication: publicationFor(byProject(shelf.publications, id)[0], attachments),
+    style_sheet: styleSheetFor(byProject(shelf.style_sheets, id)[0]),
   };
   await sink.text(`${dir}/lantern.json`, `${JSON.stringify(data, null, 2)}\n`);
   return empty;
