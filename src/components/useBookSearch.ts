@@ -93,8 +93,8 @@ export function useBookSearch({ projectId, chapters, currentChapter, offline, re
   };
 
   /** Search the groups turned on. Both halves load at once, and each shows as it arrives. */
-  const search = async () => {
-    const term = query.trim();
+  const search = async (text = query) => {
+    const term = text.trim();
     clear(!term ? "Enter a word or phrase to search." : !groups.length ? "Choose at least one place to search." : "");
     if (!term || !groups.length) return;
     setSearched({ term, caseSensitive });
