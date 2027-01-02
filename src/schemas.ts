@@ -319,10 +319,12 @@ export const seriesTimeline: Check<SeriesTimeline> = object({
     summary: string,
     pov: string,
     location: string,
+    characters: withDefault(string, () => ""),
     position: number,
     story_time: string,
     story_minutes: nullable(number),
   })),
+  own_names: withDefault(array(object({ project_id: string, name: string })), () => []),
 });
 
 export const attachment: Check<Attachment> = object({

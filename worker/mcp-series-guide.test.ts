@@ -163,6 +163,21 @@ describe("get_story_entry", () => {
   });
 });
 
+describe("get_story_entry born", () => {
+  it("gives a character's, the novel's or the series', and never one left on another kind", async () => {
+    novelEntry("n-mara", "one", "Mara", [], "");
+    seriesEntry("s-oren", "lamps", "Oren", [], "");
+    db.raw.exec("UPDATE bible_entries SET kind = 'character', born = '14 June 1862'; UPDATE series_entries SET kind = 'character', born = '34 on Day 1'");
+    expect((await call("get_story_entry", { novel_id: "one", entry: "Mara" })).born).toBe("14 June 1862");
+    expect((await call("get_story_entry", { novel_id: "one", entry: "Oren" })).born).toBe("34 on Day 1");
+    db.raw.exec("UPDATE bible_entries SET kind = 'note'");
+    expect(await call("get_story_entry", { novel_id: "one", entry: "Mara" })).not.toHaveProperty("born");
+    const refused = await call("update_story_entry", { entry_id: "s-oren", born: "1862" }, true);
+    expect(refused.error).toContain("belongs to the series");
+    expect(db.raw.prepare("SELECT born FROM series_entries").get()).toEqual({ born: "34 on Day 1" });
+  });
+});
+
 describe("get_story_entry relationships", () => {
   const between = (id: string, project: string, from: string, to: string, toSeries: boolean, label: string, back = "") =>
     db.raw.prepare(`INSERT INTO entry_relationships (id, project_id, from_id, ${toSeries ? "to_series_entry_id" : "to_entry_id"}, label, back_label, created_at, updated_at)

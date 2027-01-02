@@ -31,6 +31,7 @@ import { getProjectAnalytics, getStats } from "../handlers/stats";
 import type { Attachment, ProjectAnalytics, Stats } from "../../shared/types";
 import { HttpError, isDay } from "../http";
 import { readViaApp } from "./appRead";
+import { bornOf } from "./born";
 import { asSearchCursor, decodeCursor, encodeCursor, findMatches, lineExcerpt, searchFingerprint, searchPage, SEARCH_CHAPTER_LIMIT, SEARCH_LIMIT, type SearchCursor } from "../search";
 import { registerSeriesTools } from "./seriesTools";
 import { cardThreads, outlineThreads } from "./threads";
@@ -1086,6 +1087,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         "One story guide entry in full, found by its id or by its name or one of its other names. A name resolves " +
         "as a [[Name]] link in the novel does: the novel's own entry first, then its series' entry. source says " +
         "which; a novel entry that hides a series entry of the same name says so in hides_series_entries. " +
+        "A character's born is when they were born, in the author's words, or empty when the author hasn't said. " +
         "relationships lists how the author says it relates to other entries: text is the line as its card shows it " +
         "(\"sister of Tom\", or \"Mara: sister of Tom\" when the words are written from Mara's side), and entry is the " +
         "other one, with the guide it's in. A relationship's own source is \"series\" when it belongs to the series and " +
@@ -1111,14 +1113,15 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
           source: line.relationship.owner,
         }));
       if (isSeriesEntry(found)) {
-        const { series_id: _, ...rest } = found;
-        return data({ ...rest, source: "series", series_title: series.series!.title, ...shadowing(found, index), relationships });
+        const { series_id: _, born: _born, ...rest } = found;
+        return data({ ...rest, ...bornOf(found), source: "series", series_title: series.series!.title, ...shadowing(found, index), relationships });
       }
-      const { project_id: _, ...rest } = found;
+      const { project_id: _, born: _born, ...rest } = found;
       const names = new Set([found.name, ...found.aliases].map(linkKey));
       const hidden = series.entries.filter((s) => [s.name, ...s.aliases].some((n) => names.has(linkKey(n))));
       return data({
         ...rest,
+        ...bornOf(found),
         source: "novel",
         ...(hidden.length
           ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series.series!.title })) }

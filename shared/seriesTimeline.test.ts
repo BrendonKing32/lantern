@@ -14,11 +14,11 @@ const chapters = [
 ];
 
 function scene(id: string, project_id: string, chapter_id: string | null, position: number, story_time: string): SeriesTimelineScene {
-  return { id, project_id, chapter_id, title: id, summary: "", pov: "", location: "", position, story_time, story_minutes: null };
+  return { id, project_id, chapter_id, title: id, summary: "", pov: "", location: "", characters: "", position, story_time, story_minutes: null };
 }
 
 const arrange = (scenes: SeriesTimelineScene[]) =>
-  arrangeSeriesTimeline({ books, archived_left_out: 0, chapters, scenes } satisfies SeriesTimeline);
+  arrangeSeriesTimeline({ books, archived_left_out: 0, chapters, scenes, own_names: [] } satisfies SeriesTimeline);
 const ids = (events: { scene: { id: string } }[]) => events.map((e) => e.scene.id);
 
 describe("series timeline", () => {
@@ -76,7 +76,7 @@ describe("series timeline", () => {
   });
 
   it("is empty for an empty series or one with no cards", () => {
-    expect(arrangeSeriesTimeline({ books: [], archived_left_out: 0, chapters: [], scenes: [] })).toEqual({ dated: [], days: [], unknown: [] });
+    expect(arrangeSeriesTimeline({ books: [], archived_left_out: 0, chapters: [], scenes: [], own_names: [] })).toEqual({ dated: [], days: [], unknown: [] });
     expect(arrange([])).toEqual({ dated: [], days: [], unknown: [] });
   });
 });
