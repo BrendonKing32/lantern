@@ -1,6 +1,25 @@
 # Ages and dates: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built** in [PR #431](https://github.com/BrendonKing32/lantern/pull/431) (step 1) and [PR #441](https://github.com/BrendonKing32/lantern/pull/441) (step 2).
+>
+> Differences from the spec:
+>
+> - `ageAt` also returns a unit, years or months, since ages under two are in months. A vague birth date
+>   can give a wide range: born `1862`, a scene in March 1863 says "2 to 14 months".
+> - A year alone or after a month needs three figures (`0062` for 62). Otherwise "34" would be read as
+>   the year 34, and "June 14" as June of the year 14. A year's hint reads "Read as the year 1862".
+> - An entry's **Scenes** already shows the chapter beside each title, so the age joins it there:
+>   "Chapter 1 · age 26".
+> - **Timeline** rows didn't show **Characters**. They do when at least one of them has an age.
+> - The count of scenes before someone was born also leads to each scene. In a novel's **Timeline** it
+>   leaves out cards under **Unplaced**.
+> - In the series' **Timeline**, ages come only from the series' entries. Where a novel has its own entry
+>   of the same name, its cards show no age for it, since it may be someone else.
+> - "34 on Day 1" on a series entry counts from each novel's own Day 1.
+> - The series' **Timeline** still opens when the series' guide can't load, and says why there are no ages.
+> - `get_story_entry` leaves `born` out for entries that aren't characters.
+> - There is no `e2e/timeline.spec.ts`. The browser tests are in `e2e/scene-names.spec.ts` and
+>   `e2e/series-views.spec.ts`.
 
 Scene cards already say when a scene happens, and **Timeline** puts them in order. If Lantern also knew
 when a character was born, it could say how old they are in every scene.
