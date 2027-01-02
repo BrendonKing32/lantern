@@ -116,8 +116,9 @@ comes with the chapters it holds **From** and **Until**, and the client is told 
 in **Recently deleted** or they're now the other way round. The client can't add, change or remove a
 relationship.
 
-A character's entry also gives when they were **Born**, in your words. A client that can make changes can set it with `create_story_entry`, or with `update_story_entry` on the novel's own
-entries; it can't change a series entry.
+A character's entry also gives when they were **Born**, in your words. A client that can make changes
+can set it with `create_story_entry`, or with `update_story_entry` on the novel's own entries; it
+can't change a series entry.
 
 `list_novels` names each novel's series and its place in it. `search_series` searches the saved
 chapters of every novel in a series, in book order, with the same limits and continuation as novel
