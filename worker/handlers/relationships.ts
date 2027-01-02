@@ -46,7 +46,8 @@ const NOVEL: Guide = {
   owner: "project_id",
   to: (r) => `COALESCE(${r}.to_entry_id, ${r}.to_series_entry_id)`,
   live: liveRelationship,
-  shown: `id, 'novel' AS owner, from_id AS "from", COALESCE(to_entry_id, to_series_entry_id) AS "to", label, back_label`,
+  shown: `id, 'novel' AS owner, from_id AS "from", COALESCE(to_entry_id, to_series_entry_id) AS "to", label, back_label,
+    from_chapter_id, until_chapter_id`,
   notFound: "That relationship wasn't found. Reload the Story Guide and try again.",
   outOfDate: "The Story Guide changed while this was being saved. Reload and try again.",
 };
@@ -55,7 +56,8 @@ const SERIES: Guide = {
   owner: "series_id",
   to: (r) => `${r}.to_id`,
   live: liveSeriesRelationship,
-  shown: `id, 'series' AS owner, from_id AS "from", to_id AS "to", label, back_label`,
+  shown: `id, 'series' AS owner, from_id AS "from", to_id AS "to", label, back_label,
+    NULL AS from_chapter_id, NULL AS until_chapter_id`,
   notFound: "That relationship wasn't found. Reload the series guide and try again.",
   outOfDate: "The series guide changed while this was being saved. Reload and try again.",
 };
@@ -96,15 +98,61 @@ function assertLabelFree(list: EntryRelationship[], from: string, to: string, la
   }
 }
 
-interface NewRelationship { from: string; to: string; label: string; backLabel: string }
+/** The chapters in which a relationship holds. A side left undefined stays as it is. */
+interface Chapters { from?: string | null; until?: string | null }
 
-async function newRelationship(req: Request): Promise<NewRelationship> {
+/** The chapters a request names. A series' relationships always hold, as its chapters belong to its novels. */
+function chaptersInput({ owner }: Guide, b: Record<string, unknown>): Chapters {
+  const side = (value: unknown) => {
+    if (value === undefined || value === null) return value;
+    if (typeof value !== "string" || !value) throw new HttpError(400, "Choose a chapter of this novel, or none.");
+    if (owner !== NOVEL.owner) throw new HttpError(400, "A relationship in a series' Story Guide always holds. Leave out its chapters.");
+    return value;
+  };
+  const chapters = { from: side(b.fromChapterId), until: side(b.untilChapterId) };
+  return owner === NOVEL.owner ? chapters : {};
+}
+
+/** Refuse a chapter that isn't a live one of the novel, or an end before the start. `kept` has the sides not being changed. */
+async function assertChapters(env: Env, projectId: string, chapters: Chapters, kept: { from: string | null; until: string | null }) {
+  if (!chapters.from && !chapters.until) return;
+  const from = chapters.from === undefined ? kept.from : chapters.from;
+  const until = chapters.until === undefined ? kept.until : chapters.until;
+  const { results } = await env.DB.prepare("SELECT id, position FROM chapters WHERE project_id = ? AND id IN (?, ?) AND deleted_at IS NULL")
+    .bind(projectId, from, until).all<{ id: string; position: number }>();
+  const position = new Map(results.map((c) => [c.id, c.position]));
+  if ([chapters.from, chapters.until].some((id) => id && !position.has(id))) {
+    throw new HttpError(404, "That chapter isn't in this novel. Reload the Story Guide and choose another.");
+  }
+  // A deleted chapter kept on the other side has no place in the book to compare.
+  const [start, end] = [position.get(from ?? ""), position.get(until ?? "")];
+  if (start !== undefined && end !== undefined && start > end) {
+    throw new HttpError(400, "This relationship would end before it starts. Choose a later chapter for Until, or an earlier one for From.");
+  }
+}
+
+/** What assertChapters checks, for the statement that saves them. `project`, `from` and `until` are SQL for the row's own. */
+function chaptersHold(chapters: Chapters, project: string, from: string, until: string): { sql: string; values: (string | null)[] } {
+  const given = [chapters.from, chapters.until].filter((id): id is string => !!id);
+  if (!given.length) return { sql: "", values: [] };
+  const sides: [string | null | undefined, string][] = [[chapters.from, from], [chapters.until, until]];
+  return {
+    sql: `${given.map(() => `AND EXISTS (SELECT 1 FROM chapters WHERE id = ? AND project_id = ${project} AND deleted_at IS NULL)`).join(" ")}
+      AND NOT EXISTS (SELECT 1 FROM chapters a JOIN chapters b ON b.position < a.position
+        WHERE ${sides.map(([id, own], i) => `${"ab"[i]}.id = ${id === undefined ? own : "?"} AND ${"ab"[i]}.deleted_at IS NULL`).join(" AND ")})`,
+    values: [...given, ...sides.flatMap(([id]) => id === undefined ? [] : [id])],
+  };
+}
+
+interface NewRelationship { from: string; to: string; label: string; backLabel: string; chapters: Chapters }
+
+async function newRelationship(req: Request, guide: Guide): Promise<NewRelationship> {
   const b = await relationshipInput(req);
   const { from, to } = b;
   if (typeof from !== "string" || typeof to !== "string" || !from || !to) throw new HttpError(400, "Choose the two entries to relate.");
   if (from === to) throw new HttpError(400, "An entry can't be related to itself. Choose another entry.");
   const label = firstLabel(b.label);
-  return { from, to, label, backLabel: b.backLabel === undefined ? "" : labelText(b.backLabel) };
+  return { from, to, label, backLabel: b.backLabel === undefined ? "" : labelText(b.backLabel), chapters: chaptersInput(guide, b) };
 }
 
 /** Refuse words the two already have, or one more for an entry that's full. `names` has both entries'. */
@@ -147,10 +195,11 @@ export const listRelationships: Handler = async (_req, env, p) => {
   return json(await relationshipsInNovel(env, p.id));
 };
 
-/** POST /api/projects/:id/relationships — `{ from, to, label, backLabel? }`. */
+/** POST /api/projects/:id/relationships — `{ from, to, label, backLabel?, fromChapterId?, untilChapterId? }`. */
 export const createRelationship: Handler = async (req, env, p) => {
-  const input = await newRelationship(req);
+  const input = await newRelationship(req, NOVEL);
   const { from, to } = input;
+  const chapters = { from: input.chapters.from ?? null, until: input.chapters.until ?? null };
   const check = async () => {
     await requireProject(env, p.id);
     const { results: own } = await env.DB.prepare(
@@ -165,21 +214,23 @@ export const createRelationship: Handler = async (req, env, p) => {
       throw new HttpError(404, "One of those entries isn't in this novel's Story Guide or its series'. Reload the Story Guide and try again.");
     }
     await assertRoom(env, NOVEL, p.id, input, names);
+    await assertChapters(env, p.id, chapters, chapters);
   };
   await check();
+  const hold = chaptersHold(chapters, "p.id", "NULL", "NULL");
   // Everything checked above is checked again in the statement that adds it.
   const created = await env.DB.prepare(
-    `INSERT INTO ${NOVEL.table} (id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at)
-     SELECT n.id, p.id, f.id, t.id, s.id, n.label, n.back_label, n.ts, n.ts
+    `INSERT INTO ${NOVEL.table} (id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, from_chapter_id, until_chapter_id, created_at, updated_at)
+     SELECT n.id, p.id, f.id, t.id, s.id, n.label, n.back_label, ?, ?, n.ts, n.ts
      FROM ${NEW_ROW}
      JOIN projects p ON p.id = n.owner_id AND p.deleted_at IS NULL
      JOIN bible_entries f ON f.id = n.from_id AND f.project_id = p.id AND f.deleted_at IS NULL
      LEFT JOIN bible_entries t ON t.id = n.to_id AND t.project_id = p.id AND t.deleted_at IS NULL
      LEFT JOIN series_entries s ON s.id = n.to_id AND s.deleted_at IS NULL
        AND s.series_id = (SELECT series_id FROM series_books WHERE project_id = p.id)
-     WHERE (t.id IS NOT NULL OR s.id IS NOT NULL) AND ${hasRoom(NOVEL)}
+     WHERE (t.id IS NOT NULL OR s.id IS NOT NULL) AND ${hasRoom(NOVEL)} ${hold.sql}
      RETURNING ${NOVEL.shown}`,
-  ).bind(...newRow(p.id, input)).first<EntryRelationship>();
+  ).bind(chapters.from, chapters.until, ...newRow(p.id, input), ...hold.values).first<EntryRelationship>();
   if (created) return json(created, 201);
   // Another request got there first: say which check it now fails.
   await check();
@@ -194,7 +245,7 @@ export const listSeriesRelationships: Handler = async (_req, env, p) => {
 
 /** POST /api/series/:id/relationships — `{ from, to, label, backLabel? }`, both entries of the series. */
 export const createSeriesRelationship: Handler = async (req, env, p) => {
-  const input = await newRelationship(req);
+  const input = await newRelationship(req, SERIES);
   const check = async () => {
     await requireSeries(env, p.id);
     const { results } = await env.DB.prepare(
@@ -220,29 +271,34 @@ export const createSeriesRelationship: Handler = async (req, env, p) => {
   throw new HttpError(409, SERIES.outOfDate);
 };
 
-/** `{ label?, backLabel? }`. The two entries stay as they are. */
+/** `{ label?, backLabel? }`, and for a novel's `{ fromChapterId?, untilChapterId? }`. The two entries stay as they are. */
 const updateIn = (guide: Guide): Handler => async (req, env, p) => {
   const { table, owner, to, live, shown } = guide;
   const b = await relationshipInput(req);
-  if (b.label === undefined && b.backLabel === undefined) throw new HttpError(400, "Choose a change to the relationship.");
+  const chapters = chaptersInput(guide, b);
+  if (b.label === undefined && b.backLabel === undefined && chapters.from === undefined && chapters.until === undefined) throw new HttpError(400, "Choose a change to the relationship.");
   const sets = ["updated_at = ?"];
-  const values = [now()];
+  const values: (string | null)[] = [now()];
   const label = b.label === undefined ? null : firstLabel(b.label);
   if (label !== null) { sets.push("label = ?"); values.push(label); }
   if (b.backLabel !== undefined) { sets.push("back_label = ?"); values.push(labelText(b.backLabel)); }
+  if (chapters.from !== undefined) { sets.push("from_chapter_id = ?"); values.push(chapters.from); }
+  if (chapters.until !== undefined) { sets.push("until_chapter_id = ?"); values.push(chapters.until); }
 
   const check = async () => {
     const found = await env.DB.prepare(`SELECT ${owner} AS owner_id, ${shown} FROM ${table} WHERE id = ? AND ${live(table)}`)
       .bind(p.id).first<EntryRelationship & { owner_id: string }>();
     if (!found) throw new HttpError(404, guide.notFound);
     if (label !== null) assertLabelFree(await relationshipsOf(env, guide, found.owner_id), found.from, found.to, label, p.id);
+    await assertChapters(env, found.owner_id, chapters, { from: found.from_chapter_id, until: found.until_chapter_id });
   };
   await check();
   const taken = label === null ? "" : `AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.id <> ${table}.id AND o.from_id = ${table}.from_id
     AND ${to("o")} = ${to(table)} AND o.label = ? COLLATE NOCASE)`;
+  const hold = chaptersHold(chapters, `${table}.project_id`, `${table}.from_chapter_id`, `${table}.until_chapter_id`);
   const updated = await env.DB.prepare(
-    `UPDATE ${table} SET ${sets.join(", ")} WHERE id = ? AND ${live(table)} ${taken} RETURNING ${shown}`,
-  ).bind(...values, p.id, ...(label === null ? [] : [label])).first<EntryRelationship>();
+    `UPDATE ${table} SET ${sets.join(", ")} WHERE id = ? AND ${live(table)} ${taken} ${hold.sql} RETURNING ${shown}`,
+  ).bind(...values, p.id, ...(label === null ? [] : [label]), ...hold.values).first<EntryRelationship>();
   if (updated) return json(updated);
   await check();
   throw new HttpError(409, guide.outOfDate);

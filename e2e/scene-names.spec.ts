@@ -259,3 +259,83 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 });
+
+test("says how old people are in dated scenes, offline too, and flags one before they were born", async ({ page, request, context }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const novel = await newChapter(request, "Rain fell on the roof.");
+  const project = `${API}/api/projects/${novel.projectId}`;
+  for (const data of [{ kind: "character", name: "Mara Hale", aliases: ["Mara"] }, { kind: "character", name: "Tom", born: "14 June 1889" }]) {
+    expect((await request.post(`${project}/bible`, { data })).ok()).toBe(true);
+  }
+  for (const data of [
+    { title: "The ferry", pov: "Mara", characters: "Mara, Tom", story_time: "14 June 1888" },
+    { title: "The lamp", pov: "Mara", characters: "Tom", story_time: "14 June 1920" },
+    { title: "The dream", pov: "Mara" },
+  ]) {
+    const scene = await (await request.post(`${project}/scenes`, { data: { chapterId: null } })).json();
+    expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data })).ok()).toBe(true);
+  }
+  await openChapter(page, novel);
+  const view = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
+
+  // Born saves as it's typed, and says how it was read.
+  await view("Story Guide");
+  await page.getByRole("button", { name: /Mara Hale/ }).click();
+  const born = page.getByLabel("Born");
+  await born.fill("the year of the flood");
+  await expect(page.getByText("Lantern can't place this, so it won't work out ages.")).toBeVisible();
+  await born.fill("June 1862");
+  await expect(page.getByText("Read as June 1862")).toBeVisible();
+  // Notes typed straight after don't lose it.
+  await page.getByLabel("Notes").fill("Keeps the lamps.");
+  const stored = async () => (await (await request.get(`${project}/bible`)).json()).find((e: { name: string }) => e.name === "Mara Hale");
+  await expect.poll(stored).toMatchObject({ born: "June 1862", body: "Keeps the lamps." });
+  const scenes = page.getByRole("region", { name: "Scenes", exact: true });
+  await expect(scenes.getByRole("button", { name: /The ferry/ })).toContainText("age 25 or 26");
+  await expect(scenes.getByRole("button", { name: /The dream/ })).not.toContainText("age");
+
+  // Out of sight on another kind, and back with the kind, even when it was typed just before.
+  await born.fill("14 June 1862");
+  await page.getByLabel("Kind").selectOption("note");
+  await expect(born).toHaveCount(0);
+  await expect.poll(stored).toMatchObject({ kind: "note", born: "14 June 1862" });
+  await page.getByLabel("Kind").selectOption("character");
+  await expect(born).toHaveValue("14 June 1862");
+  await expect.poll(stored).toMatchObject({ kind: "character", born: "14 June 1862" });
+  await expect(page.locator(".entry-status")).toHaveText("Saved");
+
+  await view("Scenes");
+  const ferry = page.locator(".scene-card").filter({ hasText: "The ferry" });
+  await expect(ferry).toContainText("POV: Mara (26) · 14 June 1888 · Characters: Mara (26), Tom (not born yet)");
+  await expect(page.locator(".scene-card").filter({ hasText: "The dream" })).not.toContainText("(");
+
+  const timeline = async () => {
+    await view("Timeline");
+    await expect(page.getByText("1 scene before someone was born.")).toBeVisible();
+    await expect(page.locator(".timeline-row").filter({ hasText: "The ferry" })).toContainText("Characters: Mara (26), Tom (not born yet)");
+    await expect(page.locator(".timeline-row").filter({ hasText: "The lamp" })).toContainText("Characters: Tom (31)");
+  };
+  await timeline();
+  await view("Story Guide");
+  await context.setOffline(true);
+  await timeline();
+  await page.getByRole("complementary", { name: "Before someone was born" }).getByRole("button", { name: "The ferry" }).click();
+  await expect(page.locator(".scene-selected")).toContainText("The ferry");
+  await context.setOffline(false);
+});
+
+test("a series entry's Born gives ages in its novels, read-only", async ({ page, request }) => {
+  const novel = await newChapter(request, "Rain fell on the roof.");
+  const list = await (await request.post(`${API}/api/series`, { data: { title: `Saga ${novel.projectId}` } })).json();
+  const series = list.find((s: { title: string }) => s.title === `Saga ${novel.projectId}`);
+  expect((await request.put(`${API}/api/projects/${novel.projectId}/series`, { data: { series_id: series.id } })).ok()).toBe(true);
+  expect((await request.post(`${API}/api/series/${series.id}/entries`, { data: { kind: "character", name: "Ash", born: "34 on Day 1" } })).ok()).toBe(true);
+  const scene = await (await request.post(`${API}/api/projects/${novel.projectId}/scenes`, { data: { chapterId: null } })).json();
+  expect((await request.patch(`${API}/api/scenes/${scene.id}`, { data: { title: "The crossing", pov: "Ash", story_time: "Day 400" } })).ok()).toBe(true);
+  await page.addInitScript((key) => sessionStorage.setItem(key, "bible"), `lantern:view:${novel.projectId}`);
+  await page.goto(`/#/p/${novel.projectId}/${novel.chapterId}`);
+  await page.getByRole("button", { name: /^Ash/ }).click();
+  const card = page.getByRole("article", { name: "Series entry Ash" });
+  await expect(card.getByText("Born 34 on Day 1")).toBeVisible();
+  await expect(card.getByRole("button", { name: /The crossing/ })).toContainText("age 35 or 36");
+});

@@ -10,9 +10,9 @@ import {
 } from "./styleSheet";
 
 const own = (id: string, kind: BibleKind, name: string, aliases: string[] = [], body = ""): BibleEntry =>
-  ({ id, project_id: "p", kind, name, aliases, body, created_at: "", updated_at: "" });
+  ({ id, project_id: "p", kind, name, aliases, body, born: "", created_at: "", updated_at: "" });
 const shared = (id: string, kind: BibleKind, name: string, aliases: string[] = []): SeriesEntry =>
-  ({ id, series_id: "s", kind, name, aliases, body: "", created_at: "", updated_at: "" });
+  ({ id, series_id: "s", kind, name, aliases, body: "", born: "", created_at: "", updated_at: "" });
 const chapter = (title: string, text: string | null, word_count = 0): SheetChapter => sheetChapter({ title, word_count }, text);
 
 interface Options {
@@ -178,10 +178,10 @@ it("keeps names but not first appearances when a chapter can't be read", async (
 
 it("never lets any other field of an entry into any format", async () => {
   const secret = "XPRIVATEX";
-  // Every field but the three the sheet uses, with those that later specs add, filled with a marker.
+  // Every field but those the sheet uses, **Born** included, and some a later change might add, filled with a marker.
   const fill = (entry: object) => ({
     ...Object.fromEntries(Object.keys(entry).map((key) => [key, `${secret} ${key}`])),
-    born: secret, notes: secret, relationships: [secret], pictures: [{ caption: secret }], attachments: [secret], anything_new: secret,
+    notes: secret, relationships: [secret], pictures: [{ caption: secret }], attachments: [secret], anything_new: secret,
   });
   const mine = { ...fill(own("", "character", "")), id: "m", kind: "character", name: "Mara", aliases: ["Keeper"] } as unknown as BibleEntry;
   const theirs = { ...fill(shared("", "place", "")), id: "h", kind: "place", name: "Harbour", aliases: ["Port"] } as unknown as SeriesEntry;
@@ -190,6 +190,7 @@ it("never lets any other field of an entry into any format", async () => {
     entries: [mine, note], series: [theirs], chapters: [chapter("One", "Mara, the Keeper, at the Harbour Port.")], rules: "My rule.",
   });
   const all = everyFormat(sheet);
+  expect(mine.born).toContain(secret);
   for (const text of ["Mara", "Keeper", "Harbour", "Port", "My rule."]) expect(all).toContain(text);
   expect(all).not.toContain(secret);
   expect(JSON.stringify(preview)).not.toContain(secret);

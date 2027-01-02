@@ -37,7 +37,7 @@ const WARNING_LABELS: Record<ImportWarning["kind"], string> = {
 };
 
 const firstLine = (content: string) => stripMarkers(content).split("\n").find((line) => line.trim())?.trim().slice(0, 120) ?? "";
-const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`;
 
 export function ImportDialog({ project, onClose, onImported }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -216,7 +216,7 @@ export function ImportDialog({ project, onClose, onImported }: Props) {
             {restore && <p className="share-note">
               Restores a new copy, never replaces an existing novel: {plural(restore.acts.length, "act")},{" "}
               {plural(restore.story_guide.length, "Story Guide entry")}, {plural(restore.scenes.length, "scene")},{" "}
-              {plural(restore.margin_notes.length, "margin note")}, {plural(restore.cuts.length, "cut")}, {plural(restore.threads.length, "thread")}, {plural(restore.relationships.length, "relationship")}, {plural(restore.letters.length, "letter")},{" "}
+              {plural(restore.margin_notes.length, "margin note")}, {plural(restore.cuts.length, "cut")}, {plural(restore.threads.length, "thread")}, {plural(restore.payoffs.length, "plant or payoff", "plants and payoffs")}, {plural(restore.relationships.length, "relationship")}, {plural(restore.letters.length, "letter")},{" "}
               {plural(restore.attachments.length, "attachment")}, {plural(restore.recipients.length, "recipient")},{" "}
               {plural(restore.submissions.length, "submission")}, {plural(restore.letter_snapshots.length, "sent-letter copy")}.
               {" "}Chapter layout stays fixed to keep scene and note anchors intact. History, milestones, review links,

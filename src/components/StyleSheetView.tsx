@@ -137,8 +137,8 @@ export function StyleSheetView({ detail, onBack, leaving }: Props) {
     <div className="style-sheet">
       <h2 id="export-title" ref={heading} tabIndex={-1}>Style sheet for “{title}”</h2>
       <p className="export-note">
-        For a copy editor. It's made from the book each time. Untick a name to leave it out. Notes, relationships and
-        pictures from the Story Guide are never in it.
+        For a copy editor. It's made from the book each time. Untick a name to leave it out. Notes, Born, relationships
+        and pictures from the Story Guide are never in it.
       </p>
 
       {failed && <p className="export-error" role="alert">The book couldn't be read. Close the style sheet and open it again.</p>}

@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NovelSeriesGuide, Payoff, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import type { StyleSheet } from "../shared/styleSheet";
 import { movedWordsToSend } from "../shared/wordcount";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
@@ -420,14 +420,18 @@ export const cache = {
   setRecipients: (projectId: string, list: Recipient[]) =>
     run("cache", "readwrite", (s) => s.put(list, `recipients:${projectId}`)),
   scenes: (projectId: string) =>
-    // A list kept before plot threads existed has cards without them.
+    // A list kept before plot threads, or plants and payoffs, existed has cards without them.
     run<SceneListing>("cache", "readonly", (s) => s.get(`scenes:${projectId}`))
-      .then((v) => v ? { ...v, scenes: v.scenes.map((scene) => ({ ...scene, threads: scene.threads ?? [] })) } : null),
+      .then((v) => v ? { ...v, scenes: v.scenes.map((scene) => ({ ...scene, threads: scene.threads ?? [], payoffs: scene.payoffs ?? [] })) } : null),
   setScenes: (projectId: string, list: SceneListing) => run("cache", "readwrite", (s) => s.put(list, `scenes:${projectId}`)),
   /** The novel's plot threads, whose names the scene cards' tags need. */
   threads: (projectId: string) =>
     run<PlotThread[]>("cache", "readonly", (s) => s.get(`threads:${projectId}`)).then((v) => v ?? null),
   setThreads: (projectId: string, list: PlotThread[]) => run("cache", "readwrite", (s) => s.put(list, `threads:${projectId}`)),
+  /** The novel's plants and payoffs, whose names the scene cards' marks need. */
+  payoffs: (projectId: string) =>
+    run<Payoff[]>("cache", "readonly", (s) => s.get(`payoffs:${projectId}`)).then((v) => v ?? null),
+  setPayoffs: (projectId: string, list: Payoff[]) => run("cache", "readwrite", (s) => s.put(list, `payoffs:${projectId}`)),
   /** Drop a novel's saved Story Guide or scene list, so an offline read can't show an older one as current. */
   forgetList: (kind: "bible" | "scenes", projectId: string) => run("cache", "readwrite", (s) => s.delete(`${kind}:${projectId}`)),
 };

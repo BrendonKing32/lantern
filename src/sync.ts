@@ -4,7 +4,7 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, EntryRelationship, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, EntryRelationship, NovelSeriesGuide, Payoff, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
 import type { StyleSheet } from "../shared/styleSheet";
@@ -135,6 +135,14 @@ export const loadThreads = (projectId: string): Promise<Loaded<PlotThread[]>> =>
     () => api.threads(projectId),
     (list) => cache.setThreads(projectId, list),
     () => cache.threads(projectId),
+  );
+
+/** The novel's plants and payoffs, kept on this device so cards can name theirs offline. */
+export const loadPayoffs = (projectId: string): Promise<Loaded<Payoff[]>> =>
+  withFallback(
+    () => api.payoffs(projectId),
+    (list) => cache.setPayoffs(projectId, list),
+    () => cache.payoffs(projectId),
   );
 
 /**

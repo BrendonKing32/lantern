@@ -108,6 +108,9 @@
   color: var(--text-faint);
   font-size: 0.8rem;
 }
+.not-born {
+  color: var(--rose);
+}
 .scene-place,
 .scene-choose {
   display: flex;
@@ -218,6 +221,26 @@
 }
 .scene-threads .scene-meta {
   margin: 0;
+}
+.scene-payoffs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+}
+.scene-payoffs li > span {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scene-payoffs li,
+.scene-payoffs select,
+.scene-payoffs li .btn {
+  font-size: 0.8rem;
+}
+.scene-payoffs li > select {
+  flex: none;
+  width: auto;
 }
 .scene-fields {
   display: grid;

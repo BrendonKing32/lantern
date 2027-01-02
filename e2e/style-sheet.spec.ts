@@ -14,7 +14,7 @@ async function entry(request: APIRequestContext, projectId: string, data: object
 /** A novel whose book names two people and a place, one person by a name that gives her away. */
 async function novel(request: APIRequestContext): Promise<Chapter> {
   const chapter = await newChapter(request, "Mara met Tom at the Harbour. The Nightjar sang of glimmerfish.");
-  await entry(request, chapter.projectId, { kind: "character", name: "Mara Hale", aliases: ["Mara", "Nightjar"], body: SECRET });
+  await entry(request, chapter.projectId, { kind: "character", name: "Mara Hale", aliases: ["Mara", "Nightjar"], body: SECRET, born: "12 May 1872" });
   await entry(request, chapter.projectId, { kind: "character", name: "Tom", body: SECRET });
   await entry(request, chapter.projectId, { kind: "place", name: "The Harbour", body: SECRET });
   await entry(request, chapter.projectId, { kind: "thing", name: "Unused map", body: SECRET });
@@ -61,7 +61,7 @@ test("leaves out an unticked name, keeps rules, and saves a Word file with nothi
   for (const line of ["General", "People", "Mara Hale, also Mara. First in “Chapter 1”", "Places", "The Harbour. First in “Chapter 1”",
     "Other words", "glimmerfish", "Rules", "No comma before too.", "Thoughts in italics."]) expect(lines).toContain(line);
   expect(word.xml).toContain('w:val="Heading1"');
-  expect(word.text).not.toMatch(/Nightjar|Tom|Secretly|Unused|Things/);
+  expect(word.text).not.toMatch(/Nightjar|Tom|Secretly|1872|Unused|Things/);
 
   // Closing and opening again brings the ticks and rules back, on a fresh page too.
   await page.reload();
@@ -74,7 +74,7 @@ test("leaves out an unticked name, keeps rules, and saves a Word file with nothi
   await dialog.getByRole("button", { name: "Save as Markdown" }).click();
   const markdown = await readFile((await (await downloading).path())!, "utf8");
   expect(markdown).toContain("- **Mara Hale**, also Mara. First in “Chapter 1”");
-  expect(markdown).not.toMatch(/Nightjar|Tom|Secretly/);
+  expect(markdown).not.toMatch(/Nightjar|Tom|Secretly|1872/);
 });
 
 test("copies the sheet, and saves a tick made just before closing", async ({ page, request, context }) => {
