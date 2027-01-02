@@ -13,7 +13,7 @@ AI app, such as Claude or ChatGPT, that you've [connected to Lantern](ai-connect
 
 ## Contents
 
-- **[Getting around](#getting-around):** [Continue writing](#continue-writing), [A quieter desk](#a-quieter-desk), [Install as an app](#install-as-an-app), [Tablets and smaller laptop windows](#tablets-and-smaller-laptop-windows), [Phones](#phones), [Themes](#themes), [Theme designer](#theme-designer), [Lock](#lock)
+- **[Getting around](#getting-around):** [Continue writing](#continue-writing), [Go to](#go-to), [A quieter desk](#a-quieter-desk), [Install as an app](#install-as-an-app), [Tablets and smaller laptop windows](#tablets-and-smaller-laptop-windows), [Phones](#phones), [Themes](#themes), [Theme designer](#theme-designer), [Lock](#lock)
 - **[Writing](#writing):** [The page](#the-page), [Formatting](#formatting), [Markdown shortcuts](#markdown-shortcuts), [Reference](#reference), [Quick capture](#quick-capture), [Start with an outline](#start-with-an-outline), [Cuts](#cuts), [Read aloud](#read-aloud), [Pomodoro timer](#pomodoro-timer), [The lamp](#the-lamp), [Daily goal and streak](#daily-goal-and-streak), [Novel target](#novel-target)
 - **[Organizing your novels](#organizing-your-novels):** [Rename a chapter or novel](#rename-a-chapter-or-novel), [Reorder chapters](#reorder-chapters), [Split or join chapters](#split-or-join-chapters), [Acts](#acts), [Series](#series), [Archive a novel](#archive-a-novel), [Deleted chapters](#deleted-chapters), [Delete a novel](#delete-a-novel)
 - **[Planning the story](#planning-the-story):** [Corkboard](#corkboard), [Scenes](#scenes), [Timeline](#timeline), [Story guide](#story-guide), [To-do](#to-do)
@@ -29,12 +29,35 @@ AI app, such as Claude or ChatGPT, that you've [connected to Lantern](ai-connect
 Open a novel from the shelf to return to its last-used chapter on this device. If that chapter is
 no longer available, Lantern opens the first chapter instead.
 
+### Go to
+
+Press Ctrl+Alt+G (⌘⌥G on a Mac) in a novel, type part of a name and press Enter. **Go to** opens:
+
+- a chapter, by its title or its number (`12`), where you left it if it was open on this visit;
+- a scene card, in **Scenes**;
+- a **Story Guide** entry, by its name or another of its names. One from the series opens in the
+  series guide;
+- a thread, in **By thread**;
+- a view, such as **Timeline**.
+
+Capitals and accents don't matter, so "zoe" finds "Zoë", and you can type several words in any order.
+The up and down arrows choose another result, and Escape closes the box with your cursor where it
+was. Before you type, it lists the last places you chose in this tab.
+
+It finds names only. When nothing matches, **Search the book for “…”** looks for the words in
+[Search](#search). If you have unsaved edits open, Lantern asks before leaving them. In Focus mode,
+going to a chapter stays in Focus mode, and going anywhere else leaves it. Offline, it finds what's
+kept on the device.
+
+**Go to…** is also first under **Tools** in **Write**, and under **More** on a phone.
+
 ### A quieter desk
 
 While you type, the bar along the top fades out. Move the pointer to the top of the window, click,
 or press Tab to bring it back.
 
-**Tools** holds the writing tools, with their shortcuts beside them:
+**Tools** starts with [**Go to…**](#go-to), then holds the writing tools, with their shortcuts beside
+them:
 
 - **Panels:** **History**, **Notes**, **Cuts** and **Reference**.
 - **This chapter:** **Add note**, **Set aside**, **Split chapter here** and **Read aloud**.
@@ -93,8 +116,8 @@ Panels such as **History**, **Notes** and **Cuts** open below the bar, so **Chap
 as it was.
 
 **Chapters** opens the list. The menu beside it shows the view you're in, such as **Write**, and
-opens the others; a dot on it means submission replies are overdue. Search, Focus, the theme and the
-writing tools (**Tools** on larger screens) are under **More**.
+opens the others; a dot on it means submission replies are overdue. **Go to…**, Search, Focus, the
+theme and the writing tools (**Tools** on larger screens) are under **More**.
 
 ### Themes
 

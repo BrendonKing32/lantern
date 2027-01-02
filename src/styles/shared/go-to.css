@@ -1,0 +1,43 @@
+/* ---------- Go to: one box that opens any place by name ---------- */
+
+.go-to {
+  --go-to-top: 12vh;
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - var(--go-to-top) - 1rem - var(--keyboard-inset, 0px));
+  margin-top: var(--go-to-top);
+}
+.go-to-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.8rem 0.8rem 0.6rem; }
+.go-to-head input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--night);
+  color: var(--wick);
+  font: inherit;
+  /* Smaller, and an iPhone zooms in on the field. */
+  font-size: 1rem;
+}
+.go-to-head input::placeholder { color: var(--text-faint); }
+.go-to-results { flex: 0 1 auto; min-height: 0; margin: 0; padding: 0 0.5rem; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.go-to-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1rem 1rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.go-to-results li:hover { background: rgb(var(--tint-rgb) / 0.04); }
+.go-to-results li[aria-selected="true"] { background: var(--night); box-shadow: inset 2px 0 0 var(--lamp); }
+.go-to-name, .go-to-detail { min-width: 0; overflow-wrap: anywhere; }
+.go-to-detail { color: var(--text-soft); font-size: 0.85rem; }
+.go-to-status { margin: 0; padding: 0.6rem 1.1rem 0.8rem; color: var(--text-faint); font-size: 0.8125rem; }
+@media (max-width: 600px) {
+  .go-to { --go-to-top: 0.5rem; width: calc(100vw - 1rem); }
+  .go-to-head .btn, .go-to-head input { min-height: 44px; }
+  .go-to-results li { min-height: 44px; align-items: center; }
+}
