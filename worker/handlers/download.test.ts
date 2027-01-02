@@ -376,6 +376,84 @@ describe("Download everything", () => {
       });
     });
 
+    describe("with plants and payoffs", () => {
+      beforeEach(() => {
+        db.raw.exec(`
+          INSERT INTO payoffs (id, project_id, name, note, left_open, created_at, updated_at) VALUES
+            ('k1', 'p', 'The brass key', 'In the lamp.', 1, '${ts}', '${ts}'), ('k2', 'p', 'Tom''s lie', '', 0, '${ts}', '${ts}'),
+            ('k3', 'p', 'Only in a cut chapter', '', 0, '${ts}', '${ts}'), ('kq', 'q', 'The brass key', '', 0, '${ts}', '${ts}'),
+            ('kg', 'gone', 'Trashed secret', '', 0, '${ts}', '${ts}');
+          INSERT INTO scene_payoffs (scene_id, payoff_id, role) VALUES
+            ('s1', 'k1', 'plant'), ('s1', 'k2', 'pay'), ('s2', 'k1', 'remind'), ('sx', 'k1', 'pay'), ('sx', 'k3', 'plant');
+        `);
+      });
+
+      it("lists them in lantern.json and each card's in scenes.md, leaving out cards the ZIP leaves out", async () => {
+        const zip = await files(await download());
+        const data = JSON.parse(strFromU8(zip["The Lamplighter/lantern.json"]));
+        expect(data.format_version).toBe(2);
+        const times = { project_id: "p", created_at: ts, updated_at: ts };
+        expect(data.payoffs).toEqual([
+          { id: "k1", name: "The brass key", note: "In the lamp.", left_open: 1, ...times, scenes: [{ scene_id: "s1", role: "plant" }, { scene_id: "s2", role: "remind" }] },
+          { id: "k2", name: "Tom's lie", note: "", left_open: 0, ...times, scenes: [{ scene_id: "s1", role: "pay" }] },
+          { id: "k3", name: "Only in a cut chapter", note: "", left_open: 0, ...times, scenes: [] },
+        ]);
+        const scenes = strFromU8(zip["The Lamplighter/scenes.md"]);
+        expect(scenes).toContain("- Status: planned\n- Plants: The brass key\n- Pays off: Tom's lie\n\nShe steps off the boat.");
+        expect(scenes).toContain("### Someday\n\n- Status: planned\n- Reminds: The brass key\n");
+        // In the book's own files, none of them ever appears.
+        for (const [path, bytes] of Object.entries(zip)) {
+          expect(strFromU8(bytes)).not.toContain("Trashed secret");
+          if (!/(scenes\.md|lantern\.json)$/.test(path)) expect(strFromU8(bytes), path).not.toContain("The brass key");
+        }
+      });
+
+      it("brings them back on the new copy's cards", async () => {
+        db.raw.exec("PRAGMA foreign_keys = ON");
+        const response = await restore(await backup());
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        expect(db.raw.prepare("SELECT name, note, left_open, created_at, updated_at FROM payoffs WHERE project_id = ? ORDER BY name").all(projectId)).toEqual([
+          { name: "Only in a cut chapter", note: "", left_open: 0, created_at: ts, updated_at: ts },
+          { name: "The brass key", note: "In the lamp.", left_open: 1, created_at: ts, updated_at: ts },
+          { name: "Tom's lie", note: "", left_open: 0, created_at: ts, updated_at: ts },
+        ]);
+        expect(db.raw.prepare(`SELECT s.title, k.name, sp.role FROM scene_payoffs sp
+          JOIN scenes s ON s.id = sp.scene_id JOIN payoffs k ON k.id = sp.payoff_id
+          WHERE s.project_id = ? AND k.project_id = s.project_id ORDER BY s.title, k.name`).all(projectId)).toEqual([
+          { title: "Arrival", name: "The brass key", role: "plant" }, { title: "Arrival", name: "Tom's lie", role: "pay" },
+          { title: "Someday", name: "The brass key", role: "remind" },
+        ]);
+        // The novel it was copied from keeps its own.
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM scene_payoffs WHERE payoff_id IN ('k1', 'k2', 'k3')").get()).toEqual({ n: 5 });
+      });
+
+      it("still opens a ZIP from before there were any, and refuses a damaged list", async () => {
+        const b = await backup();
+        const zip = await files(await download());
+        const path = "The Lamplighter/lantern.json";
+        const { payoffs: _payoffs, ...older } = JSON.parse(strFromU8(zip[path]));
+        zip[path] = strToU8(JSON.stringify(older));
+        const parsed = readImportFile("older.zip", zipSync(zip));
+        if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+        expect(parsed.restore.payoffs).toEqual([]);
+        const { payoffs: _none, ...request } = parsed.restore;
+        const response = await restore(request as RestoreBackup);
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM payoffs WHERE project_id = ?").get(projectId)).toEqual({ n: 0 });
+
+        const [first, second] = b.payoffs;
+        for (const payoffs of [
+          [{ ...first, scenes: [{ scene_id: "elsewhere", role: "plant" }] }],
+          [{ ...first, scenes: [{ ...first.scenes[0], role: "hint" }] }],
+          [{ ...first, scenes: [first.scenes[0], first.scenes[0]] }],
+          [first, first],
+          [first, { ...second, name: first.name.toUpperCase() }],
+        ]) expect((await restore({ ...b, payoffs } as RestoreBackup, crypto.randomUUID())).status).toBe(400);
+      });
+    });
+
     describe("with relationships", () => {
       beforeEach(() => {
         db.raw.exec(`

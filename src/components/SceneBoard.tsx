@@ -3,13 +3,15 @@ import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor, useS
 import { SortableContext, arrayMove, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { ReactNode } from "react";
-import type { Act, Attachment, ChapterMeta, PlotThread, SceneMeta, ScenePlaceholder } from "../../shared/types";
-import { attachmentThumbUrl, attachmentUrl } from "../api";
+import type { Act, Attachment, ChapterMeta, Payoff, PlotThread, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { ApiError, attachmentThumbUrl, attachmentUrl } from "../api";
 import { firstImage, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { mayLeave, useLeaveGuard } from "../leaveGuard";
+import { ScenePayoffsEditor } from "./ScenePayoffs";
 import { SceneThreadsEditor } from "./SceneThreads";
+import { payoffParts } from "../../shared/payoffs";
 import { threadLine } from "../../shared/plotThreads";
 import { actRows } from "../acts";
 import { formatStoryTime, parseDuration, parseStoryTime } from "../../shared/storyTime";
@@ -24,7 +26,7 @@ function storyHint(text: string): string {
   return time ? `Lantern reads this as ${formatStoryTime(time)}.` : "Not placed on the timeline: Lantern reads dates, day numbers and times of day.";
 }
 
-type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads">> & {
+type ScenePatch = Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads" | "payoffs">> & {
   link?: { passage_index: number }; unlink?: true; confirm?: true;
 };
 
@@ -52,6 +54,10 @@ interface Props {
   threads?: PlotThread[] | null;
   /** Make a thread by name. Rejects with the reason when it can't. */
   onAddThread?: (name: string) => Promise<PlotThread>;
+  /** The novel's clues, secrets and promises; null when they couldn't be loaded. */
+  payoffs?: Payoff[] | null;
+  /** Name a new one. Rejects with the reason when it can't. */
+  onAddPayoff?: (name: string) => Promise<Payoff>;
   /** Finds the Story Guide entry a name on a card means, for clashes. */
   resolve?: NameResolver;
   /** The Story Guide, for suggesting names and opening their entries. */
@@ -135,7 +141,7 @@ export function sceneDragOrder(group: SceneMeta[], activeId: string, overId: str
   return arrayMove(group, from, to).map((scene) => scene.id);
 }
 
-/** What the card editor starts with. The threads stay out until one is changed. */
+/** What the card editor starts with. The threads and payoffs stay out until one is changed. */
 const cardDraft = (scene: SceneMeta): ScenePatch => ({
   title: scene.title,
   summary: scene.summary,
@@ -148,13 +154,16 @@ const cardDraft = (scene: SceneMeta): ScenePatch => ({
   chapter_id: scene.chapter_id,
 });
 
-/** Whether the card editor holds anything the card doesn't. The order threads were ticked in doesn't count. */
+/** Whether the card editor holds anything the card doesn't. The order threads or payoffs were added in doesn't count. */
 export function cardEdited(scene: SceneMeta, draft: ScenePatch): boolean {
   const saved = cardDraft(scene);
   if ((Object.keys(saved) as (keyof typeof saved)[]).some((key) => draft[key] !== saved[key])) return true;
   const tags = draft.threads ?? scene.threads;
+  const marks = draft.payoffs ?? scene.payoffs;
   return tags.length !== scene.threads.length
-    || tags.some((tag) => !scene.threads.some((kept) => kept.id === tag.id && kept.resolves === tag.resolves));
+    || tags.some((tag) => !scene.threads.some((kept) => kept.id === tag.id && kept.resolves === tag.resolves))
+    || marks.length !== scene.payoffs.length
+    || marks.some((mark) => !scene.payoffs.some((kept) => kept.id === mark.id && kept.role === mark.role));
 }
 
 function SortableScene({ scene, disabled, selected, children }: { scene: SceneMeta; disabled: boolean; selected: boolean; children: (handle: ReactNode) => ReactNode }) {
@@ -170,7 +179,7 @@ function SortableScene({ scene, disabled, selected, children }: { scene: SceneMe
   </li>;
 }
 
-export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments, threads = [], onAddThread, resolve = bySpelling, guide }: Props) {
+export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, offline, onAdd, onUpdate, onDelete, onMove, onMoveAcross, onOpen, moving = false, selectedId, attachments = [], onAttachments, threads = [], onAddThread, payoffs = [], onAddPayoff, resolve = bySpelling, guide }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ sceneId: string; id: string } | null>(null);
   const cardAttachments = (scene: SceneMeta) => ownerAttachments(attachments, { scene_id: scene.id });
@@ -220,6 +229,23 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
       setBusy(false);
     }
   };
+
+  /** Name a clue, secret or promise and plant it on the card being edited. A name the novel has already is that one. */
+  const addPayoff = async (scene: SceneMeta, name: string) => {
+    const kept = payoffs?.find((item) => item.name.toLowerCase() === name.replace(/\s+/g, " ").toLowerCase());
+    if (kept && (draft.payoffs ?? scene.payoffs).some((mark) => mark.id === kept.id)) throw new ApiError(409, `“${kept.name}” is already on this card.`, null);
+    setBusy(true);
+    try {
+      const { id } = kept ?? await onAddPayoff!(name);
+      if (editingNow.current !== scene.id) return;
+      const role = plantedElsewhere(scene).has(id) ? "remind" : "plant";
+      setDraft((current) => ({ ...current, payoffs: [...(current.payoffs ?? scene.payoffs), { id, role }] }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const plantedElsewhere = (scene: SceneMeta) => new Set(scenes.flatMap((card) =>
+    card.id === scene.id ? [] : card.payoffs.filter(({ role }) => role === "plant").map(({ id }) => id)));
 
   const place = async (scene: SceneMeta, chapterId: string | null) => {
     if (chapterId === scene.chapter_id) return;
@@ -387,6 +413,17 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                             onAdd={(name) => addThread(scene, name)}
                           />
                         )}
+                        {onAddPayoff && (
+                          <ScenePayoffsEditor
+                            payoffs={payoffs}
+                            marks={draft.payoffs ?? scene.payoffs}
+                            planted={plantedElsewhere(scene)}
+                            offline={offline}
+                            busy={busy}
+                            onChange={(next) => setDraft({ ...draft, payoffs: next })}
+                            onAdd={(name) => addPayoff(scene, name)}
+                          />
+                        )}
                         {onAttachments && (
                           <section className="entry-attachments" aria-label="Attachments">
                             <h4>Attachments</h4>
@@ -422,6 +459,7 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
                         {threadLine(threads ?? [], scene.threads) && (
                           <p className="scene-meta">Threads: {threadLine(threads ?? [], scene.threads)}</p>
                         )}
+                        <PayoffsLine payoffs={payoffs ?? []} scene={scene} />
                         {clashes.filter(({ a, b }) => a.scene.id === scene.id || b.scene.id === scene.id).map(({ a, b }) => {
                           const other = a.scene.id === scene.id ? b.scene : a.scene;
                           return <p className="scene-meta" key={other.id}>Clashes with {other.title}</p>;
@@ -458,6 +496,12 @@ export function SceneBoard({ chapters, acts, scenes, placeholders, projectId, of
       )}
     </section>
   );
+}
+
+/** "Plants: The key. Pays off: Tom's lie" */
+function PayoffsLine({ payoffs, scene }: { payoffs: Payoff[]; scene: SceneMeta }) {
+  const parts = payoffParts(payoffs, scene.payoffs);
+  return parts.length ? <p className="scene-meta">{parts.map(({ label, names }) => `${label}: ${names}`).join(". ")}</p> : null;
 }
 
 /** A card's first image as a small thumbnail, or a paperclip and count when it has only PDFs. */

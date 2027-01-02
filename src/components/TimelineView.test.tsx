@@ -14,7 +14,7 @@ const card: SceneMeta = {
   id: "s", project_id: "p", chapter_id: "c", title: "Landing", summary: "Mara arrives.", pov: "Mara", location: "Harbour", characters: "",
   status: "planned", position: 0, in_text: true, word_count: 3, excerpt: "", passage_index: 0,
   unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "Day 1", story_duration: "",
-  story_kind: "day", story_at: 0, story_precision: "day", story_minutes: null, threads: [], created_at: "", updated_at: "",
+  story_kind: "day", story_at: 0, story_precision: "day", story_minutes: null, threads: [], payoffs: [], created_at: "", updated_at: "",
 };
 const render = (scenes: SceneMeta[]) => renderToStaticMarkup(
   <TimelineView scenes={scenes} chapters={[chapter]} offline onCard={() => {}} onOpen={() => {}} onOpenScenes={() => {}} />,
