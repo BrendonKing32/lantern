@@ -16,6 +16,8 @@
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
 import { mapConcurrent } from "../../shared/concurrency";
+import { payoffParts } from "../../shared/payoffs";
+import type { PayoffRole } from "../../shared/types";
 import { threadLine } from "../../shared/plotThreads";
 import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
 import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
@@ -53,6 +55,11 @@ const QUERIES = {
   threads: `SELECT id, project_id, name, note, position, created_at, updated_at
     FROM plot_threads WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY position, id`,
   scene_threads: `SELECT scene_id, thread_id, resolves FROM scene_threads
+    WHERE scene_id IN (SELECT id FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS})))
+    ORDER BY scene_id`,
+  payoffs: `SELECT id, project_id, name, note, left_open, created_at, updated_at
+    FROM payoffs WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
+  scene_payoffs: `SELECT scene_id, payoff_id, role FROM scene_payoffs
     WHERE scene_id IN (SELECT id FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS})))
     ORDER BY scene_id`,
   tasks: `SELECT id, project_id, title, notes, due_date, priority,
@@ -156,7 +163,10 @@ function entryFile(entry: Row, relationships: string[]): string {
 /** A novel's threads, each with the cards in this ZIP that carry it. */
 type ThreadData = Row & { scenes: { scene_id: string; resolves: number }[] };
 
-function scenesFile(title: string, chapters: Row[], scenes: Row[], threads: ThreadData[]): string {
+/** The same for its plants and payoffs. */
+type PayoffData = Row & { scenes: { scene_id: string; role: PayoffRole }[] };
+
+function scenesFile(title: string, chapters: Row[], scenes: Row[], threads: ThreadData[], payoffs: PayoffData[]): string {
   const out = [`# Scenes in ${title}`];
   const scene = (s: Row) => {
     const facts = [
@@ -169,6 +179,10 @@ function scenesFile(title: string, chapters: Row[], scenes: Row[], threads: Thre
         threads.map((t) => ({ id: str(t.id), name: str(t.name) })),
         threads.flatMap((t) => t.scenes.filter((tag) => tag.scene_id === s.id).map((tag) => ({ id: str(t.id), resolves: !!tag.resolves }))),
       )],
+      ...payoffParts(
+        payoffs.map((t) => ({ id: str(t.id), name: str(t.name) })),
+        payoffs.flatMap((t) => t.scenes.filter((mark) => mark.scene_id === s.id).map((mark) => ({ id: str(t.id), role: mark.role }))),
+      ).map(({ label, names }) => [label, names]),
     ].filter(([, v]) => str(v)).map(([k, v]) => `- ${k}: ${str(v)}`);
     out.push(`### ${str(s.title) || "Untitled scene"}`, ...(facts.length ? [facts.join("\n")] : []), ...(str(s.summary).trim() ? [str(s.summary).trim()] : []));
   };
@@ -224,7 +238,8 @@ Each folder is one novel:
 - chapters/ has one Markdown file per chapter, in act folders when the novel has acts.
 - story-guide/ has one file per Story Guide entry: characters, places, things and notes, each with its
   relationships to other entries.
-- scenes.md lists the scene cards, chapter by chapter, with the plot threads each one carries.
+- scenes.md lists the scene cards, chapter by chapter, with the plot threads each one carries and what it
+  plants, repeats and pays off.
 - margin-notes.md lists the margin notes, with the passage each one is on.
 - cuts.md has the passages set aside from the book, each with its chapter and date.
 - letters/ has query letters, synopses and other letters.
@@ -344,6 +359,11 @@ async function writeNovel(
     scenes: shelf.scene_threads.filter((tag) => tag.thread_id === t.id)
       .map((tag) => ({ scene_id: str(tag.scene_id), resolves: Number(tag.resolves) })),
   }));
+  const payoffs: PayoffData[] = byProject(shelf.payoffs, id).map((t) => ({
+    ...t,
+    scenes: shelf.scene_payoffs.filter((mark) => mark.payoff_id === t.id)
+      .map((mark) => ({ scene_id: str(mark.scene_id), role: mark.role as PayoffRole })),
+  }));
   const notes = byProject(shelf.notes, id);
   const cuts = byProject(shelf.cuts, id);
   const attachments = byProject(shelf.attachments, id);
@@ -372,7 +392,7 @@ async function writeNovel(
     await sink.text(path, entryFile(entry, relationshipLines(str(entry.id), joined, names).map(lineText)));
   }
 
-  await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes, threads));
+  await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes, threads, payoffs));
   await sink.text(`${dir}/margin-notes.md`, notesFile(title, chapters, notes));
   await sink.text(`${dir}/cuts.md`, cutsFile(title, cuts));
 
@@ -428,6 +448,7 @@ async function writeNovel(
       .map(({ to_series_entry_id: _series, series_entry_name: _name, ...r }) => r),
     scenes,
     threads,
+    payoffs,
     tasks: byProject(shelf.tasks, id),
     margin_notes: notes,
     cuts,

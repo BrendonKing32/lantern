@@ -532,6 +532,22 @@ line: "Threads: The debt, Mara and Tom (resolved here)".
 A novel can have 50 threads, with names of up to 80 characters, each used once. A new thread is
 kept even if you cancel the card, and threads stay with a card when it moves.
 
+#### Plants and payoffs
+
+**Plants and payoffs** in a card's **Edit** follow a single fact: a clue, a secret or a promise that
+one scene plants and a later one pays off. Type a name and choose **Add one**, or pick one the novel
+already has under **Choose one from this novel**. Each has a line on the card where you say what the
+scene does for it: **Plants** it, **Reminds** the reader of it, or **Pays off**. A card can do one of
+these for each. **Remove** takes it off the card.
+
+One that another card already plants starts as **Reminds**; any other starts as **Plants**. A saved
+card says what it does: "Plants: The key. Pays off: Tom's lie".
+
+A novel can have 200 of these, with names of up to 120 characters, each used once. A new one is kept
+even if you cancel the card, and they stay with a card when it moves. Adding them and changing cards
+needs a connection. They are for planning: they aren't in exports, review links or word counts, and
+an [MCP connection](ai-connector.md) can't see them.
+
 #### Threads across the book
 
 **By thread** at the top of **Scenes** shows where each thread appears, in reading order: a row
@@ -1145,7 +1161,7 @@ file against your printer's requirements before publishing.
 At the foot of the shelf, **Download everything** saves one zip of every novel, archived ones
 included, for a copy that doesn't depend on Cloudflare. Each novel is a folder: the same Markdown
 files as **Export → Markdown**, one file per **Story Guide** entry (with its relationships), your
-scene cards (with their threads) and margin notes as readable lists, your cuts in `cuts.md`,
+scene cards (with their threads, plants and payoffs) and margin notes as readable lists, your cuts in `cuts.md`,
 letters, attachments under their own names, and `lantern.json` with all of it as data.
 
 #### Restore a novel from the zip
@@ -1153,7 +1169,7 @@ letters, attachments under their own names, and `lantern.json` with all of it as
 To bring a novel back, pick the zip in **Import a manuscript** on the shelf, choose the novel
 under **Novel**, check the counts and press **Restore**. This makes a new copy with its settings,
 chapters, acts, **Story Guide** with the relationships between its entries, **Scenes** with their
-threads and anchors, margin notes (including resolved notes and reader attribution), **Cuts**,
+threads, plants and payoffs, and anchors, margin notes (including resolved notes and reader attribution), **Cuts**,
 letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
 publication pages and settings from **Export**, with the EPUB cover pointing at the restored
 image.

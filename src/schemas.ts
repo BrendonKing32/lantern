@@ -67,6 +67,7 @@ import {
   type SceneMeta,
   type SplitResult,
   type SceneListing,
+  type Payoff,
   type PlotThread,
   type RevokedShareLink,
   type ShareComment,
@@ -749,12 +750,17 @@ export const sceneMeta: Check<SceneMeta> = object({
   story_precision: nullable(literal("day", "part", "minute")),
   story_minutes: nullable(number),
   threads: withDefault(array(object({ id: string, resolves: boolean })), () => []),
+  payoffs: withDefault(array(object({ id: string, role: literal("plant", "remind", "pay") })), () => []),
   created_at: string,
   updated_at: string,
 });
 
 export const plotThread: Check<PlotThread> = object({
   id: string, project_id: string, name: string, note: string, position: number, created_at: string, updated_at: string,
+});
+
+export const payoff: Check<Payoff> = object({
+  id: string, project_id: string, name: string, note: string, left_open: boolean, created_at: string, updated_at: string,
 });
 
 const scenePlaceholder = object({ chapter_id: string, passage_index: number, words: number, excerpt: string });

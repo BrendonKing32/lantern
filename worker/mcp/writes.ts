@@ -825,7 +825,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
               expectedFromPassageIndex: from_passage_index,
               beforePassageIndex: before_passage_index ?? null, baseVersions: base_versions,
             }, env);
-            const { threads: tags, ...card } = moved.scene;
+            const { threads: tags, payoffs: _marks, ...card } = moved.scene;
             result = { ...moved, scene: { ...card, ...cardThreads(threads, tags) } };
           } else {
             const cards = listing.scenes.filter((s) => s.chapter_id === from.chapter.id).sort((a, b) => a.position - b.position);
