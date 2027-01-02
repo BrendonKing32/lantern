@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { BIBLE_KINDS, type EntryRelationship, type GuideEntry, type SeriesEntry } from "../../shared/types";
-import { entryNames, relationshipLines, type RelationshipLine } from "../../shared/relationships";
+import { type ChapterPlaces, chapterWords, entryNames, holdsIn, holdsInPart, relationshipLines, type RelationshipLine } from "../../shared/relationships";
 import { isSeriesEntry } from "../../shared/wikilinks";
-import { circleLayout, everyoneLayout, joinedEntries, LABEL_ROOM, lineLabel, MAX_EVERYONE, NAME_ROOM, textWidth, wrapText, type MapDrawing, type Point } from "../relationshipMap";
+import { changeWords, circleLayout, drawingAt, everyoneLayout, joinedEntries, LABEL_ROOM, lineLabel, MAX_EVERYONE, NAME_ROOM, textWidth, wrapText, type MapDrawing, type Point } from "../relationshipMap";
 import { KIND_LABEL, KIND_ONE } from "./BibleView";
 import { EntryOptions, FromSeries, LineText } from "./Relationships";
 import type { GuideMap } from "./useGuideMap";
@@ -19,6 +19,8 @@ interface Props {
   seriesEntries?: SeriesEntry[];
   seriesTitle?: string;
   relationships: EntryRelationship[];
+  /** The novel's chapters, for **At**. Left out in a series guide, whose relationships always hold. */
+  chapters?: ChapterPlaces;
   /** Null until it's known whether the entries and relationships could be read. */
   loaded: boolean | null;
   map: GuideMap;
@@ -30,29 +32,37 @@ interface Props {
 }
 
 const NO_ENTRIES: SeriesEntry[] = [];
+const NO_CHAPTERS: ChapterPlaces = new Map();
 
 /** The Story Guide's **Map**: **Everyone**, or one entry with those it's joined to around it. */
-export function RelationshipMap({ guide, entries, seriesEntries = NO_ENTRIES, seriesTitle, relationships, loaded, map, onMap, onOpenEntry, focusOnOpen }: Props) {
+export function RelationshipMap({ guide, entries, seriesEntries = NO_ENTRIES, seriesTitle, relationships, chapters = NO_CHAPTERS, loaded, map, onMap, onOpenEntry, focusOnOpen }: Props) {
   // In the order the list has them.
   const everyone = useMemo<GuideEntry[]>(
     () => [...BIBLE_KINDS.flatMap((kind) => entries.filter((e) => e.kind === kind)), ...seriesEntries], [entries, seriesEntries]);
   const field = useId();
+  const atField = useId();
   const phone = useMediaQuery(PHONE);
   const joined = useMemo(() => joinedEntries(everyone, relationships), [everyone, relationships]);
   const joinedList = everyone.filter((e) => joined.has(e.id));
   const centre = joinedList.find((e) => e.id === map.entryId) ?? null;
   const { twoSteps, without } = map;
+  // A chapter that has been deleted since it was chosen is the whole book again.
+  const at = map.chapterId && chapters.has(map.chapterId) ? map.chapterId : null;
+  const held = useMemo(() => (at ? relationships.filter((r) => holdsIn(r, at, chapters)) : relationships), [relationships, at, chapters]);
+  const joinedNow = useMemo(() => joinedEntries(everyone, held), [everyone, held]);
   // The entry in the middle stays, whatever its kind.
   const shown = useMemo(
     () => everyone.filter((e) => e.id === centre?.id || !without.includes(e.kind)), [everyone, centre?.id, without]);
 
   // Laid out again only when who there is or who is joined changes, not when an entry's words do.
   const shape = JSON.stringify([everyone.map((e) => [e.id, e.kind]), relationships.map((r) => [r.from, r.to])]);
+  const heldShape = JSON.stringify(held.map((r) => [r.from, r.to]));
   const circle = useMemo(
-    () => (centre ? circleLayout(centre.id, shown, relationships, twoSteps) : null),
+    () => (centre ? circleLayout(centre.id, shown, held, twoSteps) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shape, centre?.id, twoSteps, without]);
-  // Kept while one entry is looked at. Leaving a kind out only hides it, so nobody else moves.
+    [shape, heldShape, centre?.id, twoSteps, without]);
+  // Kept while one entry is looked at. Always of the whole book: leaving a kind out, or choosing a
+  // chapter, only hides what isn't there, so nobody moves.
   const everyoneDrawing = useMemo(() => {
     let made: MapDrawing | undefined;
     return () => (made ??= everyoneLayout(everyone, relationships));
@@ -62,8 +72,46 @@ export function RelationshipMap({ guide, entries, seriesEntries = NO_ENTRIES, se
   const drawn = useMemo(() => shown.filter((e) => joined.has(e.id)), [shown, joined]);
   const names = useMemo(() => entryNames(shown), [shown]);
   const linesOf = useCallback(
-    (id: string) => relationshipLines(id, relationships, names).filter((l) => l.other.id !== id), [relationships, names]);
+    (id: string) => relationshipLines(id, held, names, chapters).filter((l) => l.other.id !== id), [held, names, chapters]);
+  /** In the whole book, a line that isn't there all through it is dashed. */
+  const inPart = useCallback((line: RelationshipLine<EntryRelationship>) => !at && holdsInPart(line.relationship, chapters), [at, chapters]);
   const onEntry = useCallback((entryId: string) => onMap({ entryId }), [onMap]);
+
+  // The chapter the map was at before this one, to say what changed.
+  const [before, setBefore] = useState<string | null>(null);
+  const moveTo = (chapterId: string | null) => {
+    if (chapterId === at) return;
+    setBefore(at);
+    onMap({ chapterId });
+  };
+  const onAtKey = (e: KeyboardEvent<HTMLSelectElement>) => {
+    const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!by || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // Some browsers open the list instead of stepping through it.
+    e.preventDefault();
+    const stops = [null, ...chapters.keys()];
+    const next = stops[stops.indexOf(at) + by];
+    if (next !== undefined) moveTo(next);
+  };
+  /** The relationships the map shows, or would at another chapter. */
+  const shownAt = (chapterId: string | null): Set<string> => {
+    const list = relationships.filter((r) => r.from !== r.to && names.has(r.from) && names.has(r.to) && (!chapterId || holdsIn(r, chapterId, chapters)));
+    if (!centre) return new Set(list.map((r) => r.id));
+    const near = new Set([centre.id]);
+    if (twoSteps) for (const r of list) {
+      if (r.from === centre.id) near.add(r.to);
+      if (r.to === centre.id) near.add(r.from);
+    }
+    return new Set(list.filter((r) => near.has(r.from) || near.has(r.to)).map((r) => r.id));
+  };
+  const status = () => {
+    if (!at) return "";
+    const now = shownAt(at);
+    const was = before && before !== at ? chapters.get(before) : undefined;
+    if (was) return changeWords(now, shownAt(before), was.number);
+    const all = shownAt(null).size;
+    return `${now.size} of ${all} relationship${all === 1 ? "" : "s"} ${now.size === 1 || all === 1 ? "holds" : "hold"} here.`;
+  };
 
   if (!joinedList.length || (loaded === null && map.entryId && !centre)) {
     return (
@@ -93,6 +141,15 @@ export function RelationshipMap({ guide, entries, seriesEntries = NO_ENTRIES, se
             <EntryOptions label={seriesTitle ? `From the series “${seriesTitle}”` : "From the series"} entries={joinedList.filter(fromSeries)} />
           </select>
         </div>
+        {chapters.size > 0 && (
+          <div className="map-entry">
+            <label htmlFor={atField}>At</label>
+            <select id={atField} value={at ?? ""} onChange={(e) => moveTo(e.target.value || null)} onKeyDown={onAtKey}>
+              <option value="">The whole book</option>
+              {[...chapters].map(([id, { number, title }]) => <option key={id} value={id}>{number}. {title}</option>)}
+            </select>
+          </div>
+        )}
         {centre && (
           <label className="map-tick">
             <input type="checkbox" checked={twoSteps} onChange={(e) => onMap({ twoSteps: e.target.checked })} />
@@ -111,15 +168,17 @@ export function RelationshipMap({ guide, entries, seriesEntries = NO_ENTRIES, se
         <span className="desk-spacer" />
         {centre && <button className="btn btn-quiet" onClick={() => onOpenEntry(centre.id)}>Open entry</button>}
       </div>
+      {chapters.size > 0 && <p className="map-status" role="status">{status()}</p>}
       {tooMany ? <p className="bible-note">There are too many entries to draw at once. Choose one to see who it's joined to.</p>
         : !drawn.length ? <p className="bible-note">Nobody of the kinds you've ticked is joined. Tick another kind to see more.</p>
         : (centre || !phone) && (
-          <Picture guide={guide} drawing={circle ?? everyoneDrawing()} centre={centre} entries={drawn} linesOf={linesOf} onEntry={onEntry} focusOnOpen={focusOnOpen} />
+          <Picture guide={guide} drawing={circle ?? everyoneDrawing()} centre={centre} entries={drawn} joined={joinedNow} linesOf={linesOf} inPart={inPart} onEntry={onEntry} focusOnOpen={focusOnOpen} />
         )}
       {centre && circle ? (
         <section className="map-lines" aria-label={`${centre.name}'s relationships`}>
           <h3>{centre.name}</h3>
           {circle.places.length > 1 ? <Lines guide={guide} lines={linesOf(centre.id)} onShow={onEntry} />
+            : at && !joinedNow.has(centre.id) ? <p className="bible-note">{centre.name} isn't joined to anyone in {chapterWords(chapters.get(at)!)}.</p>
             : <p className="bible-note">Everyone {centre.name} is joined to is of a kind you've left out.</p>}
           {twoSteps && circle.places.filter((p) => p.step === 1).map(({ id }) => {
             const further = linesOf(id).filter((l) => l.other.id !== centre.id);
@@ -131,15 +190,17 @@ export function RelationshipMap({ guide, entries, seriesEntries = NO_ENTRIES, se
             );
           })}
         </section>
-      ) : <EveryoneLines guide={guide} drawn={drawn} alone={shown.filter((e) => !joined.has(e.id))} linesOf={linesOf} onEntry={onEntry} onOpenEntry={onOpenEntry} />}
+      ) : <EveryoneLines guide={guide} drawn={drawn} joined={joinedNow} alone={shown.filter((e) => !joined.has(e.id))} linesOf={linesOf} onEntry={onEntry} onOpenEntry={onOpenEntry} />}
     </div>
   );
 }
 
-/** Under **Everyone**: each joined entry with its lines, then those joined to nobody. */
-function EveryoneLines({ guide, drawn, alone, linesOf, onEntry, onOpenEntry }: {
+/** Under **Everyone**: each joined entry with its lines, then those joined to nobody at this chapter, or at all. */
+function EveryoneLines({ guide, drawn, joined, alone, linesOf, onEntry, onOpenEntry }: {
   guide: EntryRelationship["owner"];
   drawn: GuideEntry[];
+  /** Who is joined to whom at the map's chapter. */
+  joined: ReadonlyMap<string, ReadonlySet<string>>;
   alone: GuideEntry[];
   linesOf: (id: string) => RelationshipLine<EntryRelationship>[];
   onEntry: (id: string) => void;
@@ -155,7 +216,8 @@ function EveryoneLines({ guide, drawn, alone, linesOf, onEntry, onOpenEntry }: {
           <Lines guide={guide} lines={lines} onShow={onEntry} />
         </div>
       ))}
-      <NameList guide={guide} title="Only joined to kinds you've left out" entries={each.filter((e) => !e.lines.length).map((e) => e.entry)} onShow={onEntry} />
+      <NameList guide={guide} title="Only joined to kinds you've left out" entries={each.filter((e) => !e.lines.length && joined.has(e.entry.id)).map((e) => e.entry)} onShow={onEntry} />
+      <NameList guide={guide} title="Not joined to anyone in this chapter" entries={drawn.filter((e) => !joined.has(e.id))} onShow={onEntry} />
       {/* They have no circle, so their names open them in the list, where they can be joined. */}
       <NameList guide={guide} title="Not joined to anyone" entries={alone} onShow={onOpenEntry} />
     </section>
@@ -222,14 +284,18 @@ function scaled(view: View, by: number, at: Point): View {
   return { scale, x: at.x - (at.x - view.x) * real, y: at.y - (at.y - view.y) * real };
 }
 
-function Picture({ guide, drawing, centre, entries, linesOf, onEntry, focusOnOpen }: {
+function Picture({ guide, drawing, centre, entries, joined, linesOf, inPart, onEntry, focusOnOpen }: {
   guide: EntryRelationship["owner"];
   drawing: MapDrawing;
   /** The entry in the middle. Null for **Everyone**. */
   centre: GuideEntry | null;
   /** Those to draw, in the list's order. Any other in the drawing is left out, with its lines. */
   entries: GuideEntry[];
+  /** Who is joined to whom at the map's chapter. Other lines in the drawing are left out. */
+  joined: ReadonlyMap<string, ReadonlySet<string>>;
   linesOf: (id: string) => RelationshipLine<EntryRelationship>[];
+  /** Whether a relationship holds in only some of the book that's shown. */
+  inPart: (line: RelationshipLine<EntryRelationship>) => boolean;
   onEntry: (id: string) => void;
   focusOnOpen: boolean;
 }) {
@@ -353,19 +419,21 @@ function Picture({ guide, drawing, centre, entries, linesOf, onEntry, focusOnOpe
   const centreId = centre?.id;
   const drawn = useMemo(() => {
     const kept = new Set(entries.map((e) => e.id));
-    const shown = new Map(drawing.places.filter((p) => kept.has(p.id)).map((p) => [p.id, p]));
-    const lines = drawing.lines.filter((l) => shown.has(l.from) && shown.has(l.to));
+    const { places, lines: held, apart } = drawingAt(drawing, joined);
+    const shown = new Map(places.filter((p) => kept.has(p.id)).map((p) => [p.id, p]));
+    const lines = held.filter((l) => shown.has(l.from) && shown.has(l.to));
     const words = new Map<string, RelationshipLine<EntryRelationship>[]>();
-    const wordsFor = (from: string, to: string) => {
+    const between = (from: string, to: string) => {
       if (!words.has(from)) words.set(from, linesOf(from));
-      return words.get(from)!.filter((l) => l.other.id === to).map((l) => l.before.trim() || `${l.other.name}${l.after}`);
+      return words.get(from)!.filter((l) => l.other.id === to);
     };
+    const wordsFor = (from: string, to: string) => between(from, to).map((l) => l.before.trim() || `${l.other.name}${l.after}`);
     return (
       <>
         <g aria-hidden="true">
           {lines.map(({ from, to, bend }) => {
             const [a, b] = [shown.get(from)!, shown.get(to)!];
-            return <path key={`${from} ${to}`} className="map-line" d={`M${a.x} ${a.y}${bend ? `Q${bend.x} ${bend.y} ` : "L"}${b.x} ${b.y}`} />;
+            return <path key={`${from} ${to}`} className={`map-line${between(from, to).every(inPart) ? " is-part" : ""}`} d={`M${a.x} ${a.y}${bend ? `Q${bend.x} ${bend.y} ` : "L"}${b.x} ${b.y}`} />;
           })}
           {lines.map(({ from, to, label }) => label && <Label key={`${from} ${to}`} at={label} words={wordsFor(from, to)} />)}
         </g>
@@ -379,6 +447,7 @@ function Picture({ guide, drawing, centre, entries, linesOf, onEntry, focusOnOpe
               inSeries={guide === "novel" && isSeriesEntry(entry)}
               at={place}
               selected={entry.id === centreId}
+              apart={entry.id !== centreId && apart.has(entry.id)}
               onChoose={() => acts.current.choose(entry.id)}
               onClick={() => { if (!dragging.current) acts.current.choose(entry.id); }}
               onReach={() => acts.current.reveal(entry.id)}
@@ -387,7 +456,7 @@ function Picture({ guide, drawing, centre, entries, linesOf, onEntry, focusOnOpe
         })}
       </>
     );
-  }, [guide, drawing, centreId, entries, linesOf]);
+  }, [guide, drawing, centreId, entries, joined, linesOf, inPart]);
 
   return (
     <div className="map-frame">
@@ -431,12 +500,14 @@ function Label({ at, words }: { at: Point; words: string[] }) {
 }
 
 /** An entry's name in its kind's outline, with the kind in words. */
-function Name({ entry, inSeries, at, selected, onChoose, onClick, onReach, ref }: {
+function Name({ entry, inSeries, at, selected, apart, onChoose, onClick, onReach, ref }: {
   entry: GuideEntry;
   /** From the series, in a novel's map. */
   inSeries: boolean;
   at: Point;
   selected: boolean;
+  /** Joined to nobody at the map's chapter. */
+  apart: boolean;
   onChoose: () => void;
   onClick: () => void;
   onReach: () => void;
@@ -457,11 +528,11 @@ function Name({ entry, inSeries, at, selected, onChoose, onClick, onReach, ref }
   return (
     <g
       ref={ref}
-      className={`map-name${selected ? " is-selected" : ""}${inSeries ? " is-series" : ""}`}
+      className={`map-name${selected ? " is-selected" : ""}${inSeries ? " is-series" : ""}${apart ? " is-apart" : ""}`}
       transform={`translate(${at.x} ${at.y})`}
       role="button"
       tabIndex={0}
-      aria-label={`${entry.name}, ${kind.toLowerCase()}`}
+      aria-label={`${entry.name}, ${kind.toLowerCase()}${apart ? ", not joined in this chapter" : ""}`}
       aria-current={selected ? "true" : undefined}
       onClick={onClick}
       onKeyDown={onKeyDown}

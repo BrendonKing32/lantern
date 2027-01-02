@@ -10,8 +10,8 @@ async function made(request: APIRequestContext, path: string, data: object): Pro
   expect(res.ok(), await res.text()).toBe(true);
   return (await res.json()).id;
 }
-const relate = (request: APIRequestContext, projectId: string, from: string, to: string, label: string, backLabel = "") =>
-  made(request, `/api/projects/${projectId}/relationships`, { from, to, label, backLabel });
+const relate = (request: APIRequestContext, projectId: string, from: string, to: string, label: string, backLabel = "", chapters: object = {}) =>
+  made(request, `/api/projects/${projectId}/relationships`, { from, to, label, backLabel, ...chapters });
 
 /** Mara is joined to Tom Hale twice and to Mill House. Tom owns The Lamp. Ada is joined to nobody. */
 async function novel(request: APIRequestContext) {
@@ -29,6 +29,24 @@ async function novel(request: APIRequestContext) {
   return { ...chapter, ada, mara, tom, house, lamp };
 }
 
+/** Three chapters. Mara works for Tom Hale until the second, lives at Mill House from it, and is married to him from the third. */
+async function changingNovel(request: APIRequestContext) {
+  const chapter = await newChapter(request, "Mara arrived.");
+  const project = `/api/projects/${chapter.projectId}`;
+  await request.patch(`${API}/api/chapters/${chapter.chapterId}`, { data: { title: "Arrival" } });
+  const dismissed = await made(request, `${project}/chapters`, { title: "Dismissed" });
+  const wedding = await made(request, `${project}/chapters`, { title: "The wedding" });
+  const mara = await made(request, `${project}/bible`, { name: "Mara", kind: "character" });
+  const tom = await made(request, `${project}/bible`, { name: "Tom Hale", kind: "character" });
+  const house = await made(request, `${project}/bible`, { name: "Mill House", kind: "place" });
+  const lamp = await made(request, `${project}/bible`, { name: "The Lamp", kind: "thing" });
+  await relate(request, chapter.projectId, mara, tom, "works for", "", { untilChapterId: dismissed });
+  await relate(request, chapter.projectId, mara, house, "lives at", "", { fromChapterId: dismissed });
+  await relate(request, chapter.projectId, mara, tom, "married to", "", { fromChapterId: wedding });
+  await relate(request, chapter.projectId, tom, lamp, "owner of");
+  return { ...chapter, dismissed, wedding };
+}
+
 const guide = (page: Page) => page.getByRole("region", { name: /^(Series )?Story Guide$/ });
 const show = (page: Page, as: "List" | "Map") => guide(page).getByRole("group", { name: "Show the guide as" }).getByRole("button", { name: as, exact: true });
 const picture = (page: Page, name: string) => guide(page).getByRole("group", { name: `Map of ${name}`, exact: true });
@@ -44,6 +62,8 @@ async function openMap(page: Page) {
   await show(page, "Map").click();
   await expect(picture(page, "everyone")).toBeVisible();
 }
+const atList = (page: Page) => guide(page).getByLabel("At", { exact: true });
+const change = (page: Page) => guide(page).getByRole("status");
 const inPicture = (page: Page, name: string) => names(page).filter({ hasText: name });
 /** Where a name is drawn, and how large the map is. */
 const drawnAt = async (page: Page, name: string) => (await names(page).filter({ hasText: name }).boundingBox())!;
@@ -186,6 +206,81 @@ test("goes from everyone to one entry by keyboard", async ({ page, request }) =>
   await expect(everyone).toBeFocused();
 });
 
+test("steps through the book by keyboard, with everyone staying where they are", async ({ page, request }) => {
+  const book = await changingNovel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await openMap(page);
+  // It opens on the whole book, with what doesn't hold all through it dashed, and the chapters in words below.
+  await expect(atList(page).locator("option:checked")).toHaveText("The whole book");
+  await expect(atList(page).locator("option")).toHaveText(["The whole book", "1. Arrival", "2. Dismissed", "3. The wedding"]);
+  await expect(guide(page).locator(".map-line")).toHaveCount(3);
+  await expect(guide(page).locator(".map-line.is-part")).toHaveCount(2);
+  await expect(change(page)).toHaveText("");
+  await expect(lines(page).first()).toHaveText("works for Tom Hale, until chapter 2, Dismissed");
+  const everyone = ["Mara", "Tom Hale", "Mill House", "The Lamp"];
+  const places = () => Promise.all(everyone.map((name) => drawnAt(page, name)));
+  const before = await places();
+
+  await atList(page).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(atList(page).locator("option:checked")).toHaveText("1. Arrival");
+  await expect(change(page)).toHaveText("2 of 4 relationships hold here.");
+  await expect(guide(page).locator(".map-line")).toHaveCount(2);
+  await expect(guide(page).locator(".map-line.is-part")).toHaveCount(0);
+  await expect(names(page)).toHaveCount(4);
+  await expect(guide(page).locator(".map-name.is-apart")).toHaveText([/Mill House/]);
+  await expect(picture(page, "everyone").getByRole("button", { name: "Mill House, place, not joined in this chapter" })).toBeVisible();
+  await expect(guide(page).getByRole("heading", { name: "Not joined to anyone in this chapter (1)" })).toBeVisible();
+  expect(await places()).toEqual(before);
+
+  await page.keyboard.press("ArrowDown");
+  await expect(change(page)).toHaveText("1 more than in chapter 1.");
+  await expect(guide(page).locator(".map-name.is-apart")).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  await page.keyboard.press("ArrowDown");
+  await expect(change(page)).toHaveText("1 more than in chapter 2, 1 fewer.");
+  await expect(lines(page).filter({ hasText: "works for" })).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  // It stops at the last chapter, and goes back the same way.
+  await page.keyboard.press("ArrowDown");
+  await expect(atList(page).locator("option:checked")).toHaveText("3. The wedding");
+  await page.keyboard.press("ArrowUp");
+  await expect(change(page)).toHaveText("1 more than in chapter 3, 1 fewer.");
+  await expect(atList(page)).toBeFocused();
+
+  // The choice lasts for the visit, and ends with its chapter.
+  await page.reload();
+  await expect(atList(page).locator("option:checked")).toHaveText("2. Dismissed");
+  await expect(guide(page).locator(".map-line")).toHaveCount(3);
+  await request.delete(`${API}/api/chapters/${book.dismissed}`);
+  await page.reload();
+  await expect(atList(page).locator("option:checked")).toHaveText("The whole book");
+});
+
+test("draws one entry's circle again for each chapter", async ({ page, request }) => {
+  const book = await changingNovel(request);
+  await openChapter(page, book);
+  await openGuide(page);
+  await openMap(page);
+  await guide(page).getByLabel("Entry", { exact: true }).selectOption({ label: "Mill House" });
+  await expect(names(page)).toHaveCount(2);
+  await expect(guide(page).locator(".map-line.is-part")).toHaveCount(1);
+  await atList(page).selectOption({ label: "1. Arrival" });
+  await expect(names(page)).toHaveText([/Mill House/]);
+  await expect(change(page)).toHaveText("0 of 1 relationship holds here.");
+  await expect(guide(page).getByText("Mill House isn't joined to anyone in chapter 1, Arrival.")).toBeVisible();
+
+  await guide(page).getByLabel("Entry", { exact: true }).selectOption({ label: "Mara" });
+  await expect(names(page)).toHaveText([/Mara/, /Tom Hale/]);
+  await expect(labels(page).locator("text")).toHaveText(["works for"]);
+  await atList(page).selectOption({ label: "3. The wedding" });
+  await expect(names(page)).toHaveText([/Mara/, /Tom Hale/, /Mill House/]);
+  await expect(labels(page).locator("text")).toHaveText(["married to", "lives at"]);
+  await expect(change(page)).toHaveText("2 more than in chapter 1, 1 fewer.");
+  await expect(lines(page)).toHaveText(["lives at Mill House, from chapter 2, Dismissed", "married to Tom Hale, from chapter 3, The wedding"]);
+});
+
 test("asks before the map drops a relationship being written, and links still open entries in the list", async ({ page, request }) => {
   const book = await novel(request);
   await openChapter(page, book);
@@ -321,6 +416,8 @@ test("includes the series' entries, marked in words", async ({ page, request }) 
   await expect(names(page)).toHaveCount(2);
   await expect(guide(page).locator(".map-name.is-series")).toHaveCount(0);
   await expect(guide(page).getByText("Mara")).toHaveCount(0);
+  // Its relationships always hold.
+  await expect(atList(page)).toHaveCount(0);
   await page.reload();
   await inPicture(page, "The Sea").click();
   await guide(page).getByRole("button", { name: "Open entry" }).click();
@@ -368,5 +465,23 @@ test.describe("on a phone", () => {
     await expect(picture(page, "The Lamp")).toBeVisible();
     await guide(page).getByRole("button", { name: "Open entry" }).tap();
     await expect(guide(page).getByLabel("Name", { exact: true })).toHaveValue("The Lamp");
+  });
+
+  test("shows a chapter's relationships, inside the screen", async ({ page, request }) => {
+    const book = await changingNovel(request);
+    await openChapter(page, book);
+    await page.evaluate((id) => sessionStorage.setItem(`lantern:view:${id}`, "bible"), book.projectId);
+    await page.reload();
+    await show(page, "Map").tap();
+    await expect(lines(page)).toHaveCount(8);
+    await atList(page).selectOption({ label: "1. Arrival" });
+    await expect(lines(page)).toHaveCount(4);
+    await expect(change(page)).toHaveText("2 of 4 relationships hold here.");
+    await guide(page).getByLabel("Entry", { exact: true }).selectOption({ label: "Mara" });
+    await expect(names(page)).toHaveCount(2);
+    await atList(page).selectOption({ label: "3. The wedding" });
+    await expect(names(page)).toHaveCount(3);
+    await expect(change(page)).toHaveText("2 more than in chapter 1, 1 fewer.");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });

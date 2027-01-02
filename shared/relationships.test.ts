@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapterPlaces, endsBeforeStart, entryNames, heldWords, holdsIn, lineText, relationshipLines } from "./relationships";
+import { chapterPlaces, endsBeforeStart, entryNames, heldWords, holdsIn, holdsInPart, lineText, relationshipLines } from "./relationships";
 import type { EntryRelationship } from "./types";
 
 const names = entryNames([{ id: "m", name: "Mara" }, { id: "t", name: "Tom Hale" }, { id: "s", name: "The Sea" }]);
@@ -43,6 +43,11 @@ describe("the chapters a relationship holds in", () => {
     expect(endsBeforeStart(held("c", "a"), chapters)).toBe(true);
     expect(holds("c", "a")).toBe("abc");
     for (const [from, until] of [["a", "c"], ["a", "a"], ["c", "gone"], ["c", null], [null, "a"]] as const) expect(endsBeforeStart(held(from, until), chapters)).toBe(false);
+  });
+
+  it("is in only part of the book when a side has a chapter that counts", () => {
+    for (const [from, until] of [["a", null], [null, "c"], ["b", "b"], ["gone", "a"]] as const) expect(holdsInPart(held(from, until), chapters)).toBe(true);
+    for (const [from, until] of [[null, null], ["gone", null], ["c", "a"]] as const) expect(holdsInPart(held(from, until), chapters)).toBe(false);
   });
 
   it("is said after the words, from either end", () => {
