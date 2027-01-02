@@ -998,7 +998,8 @@ which also keeps what they have typed but not sent. They never see anyone else's
 changed answers count toward the link's 50 comments an hour. If you reword a question while someone
 is answering it, their page shows them the new words before it takes their answer.
 
-Under each question the answers are side by side, each with **Mark done** and **Delete**. **By
+Under each question the answers are side by side, each with **Mark done** and **Delete**. If the
+reader has changed an answer since you opened it, neither happens until you've seen the new words. **By
 reader** groups them by person instead, so you can read one person's view through. Lantern tells
 readers apart by a random key their browser makes for answers, which isn't the one behind "Reader 2"
 in **Reading**, so an answer with a name on it doesn't say how far that person read. Someone who

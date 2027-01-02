@@ -58,6 +58,7 @@ async function ask(share: Link, chapterId: string | null, body: string): Promise
 const answer = (share: Link, id: string, body: unknown = "An answer", key: unknown = SAM, displayName?: unknown, question: unknown = wordsNow(id)) =>
   request("PUT", `/api/share/${share.token}/questions/${id}/answer`, { key, question, displayName, body });
 const wordsNow = (id: string) => rows("SELECT body FROM share_questions WHERE id = ?", id)[0]?.body ?? "Gone?";
+const saysNow = (id: string, key = SAM) => rows("SELECT body FROM share_answers WHERE question_id = ? AND answer_key = ?", id, key)[0]?.body ?? "Gone";
 const list = async (share: Link) => {
   const response = await request("GET", `/api/shares/${share.id}/questions`);
   expect(response.status).toBe(200);
@@ -141,8 +142,8 @@ describe("the questions a link asks", () => {
       ["POST", `/api/shares/${mine.id}/questions/copy`, { fromShareId: share.id }],
       ["PATCH", `/api/share-questions/${question}`, { chapterId: null }],
       ["DELETE", `/api/share-questions/${question}`],
-      ["PATCH", `/api/share-questions/${question}/answers`, { key: SAM, resolved: true }],
-      ["DELETE", `/api/share-questions/${question}/answers`, { key: SAM }],
+      ["PATCH", `/api/share-questions/${question}/answers`, { key: SAM, answer: saysNow(question), resolved: true }],
+      ["DELETE", `/api/share-questions/${question}/answers`, { key: SAM, answer: saysNow(question) }],
     ];
     const kept = () => [rows("SELECT * FROM share_questions"), rows("SELECT * FROM share_answers")];
     const original = kept();
@@ -174,7 +175,7 @@ describe("the questions a link asks", () => {
     expect(await shown(share, "two")).toEqual(["And Mara?", "Did you believe Tom?"]);
     expect(await patch({ chapterId: null })).toMatchObject([200, { chapter_id: null }]);
     // With its only answer gone, the words can change again.
-    expect((await request("DELETE", `/api/share-questions/${question}/answers`, { key: SAM })).status).toBe(200);
+    expect((await request("DELETE", `/api/share-questions/${question}/answers`, { key: SAM, answer: saysNow(question) })).status).toBe(200);
     expect((await patch({ body: "New words?" }))[0]).toBe(200);
   });
 
@@ -194,18 +195,36 @@ describe("the questions a link asks", () => {
     expect(rows("SELECT DISTINCT question_id FROM share_answers")).toEqual([{ question_id: kept }]);
     const path = `/api/share-questions/${kept}/answers`;
     expect((await request("PATCH", path, { key: SAM, resolved: "yes" })).status).toBe(400);
-    expect((await request("PATCH", path, { key: SAM.toUpperCase(), resolved: true })).status).toBe(200);
+    expect((await request("PATCH", path, { key: SAM.toUpperCase(), answer: "Yes", resolved: true })).status).toBe(200);
     expect((await list(share))[0].answers.map((row) => row.resolved_at !== null)).toEqual([true, false]);
-    expect((await request("PATCH", path, { key: SAM, resolved: false })).status).toBe(200);
+    expect((await request("PATCH", path, { key: SAM, answer: "Yes", resolved: false })).status).toBe(200);
     expect((await list(share))[0].answers.every((row) => row.resolved_at === null)).toBe(true);
     for (const key of [undefined, "", "sam", 4]) for (const method of ["PATCH", "DELETE"]) {
-      expect((await request(method, path, { key, resolved: true })).status).toBe(400);
+      expect((await request(method, path, { key, answer: "Yes", resolved: true })).status).toBe(400);
     }
-    expect((await request("DELETE", path, { key: SAM })).status).toBe(200);
-    for (const method of ["PATCH", "DELETE"]) expect((await request(method, path, { key: SAM, resolved: true })).status).toBe(404);
+    expect((await request("DELETE", path, { key: SAM, answer: "Yes" })).status).toBe(200);
+    for (const method of ["PATCH", "DELETE"]) expect((await request(method, path, { key: SAM, answer: "Yes", resolved: true })).status).toBe(404);
     // A key is never part of an address, which request logs keep.
     for (const method of ["PATCH", "DELETE"]) expect((await request(method, `${path}/${KIM}`, { resolved: true })).status).toBe(404);
     expect((await list(share))[0].answers).toMatchObject([{ answer_key: KIM }]);
+  });
+
+  it("doesn't mark done or delete an answer whose words the author hasn't seen", async () => {
+    const share = await link();
+    const question = await ask(share, "one", "Why?");
+    await answer(share, question, "Old words");
+    const path = `/api/share-questions/${question}/answers`;
+    await answer(share, question, "New words");
+    for (const method of ["PATCH", "DELETE"]) {
+      expect(await reply(request(method, path, { key: SAM, answer: "Old words", resolved: true }))).toEqual([409, {
+        error: "The reader has changed this answer since you opened it. Read the new words, then try again.", code: "changed",
+      }]);
+      expect((await request(method, path, { key: SAM, resolved: true })).status).toBe(400);
+    }
+    expect((await list(share))[0].answers).toMatchObject([{ body: "New words", resolved_at: null }]);
+    expect((await request("PATCH", path, { key: SAM, answer: "New words", resolved: true })).status).toBe(200);
+    expect((await request("DELETE", path, { key: SAM, answer: "New words" })).status).toBe(200);
+    expect((await list(share))[0].answers).toEqual([]);
   });
 
   it("keeps a revoked link's questions and answers, for reading and clearing up only", async () => {
@@ -216,7 +235,7 @@ describe("the questions a link asks", () => {
     expect(await list(share)).toMatchObject([{ body: "Why?", answers: [{ body: "An answer" }] }]);
     expect((await request("POST", `/api/shares/${share.id}/questions`, { chapterId: null, body: "More?" })).status).toBe(409);
     expect((await request("PATCH", `/api/share-questions/${question}`, { chapterId: null })).status).toBe(409);
-    expect((await request("PATCH", `/api/share-questions/${question}/answers`, { key: SAM, resolved: true })).status).toBe(200);
+    expect((await request("PATCH", `/api/share-questions/${question}/answers`, { key: SAM, answer: saysNow(question), resolved: true })).status).toBe(200);
     expect((await request("DELETE", `/api/share-questions/${question}`)).status).toBe(200);
   });
 });
@@ -252,7 +271,7 @@ describe("what Share lists", () => {
     ]);
     expect(JSON.stringify(revoked)).not.toMatch(/token|owner/);
     // Its last answer gone, there is nothing left to keep it for.
-    await request("DELETE", `/api/share-questions/${(await list(first))[0].id}/answers`, { key: SAM });
+    await request("DELETE", `/api/share-questions/${(await list(first))[0].id}/answers`, { key: SAM, answer: saysNow((await list(first))[0].id) });
     expect(await links("/revoked")).toHaveLength(1);
   });
 
@@ -406,7 +425,7 @@ describe("answering", () => {
     const question = await ask(share, "one", "Why?");
     expect(await reply(answer(share, question, "Because", SAM, "Sam"))).toEqual([200, { ok: true }]);
     expect(await reply(answer(share, question, "Dunno", KIM))).toEqual([200, { ok: true }]);
-    await request("PATCH", `/api/share-questions/${question}/answers`, { key: SAM, resolved: true });
+    await request("PATCH", `/api/share-questions/${question}/answers`, { key: SAM, answer: saysNow(question), resolved: true });
     // The same words again, under another name, are still dealt with. New words aren't.
     expect(await reply(answer(share, question, "Because", SAM, "Samuel"))).toEqual([200, { ok: true }]);
     expect((await list(share))[0].answers[0]).toMatchObject({ display_name: "Samuel", resolved_at: expect.any(String) });
@@ -442,7 +461,7 @@ describe("answering", () => {
     expect((await answer(share, question, "No", SAM, "Sam", "Did you like Tom?")).status).toBe(200);
     expect(await reply(answer(share, question, "No", KIM, "", "Did you like Tom?"))).toEqual([409, REWORDED]);
     // An answer the author deleted is a first answer again.
-    await request("DELETE", `/api/share-questions/${question}/answers`, { key: SAM });
+    await request("DELETE", `/api/share-questions/${question}/answers`, { key: SAM, answer: saysNow(question) });
     await request("PATCH", `/api/share-questions/${question}`, { body: "NEWER?" });
     expect(await reply(answer(share, question, "No", SAM, "Sam", "NEW?"))).toEqual([409, REWORDED]);
   });
@@ -541,7 +560,7 @@ describe("the hourly limit", () => {
     expect((await list(share))[0].answers.map((row) => row.body)).toEqual(["Yes", "Changed 28"]);
     expect((await comment(other)).status).toBe(201);
     // Deleting an answer doesn't make room, and an hour later there is some.
-    await request("DELETE", `/api/share-questions/${question}/answers`, { key: SAM });
+    await request("DELETE", `/api/share-questions/${question}/answers`, { key: SAM, answer: saysNow(question) });
     expect((await answer(share, question)).status).toBe(429);
     db.raw.exec(`UPDATE share_answer_writes SET created_at = '${ts}'`);
     expect((await answer(share, question)).status).toBe(200);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RevisionPassItem } from "../../shared/types";
-import { api, describeError } from "../api";
+import { api, ApiError, describeError } from "../api";
 
 interface Props {
   projectId: string;
@@ -109,12 +109,14 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
       } else if (item.kind === "feedback") {
         await api.resolveShareComment(projectId, item.id, true);
       } else if (item.kind === "answer") {
-        await api.resolveShareAnswer(item.question_id, item.answer_key, true);
+        await api.resolveShareAnswer(item.question_id, item.answer_key, item.body, true);
       } else {
         await api.updateRevisionFinding(projectId, item.check_id, item.finding_index, true);
       }
       setItems((current) => current.filter((entry) => keyOf(entry) !== key));
     } catch (e) {
+      // The reader changed the answer while it was on screen: show the new words with the reason.
+      if (e instanceof ApiError && e.data?.code === "changed") await load();
       setError(describeError(e));
     } finally {
       setBusy(null);

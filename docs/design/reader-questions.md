@@ -121,8 +121,8 @@ For the author, checked with `ownedShare`:
 | `POST /api/shares/:id/questions/copy` | `{ fromShareId }`. Skips those already there word for word |
 | `PATCH /api/share-questions/:id` | `{ body?, chapterId? }`. `409` for `body` once answered |
 | `DELETE /api/share-questions/:id` | With its answers |
-| `PATCH /api/share-questions/:id/answers` | `{ key, resolved }` |
-| `DELETE /api/share-questions/:id/answers` | `{ key }`. One answer |
+| `PATCH /api/share-questions/:id/answers` | `{ key, answer, resolved }`. `409` (`changed`) if `answer`, the words on screen, is no longer what the reader says |
+| `DELETE /api/share-questions/:id/answers` | `{ key, answer }`. One answer, with the same `409` |
 | `GET /api/projects/:id/shares/revoked` | Their revoked links that have answers |
 
 For the reader:

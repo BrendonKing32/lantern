@@ -161,15 +161,15 @@ describe("Revision pass", () => {
       const asked = await (await request("POST", `/api/shares/${link.id}/questions`, { chapterId: null, body: "Did you guess?" })).json() as { id: string };
       const send = async (body: string) => expect((await request("PUT", `/api/share/${link.token}/questions/${asked.id}/answer`,
         { key: KEY, question: "Did you guess?", displayName: "", body })).status).toBe(200);
-      const done = async () => expect((await request("PATCH", `/api/share-questions/${asked.id}/answers`, { key: KEY, resolved: true })).status).toBe(200);
+      const done = async (answer: string) => expect((await request("PATCH", `/api/share-questions/${asked.id}/answers`, { key: KEY, answer, resolved: true })).status).toBe(200);
       await send("No.");
-      await done();
+      await done("No.");
       expect(await pass()).toEqual([]);
       await send("Yes, in the end.");
       expect(words(await pass())).toEqual(["Yes, in the end."]);
       await request("DELETE", `/api/shares/${link.id}`);
       expect(words(await pass())).toEqual(["Yes, in the end."]);
-      await done();
+      await done("Yes, in the end.");
       expect(await pass()).toEqual([]);
     });
   });
