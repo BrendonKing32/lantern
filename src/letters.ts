@@ -34,7 +34,7 @@ export function letterPlain(markdown: string): string {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function runHtml(r: Run): string {
+export function runHtml(r: Run): string {
   if (r.br) return "<br>";
   let out = esc(r.text);
   if (r.italic) out = `<em>${out}</em>`;
@@ -55,13 +55,17 @@ export function letterHtml(markdown: string): string {
 
 /** Put a letter on the clipboard as HTML and plain text, or plain text where the browser can't do both. */
 export async function copyLetter(markdown: string): Promise<void> {
-  const text = letterPlain(markdown);
+  await copyRich(letterPlain(markdown), letterHtml(markdown));
+}
+
+/** Put text on the clipboard with its formatting, or plain where the browser can't do both. */
+export async function copyRich(text: string, html: string): Promise<void> {
   if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
     try {
       await navigator.clipboard.write([
         new ClipboardItem({
           "text/plain": new Blob([text], { type: "text/plain" }),
-          "text/html": new Blob([letterHtml(markdown)], { type: "text/html" }),
+          "text/html": new Blob([html], { type: "text/html" }),
         }),
       ]);
       return;

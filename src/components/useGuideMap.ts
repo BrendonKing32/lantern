@@ -10,9 +10,11 @@ export interface GuideMap {
   twoSteps: boolean;
   /** The kinds of entry left out. */
   without: BibleKind[];
+  /** The chapter the map is **At**. Null for the whole book, and always in a series' guide. */
+  chapterId: string | null;
 }
 
-const LIST: GuideMap = { on: false, entryId: null, twoSteps: false, without: [] };
+const LIST: GuideMap = { on: false, entryId: null, twoSteps: false, without: [], chapterId: null };
 
 function remembered(key: string): GuideMap {
   try {
@@ -22,6 +24,7 @@ function remembered(key: string): GuideMap {
       entryId: typeof kept?.entryId === "string" ? kept.entryId : null,
       twoSteps: kept?.twoSteps === true,
       without: BIBLE_KINDS.filter((kind) => Array.isArray(kept?.without) && kept.without.includes(kind)),
+      chapterId: typeof kept?.chapterId === "string" ? kept.chapterId : null,
     };
   } catch {
     return LIST;

@@ -231,6 +231,18 @@ can read them with readers' comments.
 book's length over time, worked out from the copies in **History**, so it reaches back to the novel's
 first day. Milestones and the target length are marked, and **As a list** says the same in words.
 
+**Read aloud, chapter after chapter** shipped in #429 ([spec](design/read-on.md)). With **Voice → Carry
+on to the next chapter** on, **Read aloud** opens the next chapter at the end of this one and goes on,
+to the end of the book. It waits for **Next chapter** when the writer is typing.
+
+**Ages and dates** shipped in #431 and #441 ([spec](design/ages.md)). Say when a character was **Born**,
+and their age follows their name on dated scene cards, in **Timeline**, in the series' **Timeline** and
+under their entry. Scenes dated before someone was born are counted. An MCP client can read and set it.
+
+**Relationships that change** shipped in #434, #440 and #444 ([spec](design/changing-relationships.md)).
+A relationship in the **Story Guide** can hold from one chapter, until another, or both, and **At** on
+the **Map** shows who is joined to whom in any chapter. An MCP client can read the chapters too.
+
 **A note for next time** shipped in #437 ([spec](design/next-time-note.md)). **Tools → Note for next
 time** keeps one short note with the novel, shown above the page on any device when the writer comes
 back, until they press **Done**.
@@ -240,10 +252,7 @@ back, until they press **Done**.
 Each ships as one pull request per step, in this order.
 
 1. **Go to anything** ([spec](design/go-to.md)): one box that opens any chapter, scene, entry or view by name. 2 steps.
-3. **Read aloud, chapter after chapter** ([spec](design/read-on.md)): listen to the whole draft without starting each chapter. 1 step.
 4. **Plants and payoffs** ([spec](design/payoffs.md)): clues, secrets and promises, and which are never paid off. 3 steps.
-5. **Ages and dates** ([spec](design/ages.md)): how old each character is in each dated scene. 2 steps.
-6. **Relationships that change** ([spec](design/changing-relationships.md)): from which chapter a relationship holds, and the **Map** at any chapter. 3 steps.
 7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
 8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
 9. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.

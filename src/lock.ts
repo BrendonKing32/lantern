@@ -15,6 +15,8 @@ const LOCKED_KEY = "lantern:lock:locked";
 const IDLE_KEY = "lantern:lock:idle";
 const ACTIVE_KEY = "lantern:lock:active";
 const PIN_KEY = "lantern:lock:pin";
+/** The copy of My words kept for the prose lens offline (lensWords.ts). It goes when this device locks. */
+export const LENS_WORDS_KEY = "lantern-lens-words";
 
 function read(key: string): string | null {
   try {
@@ -31,6 +33,11 @@ function write(key: string, value: string | null): void {
   } catch {
     // The Worker still refuses a locked device; only the cover is missing.
   }
+}
+
+function lockDevice(): void {
+  write(LOCKED_KEY, "1");
+  write(LENS_WORDS_KEY, null);
 }
 
 /** Whether a passcode is set, as last heard from the Worker. */
@@ -63,14 +70,14 @@ export function applyStatus(s: LockStatus): void {
   write(IDLE_KEY, s.enabled ? String(s.idle_minutes) : null);
   write(PIN_KEY, s.enabled && s.pin ? "1" : null);
   if (!s.enabled) write(LOCKED_KEY, null);
-  else if (!s.unlocked) write(LOCKED_KEY, "1");
+  else if (!s.unlocked) lockDevice();
   notify();
 }
 
 /** Covers Lantern in every tab on this device. False when there's no passcode to unlock with. */
 export function lockHere(): boolean {
   if (!lockEnabled()) return false;
-  write(LOCKED_KEY, "1");
+  lockDevice();
   notify();
   return true;
 }
@@ -78,7 +85,7 @@ export function lockHere(): boolean {
 /** The Worker refused a request because this device is locked. */
 export function lockedByServer(): void {
   write(ENABLED_KEY, "1");
-  write(LOCKED_KEY, "1");
+  lockDevice();
   notify();
 }
 

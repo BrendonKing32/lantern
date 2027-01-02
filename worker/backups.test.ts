@@ -318,6 +318,37 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores when characters were born, and restores a backup made before that was kept", async () => {
+    const exported = async (db: ReturnType<typeof sqliteD1>) => {
+      const backups = fakeBucket();
+      await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+      return [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    };
+    const db = sqliteD1();
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '2026', '2026');
+      INSERT INTO bible_entries (id, project_id, kind, name, born, created_at, updated_at) VALUES ('e', 'p', 'character', 'Mara', '14 June 1862', '2026', '2026');
+      INSERT INTO series_entries (id, series_id, kind, name, born, created_at, updated_at) VALUES ('se', 's', 'character', 'Tom', '34 on Day 1', '2026', '2026');
+    `);
+    const born = () => ["bible_entries", "series_entries"].map((table) => (db.raw.prepare(`SELECT born FROM ${table}`).get() as { born: string }).born);
+    const sql = await exported(db);
+    db.raw.exec("UPDATE bible_entries SET born = 'changed'; UPDATE series_entries SET born = 'changed'");
+    db.raw.exec(sql);
+    expect(born()).toEqual(["14 June 1862", "34 on Day 1"]);
+
+    // The same novel, backed up by a database without the column.
+    const before = sqliteD1();
+    before.raw.exec(sql);
+    before.raw.exec("ALTER TABLE bible_entries DROP COLUMN born; ALTER TABLE series_entries DROP COLUMN born");
+    const older = await exported(before);
+    expect(older).not.toContain("born");
+    db.raw.exec(older);
+    expect(born()).toEqual(["", ""]);
+    before.raw.close();
+    db.raw.close();
+  });
+
   it("restores the words a prose lens ignores, and restores a backup made before there were any", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");
@@ -368,6 +399,79 @@ describe("scheduled backups", () => {
     expect(notes()).toEqual([]);
     expect(db.raw.prepare("SELECT id FROM chapters").all()).toEqual([{ id: "c" }]);
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
+  it("restores a style sheet, and restores a backup made before there were any into a database that has one", async () => {
+    const db = sqliteD1();
+    db.raw.exec(`PRAGMA foreign_keys = ON;
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO style_sheets (project_id, rules, hidden, version, updated_at)
+        VALUES ('p', 'It''s "grey".', '["e",{"id":"f","alias":"Fox"}]', 3, '2026');`);
+    const before = db.raw.prepare("SELECT * FROM style_sheets").all();
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))![1].value as string;
+    db.raw.exec("UPDATE style_sheets SET rules = 'changed'");
+    db.raw.exec(sql);
+    expect(db.raw.prepare("SELECT * FROM style_sheets").all()).toEqual(before);
+
+    const older = sql.split("\n").filter((line) => !line.includes('"style_sheets"')).join("\n");
+    db.raw.exec(older);
+    expect(db.raw.prepare("SELECT title FROM projects").all()).toEqual([{ title: "Book" }]);
+    expect(db.raw.prepare("SELECT * FROM style_sheets").all()).toEqual([]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
+  it("restores which spellings are kept, and restores a backup made before there were any", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p1', 'One', '2026', '2026');
+      INSERT INTO spelling_choices (project_id, pair, keep, created_at) VALUES ('p1', 'gray' || char(10) || 'grey', 'grey', '2026');
+      INSERT INTO spelling_choices (project_id, pair, keep, created_at) VALUES ('p1', 'cafe' || char(10) || 'café', NULL, '2026');
+    `);
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const kept = () => db.raw.prepare("SELECT pair, keep FROM spelling_choices ORDER BY pair").all().map((r) => ({ ...r }));
+
+    db.raw.exec("UPDATE spelling_choices SET keep = 'gray' WHERE keep = 'grey'");
+    db.raw.exec(sql);
+    expect(kept()).toEqual([{ pair: "cafe\ncafé", keep: null }, { pair: "gray\ngrey", keep: "grey" }]);
+
+    // An older backup has no line for the table, but the novel's own DELETE takes its choices with it.
+    const older = sql.replace(/^(?:DELETE FROM|INSERT INTO) "spelling_choices"[^;]*;\n/gm, "");
+    expect(older).not.toContain("spelling_choices");
+    db.raw.exec(older);
+    expect(kept()).toEqual([]);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM projects").get()).toMatchObject({ n: 1 });
+    db.raw.close();
+  });
+
+  it("restores My words, and leaves the list alone when the backup is older than it", async () => {
+    const db = sqliteD1();
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p1', 'One', '2026', '2026');
+      INSERT INTO lens_words (word, created_at) VALUES ('didn''t quite', '2026'), ('just', '2026');
+    `);
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const words = () => db.raw.prepare("SELECT word FROM lens_words ORDER BY word").all().map((r) => r.word);
+
+    db.raw.exec("DELETE FROM lens_words; INSERT INTO lens_words VALUES ('somehow', '2026')");
+    db.raw.exec(sql);
+    expect(words()).toEqual(["didn't quite", "just"]);
+
+    // It belongs to no novel, so nothing in an older backup touches it.
+    const older = sql.split("\n").filter((line) => !line.includes("lens_words")).join("\n");
+    expect(older).not.toBe(sql);
+    db.raw.exec("DELETE FROM projects");
+    db.raw.exec(older);
+    expect(words()).toEqual(["didn't quite", "just"]);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM projects").get()).toMatchObject({ n: 1 });
     db.raw.close();
   });
 
@@ -444,6 +548,71 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores payoffs and their cards, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO scenes (id, project_id, title, position, created_at, updated_at) VALUES
+        ('s1', 'p', 'Ferry', 0, '2026', '2026'), ('s2', 'p', 'Storm', 1, '2026', '2026');
+      INSERT INTO payoffs (id, project_id, name, note, left_open, created_at, updated_at) VALUES
+        ('k', 'p', 'The "key"', 'Tom''s; spare', 1, '2026', '2026'), ('l', 'p', 'The lie', '', 0, '2026', '2026');
+      INSERT INTO scene_payoffs (scene_id, payoff_id, role) VALUES ('s1', 'k', 'plant'), ('s2', 'k', 'pay'), ('s2', 'l', 'remind');
+    `);
+    const rows = () => ["payoffs", "scene_payoffs"].map((t) => db.raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all());
+    const exported = async () => {
+      const backups = fakeBucket();
+      await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+      return [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    };
+    const original = rows();
+    const sql = await exported();
+    db.raw.exec("UPDATE payoffs SET name = id, left_open = 0; UPDATE scene_payoffs SET role = 'remind'; DELETE FROM scenes WHERE id = 's1'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the tables neither clears nor names them.
+    const older = sql.split("\n").filter((line) => !/"(scene_)?payoffs"/.test(line)).join("\n");
+    expect(older).not.toContain("payoffs");
+    db.raw.exec(older);
+    expect(rows()).toEqual([[], []]);
+    expect(db.raw.prepare("SELECT id FROM scenes ORDER BY id").all()).toEqual([{ id: "s1" }, { id: "s2" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
+  it("restores revision rounds and their ticks, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c1', 'p', 'One', 0, '2026', '2026'), ('c2', 'p', 'Two', 1, '2026', '2026');
+      INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Dialogue', '2026', 1);
+      INSERT INTO revision_rounds (id, project_id, name, note, cut_percent, milestone_id, start_words, end_words, started_at, finished_at) VALUES
+        ('r1', 'p', 'Dialogue', 'Tom''s; "voice"', NULL, 'm', 100, 90, '2026-01', '2026-02'), ('r2', 'p', 'Cut', '', 10, NULL, 90, NULL, '2026-03', NULL);
+      INSERT INTO revision_round_chapters (round_id, chapter_id, done_at) VALUES ('r1', 'c1', '2026'), ('r1', 'c2', '2026'), ('r2', 'c1', '2026');
+    `);
+    const rows = () => ["revision_rounds", "revision_round_chapters"].map((t) => db.raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all());
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const original = rows();
+    db.raw.exec("UPDATE revision_rounds SET name = id; DELETE FROM milestones; DELETE FROM chapters WHERE id = 'c1'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the tables neither clears nor names them.
+    const older = sql.split("\n").filter((line) => !/"revision_round(s|_chapters)"/.test(line)).join("\n");
+    expect(older).not.toContain("revision_round");
+    db.raw.exec(older);
+    expect(rows()).toEqual([[], []]);
+    expect(db.raw.prepare("SELECT id FROM milestones").all()).toEqual([{ id: "m" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores relationships to both kinds of entry, and restores a backup made before there were any into a database that has some", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");
@@ -476,6 +645,38 @@ describe("scheduled backups", () => {
     expect(rows()).toEqual([]);
     expect(db.raw.prepare("SELECT id FROM bible_entries ORDER BY id").all()).toEqual([{ id: "m" }, { id: "t" }]);
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
+  it("restores the chapters a relationship holds in, and a backup from before there were any", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at, deleted_at) VALUES
+        ('c1', 'p', 'One', 0, '2026', '2026', NULL), ('c2', 'p', 'Two', 1, '2026', '2026', '2026');
+      INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES
+        ('m', 'p', 'character', 'Mara', '2026', '2026'), ('t', 'p', 'character', 'Tom', '2026', '2026');
+      INSERT INTO entry_relationships (id, project_id, from_id, to_entry_id, label, from_chapter_id, until_chapter_id, created_at, updated_at)
+        VALUES ('r', 'p', 'm', 't', 'married to', 'c1', 'c2', '2026', '2026');
+    `);
+    const rows = () => db.raw.prepare("SELECT * FROM entry_relationships").all();
+    const original = rows();
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    db.raw.exec("UPDATE entry_relationships SET from_chapter_id = NULL, until_chapter_id = 'c1'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // An older backup's rows don't name the columns, so they always hold.
+    const line = sql.split("\n").find((l) => l.startsWith('INSERT INTO "entry_relationships"'))!;
+    const older = sql.replace(line, `INSERT INTO "entry_relationships" ("id", "project_id", "from_id", "to_entry_id", "label", "created_at", "updated_at")
+      VALUES ('r', 'p', 'm', 't', 'married to', '2026', '2026');`);
+    expect(older).not.toBe(sql);
+    db.raw.exec(older);
+    expect(rows()).toEqual([{ ...original[0], from_chapter_id: null, until_chapter_id: null }]);
     db.raw.close();
   });
 

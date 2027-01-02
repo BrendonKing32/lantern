@@ -136,6 +136,13 @@ describe("online voices setting", () => {
     expect(createOnlineSetting().get()).toBe(false);
   });
 
+  it("keeps each choice apart", () => {
+    vi.stubGlobal("localStorage", storage());
+    createOnlineSetting("lantern:readAloud:carryOn").set(true);
+    expect(createOnlineSetting("lantern:readAloud:carryOn").get()).toBe(true);
+    expect(createOnlineSetting().get()).toBe(false);
+  });
+
   it("carries on when storage is unavailable", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } });
     const setting = createOnlineSetting();

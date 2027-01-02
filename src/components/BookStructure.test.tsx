@@ -96,7 +96,7 @@ describe("Book tab", () => {
 
 describe("Analytics tabs", () => {
   const props = {
-    projectId: "p", chapters: [], entries: [], onOpenChapter: () => {}, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenEcho: () => {}, habits: { current: null }, onOpenNotes: () => {}, onOpenEntry: () => {},
+    projectId: "p", chapters: [], entries: [], onOpenChapter: () => {}, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenEcho: () => {}, dialect: "american" as const, habits: { current: null }, onOpenNotes: () => {}, onOpenEntry: () => {},
     milestones: [], milestonesError: null, onCompareMilestone: () => {}, targetWords: null,
   };
   it("remembers the tab chosen on this device", () => {

@@ -5,6 +5,7 @@ import { isSeriesEntry } from "../../shared/wikilinks";
 import { describeError } from "../api";
 import { canBeEntry, nameAt, putName, suggestNames } from "../nameSuggestions";
 import { KIND_ONE } from "./BibleView";
+import { SceneAge } from "./SceneAge";
 
 /** The Story Guide as scene cards use it. */
 export interface CardGuide {
@@ -170,18 +171,18 @@ function MissingNames({ value, many, kind, guide, offline, onAdded }: {
   </>;
 }
 
-/** A saved card's point of view, place, time and characters. A name with an entry opens it. */
+/** A saved card's point of view, place, time and characters. A name with an entry opens it, and a character's age follows it. */
 export function CardNamesLine({ scene, guide }: { scene: SceneMeta; guide?: CardGuide }) {
   const { pov, location, characters } = cardNames(scene);
-  const name = (typed: string) => {
+  const name = (typed: string, person = true) => {
     const entry = guide && nameResolver(guide.index)(typed).entry;
     return entry
-      ? <button type="button" className="scene-name" title={`Show ${entry.name} from the Story Guide`} onClick={() => guide.onShow(entry)}>{typed}</button>
+      ? <><button type="button" className="scene-name" title={`Show ${entry.name} from the Story Guide`} onClick={() => guide.onShow(entry)}>{typed}</button>{person && <SceneAge entry={entry} scene={scene} />}</>
       : typed;
   };
   const parts = [
     pov && <span key="pov">POV: {name(pov)}</span>,
-    location && <span key="location">Location: {name(location)}</span>,
+    location && <span key="location">Location: {name(location, false)}</span>,
     scene.story_time && <span key="when">{scene.story_time}</span>,
     characters.length > 0 && (
       <span key="characters">Characters: {characters.map((typed, i) => <span key={typed}>{i > 0 && ", "}{name(typed)}</span>)}</span>

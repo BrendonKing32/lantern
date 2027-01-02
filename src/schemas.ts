@@ -45,6 +45,7 @@ import {
   type Outline,
   type Milestone,
   type MilestoneChapter,
+  type RevisionRound,
   type ProjectAnalytics,
   type RevisionPass,
   type NextNote,
@@ -68,6 +69,7 @@ import {
   type SceneMeta,
   type SplitResult,
   type SceneListing,
+  type Payoff,
   type PlotThread,
   type RevokedShareLink,
   type ShareComment,
@@ -80,6 +82,8 @@ import {
   type Stats,
 } from "../shared/types";
 import type { ProseIgnored } from "../shared/proseIgnored";
+import type { HiddenName, StyleSheet } from "../shared/styleSheet";
+import type { SpellingChoice } from "../shared/spellings";
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
 export const ok = object({ ok: literal(true) });
@@ -95,6 +99,10 @@ export const publication: Check<Publication> = object({
   trim: literal(...PRINT_TRIMS.map((trim) => trim.id)),
   cover_id: nullable(string), version: number,
 });
+
+const hiddenAlias = object({ id: string, alias: string });
+const hiddenName: Check<HiddenName> = (value, path) => (typeof value === "string" ? value : hiddenAlias(value, path));
+export const styleSheet: Check<StyleSheet> = object({ rules: string, hidden: array(hiddenName), version: number });
 
 export const changelogEntry: Check<ChangelogEntry> = object({
   number,
@@ -163,6 +171,12 @@ const milestoneChapterFields = {
 export const milestoneChapter: Check<MilestoneChapter> = object(milestoneChapterFields);
 export const milestoneChapterWithContent = object({ ...milestoneChapterFields, content: string });
 
+export const revisionRound: Check<RevisionRound> = object({
+  id: string, project_id: string, name: string, note: string, cut_percent: nullable(number), milestone_id: nullable(string),
+  start_words: number, end_words: nullable(number), started_at: string, finished_at: nullable(string),
+  done_chapter_ids: array(string),
+});
+
 export const projectArchived = object({ id: string, archived_at: nullable(string) });
 
 export const dialect: Check<Dialect> = literal(...DIALECTS.map((d) => d.id));
@@ -218,6 +232,7 @@ export const bibleEntry: Check<BibleEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
@@ -229,6 +244,7 @@ export const seriesEntry: Check<SeriesEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
@@ -245,6 +261,8 @@ export const entryRelationship: Check<EntryRelationship> = object({
   to: string,
   label: string,
   back_label: string,
+  from_chapter_id: withDefault(nullable(string), () => null),
+  until_chapter_id: withDefault(nullable(string), () => null),
 });
 
 const seriesBook = object({ id: string, title: string, book: number, archived: boolean });
@@ -310,10 +328,12 @@ export const seriesTimeline: Check<SeriesTimeline> = object({
     summary: string,
     pov: string,
     location: string,
+    characters: withDefault(string, () => ""),
     position: number,
     story_time: string,
     story_minutes: nullable(number),
   })),
+  own_names: withDefault(array(object({ project_id: string, name: string })), () => []),
 });
 
 export const attachment: Check<Attachment> = object({
@@ -706,6 +726,10 @@ export const proseIgnored: Check<ProseIgnored> = object({
   phrases: withDefault(array(string), () => []),
 });
 
+export const lensWords = object({ words: array(string) });
+
+export const spellingChoices: Check<SpellingChoice[]> = array(object({ pair: string, keep: nullable(string) }));
+
 export const deletedProject: Check<DeletedProject> = object({
   id: string,
   title: string,
@@ -753,12 +777,17 @@ export const sceneMeta: Check<SceneMeta> = object({
   story_precision: nullable(literal("day", "part", "minute")),
   story_minutes: nullable(number),
   threads: withDefault(array(object({ id: string, resolves: boolean })), () => []),
+  payoffs: withDefault(array(object({ id: string, role: literal("plant", "remind", "pay") })), () => []),
   created_at: string,
   updated_at: string,
 });
 
 export const plotThread: Check<PlotThread> = object({
   id: string, project_id: string, name: string, note: string, position: number, created_at: string, updated_at: string,
+});
+
+export const payoff: Check<Payoff> = object({
+  id: string, project_id: string, name: string, note: string, left_open: boolean, created_at: string, updated_at: string,
 });
 
 const scenePlaceholder = object({ chapter_id: string, passage_index: number, words: number, excerpt: string });

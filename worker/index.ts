@@ -2,6 +2,7 @@
 // Handlers live in ./handlers, one module per feature area.
 import { AiError } from "./ai";
 import { getPublication, savePublication } from "./handlers/publication";
+import { getStyleSheet, saveStyleSheet } from "./handlers/styleSheet";
 import { accessIdentity } from "./auth";
 import { runScheduledBackup } from "./backups";
 import { cleanupMcpOperations } from "./mcp/operations";
@@ -43,6 +44,7 @@ import {
   answerQuestion, copyQuestions, createQuestion, deleteAnswer, deleteQuestion, listQuestions, resolveAnswer, updateQuestion,
 } from "./handlers/readerQuestions";
 import { searchPlan } from "./handlers/planSearch";
+import { createPayoff, deletePayoff, listPayoffs, updatePayoff } from "./handlers/payoffs";
 import { createThread, deleteThread, listThreads, reorderThreads, updateThread } from "./handlers/threads";
 import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
@@ -63,7 +65,9 @@ import {
   updateChapter,
 } from "./handlers/chapters";
 import { getChangelog } from "./handlers/changelog";
+import { addLensWord, getLensWords, removeLensWord } from "./handlers/lensWords";
 import { addProseIgnored, getProseIgnored, removeProseIgnored } from "./handlers/proseIgnored";
+import { deleteSpelling, getSpellings, putSpelling } from "./handlers/spellings";
 import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
@@ -105,6 +109,7 @@ import {
 } from "./handlers/sharing";
 import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
 import { getRevisionPass, lastChapterCheck, updateRevisionFinding } from "./handlers/revisionPass";
+import { deleteRound, listRounds, startRound, tickRoundChapter, updateRound } from "./handlers/revisionRounds";
 import { clearLock, getLock, lockActive, lockNow, requireUnlocked, setLock, unlockLock } from "./handlers/lock";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
@@ -130,6 +135,8 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects", listProjects],
   ["GET", "/api/projects/:id/publication", getPublication],
   ["PUT", "/api/projects/:id/publication", savePublication],
+  ["GET", "/api/projects/:id/style-sheet", getStyleSheet],
+  ["PUT", "/api/projects/:id/style-sheet", saveStyleSheet],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
   ["GET", "/api/projects/:id/attachments", listAttachments],
@@ -149,6 +156,11 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
   ["GET", "/api/projects/:id/revision-pass", getRevisionPass],
   ["PATCH", "/api/projects/:id/revision-pass/:checkId", updateRevisionFinding],
+  ["GET", "/api/projects/:id/rounds", listRounds],
+  ["POST", "/api/projects/:id/rounds", startRound],
+  ["PATCH", "/api/rounds/:id", updateRound],
+  ["PUT", "/api/rounds/:id/chapters/:chapterId", tickRoundChapter],
+  ["DELETE", "/api/rounds/:id", deleteRound],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],
@@ -189,6 +201,10 @@ const routes: Array<[string, string, Handler]> = [
   ["PUT", "/api/projects/:id/threads/order", reorderThreads],
   ["PATCH", "/api/threads/:id", updateThread],
   ["DELETE", "/api/threads/:id", deleteThread],
+  ["GET", "/api/projects/:id/payoffs", listPayoffs],
+  ["POST", "/api/projects/:id/payoffs", createPayoff],
+  ["PATCH", "/api/payoffs/:id", updatePayoff],
+  ["DELETE", "/api/payoffs/:id", deletePayoff],
   ["GET", "/api/projects/:id/tasks", listTasks],
   ["POST", "/api/projects/:id/tasks", createTask],
   ["PATCH", "/api/tasks/:id", updateTask],
@@ -230,6 +246,12 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/prose-ignored", getProseIgnored],
   ["POST", "/api/projects/:id/prose-ignored", addProseIgnored],
   ["DELETE", "/api/projects/:id/prose-ignored", removeProseIgnored],
+  ["GET", "/api/lens-words", getLensWords],
+  ["POST", "/api/lens-words", addLensWord],
+  ["DELETE", "/api/lens-words", removeLensWord],
+  ["GET", "/api/projects/:id/spellings", getSpellings],
+  ["PUT", "/api/projects/:id/spellings", putSpelling],
+  ["DELETE", "/api/projects/:id/spellings", deleteSpelling],
   ["GET", "/api/series", listSeries],
   ["POST", "/api/series", createSeries],
   ["PUT", "/api/series/order", reorderSeries],

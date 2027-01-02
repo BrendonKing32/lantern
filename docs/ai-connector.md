@@ -96,6 +96,11 @@ note and whether any scene resolves it, and names the threads each scene card ca
 notes come to more than 10,000 characters together, the long ones are cut short and marked, so
 they can't crowd out the outline. The client can't add, change, tick or delete a thread.
 
+It lists the novel's **Plants and payoffs** too, by where each first comes in the book, each with its
+note and how it stands: paid off too soon, never planted, not paid off, left open, paid off or not
+in a scene yet. Each scene card says what it plants, reminds the reader of or pays off. Long notes are
+cut short in the same way, and the client can't add, change, mark or delete any of these.
+
 `list_tasks` reads the novel's **To-do** list in pages using `next_offset`. Completed tasks are
 included unless the client asks for open tasks only.
 
@@ -111,10 +116,18 @@ reaches the novel's own entry first, as in Lantern, so the client is told when a
 a series entry of the same name.
 
 `get_story_entry` reads one entry in full with its **Relationships**, each worded as on the
-entry's card and marked as this novel's or the series'. The client can't add, change or remove a
-relationship. `list_novels` names each novel's series and its place in it. `search_series`
-searches the saved chapters of every novel in a series, in book order, with the same limits and
-continuation as novel search; each match names its novel, book number and chapter.
+entry's card and marked as this novel's or the series'. One that holds in only part of the book
+comes with the chapters it holds **From** and **Until**, and the client is told when one of them is
+in **Recently deleted** or they're now the other way round. The client can't add, change or remove a
+relationship.
+
+A character's entry also gives when they were **Born**, in your words. A client that can make changes
+can set it with `create_story_entry`, or with `update_story_entry` on the novel's own entries; it
+can't change a series entry.
+
+`list_novels` names each novel's series and its place in it. `search_series` searches the saved
+chapters of every novel in a series, in book order, with the same limits and continuation as novel
+search; each match names its novel, book number and chapter.
 
 `get_series_timeline` lines up the series' scene cards as **Timeline** does: calendar dates in one
 list across the books, day numbers in a list per novel (never compared between novels), and cards
@@ -194,7 +207,7 @@ and `link_scene` to tie a planned scene card to an uncarded passage in its own c
 Series entries can't be changed through the connector; you edit them in the series' **Story
 Guide**. Linking needs the chapter version the client read, never changes the text, and never
 moves a card to another chapter. When the client changes, moves or links a card, the card keeps
-its **Threads**.
+its **Threads** and its **Plants and payoffs**.
 
 `update_margin_note` changes the text of a margin note the client added, or resolves or reopens
 it, and shows up under **More → AI changes**. Your own notes and readers' comments are refused:

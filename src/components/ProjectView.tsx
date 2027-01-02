@@ -12,6 +12,7 @@ import { Corkboard } from "./Corkboard";
 import { SceneBoard } from "./SceneBoard";
 import { ScenePlans } from "./ScenePlans";
 import { MarkdownShortcutsDialog } from "./MarkdownShortcutsDialog";
+import { GoToDialog } from "./GoToDialog";
 import { Pomodoro } from "./Pomodoro";
 import { SearchPanel } from "./SearchPanel";
 import { useBookSearch } from "./useBookSearch";
@@ -28,6 +29,7 @@ import { DeskStatus, FocusBar } from "./DeskStatus";
 import { followDeskBar } from "../phoneWriting";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
+import { chapterPlaces } from "../../shared/relationships";
 import { isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
@@ -39,12 +41,14 @@ import { grammarEnabled, preloadGrammar, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
 import { deviceVoices, readAloudUnavailable } from "../readAloudSettings";
+import { placeKey, type Place } from "../goTo";
+import type { TextPlace } from "../textPlace";
 import { lensById, type LensId } from "../proseLens";
 import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Attachment, BibleKind, GuideEntry, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta, PlanKind, PlanMatch } from "../../shared/types";
 import { VIEWS, type View } from "./views";
-import { keepHabits } from "../bookHabitsKept";
+import { keepForSpellings, keepHabits } from "../bookHabitsKept";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
 import { useSceneBoard, useSceneListing } from "./useScenePlans";
 import { useGuideMap } from "./useGuideMap";
@@ -59,10 +63,13 @@ import { useNovelOutline } from "./useNovelOutline";
 import { useDeskPanel } from "./useDeskPanel";
 import { isChaptersShortcut, useDrawer } from "./useDrawer";
 import { useFocusMode } from "./useFocusMode";
+import { useGoTo } from "./useGoTo";
 import { useMediaQuery } from "./useMediaQuery";
 import { usePanelRequest } from "./usePanelRequest";
 import { useQuietBar } from "./useQuietBar";
+import { useReadOn } from "./useReadOn";
 import { useReference } from "./useReference";
+import { useRevisionRounds } from "./useRevisionRounds";
 import { ReferencePane } from "./ReferencePane";
 
 // The scene-label snapshot moved beside its hook; its tests still import it from here.
@@ -182,11 +189,19 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   };
   // Where the writer was when they left the editor, so the story guide can send them back.
   const leftAt = useRef<{ chapterId: string; place: EditorPlace } | null>(null);
+  // Where each chapter was left on this visit, for Go to.
+  const leftPlaces = useRef(new Map<string, TextPlace>());
+  const keepPlace = useCallback(() => {
+    const id = editorControls.current?.showing?.();
+    const place = editorControls.current?.onScreen?.();
+    if (id && place) leftPlaces.current.set(id, place);
+  }, []);
   /** Show a view. False if the writer chose to stay with unsaved edits in this one. */
   const setView = (v: View): boolean => {
     closeDeskMenus();
     if (v !== view && !mayLeave()) return false;
     if (view === "write" && v !== "write") {
+      keepPlace();
       const place = editorControls.current?.place();
       leftAt.current = place && selected ? { chapterId: selected.id, place } : null;
     }
@@ -298,7 +313,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [lastChapterId, setLastChapterId] = useState<string | null>(null);
   // One scene listing for Scenes, Timeline and the Corkboard.
   const sceneListing = useSceneListing(projectId, view);
-  const { scenes, placeholders, threads, scenesError, scenesOffline } = sceneListing;
+  const { scenes, placeholders, threads, payoffs, scenesError, scenesOffline } = sceneListing;
   // Opening another entry or card while this novel is open (the first one is opened above).
   const openedItem = useRef(open ? `${open.view}:${open.id}` : null);
   useEffect(() => {
@@ -430,6 +445,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const peek = panel?.kind === "link" ? panel.name : null;
   const peekEntry = panel?.kind !== "link" ? null
     : linkEntries.find((e) => e.id === panel.entryId) ?? index.get(linkKey(panel.name)) ?? null;
+  const places = useMemo(() => chapterPlaces(chapters), [chapters]);
   const scenePeek = panel?.kind === "scene" ? panel.id : null;
   const openLink = useCallback((name: string) => openPanel({ kind: "link", name }), [openPanel]);
   /** Show an entry beside the page or the scene cards. */
@@ -473,7 +489,10 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   // Open a chapter and select a passage in it, waiting for the editor to load. `occurrence`
   // picks which copy of a passage that appears more than once, as Search counted it.
   const openQuote = (chapterId: string, quote: string, occurrence?: number): Promise<boolean> => {
-    if (selected?.id !== chapterId) navigate(projectId, chapterId);
+    if (selected?.id !== chapterId) {
+      keepPlace();
+      navigate(projectId, chapterId);
+    }
     return new Promise((resolve) => {
       const started = Date.now();
       const attempt = () => {
@@ -556,12 +575,18 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const select = useCallback((id: string) => {
     setEditingChapter(null);
     if (drawerOpen) closeDrawer();
+    keepPlace();
     navigate(projectId, id);
-  }, [closeDrawer, drawerOpen, projectId]);
+  }, [closeDrawer, keepPlace, drawerOpen, projectId]);
+
+  const readOn = useReadOn({
+    chapters, selectedId: selected?.id, writing: view === "write", wordsFor, openChapter: select,
+    needsWriter: save.state === "conflict" || save.state === "error",
+  });
 
   const openSearch = () => {
     captureSearchText(selected, editorControls.current?.text());
-    setView("search");
+    return setView("search");
   };
 
   const { focus, enterFocus, leaveFocus, stirred, typewriterOn, setTypewriterOn, dimmingOn, setDimmingOn } = useFocusMode({
@@ -630,6 +655,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [rearranged, setRearranged] = useState(0);
   // What Habits found in Analytics, for coming back to. Its places in chapters are wrong after a split or a join.
   const [habits, setHabits] = useState(keepHabits);
+  // How many times the style sheet has opened Spellings. Analytics may be open already, and starts again.
+  const [spellingsOpened, setSpellingsOpened] = useState(0);
   const splitJoin = useSplitJoin({
     projectId, detail, setDetail, onWords, onSaved,
     selectedId: selected?.id,
@@ -648,6 +675,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     },
   });
   const bookSearch = useBookSearch({ projectId, chapters, currentChapter: searchText, offline: offline || disconnected, refresh: rearranged });
+  const rounds = useRevisionRounds({
+    projectId, chapters, offline: offline || disconnected, shown: view === "revision", refresh: rearranged, onMilestones: refreshMilestones,
+  });
   const { join: joinToNext } = splitJoin;
   const onJoin = useCallback((chapter: ChapterMeta) => {
     // The desk, with the dialog in it, can't be used while the drawer is over it.
@@ -711,6 +741,85 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
       if (Date.now() - start < 4000) window.setTimeout(attempt, 120);
     };
     window.setTimeout(attempt, 0);
+  };
+
+  /** Open a chapter in Write where it was left, if it was open on this visit. */
+  const openAtPlace = (id: string): boolean => {
+    if (view === "write" && id === selected?.id) return true;
+    if (!setView("write")) return false;
+    const place = leftPlaces.current.get(id);
+    select(id);
+    if (!place) return true;
+    const start = Date.now();
+    const attempt = () => {
+      const editor = editorControls.current;
+      if (editor?.showing?.() === id && editor.showAt?.(place)) {
+        // Ready to write, except on a phone, where chapters open for reading.
+        if ((!phone || focus) && document.activeElement === document.body) editor.focus?.();
+      } else if (Date.now() - start < 4000) window.setTimeout(attempt, 50);
+    };
+    window.setTimeout(attempt, 0);
+    return true;
+  };
+  // Goes up when Go to opens a card or a thread: Scenes starts again there, even if it was already open.
+  const [plansOpened, setPlansOpened] = useState(0);
+  const openPlans = (): boolean => {
+    // setView asks only when it changes the view.
+    if (view === "scenes" && !mayLeave()) return false;
+    if (!setView("scenes")) return false;
+    setPlansOpened((n) => n + 1);
+    return true;
+  };
+  const goToPlace = ({ kind, id }: Place): boolean => {
+    switch (kind) {
+      case "chapter": return openAtPlace(id);
+      case "scene":
+        if (!openPlans()) return false;
+        setSelectedScene(id);
+        return true;
+      case "thread":
+        if (!openPlans()) return false;
+        setFound({ kind: "thread", id });
+        return true;
+      case "entry": return openEntry(id);
+      case "series_entry":
+        openSeriesEntry(id);
+        return true;
+      case "view": return id === "search" ? openSearch() : setView(id as View);
+    }
+  };
+  const openNow = (): string[] => {
+    const shown = placeKey("view", view);
+    if (view === "write") return [shown, ...(selected ? [placeKey("chapter", selected.id)] : [])];
+    if (view === "scenes") return [shown, ...(found?.kind === "thread" ? [placeKey("thread", found.id)] : selectedScene ? [placeKey("scene", selectedScene)] : [])];
+    if (view === "bible" && entryId && !guideMap.on) return [shown, placeKey("entry", entryId)];
+    return [shown];
+  };
+  const goTo = useGoTo({
+    projectId, ready: loaded && error === null, chapters, entries, seriesEntries: seriesGuide.entries, current: openNow(),
+    onGo: (place) => {
+      if (!goToPlace(place)) return false;
+      if (focus && place.kind !== "chapter") leaveFocus();
+      return true;
+    },
+    onOpen: () => {
+      closeDeskMenus();
+      if (drawerOpen) closeDrawer();
+    },
+  });
+  // Searched once Search is open, as it takes the open chapter's text with it.
+  const [searchFor, setSearchFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (searchFor === null) return;
+    setSearchFor(null);
+    void bookSearch.search(searchFor);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchFor]);
+  const searchBook = (text: string) => {
+    if (!openSearch()) return;
+    bookSearch.setQuery(text);
+    bookSearch.setOpened(null);
+    setSearchFor(text);
   };
 
   const openScene = (scene: SceneMeta) => {
@@ -783,6 +892,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           onStartAct: outline.onStartAct,
           onJoin,
           onStatus: outline.setChapterStatus,
+          roundDone: rounds.done,
           offline: offline || disconnected,
           onRenameAct: (id, title) => void outline.renameAct(id, title),
           onMoveAct: outline.moveAct,
@@ -812,6 +922,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           onOpenDrawer={openChapters}
           view={view}
           onView={setView}
+          onGoTo={goTo.show}
           onSearch={openSearch}
           onFocus={enterFocus}
           overdueCount={overdueCount}
@@ -829,6 +940,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               : save.state === "conflict" ? "Choose a version of this chapter before splitting it"
               : null,
             onSplit: splitJoin.split,
+          }}
+          round={rounds.done && {
+            done: Boolean(selected && rounds.done.has(selected.id)),
+            offline: offline || disconnected,
+            onToggle: () => {
+              if (selected) void rounds.tick(selected.id, !rounds.done?.has(selected.id)).catch((e: Error) => cuts.host.say(e.message));
+            },
           }}
           readAloudBlocked={readAloudUnavailable(voiceList)}
           panels={{ open: panel?.kind, onToggle: togglePanel }}
@@ -875,7 +993,16 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             key={rearranged}
             projectId={projectId}
             offline={offline || disconnected}
+            rounds={rounds}
+            chapters={chapters}
+            wordsFor={wordsFor}
             onOpenChapter={openFromBoard}
+            onCompare={async (id) => {
+              const milestone = (await api.milestones(projectId).catch((e) => { throw new Error(describeError(e)); })).find((m) => m.id === id);
+              if (milestone) return setComparison({ milestone, activeText: null });
+              void rounds.load();
+              throw new Error("This round's milestone has been deleted, so there's nothing to compare.");
+            }}
             onOpenQuote={(id, quote) => {
               setView("write");
               return openQuote(id, quote);
@@ -884,7 +1011,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         ) : view === "analytics" ? (
           <DeferredBoundary name="Analytics" loading="Opening Analytics…" leave={backToWrite}>
           <AnalyticsView
-            key={rearranged}
+            key={`${rearranged}-${spellingsOpened}`}
             projectId={projectId}
             offline={offline || disconnected}
             chapters={chapters}
@@ -893,6 +1020,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onOpenQuote={(id, quote, occurrence) => {
               if (setView("write")) void openQuote(id, quote, occurrence);
             }}
+            dialect={dialect}
             habits={habits}
             onOpenEcho={(id, quote, occurrence, note) => {
               if (!setView("write")) return;
@@ -968,6 +1096,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               <button className="btn btn-quiet" disabled={movingScene || offline || disconnected} onClick={() => void sceneBoard.undoSceneMove()}>Undo</button>
             </p>}
             <ScenePlans
+              key={plansOpened}
               listing={sceneListing}
               chapters={chapters}
               offline={offline || disconnected || scenesOffline}
@@ -978,6 +1107,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               onEditThread={sceneBoard.editThread}
               onReorderThreads={sceneBoard.reorderThreads}
               onDeleteThread={sceneBoard.deleteThread}
+              openChapterId={selected?.id}
+              onEditPayoff={sceneBoard.editPayoff}
+              onDeletePayoff={sceneBoard.deletePayoff}
             >
               <SceneBoard
                 chapters={chapters}
@@ -997,6 +1129,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
                 onUpdate={sceneBoard.updateScene}
                 threads={threads}
                 onAddThread={sceneBoard.addThread}
+                payoffs={payoffs}
+                onAddPayoff={sceneBoard.addPayoff}
                 onDelete={(scene) => void sceneBoard.deleteScene(scene)}
                 onMove={(chapterId, sceneIds, movedId) => void sceneBoard.reorderScenes(chapterId, sceneIds, movedId)}
                 onMoveAcross={(scene, chapterId, beforePassageIndex) => void sceneBoard.moveAcrossChapters(scene, chapterId, beforePassageIndex)}
@@ -1032,6 +1166,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             notesOpen={panel?.kind === "notes"}
             foundNote={foundId("note")}
             offline={offline || disconnected}
+            readOn={readOn}
             cuts={cuts.host}
             onOpenNotes={() => openPanel({ kind: "notes" })}
             onCloseNotes={() => closePanel("notes")}
@@ -1111,6 +1246,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             related={{
               relationships,
               entries: linkEntries,
+              chapters: places,
+              openChapterId: view === "write" ? selected?.id : undefined,
               onShowEntry: (id) => {
                 const entry = linkEntries.find((e) => e.id === id);
                 if (entry) showEntry(entry);
@@ -1135,8 +1272,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           />
         )}
 
+        {goTo.open && <GoToDialog goTo={goTo} onSearch={searchBook} />}
         {splitJoin.dialog}
-        {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} />}
+        {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} onDecideSpellings={(found) => {
+          if (!setView("analytics")) return;
+          setHabits(keepForSpellings(habits, found));
+          setSpellingsOpened((n) => n + 1);
+        }} />}
         {markdownShortcutsOpen && <MarkdownShortcutsDialog onClose={() => setMarkdownShortcutsOpen(false)} />}
         <MilestoneDialogs
           projectId={projectId}

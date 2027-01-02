@@ -33,12 +33,34 @@ none has no `threads` field. Notes past 10,000 characters together are cut to an
 equal share each and marked `note_truncated`. Threads are read-only: no tool
 adds, changes, tags or deletes one.
 
+Added since, by [`payoffs.md`](payoffs.md) step 3: `get_outline` also returns
+`payoffs`, the novel's plants and payoffs by where each first comes in the book,
+each `{ name, note, status }`. `status` is `paid_off_too_soon`, `never_planted`,
+`not_paid_off`, `left_open`, `paid_off` or `not_in_a_scene`, the groups in
+**Payoffs**. A scene card that carries any has `payoffs: [{ name, role }]`, with
+`role` `plant`, `remind` or `pay`, in the same replies as `threads`; a card with
+none has no `payoffs` field. Notes are cut as thread notes are, with 10,000
+characters of their own. Reading only: no tool adds, changes, marks or deletes one.
+
 Added since, by [`relationships.md`](relationships.md) step 3: `get_story_entry`
 also returns `relationships`, the entry's lines as its card shows them, each
 `{ text, entry: { id, name, source }, source }`. The outer `source` is `series`
 for one that belongs to the series, and `entry.source` is the guide the other
 entry is in. An entry with none has an empty list. Reading only: no tool adds,
 changes or removes one.
+
+Added since, by [`changing-relationships.md`](changing-relationships.md) step 3:
+a relationship that holds in only part of the book says so at the end of `text`
+and has `from_chapter`, `until_chapter` or both, each `{ id, number, title }`, or
+`{ id, deleted: true }` for a chapter in **Recently deleted**. Both are included,
+in reading order. `chapters_reversed: true` marks one that now ends before it
+starts, which counts as always holding. A side that isn't set has no field.
+
+Added since, by [`ages.md`](ages.md) step 2: `get_story_entry`,
+`create_story_entry` and `update_story_entry` return `born` for a character, the
+writer's words or an empty string, and no `born` for other kinds. The last two
+also take it, up to 80 characters; an empty string clears it, and it's refused
+on an entry that isn't a character. Series entries stay read-only.
 
 Several edges can make a client report incomplete or inconsistent information:
 

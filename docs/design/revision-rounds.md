@@ -1,6 +1,15 @@
 # Revision rounds: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built.** Step 1 is [PR #432](https://github.com/BrendonKing32/lantern/pull/432) and step 2 is
+> [PR #443](https://github.com/BrendonKing32/lantern/pull/443). Where they differ from this spec:
+>
+> - The API can change a round's aim, note and percentage, but the spec names no button for it, so
+>   there isn't one.
+> - **Finish** saves unsaved writing first, so the length it keeps is right.
+> - An earlier round counts the ticked chapters that are still in the book. How many chapters the book
+>   had then isn't kept, so it doesn't say "of 32".
+> - An earlier round with a percentage also says the length it was cutting to.
+> - An open round whose milestone has been deleted says so too.
 
 **Revision pass** gathers what is waiting to be fixed. It doesn't know what you're doing this month:
 reading only for dialogue, or cutting a tenth. A **round** is one pass through the book with one aim,

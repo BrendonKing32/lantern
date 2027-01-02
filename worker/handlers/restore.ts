@@ -102,23 +102,35 @@ export const restoreNovel: Handler = async (req, env) => {
     writes.push({ key: chapterKey(projectId, row.id), value: content, contentType: MARKDOWN.httpMetadata.contentType, version: 0 });
   }
   for (const e of b.story_guide) insert("bible_entries", { ...e, ...owned("bible_entries", e), aliases: JSON.stringify(e.aliases) });
+  const chapterIds = new Set(b.chapters.map((c) => c.id));
+  const chapterInZip = (id: string | null) => id !== null && chapterIds.has(id) ? mapped("chapters", id) : null;
   for (const r of b.relationships) {
     insert("entry_relationships", {
       ...r, ...owned("entry_relationships", r), from_id: mapped("bible_entries", r.from_id), to_entry_id: mapped("bible_entries", r.to_entry_id),
+      from_chapter_id: chapterInZip(r.from_chapter_id), until_chapter_id: chapterInZip(r.until_chapter_id),
     });
   }
   for (const s of b.scenes) insert("scenes", { ...s, ...owned("scenes", s), chapter_id: ref("chapters", s.chapter_id) });
+  /** Put an item on its cards: `into` names the table and its columns, for the scene, the item and its value. */
+  const onCards = (into: string, itemId: string, cards: [sceneId: string, value: Value][]) => {
+    if (!cards.length) return;
+    statements.push(env.DB.prepare(`INSERT INTO ${into}
+      SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]') FROM json_each(?)`)
+      .bind(itemId, JSON.stringify(cards.map(([sceneId, value]) => [mapped("scenes", sceneId), value]))));
+  };
   for (const { scenes: tagged, ...t } of b.threads) {
     insert("plot_threads", { ...t, ...owned("plot_threads", t) });
-    if (!tagged.length) continue;
-    statements.push(env.DB.prepare(`INSERT INTO scene_threads (scene_id, thread_id, resolves)
-      SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]') FROM json_each(?)`)
-      .bind(mapped("plot_threads", t.id), JSON.stringify(tagged.map((s) => [mapped("scenes", s.scene_id), s.resolves]))));
+    onCards("scene_threads (scene_id, thread_id, resolves)", mapped("plot_threads", t.id), tagged.map((s) => [s.scene_id, s.resolves]));
+  }
+  for (const { scenes: marked, ...t } of b.payoffs) {
+    insert("payoffs", { ...t, ...owned("payoffs", t) });
+    onCards("scene_payoffs (scene_id, payoff_id, role)", mapped("payoffs", t.id), marked.map((s) => [s.scene_id, s.role]));
   }
   for (const t of b.tasks) insert("project_tasks", { ...t, ...owned("project_tasks", t), chapter_id: ref("chapters", t.chapter_id), scene_id: ref("scenes", t.scene_id) });
   for (const n of b.margin_notes) insert("margin_notes", { ...n, ...owned("margin_notes", n), chapter_id: mapped("chapters", n.chapter_id) });
   for (const c of b.cuts) insert("cuts", { ...c, ...owned("cuts", c), chapter_id: ref("chapters", c.chapter_id), word_count: countWords(c.body) });
   if (b.next_note) insert("next_notes", { ...b.next_note, project_id: projectId, chapter_id: ref("chapters", b.next_note.chapter_id) });
+  for (const c of b.spelling_choices) insert("spelling_choices", { ...c, project_id: projectId });
   const liveLetters = new Set(b.letters.map((l) => l.id));
   for (const l of b.letters) {
     const { file: _file, content, content_length: _length, text_missing: _missing, ...meta } = l;
@@ -147,6 +159,16 @@ export const restoreNovel: Handler = async (req, env) => {
   // A fresh row at version 1, as a first save from Export would make.
   if (b.publication) {
     insert("publications", { ...b.publication, project_id: projectId, cover_id: ref("attachments", b.publication.cover_id), version: 1 });
+  }
+  if (b.style_sheet) {
+    // An id that isn't one of this novel's entries is a series entry's. The series guide isn't in
+    // the ZIP, so it stays as it is: if the copy joins that series, the name is still left out.
+    const own = new Set(b.story_guide.map((e) => e.id));
+    const entry = (old: string) => (own.has(old) ? mapped("bible_entries", old) : old);
+    insert("style_sheets", {
+      project_id: projectId, rules: b.style_sheet.rules, version: 1, updated_at: new Date().toISOString(),
+      hidden: JSON.stringify(b.style_sheet.hidden.map((h) => (typeof h === "string" ? entry(h) : { ...h, id: entry(h.id) }))),
+    });
   }
   for (const r of b.recipients) insert("recipients", { ...r, ...owned("recipients", r) });
   const submissionIds = new Set(b.submissions.map((s) => s.id));

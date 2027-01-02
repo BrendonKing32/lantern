@@ -4,9 +4,10 @@
 import { api, ApiError } from "./api";
 import { cache, chapters, draftToSave, DraftStorageError, drafts, reopenStorage } from "./local";
 import type { Draft } from "./local";
-import type { BibleEntry, ChapterWithContent, EntryRelationship, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { BibleEntry, ChapterWithContent, EntryRelationship, NovelSeriesGuide, Payoff, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
+import type { StyleSheet } from "../shared/styleSheet";
 
 export interface Loaded<T> {
   data: T;
@@ -89,6 +90,14 @@ export const loadNovelSeriesGuide = (projectId: string): Promise<Loaded<NovelSer
     () => cache.novelSeriesGuide(projectId),
   );
 
+/** The novel's style rules and the names left out of its style sheet, kept on this device for offline use. */
+export const loadStyleSheet = (projectId: string): Promise<Loaded<StyleSheet>> =>
+  withFallback(
+    () => api.styleSheet(projectId),
+    (sheet) => cache.setStyleSheet(projectId, sheet),
+    () => cache.styleSheet(projectId),
+  );
+
 /** One series' Story Guide entries, for the series guide page, kept for offline reading. */
 export const loadSeriesEntries = (seriesId: string): Promise<Loaded<SeriesEntry[]>> =>
   withFallback(
@@ -126,6 +135,14 @@ export const loadThreads = (projectId: string): Promise<Loaded<PlotThread[]>> =>
     () => api.threads(projectId),
     (list) => cache.setThreads(projectId, list),
     () => cache.threads(projectId),
+  );
+
+/** The novel's plants and payoffs, kept on this device so cards can name theirs offline. */
+export const loadPayoffs = (projectId: string): Promise<Loaded<Payoff[]>> =>
+  withFallback(
+    () => api.payoffs(projectId),
+    (list) => cache.setPayoffs(projectId, list),
+    () => cache.payoffs(projectId),
   );
 
 /**

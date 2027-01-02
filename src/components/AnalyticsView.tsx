@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, describeError } from "../api";
-import { ANALYTICS_RANGES, type AnalyticsRange, type ChapterMeta, type GuideEntry, type Milestone, type ProjectAnalytics } from "../../shared/types";
+import { ANALYTICS_RANGES, type AnalyticsRange, type ChapterMeta, type Dialect, type GuideEntry, type Milestone, type ProjectAnalytics } from "../../shared/types";
 import { STATUS_NAMES, countOf } from "../bookStructure";
 import type { KeptHabits } from "../bookHabitsKept";
 import { BookGrowth } from "./BookGrowth";
 import { BookHabits } from "./BookHabits";
+import { BookSpellings } from "./BookSpellings";
 import { BookStructure } from "./BookStructure";
 import { ChapterActivity } from "./ChapterActivity";
 import { WritingRecords } from "./WritingRecords";
@@ -22,7 +23,9 @@ interface Props {
   onOpenQuote: (chapterId: string, quote: string, occurrence: number) => void;
   /** The same, at a word with **Lens: Echoes** on. `note` says why the lens won't mark it, if it won't. */
   onOpenEcho: (chapterId: string, quote: string, occurrence: number, note: string | null) => void;
-  /** What **Habits** found, kept while the novel is open. */
+  /** The novel's English. Its spelling comes first in **Spellings**. */
+  dialect: Dialect;
+  /** What **Habits** and **Spellings** found, kept while the novel is open. */
   habits: KeptHabits;
   onOpenNotes: (chapterId: string) => void;
   /** Open a Story Guide entry, the novel's or its series'. */
@@ -56,8 +59,8 @@ function rememberTab(tab: AnalyticsTab) {
 }
 
 /** Analytics: **Writing** (habits) and **Book** (the manuscript's shape). */
-export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, habits, onOpenNotes, onOpenEntry, milestones, milestonesError, onCompareMilestone, targetWords, offline }: Props) {
-  const [tab, setTab] = useState<AnalyticsTab>(rememberedTab);
+export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, dialect, habits, onOpenNotes, onOpenEntry, milestones, milestonesError, onCompareMilestone, targetWords, offline }: Props) {
+  const [tab, setTab] = useState<AnalyticsTab>(() => (habits.atSpellings ? "book" : rememberedTab()));
   const choose = (next: AnalyticsTab) => {
     setTab(next);
     rememberTab(next);
@@ -90,6 +93,8 @@ export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onO
             <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} onOpenEntry={onOpenEntry} />
             <BookHabits key={`habits-${projectId}`} projectId={projectId} chapters={chapters} entries={entries} offline={offline} onOpenQuote={onOpenQuote}
               onOpenEcho={onOpenEcho} kept={habits} />
+            <BookSpellings key={`spellings-${projectId}`} projectId={projectId} chapters={chapters} entries={entries} dialect={dialect} offline={offline}
+              onOpenQuote={onOpenQuote} kept={habits} />
           </section>
         )}
       </div>

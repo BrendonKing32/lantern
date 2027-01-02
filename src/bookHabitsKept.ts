@@ -6,6 +6,7 @@ import type { ChapterMeta } from "../shared/types";
 import type { Habits } from "./bookHabits";
 import { waitForChapterActivity } from "./chapterActivity";
 import { chapters as chapterCopies, drafts } from "./local";
+import type { SpellingPair } from "./spellings";
 
 /** The chapters as they were read. Results keep to these, whatever changes later. */
 export interface HabitsBook {
@@ -26,9 +27,27 @@ export interface HabitsResults {
   top: number | null;
 }
 
-export interface KeptHabits { current: HabitsResults | null }
+/** What Spellings found, kept the same way. */
+export interface SpellingsResults {
+  book: HabitsBook;
+  pairs: SpellingPair[];
+  /** The key of the pair that is open. */
+  open: string | null;
+  top: number | null;
+}
+
+export interface KeptHabits {
+  current: HabitsResults | null;
+  spellings?: SpellingsResults | null;
+  /** Whether Analytics opens at Spellings, as **Decide them** in the style sheet asks. */
+  atSpellings?: boolean;
+}
 
 export const keepHabits = (): KeptHabits => ({ current: null });
+
+/** What to keep so Analytics opens at Spellings, with what the style sheet found already listed. */
+export const keepForSpellings = ({ current }: KeptHabits, found: Pick<SpellingsResults, "book" | "pairs">): KeptHabits =>
+  ({ current: current && { ...current, top: null }, spellings: { ...found, open: null, top: null }, atSpellings: true });
 
 /** How long a save that has just finished may take to reach this device's copy. */
 const SETTLES = 1000;

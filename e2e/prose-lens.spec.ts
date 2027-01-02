@@ -1,6 +1,6 @@
 // The prose lens (docs/design/prose-lens.md, step 1): marks in the chapter, and the bar to go through them.
-import { expect, test, type Page } from "@playwright/test";
-import { newChapter, openChapter, saveState, serverChapter } from "./lantern";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { API, newChapter, openChapter, saveState, serverChapter } from "./lantern";
 
 const TEXT = "She saw the river.\n\nHe felt the cold, and it seemed late.\n\n“I noticed,” she said.";
 
@@ -293,6 +293,131 @@ test("says there are no other tags or runs, though said is tinted", async ({ pag
   await chooseLens(page, "Lens: Dialogue");
   await expect(page.getByRole("region", { name: "Dialogue" })).toContainText("No other tags or long runs in this chapter.");
   await expect(page.locator(".cm-lens-quiet")).toHaveText("said");
+});
+
+// The list is the same in every novel, so these take turns at it, and no other test adds to it.
+test.describe("My words", () => {
+  test.describe.configure({ mode: "serial" });
+  const mine = (page: Page) => page.getByRole("region", { name: "My words", exact: true });
+  const act = (page: Page, name: string) => mine(page).getByRole("button", { name, exact: true });
+  const serverWords = async (request: APIRequestContext) => (await (await request.get(`${API}/api/lens-words`)).json()).words as string[];
+  const setWords = async (request: APIRequestContext, words: string[]) => {
+    for (const word of await serverWords(request)) await request.delete(`${API}/api/lens-words`, { data: { word } });
+    for (const word of words) expect((await request.post(`${API}/api/lens-words`, { data: { word } })).ok()).toBe(true);
+  };
+  test.beforeEach(({ request }) => setWords(request, []));
+  test.afterAll(({ request }) => setWords(request, []));
+
+  test("starts empty, marks what's added in every novel, and works offline", async ({ page, context, request }) => {
+    const text = "It was somehow late. Somehow she looked a little lost, looking a little at the sea. “Somehow,” she said.";
+    const chapter = await newChapter(request, text);
+    await openChapter(page, chapter);
+    await chooseLens(page, "Lens: My words");
+    await expect(mine(page)).toContainText("Add a word or phrase you use too much.");
+    const field = mine(page).getByLabel("Word or phrase");
+    await expect(field).toBeVisible(); // Options opened by itself
+
+    await field.fill("Somehow");
+    await page.keyboard.press("Enter");
+    await expect(marks(page)).toHaveText(["somehow", "Somehow"]);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("");
+    await field.fill("A  little");
+    await act(page, "Add").click();
+    await field.fill("look");
+    await act(page, "Add").click();
+    await expect(mine(page).getByRole("listitem")).toHaveText([/^a little/, /^look/, /^somehow/]);
+    await expect(marks(page)).toHaveText(["somehow", "Somehow", "looked", "a little", "looking", "a little"]);
+    await expect(mine(page)).toContainText("6 marked: somehow 2, look 2, a little 2");
+    await mine(page).getByLabel("Skip dialogue").uncheck();
+    await expect(mine(page)).toContainText("7 marked: somehow 3");
+    await mine(page).getByLabel("Skip dialogue").check();
+
+    // What can't be added says why, and stays to be put right.
+    await field.fill("one, two");
+    await act(page, "Add").click();
+    await expect(mine(page).getByRole("alert")).toHaveText("Use up to 5 words, made of letters, numbers, apostrophes and hyphens.");
+    await expect(field).toHaveValue("one, two");
+    await field.fill("LOOK");
+    await act(page, "Add").click();
+    await expect(mine(page).getByRole("alert")).toHaveText("“look” is already in My words.");
+    await page.keyboard.press("Escape");
+    await expect(field).toBeHidden();
+
+    await page.keyboard.press("F8");
+    await expect(mine(page)).toContainText("1 of 6");
+    await act(page, "Next").click();
+    await expect(mine(page)).toContainText("“somehow”, 2 of 2");
+    await expect(act(page, "Ignore")).toHaveCount(0);
+
+    // Offline the marks stay, and a change says it needs a connection.
+    await context.setOffline(true);
+    await mine(page).getByText("Options").click();
+    await act(page, "Remove: look").click();
+    await expect(mine(page).getByRole("alert")).toHaveText("Removing from My words needs a connection. Go online and try again.");
+    await expect(marks(page)).toHaveCount(6);
+    await context.setOffline(false);
+    await act(page, "Remove: look").click();
+    await expect(marks(page)).toHaveText(["somehow", "Somehow", "a little", "a little"]);
+    await expect(field).toBeFocused();
+    expect(await serverWords(request)).toEqual(["a little", "somehow"]);
+    expect(await serverChapter(request, chapter.chapterId)).toMatchObject({ content: text, version: 1 });
+
+    // Another novel, with the list read from this device while the server can't be reached for it.
+    await page.route("**/api/lens-words", (route) => route.abort());
+    await openChapter(page, await newChapter(request, "She was somehow there."));
+    await expect(marks(page)).toHaveText(["somehow"]);
+    await expect(mine(page)).toContainText("1 marked: somehow 1");
+  });
+
+  test("takes a word from Echoes", async ({ page, context, request }) => {
+    await openChapter(page, await newChapter(request, "The heron stood. Two herons flew."));
+    await chooseLens(page, "Lens: Echoes");
+    const echoes = page.getByRole("region", { name: "Echoes" });
+    const add = echoes.getByRole("button", { name: "Add to My words" });
+    await expect(marks(page)).toHaveText(["heron", "herons"]);
+    await expect(add).toHaveCount(0); // nothing is current yet
+    await echoes.getByRole("button", { name: "Next", exact: true }).click();
+    await context.setOffline(true);
+    await add.click();
+    await expect(echoes.getByRole("alert")).toHaveText("Adding to My words needs a connection. Go online and try again.");
+    await context.setOffline(false);
+    await add.click();
+    await expect(echoes).toContainText("It's in My words.");
+    await expect(echoes.getByRole("button", { name: "Next", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(current(page)).toHaveText("herons");
+    await expect(add).toHaveCount(0); // another form of the same word
+    await expect(echoes.getByRole("button", { name: "Ignore" })).toBeVisible();
+    await chooseLens(page, "Lens: My words");
+    await expect(mine(page)).toContainText("2 marked: heron 2");
+    await expect(mine(page).getByLabel("Word or phrase")).toBeHidden(); // the list isn't empty
+  });
+
+  test("takes a phrase from Habits, in its most common spelling", async ({ page, request }) => {
+    await openChapter(page, await newChapter(request, "He shook his head.\n\nHe shook his head.\n\nHe shook his head.\n\nShe shook her head."));
+    await page.locator(".view-menu > summary").click();
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Analytics", exact: true }).click();
+    await page.getByRole("tab", { name: "Book" }).click();
+    const habits = page.getByRole("region", { name: "Habits" });
+    await habits.getByRole("button", { name: "Look for habits" }).click();
+    await habits.getByRole("button", { name: "Add to My words: shook his head" }).click();
+    await expect(habits.getByText("In My words")).toBeVisible();
+    await expect(habits.getByRole("button", { name: /^shook his head/ })).toBeFocused();
+    expect(await serverWords(request)).toEqual(["shook his head"]);
+  });
+
+  test("fits a phone", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openChapter(page, await newChapter(request, "She was somehow there."));
+    await chooseLens(page, "Lens: My words", "More");
+    await mine(page).getByLabel("Word or phrase").fill("somehow");
+    await act(page, "Add").click();
+    await expect(marks(page)).toHaveText(["somehow"]);
+    const menu = (await mine(page).locator(".review-bar-options-menu").boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(390);
+  });
 });
 
 test.describe("on a phone", () => {

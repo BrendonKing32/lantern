@@ -65,6 +65,18 @@ describe("coming back to the results", () => {
     expect(page).not.toContain("Crowded words");
   });
 
+  it("offers to add a phrase to My words, unless it's there or too long for it", () => {
+    storage({});
+    expect(html(results())).toContain('aria-label="Add to My words: let out a breath"');
+    storage({ "lantern-lens-words": '["let out a breath"]' });
+    expect(html(results())).not.toContain("Add to My words: let out a breath");
+    expect(html(results())).toContain("In My words");
+    const long = results();
+    long.current!.habits!.phrases[0].shown = "out of the corner of her";
+    storage({});
+    expect(html(long)).not.toContain("Add to My words: out of");
+  });
+
   it("leaves out a word ignored in Echoes, in all its forms", () => {
     storage({});
     expect(html(results())).toContain("130 times here, none in the rest of the book");

@@ -4,6 +4,7 @@ import type { Env } from "../env";
 import { HttpError, json, type Handler } from "../http";
 import { asSearchCursor, encodeCursor, lineExcerpt, searchFingerprint, searchPage } from "../search";
 import { matchQuoteAt, occurrenceAt } from "../../shared/searchQuote";
+import { toEntry } from "./bible";
 import { requireSeries } from "./series";
 
 // Read-only views across a series' novels: a search of their saved chapter text and a timeline
@@ -112,21 +113,28 @@ export async function seriesTimelineData(env: Env, seriesId: string, withArchive
   const { books, archivedLeftOut } = await seriesBooks(env, seriesId, withArchived);
   const chapters = await seriesChapters(env, books);
   let scenes: SeriesTimelineScene[] = [];
+  let ownNames: SeriesTimeline["own_names"] = [];
   if (books.length) {
     // As in the novel's scene list: a card in a deleted chapter is hidden with it.
     const { results } = await env.DB.prepare(
-      `SELECT id, project_id, chapter_id, title, summary, pov, location, position, story_time, story_minutes
+      `SELECT id, project_id, chapter_id, title, summary, pov, location, characters, position, story_time, story_minutes
          FROM scenes
         WHERE project_id IN (${books.map(() => "?").join(", ")})
           AND (chapter_id IS NULL OR chapter_id IN (SELECT id FROM chapters WHERE deleted_at IS NULL))
         ORDER BY position, created_at`,
     ).bind(...books.map((b) => b.id)).all<SeriesTimelineScene>();
     scenes = results;
+    const own = await env.DB.prepare(
+      `SELECT project_id, name, aliases FROM bible_entries
+        WHERE project_id IN (${books.map(() => "?").join(", ")}) AND deleted_at IS NULL`,
+    ).bind(...books.map((b) => b.id)).all<{ project_id: string; name: string; aliases: string }>();
+    ownNames = own.results.map(toEntry).flatMap(({ project_id, name, aliases }) => [name, ...aliases].map((n) => ({ project_id, name: n })));
   }
   return {
     books,
     archived_left_out: archivedLeftOut,
     chapters: chapters.map(({ id, project_id, title, position }) => ({ id, project_id, title, position })),
     scenes,
+    own_names: ownNames,
   };
 }

@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { api, describeError } from "../api";
 import { chapterText } from "../sync";
 import { guideIndex, linkKey } from "../../shared/wikilinks";
 import { mentionCounter, mentionSummary, type MentionCount } from "../../shared/mentions";
+import { formatBorn, MAX_BORN_CHARS, parseBorn } from "../../shared/ages";
 import { BIBLE_KINDS, type Attachment, type BibleEntry, type BibleKind, type ChapterMeta, type EntryRelationship, type GuideEntry, type NovelSeriesGuide, type SeriesEntry } from "../../shared/types";
 import { attachmentCounts, deleteConfirm, ownerAttachments } from "../attachments";
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
 import { Relationships } from "./Relationships";
 import type { RelationshipActions } from "./useRelationships";
-import { entryNames, relationshipLines } from "../../shared/relationships";
+import { chapterPlaces, entryNames, relationshipLines } from "../../shared/relationships";
 import { mayLeave } from "../leaveGuard";
 import { EntryScenes, OldNames, type GuideScenes } from "./EntryScenes";
 import { lostNames } from "../entryScenes";
@@ -125,6 +126,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
     }
   };
 
+  const places = useMemo(() => chapterPlaces(chapters), [chapters]);
   const related = (entry: GuideEntry, canAdd: boolean) => (
     <Relationships
       key={entry.id}
@@ -135,6 +137,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
       entries={entries}
       seriesEntries={seriesEntries}
       seriesTitle={series?.series?.title}
+      chapters={places}
       canAdd={canAdd}
       offline={offline || disconnected}
       onShow={select}
@@ -162,6 +165,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
           seriesEntries={seriesEntries}
           seriesTitle={series?.series?.title}
           relationships={relationships}
+          chapters={places}
           loaded={relationshipsLoaded}
           map={map}
           onMap={onMap}
@@ -378,6 +382,7 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, c
       </header>
       <h3 className="entry-name">{entry.name}</h3>
       {entry.aliases.length > 0 && <p className="entry-hint">Also called {entry.aliases.join(", ")}</p>}
+      {entry.kind === "character" && entry.born && <p className="entry-hint">Born {entry.born}</p>}
       {hidden.length > 0 && (
         <p className="bible-note">
           {hidden.map((h, i) => (
@@ -396,7 +401,7 @@ function SeriesEntryCard({ entry, seriesTitle, local, series, onEdit, offline, c
   );
 }
 
-type EntryPatch = Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>;
+type EntryPatch = Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body" | "born">>;
 
 interface EditorProps<E extends GuideEntry> {
   entry: E;
@@ -436,6 +441,13 @@ export const seriesEntryDeleteConfirm = (name: string, relationships: number | n
   (relationships ? `${relationshipsGo(relationships)} So does any relationship made to it in a novel.`
     : relationships === 0 ? " Any relationship made to it in a novel goes with it." : " Any relationships it has go with it.");
 
+/** How Lantern reads **Born** as it's typed. */
+function bornHint(text: string): string {
+  if (!text.trim()) return "";
+  const born = parseBorn(text);
+  return born ? `Read as ${formatBorn(born)}` : "Lantern can't place this, so it won't work out ages.";
+}
+
 type EntryField = keyof EntryPatch;
 type EntryStatus = { state: "saved" | "saving" | "editing" } | { state: "error"; detail: string };
 
@@ -447,6 +459,9 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
   const [name, setName] = useState(entry.name);
   const [aliases, setAliases] = useState(entry.aliases.join(", "));
   const [body, setBody] = useState(entry.body);
+  // A copy kept on the device from before there was a Born has none.
+  const [born, setBorn] = useState(entry.born ?? "");
+  const bornHintId = useId();
   const [kind, setKind] = useState(entry.kind);
   const [status, setStatus] = useState<EntryStatus>({ state: "saved" });
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -459,8 +474,10 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
   onSavedRef.current = onSaved;
   const saveRef = useRef(saveEntry);
   saveRef.current = saveEntry;
-  const fields = useRef({ name, aliases, body, kind });
-  fields.current = { name, aliases, body, kind };
+  const fields = useRef({ name, aliases, body, born, kind });
+  fields.current = { name, aliases, body, born, kind };
+  // What was typed in Notes or Born and waits for the timer.
+  const typed = useRef<EntryPatch>({});
   // Saves waiting or under way. They go one at a time, so each answer is the entry as stored after
   // every earlier save, and an older answer never lands after a newer one.
   const inFlight = useRef(0);
@@ -479,6 +496,8 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
     const list = parseAliases(f.aliases);
     if (!sameList(list, e.aliases)) patch.aliases = list;
     if (f.body !== e.body) patch.body = f.body;
+    // Only a character's is saved. On another kind it's out of sight.
+    if (f.kind === "character" && f.born.trim() !== (e.born ?? "")) patch.born = f.born;
     if (f.kind !== e.kind) patch.kind = f.kind;
     return patch;
   };
@@ -520,6 +539,23 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
   const cancelTimer = () => {
     window.clearTimeout(timer.current);
     timer.current = undefined;
+    typed.current = {};
+  };
+
+  /** Save what's waiting for the timer now. */
+  const saveTyped = () => {
+    const patch = typed.current;
+    cancelTimer();
+    if (Object.keys(patch).length) void save(patch);
+  };
+
+  /** Save a field shortly after the writer stops typing. */
+  const saveSoon = (patch: EntryPatch) => {
+    const waiting = { ...typed.current, ...patch };
+    cancelTimer();
+    typed.current = waiting;
+    timer.current = window.setTimeout(saveTyped, SAVE_DELAY);
+    refresh();
   };
 
   /** Try every unsaved change again, exactly as it's typed now. */
@@ -594,6 +630,8 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
           onChange={(e) => {
             const next = e.target.value as BibleKind;
             setKind(next);
+            // Born goes first, while this is still a character: other kinds can't have one.
+            saveTyped();
             void save({ kind: next });
           }}
         >
@@ -654,6 +692,23 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
       </label>
+      {kind === "character" && <>
+        <label className="entry-aliases">
+          Born
+          <input
+            value={born}
+            readOnly={offline}
+            maxLength={MAX_BORN_CHARS}
+            placeholder="14 June 1862, 1862, or 34 on Day 1"
+            aria-describedby={bornHintId}
+            onChange={(e) => {
+              setBorn(e.target.value);
+              saveSoon({ born: e.target.value });
+            }}
+          />
+        </label>
+        <p className="entry-hint" id={bornHintId} aria-live="polite">{bornHint(born)}</p>
+      </>}
       <p className="entry-hint">
         Link to this entry from a chapter with <code>[[{entry.name}]]</code>
         {entry.aliases[0] ? (
@@ -678,13 +733,7 @@ export function EntryEditor<E extends GuideEntry>({ entry, offline, save: saveEn
         }
         onChange={(e) => {
           setBody(e.target.value);
-          window.clearTimeout(timer.current);
-          const text = e.target.value;
-          timer.current = window.setTimeout(() => {
-            timer.current = undefined;
-            void save({ body: text });
-          }, SAVE_DELAY);
-          refresh();
+          saveSoon({ body: e.target.value });
         }}
       />
 

@@ -26,6 +26,7 @@
   margin: 0 0 0.75rem;
   font-size: 1rem;
 }
+.book-panel h3:focus { outline: none; }
 .analytics-milestone select {
   max-width: 100%;
 }
@@ -319,6 +320,21 @@
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
+.habits-own {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+@media (max-width: 600px) {
+  /* A phrase keeps the whole width, with its buttons on the line below. */
+  .book-habits .book-row-head {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .book-habits .book-row-toggle {
+    flex-basis: 100%;
+  }
+}
 .habits-ignored {
   margin-top: 0.8rem;
   color: var(--text-soft);
@@ -342,6 +358,23 @@
 }
 .habits-ignored .btn {
   flex-shrink: 0;
+}
+
+/* Spellings: words the book spells two ways */
+.spellings-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.3rem 0 0.5rem 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.spellings-form {
+  margin: 0.5rem 0 0 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* How the book grew: the book's length over time */

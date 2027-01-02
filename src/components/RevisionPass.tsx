@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { RevisionPassItem } from "../../shared/types";
+import type { ChapterMeta, RevisionPassItem } from "../../shared/types";
 import { api, ApiError, describeError } from "../api";
+import { RevisionRound } from "./RevisionRound";
+import type { RevisionRounds } from "./useRevisionRounds";
 
 interface Props {
   projectId: string;
   offline: boolean;
+  rounds: RevisionRounds;
+  /** The book's chapters in order, and each one's length now, for the round. */
+  chapters: ChapterMeta[];
+  wordsFor: (chapter: ChapterMeta) => number;
   onOpenChapter: (chapterId: string) => void;
+  /** Compare a round's milestone with the text now. */
+  onCompare: (milestoneId: string) => Promise<void>;
   onOpenQuote: (chapterId: string, quote: string) => Promise<boolean>;
 }
 
@@ -56,7 +64,7 @@ function keyOf(item: RevisionPassItem): string {
   return `${item.kind}:${item.id}`;
 }
 
-export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }: Props) {
+export function RevisionPass({ projectId, offline, rounds, chapters, wordsFor, onOpenChapter, onCompare, onOpenQuote }: Props) {
   const [items, setItems] = useState<RevisionPassItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +131,17 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
     }
   };
 
+  const round = <RevisionRound rounds={rounds} chapters={chapters} wordsFor={wordsFor} offline={offline} onOpenChapter={onOpenChapter} onCompare={onCompare} />;
+  // Rounds can still be read offline, from this device's copy.
+  if (offline && rounds.rounds?.length) {
+    return (
+      <section className="revision-pass view-page" aria-labelledby="revision-pass-title">
+        <header className="view-head"><h2 className="view-title" id="revision-pass-title">Revision pass</h2></header>
+        {round}
+        <p className="revision-pass-intro">Notes, feedback, findings and drafts need a connection. Reconnect to see them.</p>
+      </section>
+    );
+  }
   if (offline) return <div className="screen-message">Revision pass needs a connection. Reconnect and try again.</div>;
   if (!loaded && !error) return <div className="screen-message">Loading revision items…</div>;
 
@@ -130,8 +149,9 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
     <section className="revision-pass view-page" aria-labelledby="revision-pass-title">
       <header className="view-head">
         <h2 className="view-title" id="revision-pass-title">Revision pass</h2>
-        <button className="btn btn-quiet" onClick={() => void load()} disabled={!!busy}>Refresh</button>
+        <button className="btn btn-quiet" onClick={() => { void load(); void rounds.load(); }} disabled={!!busy}>Refresh</button>
       </header>
+      {round}
       <p className="revision-pass-intro">Open notes, reader feedback, check findings and AI drafts, gathered by chapter.</p>
       {error && <p className="history-note history-error" role="alert">Revision items didn't load or update. {error}</p>}
       {loaded && !error && items.length === 0 && (

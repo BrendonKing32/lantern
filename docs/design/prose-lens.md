@@ -3,7 +3,7 @@
 > **Status: Shipped.** All four steps are in Lantern.
 
 A **prose lens** marks one habit of style in the open chapter, so the writer can look for it on
-purpose while revising. There are five, used one at a time:
+purpose while revising. There are six, used one at a time:
 
 | Lens | Marks |
 |---|---|
@@ -12,6 +12,7 @@ purpose while revising. There are five, used one at a time:
 | **Rhythm** | Sentences tinted by length, and runs of sentences about the same length. |
 | **Adverbs** | Words ending in *-ly* that are adverbs. |
 | **Dialogue** | Tags other than *said* and *asked*, and long exchanges with no speaker named. Added later: see [`dialogue-lens.md`](dialogue-lens.md). |
+| **My words** | A list the writer keeps. Added later: see [`own-words-lens.md`](own-words-lens.md). |
 
 A lens shows; it doesn't correct. A mark means "look here", not "this is wrong", so there are no
 suggested fixes, scores or grades.

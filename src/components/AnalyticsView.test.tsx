@@ -85,7 +85,7 @@ describe("Analytics → Writing", () => {
     hooks.index = 0;
     hooks.dirty = false;
     tree = expand(AnalyticsView({
-      projectId: "p", chapters: [], entries: [], onOpenChapter, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenEcho: () => {}, habits: { current: null }, onOpenNotes: () => {}, onOpenEntry: () => {},
+      projectId: "p", chapters: [], entries: [], onOpenChapter, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenEcho: () => {}, dialect: "american" as const, habits: { current: null }, onOpenNotes: () => {}, onOpenEntry: () => {},
       milestones: [], milestonesError: null, onCompareMilestone: () => {}, targetWords: null, offline: false,
     }));
     for (const effect of hooks.effects.splice(0)) effect();

@@ -26,6 +26,7 @@
 @import "./styles/views/search-results.css";
 @import "./styles/views/scenes.css";
 @import "./styles/views/threads.css";
+@import "./styles/views/payoffs.css";
 @import "./styles/views/corkboard-cards.css";
 @import "./styles/views/story-guide.css";
 @import "./styles/views/relationship-map.css";
@@ -45,6 +46,7 @@
 @import "./styles/shared/import-dialog.css";
 @import "./styles/shared/quick-capture.css";
 @import "./styles/shared/split-join.css";
+@import "./styles/shared/go-to.css";
 @import "./styles/shared/read-aloud.css";
 @import "./styles/shared/prose-lens.css";
 @import "./styles/shared/attachments.css";
@@ -53,3 +55,4 @@
 @import "./styles/shared/quiet-chrome.css";
 @import "./styles/views/shelf-series.css";
 @import "./styles/views/tasks.css";
+@import "./styles/views/revision-rounds.css";

@@ -16,8 +16,11 @@
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
 import { mapConcurrent } from "../../shared/concurrency";
+import { payoffParts } from "../../shared/payoffs";
+import type { PayoffRole } from "../../shared/types";
 import { threadLine } from "../../shared/plotThreads";
-import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
+import { chapterPlaces, entryNames, lineText, relationshipLines } from "../../shared/relationships";
+import { storedHiddenNames } from "../../shared/styleSheet";
 import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
 import type { Env } from "../env";
 import { liveRelationship } from "./relationships";
@@ -40,9 +43,10 @@ const QUERIES = {
     FROM acts WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY position`,
   chapters: `SELECT id, project_id, act_id, title, synopsis, position, word_count, version, revision_status, created_at, updated_at
     FROM chapters WHERE id IN (${LIVE_CHAPTERS}) ORDER BY position`,
-  entries: `SELECT id, project_id, kind, name, aliases, body, created_at, updated_at
+  entries: `SELECT id, project_id, kind, name, aliases, body, born, created_at, updated_at
     FROM bible_entries WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY kind, name COLLATE NOCASE`,
-  relationships: `SELECT id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at,
+  relationships: `SELECT id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, from_chapter_id, until_chapter_id,
+      created_at, updated_at,
       (SELECT name FROM series_entries WHERE id = to_series_entry_id) AS series_entry_name
     FROM entry_relationships WHERE ${liveRelationship("entry_relationships")} ORDER BY created_at, rowid`,
   scenes: `SELECT id, project_id, chapter_id, title, summary, pov, location, characters, status, position, in_text, anchor_head, anchor_tail,
@@ -53,6 +57,11 @@ const QUERIES = {
   threads: `SELECT id, project_id, name, note, position, created_at, updated_at
     FROM plot_threads WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY position, id`,
   scene_threads: `SELECT scene_id, thread_id, resolves FROM scene_threads
+    WHERE scene_id IN (SELECT id FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS})))
+    ORDER BY scene_id`,
+  payoffs: `SELECT id, project_id, name, note, left_open, created_at, updated_at
+    FROM payoffs WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
+  scene_payoffs: `SELECT scene_id, payoff_id, role FROM scene_payoffs
     WHERE scene_id IN (SELECT id FROM scenes WHERE project_id IN (${LIVE_PROJECTS}) AND (chapter_id IS NULL OR chapter_id IN (${LIVE_CHAPTERS})))
     ORDER BY scene_id`,
   tasks: `SELECT id, project_id, title, notes, due_date, priority,
@@ -67,6 +76,8 @@ const QUERIES = {
     FROM cuts WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
   next_notes: `SELECT project_id, CASE WHEN chapter_id IN (${LIVE_CHAPTERS}) THEN chapter_id ELSE NULL END AS chapter_id, body, updated_at
     FROM next_notes WHERE project_id IN (${LIVE_PROJECTS})`,
+  spelling_choices: `SELECT project_id, pair, keep, created_at
+    FROM spelling_choices WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY pair`,
   attachments: `SELECT id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, position, created_at, updated_at
     FROM attachments WHERE project_id IN (${LIVE_PROJECTS})
       AND (entry_id IS NULL OR entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
@@ -92,6 +103,7 @@ const QUERIES = {
   publications: `SELECT project_id, title_page, copyright, dedication, epigraph, acknowledgements, about_author,
       author, series, language, trim, cover_id
     FROM publications WHERE project_id IN (${LIVE_PROJECTS})`,
+  style_sheets: `SELECT project_id, rules, hidden FROM style_sheets WHERE project_id IN (${LIVE_PROJECTS})`,
 } as const;
 
 type Shelf = Record<keyof typeof QUERIES, Row[]>;
@@ -142,6 +154,10 @@ function nextNoteFor(row: Row | undefined): Row | null {
   const { project_id: _project, ...note } = row;
   return note;
 }
+
+/** A novel's style rules and the names left out of its style sheet, or null. */
+const styleSheetFor = (row: Row | undefined) => (row ? { rules: row.rules, hidden: storedHiddenNames(row.hidden) } : null);
+
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const ensureNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
 
@@ -156,7 +172,8 @@ function aliases(raw: unknown): string[] {
 
 function entryFile(entry: Row, relationships: string[]): string {
   const names = aliases(entry.aliases);
-  return ensureNewline([`# ${str(entry.name)}`, names.length ? `Also called: ${names.join(", ")}` : "", str(entry.body).trim(),
+  return ensureNewline([`# ${str(entry.name)}`, names.length ? `Also called: ${names.join(", ")}` : "",
+    entry.kind === "character" && entry.born ? `Born: ${str(entry.born)}` : "", str(entry.body).trim(),
     relationships.length ? `## Relationships\n\n${relationships.map((line) => `- ${line}`).join("\n")}` : ""]
     .filter(Boolean)
     .join("\n\n"));
@@ -165,7 +182,10 @@ function entryFile(entry: Row, relationships: string[]): string {
 /** A novel's threads, each with the cards in this ZIP that carry it. */
 type ThreadData = Row & { scenes: { scene_id: string; resolves: number }[] };
 
-function scenesFile(title: string, chapters: Row[], scenes: Row[], threads: ThreadData[]): string {
+/** The same for its plants and payoffs. */
+type PayoffData = Row & { scenes: { scene_id: string; role: PayoffRole }[] };
+
+function scenesFile(title: string, chapters: Row[], scenes: Row[], threads: ThreadData[], payoffs: PayoffData[]): string {
   const out = [`# Scenes in ${title}`];
   const scene = (s: Row) => {
     const facts = [
@@ -178,6 +198,10 @@ function scenesFile(title: string, chapters: Row[], scenes: Row[], threads: Thre
         threads.map((t) => ({ id: str(t.id), name: str(t.name) })),
         threads.flatMap((t) => t.scenes.filter((tag) => tag.scene_id === s.id).map((tag) => ({ id: str(t.id), resolves: !!tag.resolves }))),
       )],
+      ...payoffParts(
+        payoffs.map((t) => ({ id: str(t.id), name: str(t.name) })),
+        payoffs.flatMap((t) => t.scenes.filter((mark) => mark.scene_id === s.id).map((mark) => ({ id: str(t.id), role: mark.role }))),
+      ).map(({ label, names }) => [label, names]),
     ].filter(([, v]) => str(v)).map(([k, v]) => `- ${k}: ${str(v)}`);
     out.push(`### ${str(s.title) || "Untitled scene"}`, ...(facts.length ? [facts.join("\n")] : []), ...(str(s.summary).trim() ? [str(s.summary).trim()] : []));
   };
@@ -233,7 +257,8 @@ Each folder is one novel:
 - chapters/ has one Markdown file per chapter, in act folders when the novel has acts.
 - story-guide/ has one file per Story Guide entry: characters, places, things and notes, each with its
   relationships to other entries.
-- scenes.md lists the scene cards, chapter by chapter, with the plot threads each one carries.
+- scenes.md lists the scene cards, chapter by chapter, with the plot threads each one carries and what it
+  plants, repeats and pays off.
 - margin-notes.md lists the margin notes, with the passage each one is on.
 - cuts.md has the passages set aside from the book, each with its chapter and date.
 - letters/ has query letters, synopses and other letters.
@@ -247,7 +272,7 @@ counted words in: their text is missing, so look in History or the nightly backu
 To restore a novel as a new copy, choose Import a manuscript on the shelf and pick this
 zip. History, milestones, review links and AI drafts aren't included: the nightly backup keeps those.
 Sent-letter copies are included with the submissions they belong to, and publication pages and
-settings from Export are in lantern.json. Restore keeps originals of
+settings and style sheet rules from Export are in lantern.json. Restore keeps originals of
 attachments; thumbnails aren't included. Relationships to entries in a series' Story Guide are listed
 in the story-guide files but aren't restored, as the series guide isn't in this zip.
 `;
@@ -347,12 +372,19 @@ async function writeNovel(
   ]);
   const joined = relationships.map((r) => ({
     owner: "novel" as const, from: str(r.from_id), to: str(r.to_entry_id ?? r.to_series_entry_id), label: str(r.label), back_label: str(r.back_label),
+    from_chapter_id: r.from_chapter_id as string | null, until_chapter_id: r.until_chapter_id as string | null,
   }));
+  const places = chapterPlaces(chapters.map((c) => ({ id: str(c.id), title: str(c.title) })));
   const scenes = byProject(shelf.scenes, id);
   const threads: ThreadData[] = byProject(shelf.threads, id).map((t) => ({
     ...t,
     scenes: shelf.scene_threads.filter((tag) => tag.thread_id === t.id)
       .map((tag) => ({ scene_id: str(tag.scene_id), resolves: Number(tag.resolves) })),
+  }));
+  const payoffs: PayoffData[] = byProject(shelf.payoffs, id).map((t) => ({
+    ...t,
+    scenes: shelf.scene_payoffs.filter((mark) => mark.payoff_id === t.id)
+      .map((mark) => ({ scene_id: str(mark.scene_id), role: mark.role as PayoffRole })),
   }));
   const notes = byProject(shelf.notes, id);
   const cuts = byProject(shelf.cuts, id);
@@ -379,10 +411,10 @@ async function writeNovel(
     const folder = KIND_FOLDERS[str(entry.kind)] ?? "notes";
     const path = `${dir}/story-guide/${folder}/${(entryName.get(str(entry.kind)) ?? entryName.get("note")!)(`${slug(str(entry.name))}.md`)}`;
     entryFiles.set(entry.id, path);
-    await sink.text(path, entryFile(entry, relationshipLines(str(entry.id), joined, names).map(lineText)));
+    await sink.text(path, entryFile(entry, relationshipLines(str(entry.id), joined, names, places).map(lineText)));
   }
 
-  await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes, threads));
+  await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes, threads, payoffs));
   await sink.text(`${dir}/margin-notes.md`, notesFile(title, chapters, notes));
   await sink.text(`${dir}/cuts.md`, cutsFile(title, cuts));
 
@@ -438,10 +470,12 @@ async function writeNovel(
       .map(({ to_series_entry_id: _series, series_entry_name: _name, ...r }) => r),
     scenes,
     threads,
+    payoffs,
     tasks: byProject(shelf.tasks, id),
     margin_notes: notes,
     cuts,
     next_note: nextNoteFor(byProject(shelf.next_notes, id)[0]),
+    spelling_choices: byProject(shelf.spelling_choices, id).map(({ project_id: _project, ...choice }) => choice),
     letters: letters.map((l) => ({
       ...l, file: inDir(letterFiles.get(l.id)), content_length: letterLengths.get(l.id), text_missing: missingLetters.has(l.id),
     })),
@@ -450,6 +484,7 @@ async function writeNovel(
     recipients,
     submissions: submissions.map((s) => ({ ...s, replies: shelf.replies.filter((r) => r.submission_id === s.id) })),
     publication: publicationFor(byProject(shelf.publications, id)[0], attachments),
+    style_sheet: styleSheetFor(byProject(shelf.style_sheets, id)[0]),
   };
   await sink.text(`${dir}/lantern.json`, `${JSON.stringify(data, null, 2)}\n`);
   return empty;

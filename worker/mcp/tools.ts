@@ -6,7 +6,7 @@ import { splitScenes } from "../../shared/scenes";
 import type { BookCheckResult, ChapterMeta, CheckResult, ClaudeChange, GuideEntry, Publication, SeriesEntry, Snapshot } from "../../shared/types";
 import { MATTER_PAGES, PRINT_TRIMS } from "../../shared/types";
 import type { GrammarLists } from "../../shared/grammarLists";
-import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
+import { chapterPlaces, endsBeforeStart, entryNames, lineText, relationshipLines } from "../../shared/relationships";
 import { isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS } from "../../shared/types";
 import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
@@ -20,9 +20,10 @@ import { bookStructure, trimStructure } from "../handlers/structure";
 import { lastBookCheck } from "../handlers/claude";
 import { getGrammarLists } from "../handlers/grammar";
 import { getPublication } from "../handlers/publication";
+import { payoffsOf } from "../handlers/payoffs";
+import { threadsOf } from "../handlers/threads";
 import { lastChapterCheck } from "../handlers/revisionPass";
 import { letterText, liveLetters, requireLetter } from "../handlers/letters";
-import { threadsOf } from "../handlers/threads";
 import { listRows as liveRecipients } from "../handlers/recipients";
 import { liveSubmissions } from "../handlers/submissions";
 import { describeSample } from "../../shared/submissions";
@@ -31,9 +32,12 @@ import { getProjectAnalytics, getStats } from "../handlers/stats";
 import type { Attachment, ProjectAnalytics, Stats } from "../../shared/types";
 import { HttpError, isDay } from "../http";
 import { readViaApp } from "./appRead";
+import { bornOf } from "./born";
 import { asSearchCursor, decodeCursor, encodeCursor, findMatches, lineExcerpt, searchFingerprint, searchPage, SEARCH_CHAPTER_LIMIT, SEARCH_LIMIT, type SearchCursor } from "../search";
 import { registerSeriesTools } from "./seriesTools";
-import { cardThreads, outlineThreads } from "./threads";
+import { namedCard } from "./cards";
+import { outlinePayoffs } from "./payoffs";
+import { outlineThreads } from "./threads";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 /** Longest text slice returned by one chapter or history read. */
@@ -688,23 +692,30 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         "(story lines such as a subplot or a secret) in their order, each with its note and whether any " +
         "scene resolves it; a scene card names the threads it carries, with resolves true where that scene " +
         "resolves one, and has no threads field when it carries none. If the notes are long together, long " +
-        "ones are cut and marked note_truncated. Threads are read-only here: the author changes them in Lantern.",
+        "ones are cut and marked note_truncated. " +
+        "payoffs lists the author's plants and payoffs (a clue, secret or promise that one scene plants and a " +
+        "later one pays off) by where each first comes in the book, with its note, cut the same way, and a status: " +
+        "paid_off_too_soon (before any scene plants it), never_planted, not_paid_off, left_open (not paid off, " +
+        "on purpose), paid_off or not_in_a_scene (on no card in a chapter). A card's payoffs name what it does for " +
+        "each, with role plant, remind or pay, and the field is absent when it has none. " +
+        "Threads and payoffs are read-only here: the author changes them in Lantern.",
       inputSchema: { novel_id: z.string().describe("From list_novels") },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
     },
     async ({ novel_id }) => {
       const project = await requireProject(env, novel_id);
-      const [acts, { listing, chapters: snapshots }, threads] = await Promise.all([
+      const [acts, { listing, chapters: snapshots }, threads, payoffs] = await Promise.all([
         listActs(env, novel_id),
         sceneListing(env, novel_id),
         threadsOf(env, novel_id),
+        payoffsOf(env, novel_id),
       ]);
       const list = snapshots.map(({ chapter }) => chapter);
       const scenesByChapter = new Map<string | null, unknown[]>();
-      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, threads: tags } of listing.scenes) {
+      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, threads: tags, payoffs: marks } of listing.scenes) {
         const list = scenesByChapter.get(chapter_id) ?? [];
-        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, ...cardThreads(threads, tags) });
+        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, ...namedCard({ threads: tags, payoffs: marks }, { threads, payoffs }) });
         scenesByChapter.set(chapter_id, list);
       }
       const actTitle = new Map(acts.map((a) => [a.id, a.title]));
@@ -735,6 +746,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         })),
         unassigned_scenes: scenesByChapter.get(null) ?? [],
         // Last, so a client that cuts a long reply short loses these before any chapter.
+        payoffs: outlinePayoffs(payoffs, listing, list),
         threads: outlineThreads(threads, listing, list),
       });
     },
@@ -1086,10 +1098,15 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         "One story guide entry in full, found by its id or by its name or one of its other names. A name resolves " +
         "as a [[Name]] link in the novel does: the novel's own entry first, then its series' entry. source says " +
         "which; a novel entry that hides a series entry of the same name says so in hides_series_entries. " +
+        "A character's born is when they were born, in the author's words, or empty when the author hasn't said. " +
         "relationships lists how the author says it relates to other entries: text is the line as its card shows it " +
         "(\"sister of Tom\", or \"Mara: sister of Tom\" when the words are written from Mara's side), and entry is the " +
         "other one, with the guide it's in. A relationship's own source is \"series\" when it belongs to the series and " +
-        "every novel in it, \"novel\" when only this novel has it. They are the author's private notes and read-only here.",
+        "every novel in it, \"novel\" when only this novel has it. A relationship that holds in only part of the book says so " +
+        "at the end of text and gives from_chapter and until_chapter, both included, in reading order, not story time; a " +
+        "side that isn't given is open, and one with neither always holds. deleted true is a chapter in Recently deleted: " +
+        "treat that side as open. chapters_reversed true means it now ends before it starts, as chapters have been moved: " +
+        "treat it as always holding. They are the author's private notes and read-only here.",
       inputSchema: {
         novel_id: z.string(),
         entry: z.string().describe("The entry's id, name or alias"),
@@ -1104,21 +1121,31 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         local.find((e) => e.id === entry) ?? series.entries.find((e) => e.id === entry) ?? index.get(linkKey(entry));
       if (!found) throw new HttpError(404, `No story guide entry is called “${entry}”`);
       const inSeries = new Set(series.entries.map((e) => e.id));
-      const relationships = relationshipLines(found.id, await relationshipsInNovel(env, novel_id), entryNames([...local, ...series.entries]))
-        .map((line) => ({
-          text: lineText(line),
-          entry: { ...line.other, source: inSeries.has(line.other.id) ? "series" : "novel" },
-          source: line.relationship.owner,
-        }));
+      const [list, live] = await Promise.all([relationshipsInNovel(env, novel_id), chapters(env, novel_id)]);
+      const places = chapterPlaces(live);
+      const chapter = (id: string) => ({ id, ...(places.get(id) ?? { deleted: true }) });
+      const relationships = relationshipLines(found.id, list, entryNames([...local, ...series.entries]), places)
+        .map((line) => {
+          const { owner, from_chapter_id: from, until_chapter_id: until } = line.relationship;
+          return {
+            text: lineText(line),
+            entry: { ...line.other, source: inSeries.has(line.other.id) ? "series" : "novel" },
+            source: owner,
+            ...(from ? { from_chapter: chapter(from) } : {}),
+            ...(until ? { until_chapter: chapter(until) } : {}),
+            ...(endsBeforeStart(line.relationship, places) ? { chapters_reversed: true } : {}),
+          };
+        });
       if (isSeriesEntry(found)) {
-        const { series_id: _, ...rest } = found;
-        return data({ ...rest, source: "series", series_title: series.series!.title, ...shadowing(found, index), relationships });
+        const { series_id: _, born: _born, ...rest } = found;
+        return data({ ...rest, ...bornOf(found), source: "series", series_title: series.series!.title, ...shadowing(found, index), relationships });
       }
-      const { project_id: _, ...rest } = found;
+      const { project_id: _, born: _born, ...rest } = found;
       const names = new Set([found.name, ...found.aliases].map(linkKey));
       const hidden = series.entries.filter((s) => [s.name, ...s.aliases].some((n) => names.has(linkKey(n))));
       return data({
         ...rest,
+        ...bornOf(found),
         source: "novel",
         ...(hidden.length
           ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series.series!.title })) }

@@ -53,6 +53,11 @@
 .read-aloud-state {
   min-width: 3.6rem;
   color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+.read-aloud-place {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
 }
 .read-aloud-error {
   margin: 0;
@@ -106,13 +111,13 @@
   gap: 0.3rem;
   color: var(--wick);
 }
-.read-aloud-voice-menu .read-aloud-online,
+.read-aloud-voice-menu .read-aloud-choice,
 .review-bar-options-menu label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
-.read-aloud-voice-menu .read-aloud-online input,
+.read-aloud-voice-menu .read-aloud-choice input,
 .review-bar-options-menu input {
   accent-color: var(--lamp);
 }
