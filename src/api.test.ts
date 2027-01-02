@@ -144,10 +144,15 @@ describe("request validation", () => {
     fetchMock.mockImplementation(async (_url, init) => json(init?.method === "GET" ? [payoff] : payoff));
     await expect(api.payoffs("p1")).resolves.toEqual([payoff]);
     await expect(api.createPayoff("p1", { name: "The key" })).resolves.toEqual(payoff);
+    await expect(api.updatePayoff("k", { left_open: true })).resolves.toEqual(payoff);
     expect(fetchMock.mock.calls.map(([url, init]) => [init?.method, url, init?.body])).toEqual([
       ["GET", "/api/projects/p1/payoffs", undefined],
       ["POST", "/api/projects/p1/payoffs", JSON.stringify({ name: "The key" })],
+      ["PATCH", "/api/payoffs/k", JSON.stringify({ left_open: true })],
     ]);
+    fetchMock.mockImplementation(async () => json({ ok: true }));
+    await expect(api.deletePayoff("k")).resolves.toEqual({ ok: true });
+    expect(fetchMock.mock.lastCall).toEqual(["/api/payoffs/k", expect.objectContaining({ method: "DELETE" })]);
     fetchMock.mockImplementation(async () => json([{ ...payoff, left_open: 0 }]));
     expect((await failure(api.payoffs("p1"))).data).toMatchObject({ code: INVALID_RESPONSE });
   });

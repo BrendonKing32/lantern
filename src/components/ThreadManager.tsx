@@ -1,11 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { PlotThread, SceneMeta } from "../../shared/types";
 import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS } from "../../shared/plotThreads";
-import { describeError } from "../api";
-import { mayLeave, useLeaveGuard } from "../leaveGuard";
 import { deleteThreadConfirm } from "../threadSummary";
 import { AddThread } from "./SceneThreads";
 import { useFound } from "./useFound";
+import { useItemEditor } from "./useItemEditor";
 
 /** Each rejects with the reason when it can't. */
 export interface ThreadActions {
@@ -29,73 +28,14 @@ interface Props extends ThreadActions {
 export function ThreadManager({ threads, scenes, offline, foundId, onAddThread, onEditThread, onReorderThreads, onDeleteThread }: Props) {
   const [open, setOpen] = useState(foundId !== undefined);
   const foundItem = useFound<HTMLLIElement>(threads.some((thread) => thread.id === foundId));
-  const [editing, setEditing] = useState<{ id: string; name: string; note: string } | null>(null);
-  const edited = editing && threads.find((thread) => thread.id === editing.id);
-  useLeaveGuard(edited && (editing.name !== edited.name || editing.note !== edited.note)
-    ? `Leave without saving? Your changes to the thread “${edited.name}” will be lost.` : null);
-  const [busy, setBusy] = useState(false);
-  const working = useRef(false);
-  const [error, setError] = useState<{ id: string; message: string } | null>(null);
-  const section = useRef<HTMLDivElement>(null);
-  // The control to focus once a change is on screen, first match that can take it.
-  const refocus = useRef<string[]>([]);
-  useLayoutEffect(() => {
-    if (busy || !refocus.current.length) return;
-    const names = refocus.current;
-    refocus.current = [];
-    for (const name of names) {
-      const control = section.current?.querySelector<HTMLElement>(`[data-control="${name}"]:not(:disabled)`);
-      if (control) return control.focus();
-    }
+  const { section, busy, error, strayError, editingId, change, adding, begin, form } = useItemEditor<HTMLDivElement>({
+    items: threads, what: "the thread", offline, onEdit: onEditThread,
   });
 
-  /** One change at a time. What goes wrong is said beside the thread it was for. */
-  const change = async (id: string, action: () => Promise<unknown>, focus: string[]) => {
-    if (working.current || offline) return;
-    working.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-      refocus.current = focus;
-    } catch (e) {
-      refocus.current = [`${id}:name`, ...focus];
-      setError({ id, message: describeError(e) });
-    } finally {
-      working.current = false;
-      setBusy(false);
-    }
-  };
-
-  /** The field shows what goes wrong itself. */
-  const add = async (name: string) => {
-    working.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      await onAddThread(name);
-      setOpen(true);
-    } finally {
-      refocus.current = ["new"];
-      working.current = false;
-      setBusy(false);
-    }
-  };
-  const save = async () => {
-    if (!edited || !editing.name.trim()) return;
-    const { id, note } = editing;
-    const name = editing.name.trim();
-    // Only what changed, so an edit made elsewhere to the other field stays.
-    const patch = { ...(name === edited.name ? {} : { name }), ...(note === edited.note ? {} : { note }) };
-    if (!Object.keys(patch).length) return stopEditing(id);
-    // Anything typed since Save was pressed isn't saved yet, so then the form stays open.
-    await change(id, () => onEditThread(id, patch, () => setEditing((current) => current === editing ? null : current)), [`${id}:edit`]);
-  };
-  const stopEditing = (id: string) => {
-    refocus.current = [`${id}:edit`];
-    setEditing(null);
-    setError(null);
-  };
+  const add = (name: string) => adding(async () => {
+    await onAddThread(name);
+    setOpen(true);
+  });
   const move = (index: number, by: -1 | 1) => {
     const ids = threads.map((thread) => thread.id);
     [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
@@ -110,8 +50,6 @@ export function ThreadManager({ threads, scenes, offline, foundId, onAddThread, 
   };
 
   const shown = open || threads.length === 0;
-  // An error about a thread that has since gone is said at the foot of the list.
-  const strayError = error && !threads.some((thread) => thread.id === error.id) ? error.message : null;
   return (
     <div className="thread-manager" ref={section}>
       {threads.length === 0
@@ -123,28 +61,12 @@ export function ThreadManager({ threads, scenes, offline, foundId, onAddThread, 
             <ol>
               {threads.map((thread, i) => (
                 <li key={thread.id} {...(thread.id === foundId && { ref: foundItem, tabIndex: -1, className: "is-found" })}>
-                  {editing?.id === thread.id ? (
-                    <form onSubmit={(e) => { e.preventDefault(); void save(); }}
-                      onKeyDown={(e) => {
-                        if (e.key !== "Escape" || e.nativeEvent.isComposing || busy) return;
-                        // A name is quick to type again; a note isn't.
-                        if (editing.note === thread.note || mayLeave()) stopEditing(thread.id);
-                      }}>
-                      <input aria-label={`New name for ${thread.name}`} data-control={`${thread.id}:name`} maxLength={MAX_THREAD_NAME_CHARS} autoFocus
-                        value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
-                      <textarea aria-label={`Note on ${thread.name}`} placeholder="What it's about, or how it should end (optional)" maxLength={MAX_THREAD_NOTE_CHARS} rows={3}
-                        value={editing.note} onChange={(e) => setEditing({ ...editing, note: e.target.value })} />
-                      <button className="btn btn-quiet" disabled={offline || busy || !editing.name.trim()}>Save</button>
-                      <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => stopEditing(thread.id)}>Cancel</button>
-                    </form>
+                  {editingId === thread.id ? form(
+                    thread, { name: MAX_THREAD_NAME_CHARS, note: MAX_THREAD_NOTE_CHARS }, "What it's about, or how it should end (optional)",
                   ) : <>
                     <span>{thread.name}</span>
                     <button type="button" className="btn btn-quiet" data-control={`${thread.id}:edit`} disabled={offline || busy} aria-label={`Edit ${thread.name}`}
-                      onClick={() => {
-                        if (!mayLeave()) return;
-                        setError(null);
-                        setEditing({ id: thread.id, name: thread.name, note: thread.note });
-                      }}>Edit</button>
+                      onClick={() => begin(thread)}>Edit</button>
                     <button type="button" className="btn btn-quiet" data-control={`${thread.id}:up`} disabled={offline || busy || i === 0} aria-label={`Move ${thread.name} up`}
                       onClick={() => move(i, -1)}>Up</button>
                     <button type="button" className="btn btn-quiet" data-control={`${thread.id}:down`} disabled={offline || busy || i === threads.length - 1} aria-label={`Move ${thread.name} down`}
