@@ -239,17 +239,13 @@ to the end of the book. It waits for **Next chapter** when the writer is typing.
 and their age follows their name on dated scene cards, in **Timeline**, in the series' **Timeline** and
 under their entry. Scenes dated before someone was born are counted. An MCP client can read and set it.
 
-**Plants and payoffs** shipped in #430, #439 and #442 ([spec](design/payoffs.md)). The writer marks
-on scene cards which clues, secrets and promises each scene plants, repeats or pays off. **Payoffs** in
-**Scenes** lists those never paid off, or paid off too soon, and what the reader knows by any scene.
-An MCP client can read them in the outline.
-
 ## Next
 
 Each ships as one pull request per step, in this order.
 
 1. **Go to anything** ([spec](design/go-to.md)): one box that opens any chapter, scene, entry or view by name. 2 steps.
 2. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
+4. **Plants and payoffs** ([spec](design/payoffs.md)): clues, secrets and promises, and which are never paid off. 3 steps.
 6. **Relationships that change** ([spec](design/changing-relationships.md)): from which chapter a relationship holds, and the **Map** at any chapter. 3 steps.
 7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
 8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
