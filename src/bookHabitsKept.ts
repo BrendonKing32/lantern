@@ -6,6 +6,7 @@ import type { ChapterMeta } from "../shared/types";
 import type { Habits } from "./bookHabits";
 import { waitForChapterActivity } from "./chapterActivity";
 import { chapters as chapterCopies, drafts } from "./local";
+import type { SpellingPair } from "./spellings";
 
 /** The chapters as they were read. Results keep to these, whatever changes later. */
 export interface HabitsBook {
@@ -26,7 +27,16 @@ export interface HabitsResults {
   top: number | null;
 }
 
-export interface KeptHabits { current: HabitsResults | null }
+/** What Spellings found, kept the same way. */
+export interface SpellingsResults {
+  book: HabitsBook;
+  pairs: SpellingPair[];
+  /** The key of the pair that is open. */
+  open: string | null;
+  top: number | null;
+}
+
+export interface KeptHabits { current: HabitsResults | null; spellings?: SpellingsResults | null }
 
 export const keepHabits = (): KeptHabits => ({ current: null });
 

@@ -1,23 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { mapConcurrent } from "../../shared/concurrency";
 import { canIgnore } from "../../shared/proseIgnored";
 import { dialogueRanges } from "../../shared/dialogue";
 import { bibleWords, findLinks } from "../../shared/wikilinks";
 import type { ChapterMeta, GuideEntry } from "../../shared/types";
 import {
-  CROWDED_CHAPTERS, CROWDED_LENGTH, CROWDED_SHOWN, endExcerpt, excerptOf, findHabits, PHRASES_SHOWN, quoteOf,
-  type ChapterEnd, type CrowdedChapter, type CrowdedWord, type Habits, type HabitsInput, type Phrase, type PhraseUse,
+  CROWDED_CHAPTERS, CROWDED_LENGTH, CROWDED_SHOWN, endExcerpt, findHabits, PHRASES_SHOWN, quoteOf,
+  type ChapterEnd, type CrowdedChapter, type CrowdedWord, type Habits, type Phrase, type PhraseUse,
 } from "../bookHabits";
 import { chaptersChanged, holdOnPage, topOnPage, type HabitsBook, type HabitsResults, type KeptHabits } from "../bookHabitsKept";
 import { habitsSkipDialogue, saveHabitsSkipDialogue } from "../bookHabitsSettings";
+import { countInWorker, readChapters } from "../bookReading";
 import { countOf } from "../bookStructure";
 import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "../proseIgnored";
 import { echoes, echoKey } from "../proseLens/echoes";
 import { readableText } from "../proseLens/readable";
 import { readLensOptions } from "../proseLensSettings";
-import { chapterText } from "../sync";
-
-const CHAPTER_READ_CONCURRENCY = 6;
+import { BookUses } from "./BookUses";
 
 interface Props {
   projectId: string;
@@ -80,44 +78,6 @@ export function echoToOpen(text: string, word: CrowdedWord, entries: GuideEntry[
   return {
     use: word.uses[0],
     note: `Echoes doesn't mark “${word.shown}” here. It marks uses${outsideSpeech} within ${options.echoDistance} words of each other.${more}`,
-  };
-}
-
-/**
- * Count off the main thread. The worker's file may not be on this device yet when it's
- * offline; then they're counted here, which holds the page up for a moment. Null if neither works.
- * What it returns ends it, and then nothing comes back.
- */
-function countHabits(input: HabitsInput, done: (habits: Habits | null) => void): () => void {
-  let worker: Worker | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const countHere = () => {
-    worker?.terminate();
-    // Once the page has had a chance to say it's counting.
-    timer = setTimeout(() => {
-      let habits: Habits | null = null;
-      try {
-        habits = findHabits(input);
-      } catch {
-        // Said by the caller.
-      }
-      done(habits);
-    }, 50);
-  };
-  try {
-    worker = new Worker(new URL("../bookHabits.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<Habits>) => {
-      worker?.terminate();
-      done(data);
-    };
-    worker.onerror = worker.onmessageerror = countHere;
-    worker.postMessage(input);
-  } catch {
-    countHere();
-  }
-  return () => {
-    worker?.terminate();
-    clearTimeout(timer);
   };
 }
 
@@ -199,7 +159,8 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
     setOpen(null);
     setError("");
     setLook({ is: "counting" });
-    stopLook.current = countHabits({ texts: read.texts, names: bibleWords(entries), skipDialogue: skip }, (habits) => {
+    const input = { texts: read.texts, names: bibleWords(entries), skipDialogue: skip };
+    stopLook.current = countInWorker(input, () => findHabits(input), (habits) => {
       setLook(habits
         ? { is: "found", book: read, habits }
         : { is: "failed", message: "The book couldn't be counted. Reload the page, then look again." });
@@ -217,26 +178,16 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
     stopLook.current = () => { stopped = true; };
     setOpen(null);
     setError("");
-    const list = chapters.map(({ id, title, version }) => ({ id, title, version }));
-    let done = 0;
-    setLook({ is: "reading", done, total: list.length });
-    const texts = await mapConcurrent(list, CHAPTER_READ_CONCURRENCY, async ({ id }) => {
-      if (stopped) return null;
-      const text = await chapterText(id).catch(() => null);
-      if (!stopped) setLook({ is: "reading", done: ++done, total: list.length });
-      return text;
-    });
-    if (stopped) return;
-    // A count that left a chapter out would be wrong without seeming to be.
-    const unread = list.filter((_, i) => texts[i] === null);
-    if (unread.length) {
+    const read = await readChapters(chapters, () => stopped, (done, total) => setLook({ is: "reading", done, total }));
+    if (!read) return;
+    if ("unread" in read) {
       setLook({
         is: "failed",
-        message: `Couldn't read ${namesOf(unread.map((c) => c.title))}, so nothing was counted. Check your connection, then look again.`,
+        message: `Couldn't read ${namesOf(read.unread)}, so nothing was counted. Check your connection, then look again.`,
       });
       return;
     }
-    count({ chapters: list, texts: texts as string[] }, skipNow.current);
+    count(read.book, skipNow.current);
   };
 
   const stop = () => {
@@ -366,7 +317,7 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
                   </button>
                 )}
               </div>
-              {open === phrase.key && <PhraseUses phrase={phrase} texts={found.book.texts} titleOf={titleOf} onOpen={openPlace} />}
+              {open === phrase.key && <BookUses uses={phrase.uses} texts={found.book.texts} titleOf={titleOf} onOpen={openPlace} />}
             </li>
           ))}
         </ol>
@@ -395,38 +346,6 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
       )}
       </div>
     </section>
-  );
-}
-
-/** Every use of a phrase with the words around it, under its chapter. */
-function PhraseUses({ phrase, texts, titleOf, onOpen }: {
-  phrase: Phrase; texts: string[]; titleOf: (chapter: number) => string; onOpen: (use: PhraseUse) => void;
-}) {
-  const groups = useMemo(() => {
-    const byChapter = new Map<number, PhraseUse[]>();
-    for (const use of phrase.uses) byChapter.set(use.chapter, [...(byChapter.get(use.chapter) ?? []), use]);
-    return [...byChapter].map(([chapter, uses]) => {
-      const readable = readableText(texts[chapter]);
-      return { chapter, uses: uses.map((use) => ({ use, excerpt: excerptOf(readable, use) })) };
-    });
-  }, [phrase, texts]);
-  return (
-    <div className="habits-uses">
-      {groups.map(({ chapter, uses }) => (
-        <div key={chapter}>
-          <h5>{titleOf(chapter)}</h5>
-          <ol className="book-scenes">
-            {uses.map(({ use, excerpt }) => (
-              <li key={use.from}>
-                <button className="book-scene habits-use" onClick={() => onOpen(use)}>
-                  <span>{excerpt.before}<strong>{excerpt.text}</strong>{excerpt.after}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ))}
-    </div>
   );
 }
 

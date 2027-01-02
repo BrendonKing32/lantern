@@ -5,6 +5,7 @@ import { MAX_PAYOFF_NAME_CHARS, MAX_PAYOFF_NOTE_CHARS, MAX_PAYOFFS } from "./pay
 import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS, MAX_THREADS } from "./plotThreads";
 import { MAX_RELATIONSHIP_LABEL_CHARS } from "./relationships";
 import { MAX_HIDDEN_NAMES, MAX_HIDDEN_TEXT, MAX_STYLE_RULES_CHARS } from "./styleSheet";
+import { canKeep, isSpellingPair, MAX_SPELLING_CHOICES } from "./spellings";
 import { PRINT_TRIMS } from "./types";
 
 /**
@@ -114,6 +115,10 @@ export const novelBackupSchema = z.object({
     ...row, chapter_id: id.nullable(), chapter_title: text, body: z.string().min(1).max(MAX_CUT_CHARS),
     word_count: int.nonnegative(), note: z.string().max(MAX_CUT_NOTE_CHARS), put_back_at: date.nullable(),
   })).max(MAX_CUTS).default([]),
+  /** Which of two spellings the writer keeps; absent from ZIPs made before they existed. */
+  spelling_choices: z.array(z.object({
+    pair: z.string().refine(isSpellingPair, "Not a pair of spellings."), keep: z.string().nullable(), created_at: date,
+  }).refine((c) => canKeep(c.pair, c.keep), "A choice keeps one of its two spellings, or both.")).max(MAX_SPELLING_CHOICES).default([]),
   letters: list(letter),
   attachments: list(attachment),
   recipients: list(z.object({
@@ -187,6 +192,7 @@ export function checkBackupReferences(b: NovelBackup): void {
   b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
   ids(b.cuts);
   b.cuts.forEach((c) => ref(c.chapter_id, chapters));
+  ids(b.spelling_choices.map((c) => ({ id: c.pair })));
   b.attachments.forEach((a) => { ref(a.entry_id, entries); ref(a.scene_id, scenes); });
   const cover = b.publication?.cover_id;
   if (cover != null) {

@@ -883,7 +883,8 @@ note count to open that chapter's **Notes**.
 #### Book
 
 **Book** measures the manuscript as it stands, from saved text (unsaved drafts aren't counted) and
-scene cards; it needs a connection (except [Habits](#habits)) and changes nothing.
+scene cards; it needs a connection (except [Habits](#habits) and [Spellings](#spellings)) and changes
+nothing.
 
 **How the book grew** draws the book's length over time, from the novel's first day to now, with your
 milestones as diamonds and your target length, if you set one, as a dashed line. Point at a day, or
@@ -983,6 +984,40 @@ on where you were. They are for the text as it was read: if chapters may have ch
 note says so beside **Look again**, which reads the book afresh. Splitting or joining chapters
 clears them, as do closing the novel, locking Lantern and reloading the page. Habits works in
 English, runs on your device and sends your text nowhere.
+
+#### Spellings
+
+**Spellings** finds words the book spells two ways, such as "grey" and "gray", and lets you choose
+one. Each is right on its own, so **Grammar** can't see it. Choose **Look for spellings**. Like
+**Habits**, it reads every chapter as it is on this device, with drafts that aren't saved yet, and
+sends your text nowhere. **Stop** ends it, and if a chapter can't be read Lantern says which and
+compares nothing.
+
+A word is listed only when the book has both spellings. There are four kinds:
+
+- **US and UK spelling:** grey and gray, colour and color, realise and realize, theatre and theater,
+  travelled and traveled. A word and its endings are one row, so "colours" counts with "colour". A
+  word with a capital in mid-sentence is taken for a name, so Dorian Gray isn't a slip. The novel's
+  own English comes first in the row, but decides nothing.
+- **Hyphens:** good-bye and goodbye, living-room and living room. Two separate words count only if the
+  book also joins or hyphenates them. Pairs that mean different things, such as "every day" and
+  "everyday", are left out, and so is a hyphen that joins two words before a noun: "an
+  eighteenth-century house" doesn't disagree with "the eighteenth century".
+- **Accents:** café and cafe.
+- **Names:** Katherine and Katharine: two names of five letters or more, one letter apart. Two names
+  that are both in the **Story Guide** aren't listed.
+
+The word with the fewest uses of its rarer spelling comes first: one stray "gray" among ninety is the
+likeliest slip. Up to 100 words to decide are listed at a time. Select a row to see every use, the
+rarer spelling first, with those in speech marked, and select a use to open the chapter at it.
+
+In an open row, choose **Keep grey** or **Keep gray**, or **Both are right**. The choice is kept with
+the novel, on every device, and changes no text. While the book still has the other spelling, the
+word is listed under **Against your choice**, now and whenever you look again. Words you have finished
+with are under **Decided**. **Decide again** undoes a choice. Choosing needs a connection; looking
+doesn't.
+
+The results stay while the novel is open, as those of **Habits** do. Spellings works in English.
 
 ### Revision pass
 

@@ -81,6 +81,7 @@ import {
 } from "../shared/types";
 import type { ProseIgnored } from "../shared/proseIgnored";
 import type { HiddenName, StyleSheet } from "../shared/styleSheet";
+import type { SpellingChoice } from "../shared/spellings";
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
 export const ok = object({ ok: literal(true) });
@@ -711,6 +712,8 @@ export const proseIgnored: Check<ProseIgnored> = object({
   dialogue: withDefault(array(string), () => []),
   phrases: withDefault(array(string), () => []),
 });
+
+export const spellingChoices: Check<SpellingChoice[]> = array(object({ pair: string, keep: nullable(string) }));
 
 export const deletedProject: Check<DeletedProject> = object({
   id: string,

@@ -284,6 +284,12 @@ export const api = {
     request(schema.proseIgnored, "POST", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
   markProseAgain: (projectId: string, lens: IgnoringLens, word: string) =>
     request(schema.proseIgnored, "DELETE", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
+  // Every change answers with the whole list.
+  spellings: (projectId: string) => request(schema.spellingChoices, "GET", `/api/projects/${projectId}/spellings`),
+  keepSpelling: (projectId: string, pair: string, keep: string | null) =>
+    request(schema.spellingChoices, "PUT", `/api/projects/${projectId}/spellings`, { pair, keep }),
+  decideSpellingAgain: (projectId: string, pair: string) =>
+    request(schema.spellingChoices, "DELETE", `/api/projects/${projectId}/spellings`, { pair }),
   deletedProjects: () => request(array(schema.deletedProject), "GET", "/api/trash/projects"),
   restoreProject: (id: string) => request(schema.projectSummary, "POST", `/api/projects/${id}/restore`),
   // Every series change answers with the whole list, in shelf order.
