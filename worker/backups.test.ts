@@ -342,6 +342,32 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores which spellings are kept, and restores a backup made before there were any", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p1', 'One', '2026', '2026');
+      INSERT INTO spelling_choices (project_id, pair, keep, created_at) VALUES ('p1', 'gray' || char(10) || 'grey', 'grey', '2026');
+      INSERT INTO spelling_choices (project_id, pair, keep, created_at) VALUES ('p1', 'cafe' || char(10) || 'café', NULL, '2026');
+    `);
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const kept = () => db.raw.prepare("SELECT pair, keep FROM spelling_choices ORDER BY pair").all().map((r) => ({ ...r }));
+
+    db.raw.exec("UPDATE spelling_choices SET keep = 'gray' WHERE keep = 'grey'");
+    db.raw.exec(sql);
+    expect(kept()).toEqual([{ pair: "cafe\ncafé", keep: null }, { pair: "gray\ngrey", keep: "grey" }]);
+
+    // An older backup has no line for the table, but the novel's own DELETE takes its choices with it.
+    const older = sql.replace(/^(?:DELETE FROM|INSERT INTO) "spelling_choices"[^;]*;\n/gm, "");
+    expect(older).not.toContain("spelling_choices");
+    db.raw.exec(older);
+    expect(kept()).toEqual([]);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM projects").get()).toMatchObject({ n: 1 });
+    db.raw.close();
+  });
+
   it("restores cuts, and restores a backup made before there were any into a database that has some", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

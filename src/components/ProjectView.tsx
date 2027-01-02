@@ -877,6 +877,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onOpenQuote={(id, quote, occurrence) => {
               if (setView("write")) void openQuote(id, quote, occurrence);
             }}
+            dialect={dialect}
             habits={habits}
             onOpenEcho={(id, quote, occurrence, note) => {
               if (!setView("write")) return;
