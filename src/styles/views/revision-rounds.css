@@ -12,11 +12,15 @@
 .round-kicker { margin-right: 0.35rem; color: var(--text-faint); font: 400 0.8rem/1 var(--font-ui); }
 .round-note { max-width: 40rem; margin: 0.35rem 0 0; color: var(--text-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .round-progress { margin: 0.5rem 0; font-variant-numeric: tabular-nums; }
+.round-length { margin: 0 0 0.5rem; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.round-progress + .round-hint, .round-length + .round-hint { margin-bottom: 0.5rem; }
 .round-invite { margin: 0 0 1rem; color: var(--text-soft); }
 .round-notice { margin: 0 0 1rem; color: var(--text-soft); }
 .round-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .round-form { display: flex; flex-direction: column; gap: 0.75rem; max-width: 40rem; }
 .round-form label { display: flex; flex-direction: column; gap: 0.35rem; color: var(--text-soft); font-size: 0.8125rem; }
+.round-form .round-cut { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.round-form .round-cut input { width: 5rem; }
 .round-form input,
 .round-form textarea {
   width: 100%;
@@ -45,6 +49,15 @@
 .round-tick { display: grid; flex: none; place-items: center; width: 2.25rem; min-height: 2.5rem; cursor: pointer; }
 .round-tick input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--lamp); }
 .round-change { flex: none; margin-left: auto; color: var(--text-faint); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+
+.round-earlier { margin: 0 0 1.25rem; color: var(--text-soft); font-size: 0.875rem; }
+.round-earlier summary { width: fit-content; cursor: pointer; }
+.round-earlier > .round-hint { margin-top: 0.4rem; }
+.round-earlier ul { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.round-earlier li { padding: 0.65rem 0; border-top: 1px solid var(--rule); }
+.round-earlier li p { margin: 0.2rem 0 0; font-variant-numeric: tabular-nums; }
+.round-earlier li .round-earlier-name { margin: 0; color: var(--wick); font: 500 1rem/1.3 var(--font-prose); overflow-wrap: anywhere; }
+.round-earlier .round-actions { margin: 0.35rem 0 0 -0.5rem; }
 
 /* In the chapter list. */
 .chapter-round { color: var(--sage); }

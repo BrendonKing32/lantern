@@ -1,4 +1,4 @@
-import { MAX_ROUND_NAME_CHARS, MAX_ROUND_NOTE_CHARS } from "../../shared/revisionRounds";
+import { MAX_CUT_PERCENT, MAX_ROUND_NAME_CHARS, MAX_ROUND_NOTE_CHARS } from "../../shared/revisionRounds";
 import type { RevisionRound } from "../../shared/types";
 import { requireProject } from "../db";
 import type { Env } from "../env";
@@ -37,6 +37,15 @@ function noteValue(value: unknown): string {
   return value.trim();
 }
 
+/** Null when the aim isn't length. */
+function cutValue(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_CUT_PERCENT) {
+    throw new HttpError(400, `Choose a whole percentage to cut, from 1 to ${MAX_CUT_PERCENT}.`);
+  }
+  return value;
+}
+
 async function withTicks(env: Env, row: RoundRow): Promise<RevisionRound> {
   const { results } = await env.DB.prepare("SELECT chapter_id FROM revision_round_chapters WHERE round_id = ? ORDER BY done_at, rowid")
     .bind(row.id).all<{ chapter_id: string }>();
@@ -72,8 +81,8 @@ async function earlier(env: Env, projectId: string, id: string, milestoneId: str
 }
 
 /**
- * POST /api/projects/:id/rounds — `{ id, name, note?, milestoneId }`, the id made by the page. Answers
- * 201 with the round. The same id and milestone again answers 200 with the round as it is now.
+ * POST /api/projects/:id/rounds — `{ id, name, note?, cutPercent?, milestoneId }`, the id made by the
+ * page. Answers 201 with the round. The same id and milestone again answers 200 with the round as it is now.
  */
 export const startRound: Handler = async (req, env, p) => {
   const b = object(await body<unknown>(req));
@@ -83,16 +92,17 @@ export const startRound: Handler = async (req, env, p) => {
   const milestoneId = b.milestoneId;
   const name = nameValue(b.name);
   const note = b.note === undefined ? "" : noteValue(b.note);
+  const cut = b.cutPercent === undefined ? null : cutValue(b.cutPercent);
   await requireProject(env, p.id);
   const done = await earlier(env, p.id, id, milestoneId);
   if (done) return json(done);
   // The novel, the milestone and the round already open are checked in the statement that writes the round.
   const made = await env.DB.prepare(
-    `INSERT INTO revision_rounds (id, project_id, name, note, milestone_id, start_words, started_at)
-     SELECT ?, m.project_id, ?, ?, m.id, m.word_count, ? FROM milestones m JOIN projects p ON p.id = m.project_id
+    `INSERT INTO revision_rounds (id, project_id, name, note, cut_percent, milestone_id, start_words, started_at)
+     SELECT ?, m.project_id, ?, ?, ?, m.id, m.word_count, ? FROM milestones m JOIN projects p ON p.id = m.project_id
      WHERE m.id = ? AND m.project_id = ? AND m.complete = 1 AND p.deleted_at IS NULL
      ON CONFLICT DO NOTHING RETURNING ${COLS}`,
-  ).bind(id, name, note, now(), milestoneId, p.id).first<RoundRow>();
+  ).bind(id, name, note, cut, now(), milestoneId, p.id).first<RoundRow>();
   if (made) return json({ ...made, done_chapter_ids: [] }, 201);
 
   // Nothing was written. A simultaneous request with this id may have landed first.
@@ -107,10 +117,12 @@ export const startRound: Handler = async (req, env, p) => {
   throw alreadyOpen();
 };
 
-/** PATCH /api/rounds/:id — `{ name?, note?, finished? }`. Finishing keeps the book's length; reopening forgets it. */
+/** PATCH /api/rounds/:id — `{ name?, note?, cutPercent?, finished? }`. Finishing keeps the book's length; reopening forgets it. */
 export const updateRound: Handler = async (req, env, p) => {
   const b = object(await body<unknown>(req));
-  if (b.name === undefined && b.note === undefined && b.finished === undefined) throw new HttpError(400, "Choose a change to the round.");
+  if (b.name === undefined && b.note === undefined && b.cutPercent === undefined && b.finished === undefined) {
+    throw new HttpError(400, "Choose a change to the round.");
+  }
   if (b.finished !== undefined && typeof b.finished !== "boolean") throw new HttpError(400, "finished must be true or false");
   const sets: string[] = [];
   const values: unknown[] = [];
@@ -121,6 +133,10 @@ export const updateRound: Handler = async (req, env, p) => {
   if (b.note !== undefined) {
     sets.push("note = ?");
     values.push(noteValue(b.note));
+  }
+  if (b.cutPercent !== undefined) {
+    sets.push("cut_percent = ?");
+    values.push(cutValue(b.cutPercent));
   }
   let guard = "";
   if (b.finished === true) {

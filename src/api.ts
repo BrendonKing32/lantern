@@ -274,9 +274,11 @@ export const api = {
   /** The novel's revision rounds, newest first. */
   rounds: (projectId: string) => request(array(schema.revisionRound), "GET", `/api/projects/${projectId}/rounds`),
   /** The page makes the id, so sending the same round again finds it rather than starting another. */
-  startRound: (projectId: string, input: { id: string; name: string; note: string; milestoneId: string }) =>
+  startRound: (projectId: string, input: { id: string; name: string; note: string; cutPercent: number | null; milestoneId: string }) =>
     request(schema.revisionRound, "POST", `/api/projects/${projectId}/rounds`, input),
   updateRound: (id: string, input: { finished?: boolean }) => request(schema.revisionRound, "PATCH", `/api/rounds/${id}`, input),
+  /** The round and its ticks. Its milestone stays. */
+  deleteRound: (id: string) => request(schema.ok, "DELETE", `/api/rounds/${id}`),
   tickRoundChapter: (id: string, chapterId: string, done: boolean) =>
     request(schema.ok, "PUT", `/api/rounds/${id}/chapters/${chapterId}`, { done }),
   setStreakRevision: (enabled: boolean) => request(schema.streakRevision, "PUT", "/api/streak-revision", { streak_counts_revision: enabled }),

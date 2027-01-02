@@ -12,6 +12,8 @@ interface Props {
   chapters: ChapterMeta[];
   wordsFor: (chapter: ChapterMeta) => number;
   onOpenChapter: (chapterId: string) => void;
+  /** Compare a round's milestone with the text now. */
+  onCompare: (milestoneId: string) => Promise<void>;
   onOpenQuote: (chapterId: string, quote: string) => Promise<boolean>;
 }
 
@@ -62,7 +64,7 @@ function keyOf(item: RevisionPassItem): string {
   return `${item.kind}:${item.id}`;
 }
 
-export function RevisionPass({ projectId, offline, rounds, chapters, wordsFor, onOpenChapter, onOpenQuote }: Props) {
+export function RevisionPass({ projectId, offline, rounds, chapters, wordsFor, onOpenChapter, onCompare, onOpenQuote }: Props) {
   const [items, setItems] = useState<RevisionPassItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,9 +131,9 @@ export function RevisionPass({ projectId, offline, rounds, chapters, wordsFor, o
     }
   };
 
-  const round = <RevisionRound rounds={rounds} chapters={chapters} wordsFor={wordsFor} offline={offline} onOpenChapter={onOpenChapter} />;
-  // The round can still be read offline, from this device's copy.
-  if (offline && rounds.open) {
+  const round = <RevisionRound rounds={rounds} chapters={chapters} wordsFor={wordsFor} offline={offline} onOpenChapter={onOpenChapter} onCompare={onCompare} />;
+  // Rounds can still be read offline, from this device's copy.
+  if (offline && rounds.rounds?.length) {
     return (
       <section className="revision-pass view-page" aria-labelledby="revision-pass-title">
         <header className="view-head"><h2 className="view-title" id="revision-pass-title">Revision pass</h2></header>

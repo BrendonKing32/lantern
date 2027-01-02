@@ -203,3 +203,105 @@ test("offline, the round can be read but not changed", async ({ page, request, c
   await context.setOffline(false);
   await expect(tick(page, "Ford")).toBeEnabled();
 });
+
+for (const [where, width, height] of [["", 1280, 800], [" on a phone", 390, 844]] as const) {
+  test(`a round measures its cut, and is compared, reopened and deleted afterwards${where}`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height });
+    const book = await novel(request);
+    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await openChapter(page, book);
+    await chooseView(page, "Revision pass");
+    await startButton(page).click();
+    await page.getByLabel("Aim").fill("Trim");
+    const cut = page.getByRole("spinbutton", { name: "Cut the book by" });
+    await cut.fill("51");
+    await page.getByRole("button", { name: "Start the round" }).click();
+    expect(await cut.evaluate((input: HTMLInputElement) => input.validity.rangeOverflow)).toBe(true);
+    await cut.fill("50");
+    await fits();
+    await page.getByRole("button", { name: "Start the round" }).click();
+    const trim = round(page, "Trim");
+    await expect(trim).toContainText("14 words when you began, 14 now. 7 to go to 7.");
+
+    // Ferry's seven words go, and then Storm loses two.
+    await tick(page, "Ferry").check();
+    await expect.poll(async () => (await roundsOf(request, book))[0].done_chapter_ids).toEqual([book.ferry]);
+    expect((await request.delete(`${API}/api/chapters/${book.ferry}`)).ok()).toBe(true);
+    await page.reload();
+    await expect(trim).toContainText("14 words when you began, 7 now. That's the length to reach.");
+    await expect(trim).toContainText("0 of 2 chapters done");
+    expect((await request.put(`${API}/api/chapters/${book.storm}`, { data: { content: "Storm.", baseVersion: 1 } })).ok()).toBe(true);
+    await page.reload();
+    await expect(trim).toContainText("5 now. 2 under 7, the length to reach.");
+    await fits();
+
+    const comparison = page.getByRole("dialog", { name: "Compare Trim with now" });
+    await trim.getByRole("button", { name: "What's changed" }).click();
+    await expect(comparison).toContainText("Then: 14 words · Now: 5 words");
+    await expect(comparison).toContainText("1 removed");
+    await comparison.getByRole("button", { name: "← Back to novel" }).click();
+    await expect(comparison).toHaveCount(0);
+
+    page.on("dialog", (dialog) => void dialog.accept());
+    await trim.getByRole("button", { name: "Finish" }).click();
+    const earlier = page.locator(".round-earlier");
+    await earlier.locator("summary").click();
+    await expect(earlier).toContainText("14 words before, 5 after. The aim was to cut 50%, to 7.");
+    await fits();
+    await earlier.getByRole("button", { name: "What changed: Trim" }).click();
+    await expect(comparison).toContainText("Then: 14 words · Now: 5 words");
+    await comparison.getByRole("button", { name: "← Back to novel" }).click();
+
+    // Another is open, so this one can't be.
+    const other = await startedRound(request, book, "Pace");
+    await earlier.getByRole("button", { name: "Reopen: Trim" }).click();
+    await expect(earlier.getByRole("alert")).toContainText("The round isn't open again. A round is already open in this novel. Finish it first.");
+    await expect(round(page, "Pace")).toBeVisible();
+    expect((await request.delete(`${API}/api/rounds/${other.id}`)).ok()).toBe(true);
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(startButton(page)).toBeVisible();
+    await earlier.getByRole("button", { name: "Reopen: Trim" }).click();
+    await expect(trim.getByRole("heading")).toBeFocused();
+    await expect(earlier).toHaveCount(0);
+
+    // Its milestone is deleted on another device, which the page finds out when asked to compare.
+    const milestone = (await roundsOf(request, book))[0].milestone_id;
+    expect((await request.delete(`${API}/api/milestones/${milestone}`)).ok()).toBe(true);
+    await trim.getByRole("button", { name: "What's changed" }).click();
+    await expect(trim.getByRole("alert")).toContainText("This round's milestone has been deleted");
+    await expect(trim).toContainText("The milestone this round began from has been deleted, so there's nothing to compare.");
+    await expect(trim.getByRole("button", { name: "What's changed" })).toHaveCount(0);
+
+    await trim.getByRole("button", { name: "Finish" }).click();
+    await earlier.locator("summary").click();
+    await expect(earlier).toContainText("has been deleted, so there's nothing to compare.");
+    await earlier.getByRole("button", { name: "Delete: Trim" }).click();
+    await expect(earlier).toHaveCount(0);
+    expect(await roundsOf(request, book)).toEqual([]);
+  });
+}
+
+test("deleting a round keeps its milestone, and earlier rounds can be read offline", async ({ page, request, context }) => {
+  const book = await novel(request);
+  for (const name of ["Pace", "Dialogue only"]) {
+    const { id } = await startedRound(request, book, name);
+    expect((await request.patch(`${API}/api/rounds/${id}`, { data: { finished: true } })).ok()).toBe(true);
+  }
+  await openChapter(page, book);
+  await chooseView(page, "Revision pass");
+  const earlier = page.locator(".round-earlier");
+  await earlier.locator("summary").click();
+  await expect(earlier.locator("li .round-earlier-name")).toHaveText(["Dialogue only", "Pace"]);
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => { asked.push(dialog.message()); void dialog.accept(); });
+  await earlier.getByRole("button", { name: "Delete: Pace" }).click();
+  await expect(earlier.locator("li .round-earlier-name")).toHaveText(["Dialogue only"]);
+  await expect(earlier.locator("summary")).toBeFocused();
+  expect(asked).toEqual(["Delete the round “Pace” and its ticks? Its milestone stays."]);
+  expect((await milestonesOf(request, book)).map((m) => m.name).sort()).toEqual(["Dialogue only", "Pace"]);
+
+  await context.setOffline(true);
+  await expect(page.getByText("Notes, feedback, findings and drafts need a connection. Reconnect to see them.")).toBeVisible();
+  await expect(earlier).toContainText("14 words before, 14 after.");
+  await expect(earlier.getByRole("button", { name: "Reopen: Dialogue only" })).toBeDisabled();
+});

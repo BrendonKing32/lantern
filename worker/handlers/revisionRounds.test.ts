@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { MAX_ROUND_NAME_CHARS, MAX_ROUND_NOTE_CHARS } from "../../shared/revisionRounds";
+import { MAX_CUT_PERCENT, MAX_ROUND_NAME_CHARS, MAX_ROUND_NOTE_CHARS } from "../../shared/revisionRounds";
 import type { RevisionRound } from "../../shared/types";
 import worker, { type Env } from "../index";
 import { memoryR2, sqliteD1 } from "../testing/d1";
@@ -99,6 +99,7 @@ describe("starting a round", () => {
   it.each([
     { id: "r" }, { name: "  " }, { name: 3 }, { name: "x".repeat(MAX_ROUND_NAME_CHARS + 1) }, { note: 3 },
     { note: "x".repeat(MAX_ROUND_NOTE_CHARS + 1) }, { milestoneId: null },
+    { cutPercent: 0 }, { cutPercent: MAX_CUT_PERCENT + 1 }, { cutPercent: 2.5 }, { cutPercent: "5" },
   ])("refuses %j", async (input) => {
     expect((await start(input)).status).toBe(400);
     expect(count("revision_rounds")).toBe(0);
@@ -168,6 +169,26 @@ describe("finishing, reopening and deleting", () => {
     expect((await patch({ name: "X" }, uuid(9))).status).toBe(404);
   });
 
+  it("keeps, changes and clears how much to cut", async () => {
+    expect(await (await start({ cutPercent: 5 })).json()).toMatchObject({ cut_percent: 5, start_words: 50 });
+    expect(await (await patch({ name: "Trim" })).json()).toMatchObject({ name: "Trim", cut_percent: 5 });
+    expect(await (await patch({ cutPercent: MAX_CUT_PERCENT })).json()).toMatchObject({ cut_percent: MAX_CUT_PERCENT });
+    for (const cutPercent of [0, MAX_CUT_PERCENT + 1, 1.5, "5", true]) expect((await patch({ cutPercent })).status).toBe(400);
+    expect(await list()).toMatchObject([{ cut_percent: MAX_CUT_PERCENT }]);
+    expect(await (await patch({ cutPercent: null })).json()).toMatchObject({ cut_percent: null });
+  });
+
+  it("finishes at the length of the chapters in the book then, with some added and deleted since", async () => {
+    await start({ cutPercent: 10 });
+    for (const chapter of ["c1", "c2"]) await tick(chapter);
+    db.raw.exec(`UPDATE chapters SET deleted_at = '${ts}' WHERE id = 'c2';
+      INSERT INTO chapters (id, project_id, title, position, word_count, created_at, updated_at) VALUES ('c3', 'p', 'Three', 3, 9, '${ts}', '${ts}')`);
+    expect(await (await patch({ finished: true })).json()).toMatchObject({ start_words: 50, end_words: 39, done_chapter_ids: ["c1", "c2"] });
+    // Deleted for good, a chapter takes its tick with it.
+    db.raw.exec("DELETE FROM chapters WHERE id = 'c2'");
+    expect(await list()).toMatchObject([{ end_words: 39, done_chapter_ids: ["c1"] }]);
+  });
+
   it("deletes the round and its ticks, and keeps the milestone", async () => {
     await start();
     await tick("c1");
@@ -180,5 +201,6 @@ describe("finishing, reopening and deleting", () => {
     await start();
     expect((await call("DELETE", "/api/milestones/m")).status).toBe(200);
     expect(await list()).toMatchObject([{ id: ID, milestone_id: null, start_words: 50 }]);
+    for (const finished of [true, false]) expect(await (await patch({ finished })).json()).toMatchObject({ milestone_id: null, start_words: 50 });
   });
 });

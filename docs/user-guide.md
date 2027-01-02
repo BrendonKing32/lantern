@@ -1114,6 +1114,7 @@ that chapter's earlier findings in the list.
 
 A **round** is one pass through the book with one aim, such as reading only for dialogue. Choose
 **Start a round** at the top of **Revision pass**, say what the aim is, and add a note if you like.
+If the aim is a shorter book, fill in **Cut the book by … %**, from 1 to 50.
 Lantern saves your unsaved writing and keeps a [milestone](#milestones) named after the aim, so you
 can go back to the book as it was. One round is open at a time.
 
@@ -1127,7 +1128,17 @@ Chapters you add join the round without a tick. Splitting a ticked chapter ticks
 joined chapter keeps its tick only if both had one. **Finish** ends the round, and asks first if
 chapters are left.
 
-Rounds need a connection. Offline you can read the open round as it last loaded on this device.
+With a percentage to cut, the round says how long the book was when you began, how long it is now,
+and how many words are left to go. **What's changed** compares the book as it was when the round began
+with the text now, as **Compare with now** does in **Milestones**.
+
+Finished rounds are kept under **Earlier rounds**, each with its dates, how many of its ticked chapters
+are still in the book, and the book's length before and after. **What changed** compares that round's
+milestone with the text as it is now, not as it was when you finished. If you've deleted the
+milestone, there is nothing to compare, and the round says so. **Reopen** carries on with a round, as
+long as no other is open. **Delete** removes the round and its ticks and keeps the milestone.
+
+Rounds need a connection. Offline you can read them as they last loaded on this device.
 They are in the nightly backup but not in **Download everything**, which has no milestones.
 
 ### Continuity check
