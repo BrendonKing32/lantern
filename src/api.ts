@@ -162,6 +162,10 @@ export const api = {
     request(schema.cut, "POST", `/api/projects/${projectId}/cuts`, input),
   updateCut: (id: string, input: { note?: string; putBack?: boolean }) => request(schema.cut, "PATCH", `/api/cuts/${id}`, input),
   deleteCut: (id: string) => request(schema.ok, "DELETE", `/api/cuts/${id}`),
+  /** Leave a note for next time. `was` is the `updated_at` of the note on screen, or null for none. */
+  saveNextNote: (projectId: string, input: { body: string; chapterId?: string; was: string | null; leftAt?: string }) =>
+    request(schema.nextNote, "PUT", `/api/projects/${projectId}/next-note`, input),
+  deleteNextNote: (projectId: string, was: string) => request(schema.ok, "DELETE", `/api/projects/${projectId}/next-note`, { was }),
   listAttachments: (projectId: string) =>
     request(array(schema.attachment), "GET", `/api/projects/${projectId}/attachments`),
   attachmentUsage: () => request(schema.attachmentUsage, "GET", "/api/attachments/usage"),

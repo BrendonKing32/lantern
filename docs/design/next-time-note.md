@@ -1,6 +1,22 @@
 # A note for next time: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built** in PR_LINK.
+>
+> Differences from the spec:
+>
+> - `PUT` also takes `leftAt`, only when `was` is null. **Undo** sends it, so a note brought back still says
+>   "3 days ago" rather than "just now".
+> - Without `chapterId` the note keeps the chapter it has. **Edit** on the strip leaves it out, as correcting
+>   a note isn't writing it somewhere else. **Tools → Note for next time** sends the open chapter.
+> - The same note sent again, or a delete of one already gone, succeeds rather than answering `409`, so a
+>   retry after a lost answer works.
+> - If the other device marked the note done, the box says that instead of "changed".
+> - Joining a chapter to the one before moves the note's link to the joined chapter, as it does for to-do
+>   items. After a split it stays with the first half.
+> - On a phone the three lines are the text. The buttons are in a row below.
+> - What's typed in the box, like **Hide**, lasts until the page is reloaded or closed, through other views
+>   and a visit to the shelf. The browser asks before closing the page on unsaved words.
+> - The strip and the box are shown only in **Write**.
 
 When you stop writing you often know exactly what comes next, and a week later you don't. This keeps
 one short note with the novel, and shows it when you come back.

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_CUT_CHARS, MAX_CUT_NOTE_CHARS, MAX_CUTS } from "./cuts";
+import { MAX_NEXT_NOTE_CHARS } from "./nextNote";
 import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS, MAX_THREADS } from "./plotThreads";
 import { MAX_RELATIONSHIP_LABEL_CHARS } from "./relationships";
 import { PRINT_TRIMS } from "./types";
@@ -101,6 +102,8 @@ export const novelBackupSchema = z.object({
     ...row, chapter_id: id.nullable(), chapter_title: text, body: z.string().min(1).max(MAX_CUT_CHARS),
     word_count: int.nonnegative(), note: z.string().max(MAX_CUT_NOTE_CHARS), put_back_at: date.nullable(),
   })).max(MAX_CUTS).default([]),
+  /** The note left for next time; absent from ZIPs made before there was one. */
+  next_note: z.object({ chapter_id: id.nullable(), body: z.string().min(1).max(MAX_NEXT_NOTE_CHARS), updated_at: date }).nullable().default(null),
   letters: list(letter),
   attachments: list(attachment),
   recipients: list(z.object({
@@ -167,6 +170,7 @@ export function checkBackupReferences(b: NovelBackup): void {
   b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
   ids(b.cuts);
   b.cuts.forEach((c) => ref(c.chapter_id, chapters));
+  ref(b.next_note?.chapter_id, chapters);
   b.attachments.forEach((a) => { ref(a.entry_id, entries); ref(a.scene_id, scenes); });
   const cover = b.publication?.cover_id;
   if (cover != null) {

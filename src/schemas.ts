@@ -47,6 +47,7 @@ import {
   type MilestoneChapter,
   type ProjectAnalytics,
   type RevisionPass,
+  type NextNote,
   type ProjectDetail,
   type ProjectSummary,
   type ProjectTask,
@@ -186,6 +187,8 @@ export const splitResult: Check<SplitResult> = object({ first: chapterMeta, seco
 
 export const act: Check<Act> = object({ id: string, project_id: string, title: string, position: number });
 
+export const nextNote: Check<NextNote> = object({ chapter_id: nullable(string), body: string, updated_at: string });
+
 export const projectDetail: Check<ProjectDetail> = object({
   project: object({
     id: string,
@@ -199,6 +202,7 @@ export const projectDetail: Check<ProjectDetail> = object({
   }),
   chapters: array(chapterMeta),
   acts: array(act),
+  next_note: withDefault(nullable(nextNote), () => null),
 });
 
 export const outline: Check<Outline> = object({ acts: array(act), chapters: array(chapterMeta) });

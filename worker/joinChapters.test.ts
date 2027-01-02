@@ -239,7 +239,7 @@ describe("joining a chapter to the next", () => {
       .toEqual([0, 11]);
   });
 
-  it("moves to-do items, and leaves comments, progress, cuts, checks, activity and milestones", async () => {
+  it("moves to-do items and the note for next time, and leaves comments, progress, cuts, checks, activity and milestones", async () => {
     await setup();
     expect((await request("POST", "/api/projects/p/milestones", { name: "Draft one" })).status).toBe(201);
     addShare();
@@ -250,6 +250,7 @@ describe("joining a chapter to the next", () => {
       INSERT INTO project_tasks (id, project_id, title, chapter_id, created_at, updated_at) VALUES ('other', 'p', 'Other', 'c', '${ts}', '${ts}');
       INSERT INTO cuts (id, project_id, chapter_id, chapter_title, body, word_count, created_at, updated_at) VALUES ('cut', 'p', 'b', 'b', 'Cut', 1, '${ts}', '${ts}');
       INSERT INTO chapter_checks (id, project_id, chapter_id, result, created_at) VALUES ('check', 'p', 'b', '{}', '${ts}');
+      INSERT INTO next_notes (project_id, chapter_id, body, updated_at) VALUES ('p', 'b', 'The ferry next', '${ts}');
     `);
     const tables = ["share_comments", "share_progress", "cuts", "chapter_checks", "writing_activity", "daily_words", "milestones", "milestone_chapters"];
     const rows = () => tables.map((table) => all(`SELECT * FROM ${table}`));
@@ -262,6 +263,7 @@ describe("joining a chapter to the next", () => {
     expect(all("SELECT id, chapter_id, completed_at FROM project_tasks ORDER BY id")).toEqual([
       { id: "done", chapter_id: "a", completed_at: ts }, { id: "other", chapter_id: "c", completed_at: null }, { id: "task", chapter_id: "a", completed_at: null },
     ]);
+    expect(all("SELECT chapter_id, body, updated_at FROM next_notes")).toEqual([{ chapter_id: "a", body: "The ferry next", updated_at: ts }]);
     expect(await (await request("GET", "/api/projects/p/feedback")).json()).toMatchObject([{ id: "comment", chapter_id: "b", chapter_title: "b" }]);
   });
 

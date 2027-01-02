@@ -231,12 +231,15 @@ can read them with readers' comments.
 book's length over time, worked out from the copies in **History**, so it reaches back to the novel's
 first day. Milestones and the target length are marked, and **As a list** says the same in words.
 
+**A note for next time** shipped in PR_NUM ([spec](design/next-time-note.md)). **Tools → Note for next
+time** keeps one short note with the novel, shown above the page on any device when the writer comes
+back, until they press **Done**.
+
 ## Next
 
 Each ships as one pull request per step, in this order.
 
 1. **Go to anything** ([spec](design/go-to.md)): one box that opens any chapter, scene, entry or view by name. 2 steps.
-2. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
 3. **Read aloud, chapter after chapter** ([spec](design/read-on.md)): listen to the whole draft without starting each chapter. 1 step.
 4. **Plants and payoffs** ([spec](design/payoffs.md)): clues, secrets and promises, and which are never paid off. 3 steps.
 5. **Ages and dates** ([spec](design/ages.md)): how old each character is in each dated scene. 2 steps.

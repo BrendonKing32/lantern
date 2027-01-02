@@ -62,10 +62,11 @@ describe("project detail", () => {
         { id: "earlier", project_id: "p", title: "Earlier", position: 1 },
         { id: "later", project_id: "p", title: "Later", position: 5 },
       ],
+      next_note: null,
     });
     expect(batch).toHaveBeenCalledTimes(1);
-    expect(batch.mock.calls[0][0]).toHaveLength(3);
-    expect(prepare).toHaveBeenCalledTimes(3);
+    expect(batch.mock.calls[0][0]).toHaveLength(4);
+    expect(prepare).toHaveBeenCalledTimes(4);
   });
 
   it("returns empty arrays for a novel without chapters or acts", async () => {
@@ -79,6 +80,7 @@ describe("project detail", () => {
       },
       chapters: [],
       acts: [],
+      next_note: null,
     });
   });
 

@@ -65,6 +65,8 @@ const QUERIES = {
   cuts: `SELECT id, project_id, CASE WHEN chapter_id IN (${LIVE_CHAPTERS}) THEN chapter_id ELSE NULL END AS chapter_id,
       chapter_title, body, word_count, note, put_back_at, created_at, updated_at
     FROM cuts WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
+  next_notes: `SELECT project_id, CASE WHEN chapter_id IN (${LIVE_CHAPTERS}) THEN chapter_id ELSE NULL END AS chapter_id, body, updated_at
+    FROM next_notes WHERE project_id IN (${LIVE_PROJECTS})`,
   attachments: `SELECT id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, position, created_at, updated_at
     FROM attachments WHERE project_id IN (${LIVE_PROJECTS})
       AND (entry_id IS NULL OR entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
@@ -132,6 +134,13 @@ function publicationFor(row: Row | undefined, attachments: Row[]): Row | null {
   const { project_id: _project, ...publication } = row;
   const coverIncluded = attachments.some((a) => a.id === publication.cover_id);
   return { ...publication, cover_id: coverIncluded ? publication.cover_id : null };
+}
+
+/** The note left for next time, or null. */
+function nextNoteFor(row: Row | undefined): Row | null {
+  if (!row) return null;
+  const { project_id: _project, ...note } = row;
+  return note;
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const ensureNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
@@ -229,7 +238,8 @@ Each folder is one novel:
 - cuts.md has the passages set aside from the book, each with its chapter and date.
 - letters/ has query letters, synopses and other letters.
 - attachments/ has the pictures and files attached to entries and scenes.
-- lantern.json holds all of it as data, with the file each chapter, letter and attachment is in.
+- lantern.json holds all of it as data, with the file each chapter, letter and attachment is in, and
+  the note you left for next time.
 
 If any chapter came out with no text, Empty chapters.txt lists it, and says which ones Lantern last
 counted words in: their text is missing, so look in History or the nightly backup.
@@ -431,6 +441,7 @@ async function writeNovel(
     tasks: byProject(shelf.tasks, id),
     margin_notes: notes,
     cuts,
+    next_note: nextNoteFor(byProject(shelf.next_notes, id)[0]),
     letters: letters.map((l) => ({
       ...l, file: inDir(letterFiles.get(l.id)), content_length: letterLengths.get(l.id), text_missing: missingLetters.has(l.id),
     })),

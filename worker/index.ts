@@ -34,6 +34,7 @@ import { createAct, deleteAct, reorderChapters, updateAct } from "./handlers/act
 import { createEntry, deleteEntry, listBible, updateEntry } from "./handlers/bible";
 import { createCapture } from "./handlers/captures";
 import { createCut, deleteCut, listCuts, updateCut } from "./handlers/cuts";
+import { deleteNextNote, saveNextNote } from "./handlers/nextNote";
 import {
   createRelationship, createSeriesRelationship, deleteRelationship, deleteSeriesRelationship, listRelationships, listSeriesRelationships,
   updateRelationship, updateSeriesRelationship,
@@ -180,6 +181,8 @@ const routes: Array<[string, string, Handler]> = [
   ["POST", "/api/projects/:id/cuts", createCut],
   ["PATCH", "/api/cuts/:id", updateCut],
   ["DELETE", "/api/cuts/:id", deleteCut],
+  ["PUT", "/api/projects/:id/next-note", saveNextNote],
+  ["DELETE", "/api/projects/:id/next-note", deleteNextNote],
   ["GET", "/api/projects/:id/search", searchPlan],
   ["GET", "/api/projects/:id/threads", listThreads],
   ["POST", "/api/projects/:id/threads", createThread],

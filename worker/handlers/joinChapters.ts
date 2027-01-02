@@ -283,6 +283,8 @@ export const joinChapters: Handler = async (req, env, p) => {
           .bind(first.id, context, context, first.id, next.id, ...raisedValues),
         env.DB.prepare(`UPDATE project_tasks SET chapter_id = ? WHERE chapter_id = ? AND ${raised}`)
           .bind(first.id, next.id, ...raisedValues),
+        env.DB.prepare(`UPDATE next_notes SET chapter_id = ? WHERE chapter_id = ? AND ${raised}`)
+          .bind(first.id, next.id, ...raisedValues),
         // After the first chapter's own. A milestone link's copy still has both chapters, so its questions stay.
         env.DB.prepare(`UPDATE share_questions SET chapter_id = ?, position = moved.position
           FROM (SELECT q.id, (SELECT MAX(position) FROM share_questions WHERE share_id = q.share_id)

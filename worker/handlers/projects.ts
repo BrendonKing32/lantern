@@ -1,8 +1,9 @@
 import { DIALECTS } from "../../shared/types";
-import type { Act, ChapterMeta, DeletedProject, ProjectDetail, ProjectSummary } from "../../shared/types";
+import type { Act, ChapterMeta, DeletedProject, NextNote, ProjectDetail, ProjectSummary } from "../../shared/types";
 import { CHAPTER_COLS, insertChapter, projectQuery, requireProject } from "../db";
 import { body, cleanTitle, HttpError, isDay, json, newId, now, type Handler } from "../http";
 import { actsQuery } from "./acts";
+import { nextNoteQuery } from "./nextNote";
 import { createFromStarter } from "./starters";
 
 const PROJECT_SUMMARY = `
@@ -59,16 +60,22 @@ export const createProject: Handler = async (req, env) => {
 
 export const getProject: Handler = async (_req, env, p) => {
   // One round trip and one transaction: writes cannot interleave these reads.
-  const [projects, chapters, acts] = await env.DB.batch([
+  const [projects, chapters, acts, notes] = await env.DB.batch([
     projectQuery(env, p.id, true),
     env.DB.prepare(
       `SELECT ${CHAPTER_COLS} FROM chapters WHERE project_id = ? AND deleted_at IS NULL ORDER BY position`,
     ).bind(p.id),
     actsQuery(env, p.id),
+    nextNoteQuery(env, p.id),
   ]);
   const project = (projects.results as ProjectDetail["project"][])[0];
   if (!project) throw new HttpError(404, "Project not found");
-  return json({ project, chapters: chapters.results as ChapterMeta[], acts: acts.results as Act[] });
+  return json({
+    project,
+    chapters: chapters.results as ChapterMeta[],
+    acts: acts.results as Act[],
+    next_note: (notes.results as NextNote[])[0] ?? null,
+  });
 };
 
 export const updateProject: Handler = async (req, env, p) => {

@@ -33,6 +33,8 @@ import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } 
 import { CheckPanel, type CheckTab } from "./CheckPanel";
 import { CutsPanel } from "./CutsPanel";
 import { CutsNotice, useCuts } from "./useCuts";
+import { NextNote } from "./NextNote";
+import { useNextNote } from "./useNextNote";
 import { grammarEnabled, preloadGrammar, setGrammarEnabled } from "../grammar";
 import { syncGrammarLists } from "../grammarLists";
 import { sceneLabelsEnabled, setSceneLabelsEnabled } from "../sceneLabels";
@@ -435,10 +437,19 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const closeHistory = useCallback(() => closePanel("history"), [closePanel]);
   const closeCheck = useCallback(() => closePanel("check"), [closePanel]);
   const cuts = useCuts(projectId, panel?.kind === "cuts", offline || disconnected);
+  const focusTools = () => (toolsMenuRef.current ?? moreMenuRef.current)?.querySelector("summary")?.focus();
   const closeCuts = useCallback((returnFocus: boolean) => {
     closePanel("cuts");
-    if (returnFocus) (toolsMenuRef.current ?? moreMenuRef.current)?.querySelector("summary")?.focus();
+    if (returnFocus) focusTools();
   }, [closePanel]);
+  const nextNote = useNextNote({
+    projectId,
+    loaded: detail?.next_note,
+    chapterId: selected?.id,
+    disconnected,
+    say: (message) => cuts.host.say(message, true),
+    onClosed: focusTools,
+  });
   const insertCut = useCallback((body: string) => {
     const done = editorControls.current?.putBack?.(body) ?? false;
     if (done && phone) closePanel("cuts"); // there the panel covers the page
@@ -825,6 +836,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           grammar={{ on: grammarOn, dialect, onChange: changeGrammar }}
           sceneLabels={{ on: sceneLabelsOn, onToggle: () => setSceneLabelsOn((on) => !on) }}
           lens={{ id: lens, onChange: setLens }}
+          onNextNote={nextNote.write}
           onPomodoro={openPomodoro}
           onMarkdownShortcuts={() => setMarkdownShortcutsOpen(true)}
           onImport={() => setImportOpen(true)}
@@ -836,6 +848,10 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           onShare={() => setShareOpen(true)}
           onChanges={() => setChangesOpen(true)}
         />
+
+        {view === "write" && !focus && (
+          <NextNote next={nextNote} chapters={chapters} selectedId={selected?.id} phone={phone} onOpenChapter={select} />
+        )}
 
         {/* Scenes and Timeline are two looks at one plan, so moving between them isn't a new view. */}
         <div className="view-stage" key={view === "timeline" ? "scenes" : view}>

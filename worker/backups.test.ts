@@ -342,6 +342,35 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores the note for next time, and a backup made before there was one into a database that has it", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026'), ('q', 'Other', '2026', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c', 'p', 'Chapter', 0, '2026', '2026');
+      INSERT INTO next_notes (project_id, chapter_id, body, updated_at) VALUES
+        ('p', 'c', 'Mara''s "ferry";\nthen the storm', '2026'), ('q', NULL, 'Loose', '2026');
+    `);
+    const notes = () => db.raw.prepare("SELECT * FROM next_notes ORDER BY project_id").all();
+    const exported = async () => {
+      const backups = fakeBucket();
+      await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+      return [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    };
+    const original = notes();
+    const sql = await exported();
+    db.raw.exec("UPDATE next_notes SET body = 'changed', chapter_id = NULL");
+    db.raw.exec(sql);
+    expect(notes()).toEqual(original);
+
+    // A backup from before the table neither clears nor names it, but clearing the novels clears their notes.
+    db.raw.exec(sql.split("\n").filter((line) => !line.includes('"next_notes"')).join("\n").replace(/^.*then the storm.*$/m, ""));
+    expect(notes()).toEqual([]);
+    expect(db.raw.prepare("SELECT id FROM chapters").all()).toEqual([{ id: "c" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores cuts, and restores a backup made before there were any into a database that has some", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

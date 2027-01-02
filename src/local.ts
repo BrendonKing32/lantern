@@ -5,7 +5,7 @@
 // If IndexedDB is unavailable (some private windows), every call quietly does
 // nothing and Lantern behaves as it does online-only.
 
-import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NextNote, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { movedWordsToSend } from "../shared/wordcount";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
@@ -364,6 +364,15 @@ export const cache = {
       req.onsuccess = () => {
         const project = req.result as ProjectDetail | undefined;
         if (project) s.put({ ...project, chapters: project.chapters.map((c) => c.id === chapterId ? { ...c, revision_status: revisionStatus } : c) }, key);
+      };
+    }),
+  setNextNote: (projectId: string, note: NextNote | null) =>
+    run("cache", "readwrite", (s) => {
+      const key = `project:${projectId}`;
+      const req = s.get(key);
+      req.onsuccess = () => {
+        const project = req.result as ProjectDetail | undefined;
+        if (project) s.put({ ...project, next_note: note }, key);
       };
     }),
   lastChapter: (projectId: string) =>
