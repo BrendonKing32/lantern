@@ -233,8 +233,18 @@ first day. Milestones and the target length are marked, and **As a list** says t
 
 ## Next
 
-Nothing is waiting. When something is chosen, it is listed here in order, with its spec, and ships as
-one pull request per step.
+Each ships as one pull request per step, in this order.
+
+1. **Go to anything** ([spec](design/go-to.md)): one box that opens any chapter, scene, entry or view by name. 2 steps.
+2. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
+3. **Read aloud, chapter after chapter** ([spec](design/read-on.md)): listen to the whole draft without starting each chapter. 1 step.
+4. **Plants and payoffs** ([spec](design/payoffs.md)): clues, secrets and promises, and which are never paid off. 3 steps.
+5. **Ages and dates** ([spec](design/ages.md)): how old each character is in each dated scene. 2 steps.
+6. **Relationships that change** ([spec](design/changing-relationships.md)): from which chapter a relationship holds, and the **Map** at any chapter. 3 steps.
+7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
+8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
+9. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.
+10. **Style sheet** ([spec](design/style-sheet.md)): names, spellings and rules on a page for a copy editor; needs **Spellings**. 1 step.
 
 ## Not planned
 
