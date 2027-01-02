@@ -575,8 +575,9 @@ card says what it does: "Plants: The key. Pays off: Tom's lie".
 
 A novel can have 200 of these, with names of up to 120 characters, each used once. A new one is kept
 even if you cancel the card, and they stay with a card when it moves. Adding them and changing cards
-needs a connection. They are for planning: they aren't in exports, review links or word counts, and
-an [MCP connection](ai-connector.md) can't see them.
+needs a connection. They are for planning: they aren't in exports, review links or word counts.
+An [MCP connection](ai-connector.md) can read them but not change them; the built-in **Claude**
+panel and checks don't see them.
 
 #### Threads across the book
 
