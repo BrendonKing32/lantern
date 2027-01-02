@@ -231,13 +231,16 @@ can read them with readers' comments.
 book's length over time, worked out from the copies in **History**, so it reaches back to the novel's
 first day. Milestones and the target length are marked, and **As a list** says the same in words.
 
+**Read aloud, chapter after chapter** shipped in #429 ([spec](design/read-on.md)). With **Voice → Carry
+on to the next chapter** on, **Read aloud** opens the next chapter at the end of this one and goes on,
+to the end of the book. It waits for **Next chapter** when the writer is typing.
+
 ## Next
 
 Each ships as one pull request per step, in this order.
 
 1. **Go to anything** ([spec](design/go-to.md)): one box that opens any chapter, scene, entry or view by name. 2 steps.
 2. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
-3. **Read aloud, chapter after chapter** ([spec](design/read-on.md)): listen to the whole draft without starting each chapter. 1 step.
 4. **Plants and payoffs** ([spec](design/payoffs.md)): clues, secrets and promises, and which are never paid off. 3 steps.
 5. **Ages and dates** ([spec](design/ages.md)): how old each character is in each dated scene. 2 steps.
 6. **Relationships that change** ([spec](design/changing-relationships.md)): from which chapter a relationship holds, and the **Map** at any chapter. 3 steps.
