@@ -69,6 +69,8 @@ import {
   type PlotThread,
   type ShareComment,
   type ShareLink,
+  type ShareQuestion,
+  type SharedChapter,
   type SharedProject,
   type Snapshot,
   type SnapshotWithContent,
@@ -845,4 +847,18 @@ export const chapterReading: Check<ChapterReading> = object({
 
 export const chapterStops: Check<ChapterStops> = object({ share_id: string, share_label: string, readers: number });
 
-export const sharedChapter = object({ id: string, title: string, content: string });
+export const sharedChapter: Check<SharedChapter> = object({
+  id: string, title: string, content: string, questions: array(object({ id: string, body: string })),
+});
+
+export const shareQuestion: Check<ShareQuestion> = object({
+  id: string,
+  chapter_id: nullable(string),
+  chapter_title: nullable(string),
+  asked: boolean,
+  body: string,
+  created_at: string,
+  answers: array(object({
+    answer_key: string, display_name: string, body: string, resolved_at: nullable(string), created_at: string, updated_at: string,
+  })),
+});

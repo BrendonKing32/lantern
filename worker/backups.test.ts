@@ -483,6 +483,39 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores readers' questions and answers, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c', 'p', 'Chapter', 0, '2026', '2026');
+      INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at) VALUES ('s', 'p', 'writer', 'hash', '2026');
+      INSERT INTO share_questions (id, share_id, chapter_id, body, position, created_at) VALUES
+        ('q1', 's', 'c', 'Tom''s "alibi";', 0, '2026'), ('q2', 's', NULL, 'The end?', 1, '2026');
+      INSERT INTO share_answers (question_id, answer_key, display_name, body, resolved_at, created_at, updated_at) VALUES
+        ('q1', 'k1', 'Sam', 'No', '2026', '2026', '2026'), ('q1', 'k2', '', 'Yes', NULL, '2026', '2026');
+      INSERT INTO share_answer_writes (id, share_id, created_at) VALUES ('w', 's', '2026');
+    `);
+    const tables = ["share_questions", "share_answers", "share_answer_writes"];
+    const rows = () => tables.map((table) => db.raw.prepare(`SELECT * FROM ${table}`).all());
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const original = rows();
+    db.raw.exec("DELETE FROM share_answers; UPDATE share_questions SET body = 'changed'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the tables doesn't name them: clearing the links clears them.
+    const older = sql.split("\n").filter((line) => !/"share_(questions|answers|answer_writes)"/.test(line)).join("\n");
+    db.raw.exec(older);
+    expect(rows()).toEqual([[], [], []]);
+    expect(db.raw.prepare("SELECT id FROM project_shares").all()).toEqual([{ id: "s" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores open and resolved margin notes with foreign keys enabled", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

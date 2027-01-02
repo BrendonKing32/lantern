@@ -1,10 +1,11 @@
 import { findAnchor } from "../../shared/anchors";
+import type { SharedQuestion } from "../../shared/types";
 import { chapterKey, milestoneKey, requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
 import { createChapterNote } from "./notes";
 
-const ownerError = "Only the person who created this review link can manage it";
+export const ownerError = "Only the person who created this review link can manage it";
 const missingChapter = "This chapter is no longer in the book. Your other feedback still reaches the author.";
 type Link = { id: string; project_id: string; owner_email: string; milestone_id: string | null };
 
@@ -13,7 +14,7 @@ async function shareTokenHash(token: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function verified(email: string) {
+export function verified(email: string) {
   if (!email || email === "unknown") throw new HttpError(403, "A verified email is required to manage review links");
 }
 
@@ -194,6 +195,28 @@ export const getSharedProject: Handler = async (_req, env, p) => {
   return json({ project, label: share.label ?? "", track_progress: share.track_progress === 1, chapters: results });
 };
 
+/** SQL: whether the link `share` shows `chapter`: one in its milestone's copy, or a live chapter of the novel. */
+export const linkHasChapter = (share: string, chapter: string) => `CASE WHEN ${share}.milestone_id IS NULL
+  THEN EXISTS (SELECT 1 FROM chapters WHERE id = ${chapter} AND project_id = ${share}.project_id AND deleted_at IS NULL)
+  ELSE EXISTS (SELECT 1 FROM milestone_chapters WHERE milestone_id = ${share}.milestone_id AND chapter_id = ${chapter}) END`;
+
+/**
+ * What the link asks after a chapter it shows, and at the end of the book when that's its last one.
+ * Questions give the story away, so nothing else a reader can fetch may send or mention any other.
+ */
+async function chapterQuestions(env: Env, share: ActiveShare, chapterId: string): Promise<SharedQuestion[]> {
+  const isLast = share.milestone_id
+    ? `NOT EXISTS (SELECT 1 FROM milestone_chapters AS later WHERE later.milestone_id = ?3
+        AND later.position > (SELECT position FROM milestone_chapters WHERE milestone_id = ?3 AND chapter_id = ?2))`
+    : `NOT EXISTS (SELECT 1 FROM chapters AS later WHERE later.project_id = ?3 AND later.deleted_at IS NULL
+        AND later.position > (SELECT position FROM chapters WHERE id = ?2))`;
+  const { results } = await env.DB.prepare(
+    `SELECT id, body FROM share_questions WHERE share_id = ?1 AND (chapter_id = ?2 OR (chapter_id IS NULL AND ${isLast}))
+      ORDER BY chapter_id IS NULL, position, rowid`,
+  ).bind(share.id, chapterId, share.milestone_id ?? share.project_id).all<SharedQuestion>();
+  return results;
+}
+
 export const getSharedChapter: Handler = async (_req, env, p) => {
   const share = await findActiveShare(env, p.token);
   const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND deleted_at IS NULL").bind(share.project_id).first();
@@ -204,10 +227,11 @@ export const getSharedChapter: Handler = async (_req, env, p) => {
     : await env.DB.prepare("SELECT id, title FROM chapters WHERE id = ? AND project_id = ? AND deleted_at IS NULL")
       .bind(p.chapterId, share.project_id).first<{ id: string; title: string }>();
   if (!chapter) throw new HttpError(404, "Chapter not found");
+  const questions = await chapterQuestions(env, share, chapter.id);
   const key = share.milestone_id ? milestoneKey(share.project_id, share.milestone_id, chapter.id) : chapterKey(share.project_id, chapter.id);
   const obj = await env.BUCKET.get(key);
   if (!obj && share.milestone_id) throw new HttpError(404, "Milestone chapter text not found");
-  return json({ ...chapter, content: obj ? await obj.text() : "" });
+  return json({ ...chapter, content: obj ? await obj.text() : "", questions });
 };
 
 type ActiveShare = Awaited<ReturnType<typeof findActiveShare>>;
@@ -223,17 +247,23 @@ async function feedbackChapter(env: Env, share: ActiveShare, chapterId: string) 
   return chapter;
 }
 
-/** Chapter feedback and passage comments share one limit of 50 an hour per link. */
+/** Chapter feedback, passage comments and answers, new or changed, share one limit an hour per link. */
+export const MAX_FEEDBACK_PER_HOUR = 50;
+export const feedbackSince = () => new Date(Date.now() - 60 * 60 * 1000).toISOString();
+export const tooMuchFeedback = () => new HttpError(429, "This review link has received a lot of comments. Try again later.");
+/** SQL: how much feedback the link `share` has had since `since`. */
+export const feedbackInLastHour = (share: string, since: string) => `(
+  (SELECT COUNT(*) FROM share_comments WHERE share_id = ${share} AND created_at >= ${since})
+  + (SELECT COUNT(*) FROM margin_notes WHERE share_id = ${share} AND created_at >= ${since})
+  + (SELECT COUNT(*) FROM share_answer_writes WHERE share_id = ${share} AND created_at >= ${since}))`;
+
 async function checkFeedbackLimit(env: Env, shareId: string) {
-  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  const count = await env.DB.prepare(
-    `SELECT (SELECT COUNT(*) FROM share_comments WHERE share_id = ?1 AND created_at >= ?2)
-          + (SELECT COUNT(*) FROM margin_notes WHERE share_id = ?1 AND created_at >= ?2) AS count`,
-  ).bind(shareId, since).first<{ count: number }>();
-  if ((count?.count ?? 0) >= 50) throw new HttpError(429, "This review link has received a lot of comments. Try again later.");
+  const count = await env.DB.prepare(`SELECT ${feedbackInLastHour("?1", "?2")} AS count`)
+    .bind(shareId, feedbackSince()).first<{ count: number }>();
+  if ((count?.count ?? 0) >= MAX_FEEDBACK_PER_HOUR) throw tooMuchFeedback();
 }
 
-function readerName(value: unknown): string {
+export function readerName(value: unknown): string {
   if (value !== undefined && typeof value !== "string") throw new HttpError(400, "displayName must be text");
   return typeof value === "string" ? value.trim().slice(0, 80) : "";
 }

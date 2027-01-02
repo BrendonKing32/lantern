@@ -38,6 +38,9 @@ import {
   createRelationship, createSeriesRelationship, deleteRelationship, deleteSeriesRelationship, listRelationships, listSeriesRelationships,
   updateRelationship, updateSeriesRelationship,
 } from "./handlers/relationships";
+import {
+  answerQuestion, copyQuestions, createQuestion, deleteAnswer, deleteQuestion, listQuestions, resolveAnswer, updateQuestion,
+} from "./handlers/readerQuestions";
 import { searchPlan } from "./handlers/planSearch";
 import { createThread, deleteThread, listThreads, reorderThreads, updateThread } from "./handlers/threads";
 import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks";
@@ -278,6 +281,13 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/feedback", listShareComments],
   ["GET", "/api/shares/:id/progress", getShareProgress],
   ["GET", "/api/chapters/:id/stops", getChapterStops],
+  ["GET", "/api/shares/:id/questions", listQuestions],
+  ["POST", "/api/shares/:id/questions", createQuestion],
+  ["POST", "/api/shares/:id/questions/copy", copyQuestions],
+  ["PATCH", "/api/share-questions/:id", updateQuestion],
+  ["DELETE", "/api/share-questions/:id", deleteQuestion],
+  ["PATCH", "/api/share-questions/:id/answers/:key", resolveAnswer],
+  ["DELETE", "/api/share-questions/:id/answers/:key", deleteAnswer],
   ["PATCH", "/api/projects/:id/share/comments/:commentId", resolveShareComment],
   ["DELETE", "/api/projects/:id/share/comments/:commentId", deleteShareComment],
 ];
@@ -289,6 +299,7 @@ const publicRoutes: Array<[string, string, Handler]> = [
   ["POST", "/api/share/:token/progress", recordProgress],
   ["POST", "/api/share/:token/stop", recordStop],
   ["POST", "/api/share/:token/passages", createPassageComment],
+  ["PUT", "/api/share/:token/questions/:id/answer", answerQuestion],
 ];
 
 function compileRoutes(routesToCompile: Array<[string, string, Handler]>) {
