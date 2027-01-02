@@ -474,17 +474,21 @@ describe("draft storage", () => {
 });
 
 describe("scene cards on this device", () => {
-  it("reads cards kept before plot threads existed as having none, and keeps the threads' names", async () => {
+  it("reads cards kept before plot threads and payoffs existed as having none, and keeps their names", async () => {
     const { cache } = await import("./local");
     const old = { id: "s1", title: "Ferry" };
-    const tagged = { id: "s2", title: "Storm", threads: [{ id: "t", resolves: true }] };
+    const tagged = { id: "s2", title: "Storm", threads: [{ id: "t", resolves: true }], payoffs: [{ id: "k", role: "pay" }] };
     await cache.setScenes("p", { scenes: [old, tagged], placeholders: [] } as unknown as SceneListing);
-    expect(await cache.scenes("p")).toEqual({ scenes: [{ ...old, threads: [] }, tagged], placeholders: [] });
+    expect(await cache.scenes("p")).toEqual({ scenes: [{ ...old, threads: [], payoffs: [] }, tagged], placeholders: [] });
     expect(await cache.scenes("q")).toBeNull();
     const threads = [{ id: "t", project_id: "p", name: "The debt", note: "", position: 0, created_at: "", updated_at: "" }];
     expect(await cache.threads("p")).toBeNull();
     await cache.setThreads("p", threads);
     expect(await cache.threads("p")).toEqual(threads);
+    const payoffs = [{ id: "k", project_id: "p", name: "The key", note: "", left_open: false, created_at: "", updated_at: "" }];
+    expect(await cache.payoffs("p")).toBeNull();
+    await cache.setPayoffs("p", payoffs);
+    expect(await cache.payoffs("p")).toEqual(payoffs);
   });
 });
 

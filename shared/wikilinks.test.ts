@@ -3,8 +3,8 @@ import type { BibleEntry, SeriesEntry } from "./types";
 import { entriesMentioned, entryIndex, findLinks, guideIndex, hiddenSeriesEntries, isSeriesEntry, linkIndex, linkKey, overlapsLink, stripLinks } from "./wikilinks";
 
 const entries: BibleEntry[] = [
-  { id: "mara", project_id: "p", kind: "character", name: "Mara", aliases: ["The Wolf"], body: "", created_at: "", updated_at: "" },
-  { id: "city", project_id: "p", kind: "place", name: "Grey City", aliases: [], body: "", created_at: "", updated_at: "" },
+  { id: "mara", project_id: "p", kind: "character", name: "Mara", aliases: ["The Wolf"], body: "", born: "", created_at: "", updated_at: "" },
+  { id: "city", project_id: "p", kind: "place", name: "Grey City", aliases: [], body: "", born: "", created_at: "", updated_at: "" },
 ];
 
 describe("wikilinks", () => {
@@ -47,9 +47,9 @@ describe("wikilinks", () => {
 
 describe("series guide lookup", () => {
   const novel = (id: string, name: string, aliases: string[] = []): BibleEntry =>
-    ({ id, project_id: "p", kind: "character", name, aliases, body: "", created_at: "", updated_at: "" });
+    ({ id, project_id: "p", kind: "character", name, aliases, body: "", born: "", created_at: "", updated_at: "" });
   const shared = (id: string, name: string, aliases: string[] = []): SeriesEntry =>
-    ({ id, series_id: "s", kind: "character", name, aliases, body: "", created_at: "", updated_at: "" });
+    ({ id, series_id: "s", kind: "character", name, aliases, body: "", born: "", created_at: "", updated_at: "" });
 
   it("looks in the novel's own entries first, then the series'", () => {
     const local = [novel("n-mara", "Mara", ["Captain"])];

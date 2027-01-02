@@ -1,4 +1,5 @@
 import type { ChangeDesc } from "@codemirror/state";
+import { isChapterTitle } from "../shared/scenes";
 
 /**
  * Read aloud: the chapter read a sentence at a time by the browser's own
@@ -261,6 +262,12 @@ export function previousSentence(doc: string, pos: number): Sentence | null {
   return null;
 }
 
+/** Whether the chapter's text opens with its title as a heading. */
+function opensWithTitle(doc: string, first: Sentence, title: string): boolean {
+  const block = blockAt(doc, first.from);
+  return block?.kind === "heading" && isChapterTitle(spokenText(doc.slice(block.from, block.to)), title);
+}
+
 /** What is said for a stretch of chapter text: the words, without markdown marks. */
 export function spokenText(text: string): string {
   const escaped: string[] = [];
@@ -291,8 +298,10 @@ export interface ReaderHost {
   text: () => string;
   /** Highlight and bring into view, or clear. */
   show: (s: Sentence | null) => void;
-  /** For the player. */
-  changed: (state: ReaderState, error: string | null) => void;
+  /** For the player. The message is why reading stopped, or what to do when it's paused. */
+  changed: (state: ReaderState, message: string | null) => void;
+  /** Reading reached the end of the chapter: not of a selection, and not by stopping or failing. */
+  ended: () => void;
 }
 
 export interface SpeakWith {
@@ -306,6 +315,7 @@ export interface Utterance {
   lang: string;
   rate: number;
   pitch: number;
+  onstart: ((event: unknown) => void) | null;
   onend: ((event: unknown) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
 }
@@ -316,11 +326,17 @@ export interface Synth {
 
 /** A pause between scenes, and after headings. */
 export const SCENE_PAUSE = 600;
+/** How long a chapter opened by reading on has to start speaking: a browser may refuse speech nobody asked for. */
+export const START_WAIT = 3000;
+export const PRESS_RESUME = "Press Resume to go on.";
 export const VOICE_FAILED = "Reading stopped: the speech voice failed. Choose another voice or try again.";
 
 export class ReadAloud {
   private serial = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private startWait: ReturnType<typeof setTimeout> | undefined;
+  /** The chapter's title, while it is what's being said before the current sentence. */
+  private title: string | null = null;
   private end: number | undefined;
   private _state: ReaderState = "idle";
   private _current: Sentence | null = null;
@@ -344,18 +360,29 @@ export class ReadAloud {
     else this.finish();
   }
 
+  /** Read a chapter that has just opened, from the top: its title, a pause, then the text. */
+  open(title: string): void {
+    this.halt();
+    this.end = undefined;
+    const doc = this.host.text();
+    const first = sentenceAt(doc, 0);
+    if (!first) return this.finish();
+    this.speak(first, hasWords(title) && !opensWithTitle(doc, first, title) ? title : null);
+    this.startWait = setTimeout(() => this.refused(), START_WAIT);
+  }
+
   pause(): void {
     if (this._state !== "speaking") return;
     this.halt();
     this.set("paused");
   }
 
-  /** Speak the current sentence again from its start. */
+  /** Speak the current sentence again from its start, or the title before it. */
   resume(): void {
     if (this._state !== "paused" || !this._current) return;
     const s = this.again(this._current);
-    if (s) this.speak(s);
-    else this.forward();
+    if (s) this.speak(s, this.title);
+    else this.skip();
   }
 
   /** The previous sentence; at the first one, this one again. */
@@ -367,6 +394,11 @@ export class ReadAloud {
   }
 
   forward(): void {
+    if (this.title !== null) this.afterTitle();
+    else this.skip();
+  }
+
+  private skip(): void {
     const current = this._current;
     if (!current) return;
     const s = nextSentence(this.host.text(), current.to, this.end);
@@ -401,19 +433,29 @@ export class ReadAloud {
     return s && s.from < current.to ? s : null;
   }
 
-  private speak(s: Sentence): void {
+  /** From the title to the first sentence, as the text now reads. */
+  private afterTitle(): void {
+    const s = this._current && this.again(this._current);
+    if (s) this.speak(s);
+    else this.skip();
+  }
+
+  private speak(s: Sentence, title: string | null = null): void {
     this.halt();
     this._current = s;
+    this.title = title;
     const id = this.serial;
     const { voice, rate } = this.settings();
-    const u = this.make(s.spoken);
+    const u = this.make(title ?? s.spoken);
     u.voice = voice;
     if (voice) u.lang = voice.lang;
     u.rate = rate;
     u.pitch = 1;
+    u.onstart = () => { if (id === this.serial) this.heard(); };
     u.onend = () => { if (id === this.serial) this.advance(); };
     u.onerror = (event) => {
       if (id !== this.serial || event.error === "interrupted" || event.error === "canceled") return;
+      if (event.error === "not-allowed" && this.startWait !== undefined) return this.refused();
       this.fail();
     };
     this.host.show(s);
@@ -424,6 +466,11 @@ export class ReadAloud {
   private advance(): void {
     const current = this._current;
     if (!current) return;
+    this.heard();
+    if (this.title !== null) {
+      this.timer = setTimeout(() => this.afterTitle(), SCENE_PAUSE);
+      return;
+    }
     const peek = nextSentence(this.host.text(), current.to, this.end);
     if (!peek) return this.finish();
     if (!peek.pauseBefore) return this.speak(peek);
@@ -438,11 +485,20 @@ export class ReadAloud {
   }
 
   private finish(): void {
+    const wholeChapter = this.end === undefined;
     this.halt();
     this._current = null;
     this.end = undefined;
     this.host.show(null);
     this.set("finished");
+    if (wholeChapter) this.host.ended();
+  }
+
+  /** The browser didn't speak when reading carried on by itself: wait for the writer to ask. */
+  private refused(): void {
+    this.halt();
+    this._state = "paused";
+    this.host.changed("paused", PRESS_RESUME);
   }
 
   private fail(): void {
@@ -454,11 +510,18 @@ export class ReadAloud {
     this.host.changed("idle", VOICE_FAILED);
   }
 
+  /** Speech has started, or is no longer waited for. */
+  private heard(): void {
+    clearTimeout(this.startWait);
+    this.startWait = undefined;
+  }
+
   /** Cancel speech and any pending step; late events from earlier utterances are ignored. */
   private halt(): void {
     this.serial++;
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.heard();
     // Always cancel first: Chrome can leave `speaking` stuck, so it's never read.
     this.synth.cancel();
   }

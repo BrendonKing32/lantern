@@ -312,6 +312,16 @@ voices** lets you use them too: they often sound better, but they send the text 
 browser's speech service and need a connection. It's off unless you turn it on, and kept on this
 device.
 
+To hear the whole draft, turn on **Voice → Carry on to the next chapter**. At the end of a chapter the
+next one opens, and Lantern reads its title and then its text, so the highlight, **Add note** and
+**Follow** work all the way through. Chapters with nothing to read are skipped. The player shows where
+you are, such as "Chapter 12 of 32", and says "Finished the book." at the end. If you've typed in the
+last 10 seconds, or a dialog, the chapter list or an unsaved note is open, the page stays where it is
+and the player offers **Next chapter** instead. It does the same when the chapter needs you, such as
+when there are two versions to choose between. Opening another chapter or view, or **Stop**, ends
+reading, and a selection still ends where it ends. If the browser doesn't start speaking in the new
+chapter, press **Resume**. The setting is off to begin with and kept on this device.
+
 **Add note** in the player pauses and opens a note on the sentence being read; so do **Tools → Add
 note** and ⌘/Ctrl+Alt+M when nothing is selected. Press ⌘/Ctrl+Alt+P to start reading from the
 caret, or to pause and resume. With focus in the player, Space pauses or resumes, ← and → go back
@@ -411,7 +421,8 @@ shows your series and says so if you try.
 
 **Story Guide** beside a series' name opens the series' own guide: characters, places, things and
 notes shared by every novel in it, with the same names, other names and notes as a novel's
-entries. Each name and other name can be used once per series guide; if one is taken, Lantern
+entries. A character can have **Born** here too, and the series' novels use it for
+[ages](#when-a-character-was-born). Each name and other name can be used once per series guide; if one is taken, Lantern
 names the entry using it so you can choose another or add to that entry. Series entries are
 private: they're never in exports, review links, checks or word counts, and removing the series
 deletes them.
@@ -545,6 +556,22 @@ line: "Threads: The debt, Mara and Tom (resolved here)".
 A novel can have 50 threads, with names of up to 80 characters, each used once. A new thread is
 kept even if you cancel the card, and threads stay with a card when it moves.
 
+#### Plants and payoffs
+
+**Plants and payoffs** in a card's **Edit** follow a single fact: a clue, a secret or a promise that
+one scene plants and a later one pays off. Type a name and choose **Add one**, or pick one the novel
+already has under **Choose one from this novel**. Each has a line on the card where you say what the
+scene does for it: **Plants** it, **Reminds** the reader of it, or **Pays off**. A card can do one of
+these for each. **Remove** takes it off the card.
+
+One that another card already plants starts as **Reminds**; any other starts as **Plants**. A saved
+card says what it does: "Plants: The key. Pays off: Tom's lie".
+
+A novel can have 200 of these, with names of up to 120 characters, each used once. A new one is kept
+even if you cancel the card, and they stay with a card when it moves. Adding them and changing cards
+needs a connection. They are for planning: they aren't in exports, review links or word counts, and
+an [MCP connection](ai-connector.md) can't see them.
+
 #### Threads across the book
 
 **By thread** at the top of **Scenes** shows where each thread appears, in reading order: a row
@@ -598,6 +625,12 @@ Two names for the same person or place in the **Story Guide** count as one. Miss
 or locations aren't treated as clashes. Without a duration, a date or day number with no time of
 day covers the whole day; durations that just touch don't clash.
 
+When the **Story Guide** says when a character was **Born**, each dated row gives their age after
+their name, as the saved cards in **Scenes** do: "Mara (26), Tom (30 or 31)". Someone named as point
+of view or in **Characters** on a card dated before they were born is marked **not born yet**, and the
+top of **Timeline** counts those scenes and opens each one (see
+[When a character was born](#when-a-character-was-born)).
+
 **Continuity** checks use the chapter's cards and its neighbours in story time.
 
 **Whole book** checks use every chapter's cards, so Claude can flag text that contradicts your
@@ -612,6 +645,24 @@ Links to an entry are underlined in amber and links to a name with no entry are 
 link to see the entry beside the page, or add it. Each entry lists the chapters that mention it,
 linked or not. Exports show links as plain text (`[[Mara|her]]` becomes "her"); the Markdown
 export keeps them as written.
+
+#### When a character was born
+
+**Born**, under a character's other names, lets Lantern work out how old they are in every dated
+scene. Write a year (`1862`), a month and year (`June 1862`), a full date (`14 June 1862`) or, for a
+story told in day numbers, an age on a day (`34 on Day 1`). It saves as you type, and the line under
+it says how Lantern reads it. Anything else, such as `the year of the flood`, is kept as written but
+not used. A year needs at least three figures, so write `0062` for the year 62.
+
+Ages follow names on saved scene cards and in **Timeline**, and **Scenes** under the character's entry
+gives their age in each. If the birthday isn't known, the age may be either of two: "25 or 26". Under
+two years old it's in months, and someone born on 29 February turns a year older on 1 March in other
+years. A date is never compared with a day number. Only names in **POV** and **Characters** on a card
+count, not names in the text.
+
+Changing an entry to another kind hides **Born** and keeps it for when you change it back. Ages are
+worked out as they're shown, so they work offline and follow any change. **Born** is never in exports
+or review links, or sent to the Claude checks; it's in the nightly backup and **Download everything**.
 
 #### Entries from a series
 
@@ -633,6 +684,21 @@ new guide when you come back to its window or tab, without reloading; its text n
 "Mara: sister of Tom Hale", or "brother of Mara" if you also fill in **On Tom Hale's card**.
 Select a name to open that entry. Either card can **Edit** or **Remove** it, and **Undo** stays
 until you leave the entry.
+
+For a relationship that changes during the story, open **When does it hold?** as you add or edit it
+and choose the chapter it holds **From**, the one it holds **Until**, or both; both chapters are
+included. The line then says so: "married to Tom Hale, from chapter 12, The wedding". With neither,
+it always holds. Nothing is removed when a relationship ends: it stays on both cards. This follows
+reading order, not story time, so in a book with flashbacks choose the chapters by where they come
+in the book. While you write, the link peek and the **Reference** pane put what holds in the open
+chapter first, and the rest under **At other times**.
+
+Splitting or joining chapters keeps these in step. While a chapter is in **Recently deleted**, the
+line says "from a deleted chapter" and that side has no limit; restoring the chapter brings it back.
+If you move chapters so that a relationship would end before it starts, its line says they're the
+other way round, and it counts as always holding until you **Edit** it. Two people who marry twice
+need different words the second time, such as "married again to". Relationships between two of a
+series' entries always hold, as their chapters would belong to only one of its novels.
 
 In a series, you can also join one of the novel's entries to one of the series', starting from the
 novel's own; only this novel shows it, and if the novel leaves the series it's hidden until the
@@ -1158,7 +1224,7 @@ file against your printer's requirements before publishing.
 At the foot of the shelf, **Download everything** saves one zip of every novel, archived ones
 included, for a copy that doesn't depend on Cloudflare. Each novel is a folder: the same Markdown
 files as **Export → Markdown**, one file per **Story Guide** entry (with its relationships), your
-scene cards (with their threads) and margin notes as readable lists, your cuts in `cuts.md`,
+scene cards (with their threads, plants and payoffs) and margin notes as readable lists, your cuts in `cuts.md`,
 letters, attachments under their own names, and `lantern.json` with all of it as data.
 
 #### Restore a novel from the zip
@@ -1166,7 +1232,7 @@ letters, attachments under their own names, and `lantern.json` with all of it as
 To bring a novel back, pick the zip in **Import a manuscript** on the shelf, choose the novel
 under **Novel**, check the counts and press **Restore**. This makes a new copy with its settings,
 chapters, acts, **Story Guide** with the relationships between its entries, **Scenes** with their
-threads and anchors, margin notes (including resolved notes and reader attribution), **Cuts**,
+threads, plants and payoffs, and anchors, margin notes (including resolved notes and reader attribution), **Cuts**,
 letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
 publication pages and settings from **Export**, with the EPUB cover pointing at the restored
 image.

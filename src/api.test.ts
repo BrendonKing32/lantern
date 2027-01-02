@@ -130,11 +130,26 @@ describe("request validation", () => {
       position: 0, in_text: false, word_count: 0, excerpt: "", passage_index: null, unconfirmed: false, unlinked_at: null, merged_into: null,
       story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null, story_minutes: null, created_at: "", updated_at: "",
     };
-    const tagged = { ...scene, id: "s2", threads: [{ id: "t", resolves: true }] };
+    const tagged = { ...scene, id: "s2", threads: [{ id: "t", resolves: true }], payoffs: [{ id: "k", role: "remind" }] };
     fetchMock.mockImplementation(async () => json({ scenes: [scene, tagged], placeholders: [] }));
-    expect((await api.scenes("p1")).scenes).toEqual([{ ...scene, threads: [] }, tagged]);
+    expect((await api.scenes("p1")).scenes).toEqual([{ ...scene, threads: [], payoffs: [] }, tagged]);
     fetchMock.mockImplementation(async () => json({ scenes: [{ ...scene, threads: [{ id: "t", resolves: 1 }] }], placeholders: [] }));
     expect((await failure(api.scenes("p1"))).data).toMatchObject({ code: INVALID_RESPONSE });
+    fetchMock.mockImplementation(async () => json({ scenes: [{ ...scene, payoffs: [{ id: "k", role: "hint" }] }], placeholders: [] }));
+    expect((await failure(api.scenes("p1"))).data).toMatchObject({ code: INVALID_RESPONSE });
+  });
+
+  it("requests and validates plants and payoffs", async () => {
+    const payoff = { id: "k", project_id: "p1", name: "The key", note: "", left_open: false, created_at: "now", updated_at: "now" };
+    fetchMock.mockImplementation(async (_url, init) => json(init?.method === "GET" ? [payoff] : payoff));
+    await expect(api.payoffs("p1")).resolves.toEqual([payoff]);
+    await expect(api.createPayoff("p1", { name: "The key" })).resolves.toEqual(payoff);
+    expect(fetchMock.mock.calls.map(([url, init]) => [init?.method, url, init?.body])).toEqual([
+      ["GET", "/api/projects/p1/payoffs", undefined],
+      ["POST", "/api/projects/p1/payoffs", JSON.stringify({ name: "The key" })],
+    ]);
+    fetchMock.mockImplementation(async () => json([{ ...payoff, left_open: 0 }]));
+    expect((await failure(api.payoffs("p1"))).data).toMatchObject({ code: INVALID_RESPONSE });
   });
 
   it("uses the checked attachment API and sends uploads as multipart data", async () => {

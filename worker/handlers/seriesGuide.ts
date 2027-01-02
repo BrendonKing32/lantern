@@ -48,17 +48,17 @@ export const listSeriesEntries: Handler = async (_req, env, p) => {
 
 export const createSeriesEntry: Handler = async (req, env, p) => {
   await requireSeries(env, p.id);
-  const { kind, name, aliases, body: text } = newEntryFields(await body(req));
+  const { kind, name, aliases, body: text, born } = newEntryFields(await body(req));
   await assertNameFree(env, p.id, [name, ...aliases], null, SERIES_GUIDE);
   const id = newId();
   const ts = now();
   // The series must still exist when the row lands; removing a series deletes its entries.
   const res = await env.DB.prepare(
-    `INSERT INTO series_entries (id, series_id, kind, name, aliases, body, created_at, updated_at)
-     SELECT ?, id, ?, ?, ?, ?, ?, ? FROM series WHERE id = ?`,
-  ).bind(id, kind, name, JSON.stringify(aliases), text, ts, ts, p.id).run();
+    `INSERT INTO series_entries (id, series_id, kind, name, aliases, body, born, created_at, updated_at)
+     SELECT ?, id, ?, ?, ?, ?, ?, ?, ? FROM series WHERE id = ?`,
+  ).bind(id, kind, name, JSON.stringify(aliases), text, born, ts, ts, p.id).run();
   if (!res.meta.changes) throw new HttpError(404, NO_SERIES);
-  const entry: SeriesEntry = { id, series_id: p.id, kind, name, aliases, body: text, created_at: ts, updated_at: ts };
+  const entry: SeriesEntry = { id, series_id: p.id, kind, name, aliases, body: text, born, created_at: ts, updated_at: ts };
   return json(entry, 201);
 };
 

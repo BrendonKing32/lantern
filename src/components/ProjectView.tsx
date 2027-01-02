@@ -29,6 +29,7 @@ import { DeskStatus, FocusBar } from "./DeskStatus";
 import { followDeskBar } from "../phoneWriting";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
+import { chapterPlaces } from "../../shared/relationships";
 import { isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
@@ -64,6 +65,7 @@ import { useGoTo } from "./useGoTo";
 import { useMediaQuery } from "./useMediaQuery";
 import { usePanelRequest } from "./usePanelRequest";
 import { useQuietBar } from "./useQuietBar";
+import { useReadOn } from "./useReadOn";
 import { useReference } from "./useReference";
 import { ReferencePane } from "./ReferencePane";
 
@@ -308,7 +310,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [lastChapterId, setLastChapterId] = useState<string | null>(null);
   // One scene listing for Scenes, Timeline and the Corkboard.
   const sceneListing = useSceneListing(projectId, view);
-  const { scenes, placeholders, threads, scenesError, scenesOffline } = sceneListing;
+  const { scenes, placeholders, threads, payoffs, scenesError, scenesOffline } = sceneListing;
   // Opening another entry or card while this novel is open (the first one is opened above).
   const openedItem = useRef(open ? `${open.view}:${open.id}` : null);
   useEffect(() => {
@@ -440,6 +442,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const peek = panel?.kind === "link" ? panel.name : null;
   const peekEntry = panel?.kind !== "link" ? null
     : linkEntries.find((e) => e.id === panel.entryId) ?? index.get(linkKey(panel.name)) ?? null;
+  const places = useMemo(() => chapterPlaces(chapters), [chapters]);
   const scenePeek = panel?.kind === "scene" ? panel.id : null;
   const openLink = useCallback((name: string) => openPanel({ kind: "link", name }), [openPanel]);
   /** Show an entry beside the page or the scene cards. */
@@ -563,6 +566,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     keepPlace();
     navigate(projectId, id);
   }, [closeDrawer, keepPlace, drawerOpen, projectId]);
+
+  const readOn = useReadOn({
+    chapters, selectedId: selected?.id, writing: view === "write", wordsFor, openChapter: select,
+    needsWriter: save.state === "conflict" || save.state === "error",
+  });
 
   const openSearch = () => {
     captureSearchText(selected, editorControls.current?.text());
@@ -1078,6 +1086,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
                 onUpdate={sceneBoard.updateScene}
                 threads={threads}
                 onAddThread={sceneBoard.addThread}
+                payoffs={payoffs}
+                onAddPayoff={sceneBoard.addPayoff}
                 onDelete={(scene) => void sceneBoard.deleteScene(scene)}
                 onMove={(chapterId, sceneIds, movedId) => void sceneBoard.reorderScenes(chapterId, sceneIds, movedId)}
                 onMoveAcross={(scene, chapterId, beforePassageIndex) => void sceneBoard.moveAcrossChapters(scene, chapterId, beforePassageIndex)}
@@ -1113,6 +1123,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             notesOpen={panel?.kind === "notes"}
             foundNote={foundId("note")}
             offline={offline || disconnected}
+            readOn={readOn}
             cuts={cuts.host}
             onOpenNotes={() => openPanel({ kind: "notes" })}
             onCloseNotes={() => closePanel("notes")}
@@ -1192,6 +1203,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             related={{
               relationships,
               entries: linkEntries,
+              chapters: places,
+              openChapterId: view === "write" ? selected?.id : undefined,
               onShowEntry: (id) => {
                 const entry = linkEntries.find((e) => e.id === id);
                 if (entry) showEntry(entry);

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { entryAge } from "../../shared/ages";
 import type { NameResolver } from "../../shared/sceneNames";
 import type { ChapterMeta, GuideEntry, SceneMeta } from "../../shared/types";
 import { cannotKeep, cardsWithName, entryScenes, entryScenesLine, linksToName, stillSay } from "../entryScenes";
 import { chapterText } from "../sync";
+import { AgeText } from "./SceneAge";
 
 /** The novel's scene cards as an entry uses them. */
 export interface GuideScenes {
@@ -28,14 +30,16 @@ export function EntryScenes({ entry, chapters, guide: { scenes, error, resolve, 
         : <>
           <p className="bible-note">{entryScenesLine(found)}</p>
           <ul>
-            {found.scenes.map(({ scene, chapter, planned }) => (
-              <li key={scene.id}>
+            {found.scenes.map(({ scene, chapter, planned, present }) => {
+              const age = present ? entryAge(entry, scene) : null;
+              const place = [chapter?.title, planned && "planned"].filter(Boolean).join(" · ");
+              return <li key={scene.id}>
                 <button type="button" className="mention" onClick={() => onOpen(scene.id)}>
                   <span className="mention-title">{scene.title}</span>
-                  <span className="mention-count">{[chapter?.title, planned && "planned"].filter(Boolean).join(" · ")}</span>
+                  <span className="mention-count">{place}{age && <>{place && " · "}<AgeText age={age} prefix="age " /></>}</span>
                 </button>
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>
         </>}
     </section>

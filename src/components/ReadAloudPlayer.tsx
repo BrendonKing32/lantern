@@ -1,9 +1,19 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, Ref } from "react";
 import type { ReaderState } from "../readAloud";
 import { MAX_RATE, MIN_RATE, voiceLabel } from "../readAloudSettings";
 
 interface Props {
+  ref?: Ref<HTMLDivElement>;
   state: ReaderState;
+  /** Said in place of the state: the chapter coming next, the end of the book, or how to go on. */
+  status?: string | null;
+  /** Which chapter is being read, when reading carries on through the book. */
+  place?: string | null;
+  /** Open the next chapter and go on, when reading waits for the writer to ask. */
+  onNext?: (() => void) | null;
+  /** **Carry on to the next chapter** is on. */
+  carryOn: boolean;
+  onCarryOn: (on: boolean) => void;
   error: string | null;
   /** The page stopped following because the writer scrolled away. */
   followPaused: boolean;
@@ -58,7 +68,7 @@ const glyph = (g: string) => <span className="read-aloud-glyph" aria-hidden="tru
 
 /** The controls shown while the chapter is read aloud. */
 export function ReadAloudPlayer({
-  state, error, followPaused, voices, voice, rate, online, hasOnline,
+  ref, state, status, place, onNext, carryOn, onCarryOn, error, followPaused, voices, voice, rate, online, hasOnline,
   onBack, onPause, onResume, onForward, onStop, onFollow, onAddNote, onLeave, onVoice, onRate, onOnline,
 }: Props) {
   const reading = state === "speaking" || state === "paused";
@@ -87,6 +97,8 @@ export function ReadAloudPlayer({
   };
   return (
     <div
+      ref={ref}
+      tabIndex={-1}
       className="read-aloud"
       role="region"
       aria-label="Read aloud"
@@ -98,8 +110,9 @@ export function ReadAloudPlayer({
       {error ? (
         <p className="read-aloud-error" role="alert">{error}</p>
       ) : (
-        <span className="read-aloud-state" aria-live="polite">{STATE_TEXT[state]}</span>
+        <span className="read-aloud-state" aria-live="polite">{status ?? STATE_TEXT[state]}</span>
       )}
+      {place && <span className="read-aloud-place">{place}</span>}
       <div className="read-aloud-controls">
         <button className="btn btn-quiet" disabled={!reading} aria-label="Back" title="Previous sentence" onClick={onBack}>
           {glyph("⏮")}<span className="read-aloud-label">Back</span>
@@ -122,6 +135,7 @@ export function ReadAloudPlayer({
         <button className="btn btn-quiet" disabled={!reading} title="Pause and add a note on the sentence being read (Ctrl+Alt+M)" onClick={onAddNote}>
           Add note
         </button>
+        {onNext && <button className="btn btn-quiet" onClick={onNext}>Next chapter</button>}
         {followPaused && reading && (
           <button className="btn btn-quiet" title="Bring the sentence being read back into view" onClick={onFollow}>
             Follow
@@ -155,8 +169,12 @@ export function ReadAloudPlayer({
               onChange={(e) => onRate(Number(e.target.value))}
             />
           </label>
+          <label className="read-aloud-choice">
+            <input type="checkbox" checked={carryOn} onChange={(e) => onCarryOn(e.target.checked)} />
+            <span>Carry on to the next chapter</span>
+          </label>
           {hasOnline && (
-            <label className="read-aloud-online">
+            <label className="read-aloud-choice">
               <input type="checkbox" checked={online} onChange={(e) => onOnline(e.target.checked)} />
               <span>Online voices</span>
             </label>

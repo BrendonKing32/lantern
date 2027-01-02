@@ -13,7 +13,7 @@ const card = (id: string, over: Partial<SceneMeta> = {}): SceneMeta => ({
   id, project_id: "p", chapter_id: "a", title: `Card ${id}`, summary: "", pov: "", location: "", characters: "", status: "planned",
   position: 0, in_text: false, word_count: 0, excerpt: "", passage_index: null, unconfirmed: false, unlinked_at: null,
   merged_into: null, story_time: "", story_duration: "", story_kind: null, story_at: null, story_precision: null,
-  story_minutes: null, threads: [], created_at: "", updated_at: "", ...over,
+  story_minutes: null, threads: [], payoffs: [], created_at: "", updated_at: "", ...over,
 });
 const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 const entry = (c: ChapterMeta, text: string) => ({ chapter: c, text, passages: splitScenes(text) });
