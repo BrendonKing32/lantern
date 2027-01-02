@@ -1,6 +1,23 @@
 # Relationships that change: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built.** Step 1 is [PR #434](https://github.com/BrendonKing32/lantern/pull/434), step 2 is [PR #440](https://github.com/BrendonKing32/lantern/pull/440) and step 3 is
+> [PR #444](https://github.com/BrendonKing32/lantern/pull/444).
+>
+> Differences from the spec, and choices it left open:
+>
+> - When chapters end up the other way round, the line still names them before it says so. The link
+>   peek and the **Reference** pane say so without **Edit**, as they are read-only.
+> - **At other times** is in the **Reference** pane too.
+> - **Undo** after removing a relationship leaves out a chapter that has been deleted since, or two
+>   that are the other way round.
+> - On the map, one line can stand for several relationships. It is dashed only when none of them
+>   holds all through the book.
+> - The status line compares with the chapter chosen just before. Coming from **The whole book**, it
+>   says "3 of 6 relationships hold here." It counts only what the map shows.
+> - An entry joined to nobody in the chosen chapter stays in the middle of its circle, with a
+>   sentence saying so. A series guide's map has no **At**.
+> - The connector gives the chapters as fields as well as in the line's words, and says when one is
+>   deleted or the two are the other way round.
 
 A relationship in the **Story Guide** is true for the whole book. In the story, people marry, fall out
 and find out who their father was. This says from which chapter a relationship holds and until which,
