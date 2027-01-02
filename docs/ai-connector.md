@@ -96,6 +96,11 @@ note and whether any scene resolves it, and names the threads each scene card ca
 notes come to more than 10,000 characters together, the long ones are cut short and marked, so
 they can't crowd out the outline. The client can't add, change, tick or delete a thread.
 
+It lists the novel's **Plants and payoffs** too, by where each first comes in the book, each with its
+note and how it stands: paid off too soon, never planted, not paid off, left open, paid off or not
+in a scene yet. Each scene card says what it plants, reminds the reader of or pays off. Long notes are
+cut short in the same way, and the client can't add, change, mark or delete any of these.
+
 `list_tasks` reads the novel's **To-do** list in pages using `next_offset`. Completed tasks are
 included unless the client asks for open tasks only.
 
@@ -194,7 +199,7 @@ and `link_scene` to tie a planned scene card to an uncarded passage in its own c
 Series entries can't be changed through the connector; you edit them in the series' **Story
 Guide**. Linking needs the chapter version the client read, never changes the text, and never
 moves a card to another chapter. When the client changes, moves or links a card, the card keeps
-its **Threads**.
+its **Threads** and its **Plants and payoffs**.
 
 `update_margin_note` changes the text of a margin note the client added, or resolves or reopens
 it, and shows up under **More → AI changes**. Your own notes and readers' comments are refused:

@@ -33,6 +33,15 @@ none has no `threads` field. Notes past 10,000 characters together are cut to an
 equal share each and marked `note_truncated`. Threads are read-only: no tool
 adds, changes, tags or deletes one.
 
+Added since, by [`payoffs.md`](payoffs.md) step 3: `get_outline` also returns
+`payoffs`, the novel's plants and payoffs by where each first comes in the book,
+each `{ name, note, status }`. `status` is `paid_off_too_soon`, `never_planted`,
+`not_paid_off`, `left_open`, `paid_off` or `not_in_a_scene`, the groups in
+**Payoffs**. A scene card that carries any has `payoffs: [{ name, role }]`, with
+`role` `plant`, `remind` or `pay`, in the same replies as `threads`; a card with
+none has no `payoffs` field. Notes are cut as thread notes are, with 10,000
+characters of their own. Reading only: no tool adds, changes, marks or deletes one.
+
 Added since, by [`relationships.md`](relationships.md) step 3: `get_story_entry`
 also returns `relationships`, the entry's lines as its card shows them, each
 `{ text, entry: { id, name, source }, source }`. The outer `source` is `series`

@@ -263,7 +263,7 @@ describe("a card's plants and payoffs", () => {
 });
 
 describe("outside planning", () => {
-  it("stays out of review links and the connector, whose changes leave the marks alone", async () => {
+  it("stays out of review links, and the connector names it only on its cards and leaves the marks alone", async () => {
     await ok(call("PUT", "/api/chapters/a", { content: TEXT, baseVersion: 0 }));
     const SECRET = "zanzibar";
     const secret = await item(SECRET, "p", `${SECRET} note`);
@@ -288,8 +288,10 @@ describe("outside planning", () => {
 
     const answers = [
       await tool("get_book_structure", { novel_id: "p" }),
-      await tool("get_outline", { novel_id: "p" }),
       await tool("create_scene", { novel_id: "p", title: "Made" }),
+    ];
+    const carrying = [
+      await tool("get_outline", { novel_id: "p" }),
       await tool("update_scene", { scene_id: first.id, title: "Renamed" }),
       await tool("link_scene", { scene_id: first.id, chapter_id: "a", passage_index: 0, base_version: 1 }),
       await tool("link_scene", { scene_id: second.id, chapter_id: "a", passage_index: 1, base_version: 1 }),
@@ -299,6 +301,11 @@ describe("outside planning", () => {
     for (const answer of answers) {
       expect(answer).not.toContain(SECRET);
       expect(answer).not.toContain("payoffs");
+      expect(answer).not.toContain(secret.id);
+    }
+    // Reading them is step 3 (worker/mcp-payoffs.test.ts). Names only, never ids.
+    for (const answer of carrying) {
+      expect(answer).toContain(SECRET);
       expect(answer).not.toContain(secret.id);
     }
     // The connector's changes to a card leave its marks alone.

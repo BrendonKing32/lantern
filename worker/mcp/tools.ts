@@ -20,9 +20,10 @@ import { bookStructure, trimStructure } from "../handlers/structure";
 import { lastBookCheck } from "../handlers/claude";
 import { getGrammarLists } from "../handlers/grammar";
 import { getPublication } from "../handlers/publication";
+import { payoffsOf } from "../handlers/payoffs";
+import { threadsOf } from "../handlers/threads";
 import { lastChapterCheck } from "../handlers/revisionPass";
 import { letterText, liveLetters, requireLetter } from "../handlers/letters";
-import { threadsOf } from "../handlers/threads";
 import { listRows as liveRecipients } from "../handlers/recipients";
 import { liveSubmissions } from "../handlers/submissions";
 import { describeSample } from "../../shared/submissions";
@@ -33,7 +34,9 @@ import { HttpError, isDay } from "../http";
 import { readViaApp } from "./appRead";
 import { asSearchCursor, decodeCursor, encodeCursor, findMatches, lineExcerpt, searchFingerprint, searchPage, SEARCH_CHAPTER_LIMIT, SEARCH_LIMIT, type SearchCursor } from "../search";
 import { registerSeriesTools } from "./seriesTools";
-import { cardThreads, outlineThreads } from "./threads";
+import { namedCard } from "./cards";
+import { outlinePayoffs } from "./payoffs";
+import { outlineThreads } from "./threads";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 
 /** Longest text slice returned by one chapter or history read. */
@@ -688,23 +691,30 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         "(story lines such as a subplot or a secret) in their order, each with its note and whether any " +
         "scene resolves it; a scene card names the threads it carries, with resolves true where that scene " +
         "resolves one, and has no threads field when it carries none. If the notes are long together, long " +
-        "ones are cut and marked note_truncated. Threads are read-only here: the author changes them in Lantern.",
+        "ones are cut and marked note_truncated. " +
+        "payoffs lists the author's plants and payoffs (a clue, secret or promise that one scene plants and a " +
+        "later one pays off) by where each first comes in the book, with its note, cut the same way, and a status: " +
+        "paid_off_too_soon (before any scene plants it), never_planted, not_paid_off, left_open (not paid off, " +
+        "on purpose), paid_off or not_in_a_scene (on no card in a chapter). A card's payoffs name what it does for " +
+        "each, with role plant, remind or pay, and the field is absent when it has none. " +
+        "Threads and payoffs are read-only here: the author changes them in Lantern.",
       inputSchema: { novel_id: z.string().describe("From list_novels") },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: READ_ONLY,
     },
     async ({ novel_id }) => {
       const project = await requireProject(env, novel_id);
-      const [acts, { listing, chapters: snapshots }, threads] = await Promise.all([
+      const [acts, { listing, chapters: snapshots }, threads, payoffs] = await Promise.all([
         listActs(env, novel_id),
         sceneListing(env, novel_id),
         threadsOf(env, novel_id),
+        payoffsOf(env, novel_id),
       ]);
       const list = snapshots.map(({ chapter }) => chapter);
       const scenesByChapter = new Map<string | null, unknown[]>();
-      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, threads: tags } of listing.scenes) {
+      for (const { id, chapter_id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, threads: tags, payoffs: marks } of listing.scenes) {
         const list = scenesByChapter.get(chapter_id) ?? [];
-        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, ...cardThreads(threads, tags) });
+        list.push({ id, title, summary, pov, location, characters, status, in_text, word_count, passage_index, story_time, story_duration, ...namedCard({ threads: tags, payoffs: marks }, { threads, payoffs }) });
         scenesByChapter.set(chapter_id, list);
       }
       const actTitle = new Map(acts.map((a) => [a.id, a.title]));
@@ -735,6 +745,7 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         })),
         unassigned_scenes: scenesByChapter.get(null) ?? [],
         // Last, so a client that cuts a long reply short loses these before any chapter.
+        payoffs: outlinePayoffs(payoffs, listing, list),
         threads: outlineThreads(threads, listing, list),
       });
     },
