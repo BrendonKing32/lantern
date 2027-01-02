@@ -67,6 +67,7 @@ import {
   type SplitResult,
   type SceneListing,
   type PlotThread,
+  type RevokedShareLink,
   type ShareComment,
   type ShareLink,
   type ShareQuestion,
@@ -783,9 +784,12 @@ export const snapshotWithContent: Check<SnapshotWithContent> = object({ ...snaps
 
 const shareLinkFields = {
   id: string, label: string, milestone_id: nullable(string), milestone_name: nullable(string),
-  track_progress: number, created_at: string, feedback_count: number,
+  track_progress: number, created_at: string, feedback_count: number, question_count: number,
 };
 export const shareLink: Check<ShareLink> = object(shareLinkFields);
+export const revokedShareLink: Check<RevokedShareLink> = object({
+  id: string, label: string, created_at: string, revoked_at: string, question_count: number,
+});
 export const shareCreated = object({ ...shareLinkFields, token: string });
 
 export const claudeChange: Check<ClaudeChange> = object({

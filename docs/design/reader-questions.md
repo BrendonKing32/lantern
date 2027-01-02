@@ -1,7 +1,7 @@
 # Questions for readers: implementation spec
 
-> **Status: Step 1 is built** in [PR #421](https://github.com/BrendonKing32/lantern/pull/421). Nothing is
-> on screen yet: steps 2 and 3 aren't built.
+> **Status: Steps 1 and 2 are built.** Step 1 is [PR #421](https://github.com/BrendonKing32/lantern/pull/421)
+> and step 2 is [PR #NNN](https://github.com/BrendonKing32/lantern/pull/NNN). Step 3 isn't built.
 >
 > Differences from the spec, in step 1:
 >
@@ -19,6 +19,22 @@
 >   the reader was shown the question, and the answer belongs to it rather than to the chapter.
 > - Joining moves questions, and splitting moves them to the second half, where the text they follow
 >   now ends. A milestone link's stay where they are, because its copy still has the old chapters.
+>
+> And in step 2:
+>
+> - `answer_key` is sent in the request's body, never in an address, because request logs keep those.
+> - A reader's page sends the question's words as it showed them. A first answer to words that have
+>   changed since is refused (`409`, `reworded`). The answer doesn't say what the new words are, as the
+>   question may have moved to a later chapter: the page opens its own chapter again to find them.
+> - The privacy line also says that the author can tell which answers came from the same reader, which
+>   **By reader** shows, and that the browser keeps a copy.
+> - `GET /api/projects/:id/shares/revoked` lists the author's own revoked links with answers. For
+>   reading only means no **Mark done** or **Delete** there, though the API still allows both.
+> - An answered question has **Move** in place of **Edit**, beside "Answered, so its words can't change".
+> - **By reader** uses the last name a reader gave, and numbers readers with the same name or none:
+>   "No name (2)". A changed answer's date is when it was changed.
+> - **Copy questions from…** offers links with questions, and revoked links that have answers.
+> - The manual is now [`docs/user-guide.md`](../user-guide.md), not the README.
 
 A review link gives a reader the book and an empty comment box. Writers usually have particular
 questions: "Where did you guess the ending?", "Did you believe Tom in this chapter?" This lets a
@@ -92,16 +108,18 @@ For the author, checked with `ownedShare`:
 | `POST /api/shares/:id/questions/copy` | `{ fromShareId }`. Skips those already there word for word |
 | `PATCH /api/share-questions/:id` | `{ body?, chapterId? }`. `409` for `body` once answered |
 | `DELETE /api/share-questions/:id` | With its answers |
-| `PATCH /api/share-questions/:id/answers/:key` | `{ resolved }` |
-| `DELETE /api/share-questions/:id/answers/:key` | One answer |
+| `PATCH /api/share-questions/:id/answers` | `{ key, resolved }` |
+| `DELETE /api/share-questions/:id/answers` | `{ key }`. One answer |
+| `GET /api/projects/:id/shares/revoked` | Their revoked links that have answers |
 
 For the reader:
 
 - `GET /api/share/:token/chapters/:chapterId` gains `questions: { id, body }[]`. The last chapter
   also gives those for the end of the book. A question whose chapter this link doesn't have is never
   sent, and the author's list says so.
-- `PUT /api/share/:token/questions/:id/answer` takes `{ key, displayName, body }`. The same `key`
-  replaces the earlier answer. Answers count toward the link's limit of 50 comments an hour, in the
+- `PUT /api/share/:token/questions/:id/answer` takes `{ key, question, displayName, body }`. The same
+  `key` replaces the earlier answer. `question` is its words as the page showed them: `409` for a
+  first answer if they have changed. Answers count toward the link's limit of 50 comments an hour, in the
   same check, and a changed answer counts again.
 - The answer says only `{ ok: true }`. The page keeps the reader's own answers in its local storage
   to show them again, by token and question.

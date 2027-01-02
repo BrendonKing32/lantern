@@ -185,6 +185,97 @@
   padding-top: 1rem;
 }
 
+/* A link's questions for its readers, and what they answered. */
+.share-questions {
+  margin-top: 0.9rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--rule);
+}
+.share-questions > .share-actions { margin: 0 0 0.6rem; }
+.share-questions .btn[aria-pressed="true"] { border-color: var(--lamp); color: var(--wick); }
+.share-question-list,
+.share-readers,
+.share-answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-question-list,
+.share-readers { margin-bottom: 1.25rem; }
+.share-questions p { margin: 0; }
+.share-questions .share-note { margin: 0.35rem 0; }
+.share-question-place,
+.share-answer-date {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.share-questions .share-question-words {
+  color: var(--wick);
+  font: 500 1rem/1.45 var(--font-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.share-question-unasked { color: var(--rose); font-size: 0.875rem; }
+.share-question-fixed { color: var(--text-faint); font-size: 0.75rem; }
+/* The quiet buttons have no outline until hovered, so they line up by their words. */
+.share-question-list .share-actions,
+.share-readers .share-actions { align-items: center; flex-wrap: wrap; gap: 0.2rem; margin: 0.3rem 0 0 -0.55rem; }
+.share-question-list .share-actions .btn-quiet,
+.share-readers .share-actions .btn-quiet { padding: 0.45rem 0.55rem; }
+.share-readers h4 {
+  margin: 0 0 0.5rem;
+  font: 500 1.05rem/1.35 var(--font-prose);
+  overflow-wrap: anywhere;
+}
+/* Side by side while there is room for two; one below another on a phone. */
+.share-answers:not(.is-reader) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  margin-top: 0.5rem;
+}
+.share-answers { gap: 0.6rem; }
+.share-answer {
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.share-answer strong { overflow-wrap: anywhere; }
+.share-questions .share-answer-text {
+  margin-top: 0.4rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.share-answer.is-done .share-answer-text { color: var(--text-faint); }
+.share-question-form { margin: 0.4rem 0 0.9rem; }
+.share-question-form .share-field { margin-bottom: 0.6rem; }
+.share-question-list .share-question-form .share-actions { margin: 0; }
+.share-field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--night);
+  color: var(--wick);
+  font: inherit;
+  resize: vertical;
+}
+.share-field textarea::placeholder { color: var(--mark); }
+.share-question-add { display: flex; align-items: flex-end; gap: 0.6rem; }
+.share-question-add .share-field { flex: 1; min-width: 0; margin: 0; }
+.share-question-add .btn { white-space: nowrap; }
+@media (max-width: 600px) {
+  .share-question-add { align-items: stretch; flex-direction: column; }
+}
+.share-revoked { padding-top: 1rem; }
+.share-revoked h3 { margin: 0 0 0.35rem; font: 500 1.2rem/1.35 var(--font-prose); }
+.share-revoked > p { margin: 0; color: var(--text-faint); font-size: 0.875rem; }
+
 .public-share {
   height: 100%;
   overflow: auto;
@@ -328,3 +419,24 @@
   margin: 1.5rem 0 0;
   font-size: 1rem;
 }
+/* "The author asks", between the chapter and "I stopped here". */
+.public-questions { margin-bottom: 2.5rem; }
+.public-questions .public-question {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+}
+.public-questions .public-question-words {
+  color: var(--wick);
+  font: 500 1.1rem/1.5 var(--font-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.public-question label { margin-bottom: 0.5rem; }
+.public-question p { margin: 0 0 0.6rem; font-size: 0.875rem; }
+.public-questions .public-question-error,
+.public-questions .is-over { color: var(--rose); }
+/* "I stopped here" floats at the foot of the screen, so what has focus is brought clear of it. */
+.public-questions input,
+.public-questions textarea,
+.public-questions .btn { scroll-margin-bottom: 4.5rem; }

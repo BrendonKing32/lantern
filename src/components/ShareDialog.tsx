@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { api, describeError } from "../api";
+import { mayLeave } from "../leaveGuard";
 import { useModalDialog } from "../modalDialog";
+import { ShareQuestions, type QuestionChapter } from "./ShareQuestions";
 import { useFound } from "./useFound";
 import { migrateShareToken, shareTokenKey } from "../shareTokens";
-import type { ChapterReading, Milestone, ShareComment, ShareLink } from "../../shared/types";
+import type { ChapterReading, Milestone, RevokedShareLink, ShareComment, ShareLink } from "../../shared/types";
 
 interface Props {
   projectId: string;
   projectTitle: string;
+  /** The novel's chapters in reading order, for links that show the current ones. */
+  chapters: QuestionChapter[];
   /** Open this link's Reading when the dialog opens. */
   initialReading?: string | null;
   /** The feedback a search result opened. */
@@ -55,7 +60,7 @@ function shareUrl(token: string): string {
   return new URL(`/share/${encodeURIComponent(token)}`, window.location.origin).toString();
 }
 
-export function ShareDialog({ projectId, projectTitle, initialReading = null, foundComment = null, onOpenPassage, onClose }: Props) {
+export function ShareDialog({ projectId, projectTitle, chapters, initialReading = null, foundComment = null, onOpenPassage, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [links, setLinks] = useState<ShareLink[] | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -70,6 +75,9 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
   const [copied, setCopied] = useState("");
   const [readingOpen, setReadingOpen] = useState<string | null>(initialReading);
   const [reading, setReading] = useState<Record<string, ChapterReading[]>>({});
+  const [revoked, setRevoked] = useState<RevokedShareLink[]>([]);
+  /** The link, active or revoked, whose questions are open. One at a time. */
+  const [questionsOpen, setQuestionsOpen] = useState<string | null>(null);
   const readingRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -85,12 +93,30 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
     if (links && initialReading) readingRef.current?.scrollIntoView({ block: "nearest" });
   }, [links, initialReading]);
 
-  const handleClose = useModalDialog(ref, onClose);
+  // A question being written is lost with the dialog, so closing asks first, however it is closed.
+  const leaving = useRef(false);
+  const close = () => {
+    if (!mayLeave()) return;
+    leaving.current = true;
+    onClose();
+  };
+  const handleClose = useModalDialog(ref, () => {
+    // A second Escape closes a dialog whatever `onCancel` says.
+    if (leaving.current || mayLeave()) onClose();
+    else ref.current?.showModal();
+  });
+  const toggleQuestions = (id: string) => {
+    if (questionsOpen && !mayLeave()) return;
+    setQuestionsOpen((open) => open === id ? null : id);
+  };
+  const countQuestions = useCallback((id: string, count: number) => {
+    setLinks((current) => current?.map((link) => link.id === id ? { ...link, question_count: count } : link) ?? null);
+  }, []);
 
   useEffect(() => {
     let live = true;
-    void Promise.all([api.shares(projectId), api.shareComments(projectId), api.milestones(projectId)])
-      .then(async ([shares, feedback, saved]) => {
+    void Promise.all([api.shares(projectId), api.shareComments(projectId), api.milestones(projectId), api.revokedShares(projectId)])
+      .then(async ([shares, feedback, saved, old]) => {
         const found: Record<string, string> = {};
         try {
           const migration = await migrateShareToken(localStorage, projectId, shares.map((share) => share.id));
@@ -100,7 +126,7 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
             if (token) found[share.id] = token;
           }
         } catch { /* Link management still works without local storage. */ }
-        if (live) { setLinks(shares); setComments(feedback); setMilestones(saved); setTokens(found); }
+        if (live) { setLinks(shares); setComments(feedback); setMilestones(saved); setTokens(found); setRevoked(old); }
       }).catch((e) => { if (live) setError(describeError(e)); });
     return () => { live = false; };
   }, [projectId]);
@@ -132,12 +158,16 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
   });
 
   const revoke = (id: string) => {
+    if (questionsOpen === id && !mayLeave()) return;
     if (!confirm("Revoke this review link? Anyone using it will lose access.")) return;
     void run(async () => {
       await api.revokeShare(id);
       setLinks((current) => current?.filter((link) => link.id !== id) ?? null);
+      setQuestionsOpen((open) => open === id ? null : open);
       setTokens((current) => { const next = { ...current }; delete next[id]; return next; });
       try { localStorage.removeItem(shareTokenKey(id)); } catch { /* The link is already revoked. */ }
+      // It stays listed if it has answers.
+      try { setRevoked(await api.revokedShares(projectId)); } catch { setError("The link is revoked. Open Share again to see any answers it has."); }
     });
   };
 
@@ -154,17 +184,25 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
     setComments((list) => list.filter((item) => item.id !== comment.id));
     setLinks((list) => list?.map((link) => link.id === comment.share_id ? { ...link, feedback_count: link.feedback_count - 1 } : link) ?? null);
   });
+  const openPassage = (comment: ShareComment) => {
+    if (!mayLeave()) return;
+    // The questions go first, so changing view doesn't ask about them again.
+    flushSync(() => setQuestionsOpen(null));
+    leaving.current = true;
+    onOpenPassage(comment.chapter_id, comment.quote!);
+  };
   const foundItem = useFound<HTMLLIElement>(comments.some((comment) => comment.id === foundComment));
   const displayed = comments.filter((comment) => !filter || comment.share_id === filter);
   const feedbackLinks = Array.from(new Map(comments.map((comment) => [comment.share_id, comment.share_label])).entries());
 
   return (
-    <dialog ref={ref} className="share-dialog" onClose={handleClose} aria-labelledby="share-title">
+    <dialog ref={ref} className="share-dialog" onClose={handleClose}
+      onCancel={(event) => { if (mayLeave()) leaving.current = true; else event.preventDefault(); }} aria-labelledby="share-title">
       <div className="share-dialog-body">
         <header className="share-head">
           <div><h2 id="share-title">Share “{projectTitle}”</h2>
             <p>Anyone with an unlisted link can read the manuscript and send private feedback.</p></div>
-          <button className="icon-btn" aria-label="Close sharing" onClick={onClose}>
+          <button className="icon-btn" aria-label="Close sharing" onClick={close}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </header>
@@ -186,11 +224,14 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
             <button className="btn btn-quiet" disabled={busy} onClick={() => revoke(link.id)}>Revoke</button>
             <button className="btn btn-quiet" aria-expanded={readingOpen === link.id}
               onClick={() => setReadingOpen((open) => open === link.id ? null : link.id)}>Reading</button>
+            <button className="btn btn-quiet" aria-expanded={questionsOpen === link.id} onClick={() => toggleQuestions(link.id)}>Questions ({link.question_count})</button>
           </div>
           {readingOpen === link.id && <div ref={readingRef}>
             {!link.track_progress && <p className="share-note">This link isn't recording how far readers get. Stop markers readers send still appear.</p>}
             {reading[link.id] ? <ReadingTable chapters={reading[link.id]} /> : <p className="share-note">Loading reading…</p>}
           </div>}
+          {questionsOpen === link.id && <ShareQuestions link={link} chapters={chapters} onCount={countQuestions}
+            others={[...links, ...revoked].filter((other) => other.id !== link.id && other.question_count > 0)} />}
         </div>)}
         <form className="share-link-controls share-new" onSubmit={create}>
           <h3>New review link</h3>
@@ -209,6 +250,18 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
           </div>
         </form>
         {error && <p className="share-error" role="alert">{error}</p>}
+        {revoked.length > 0 && <section className="share-revoked" aria-labelledby="share-revoked-title">
+          <h3 id="share-revoked-title">Revoked links with answers</h3>
+          <p>Nobody can open these links any more. What readers answered is kept here to read.</p>
+          {revoked.map((link) => <div className="share-link-controls" key={link.id}>
+            <strong>{link.label || "Review link"}</strong>
+            <p className="share-note">Created {new Date(link.created_at).toLocaleDateString()} · Revoked {new Date(link.revoked_at).toLocaleDateString()}</p>
+            <div className="share-actions">
+              <button className="btn btn-quiet" aria-expanded={questionsOpen === link.id} onClick={() => toggleQuestions(link.id)}>Questions ({link.question_count})</button>
+            </div>
+            {questionsOpen === link.id && <ShareQuestions link={link} revoked />}
+          </div>)}
+        </section>}
         <section className="share-feedback" aria-label="Private reviewer feedback">
           <h3>Private feedback</h3>
           <p>Only you can see these comments. Reviewers can’t read or reply to them.</p>
@@ -224,13 +277,13 @@ export function ShareDialog({ projectId, projectTitle, initialReading = null, fo
               {comment.quote !== null && <blockquote className="share-comment-quote">{comment.quote}</blockquote>}
               <p>{comment.body}</p>
               <div className="share-actions">
-                {comment.quote !== null && <button className="btn btn-quiet" onClick={() => onOpenPassage(comment.chapter_id, comment.quote!)}>Open passage</button>}
+                {comment.quote !== null && <button className="btn btn-quiet" onClick={() => openPassage(comment)}>Open passage</button>}
                 <button className="btn btn-quiet" onClick={() => removeComment(comment)}>Delete feedback</button>
               </div>
             </li>)}
           </ol>}
         </section>
-        <footer className="share-footer"><button className="btn btn-quiet" onClick={onClose}>Close</button></footer>
+        <footer className="share-footer"><button className="btn btn-quiet" onClick={close}>Close</button></footer>
       </div>
     </dialog>
   );
