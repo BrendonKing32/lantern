@@ -1,6 +1,23 @@
 # Plants and payoffs: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built** in [PR #430](https://github.com/BrendonKing32/lantern/pull/430),
+> [PR #439](https://github.com/BrendonKing32/lantern/pull/439) and
+> [PR #442](https://github.com/BrendonKing32/lantern/pull/442), one for each step.
+>
+> Differences from the spec:
+>
+> - The card editor also has **Choose one from this novel**, and an item another card already plants
+>   starts there as **Reminds**.
+> - The API lists the items oldest first. **Payoffs** and the connector order them by where they first
+>   come in the book.
+> - `threadRows`' reading order was already a function of its own, `sceneColumns`, so nothing moved.
+> - A planned card comes after its chapter's text, as for threads. An item planted on one and paid off
+>   in that chapter's text is under **Paid off too soon**.
+> - **Payoffs** names every scene, not only its chapter, because the name opens the card.
+> - **What does the reader know by…** includes the scene picked. It starts at the last card of the
+>   chapter open in **Write**, or of the nearest earlier chapter that has one.
+> - `get_outline` also gives each item's group as its `status`, and the replies of `update_scene`,
+>   `link_scene` and `move_scene` name a card's marks as they name its threads.
 
 A **thread** follows a story line. This follows a single fact: a clue, a secret or a promise that one
 scene plants and a later one pays off. Lantern lists the ones that are never paid off, or that are
