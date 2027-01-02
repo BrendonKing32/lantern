@@ -9,6 +9,8 @@ export interface EntryScene {
   chapter: ChapterMeta | null;
   /** Not in the text yet. */
   planned: boolean;
+  /** Named as point of view or among the characters, not only as where it's set. */
+  present: boolean;
 }
 
 export interface EntryScenes {
@@ -38,6 +40,7 @@ export function entryScenes(entryId: string, scenes: SceneMeta[], chapters: Chap
       scene,
       chapter: chapters[order.get(scene.chapter_id ?? "") ?? -1] ?? null,
       planned: !scene.in_text || scene.passage_index === null,
+      present: pov || present,
     });
   }
   const place = ({ chapter }: EntryScene) => (chapter ? order.get(chapter.id)! : chapters.length);

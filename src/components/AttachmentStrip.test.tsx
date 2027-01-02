@@ -68,7 +68,7 @@ describe("attachment viewer", () => {
 });
 
 describe("link peek attachments", () => {
-  const entry: BibleEntry = { id: "e", project_id: "p", kind: "place", name: "Harbour", aliases: [], body: "", created_at: "", updated_at: "" };
+  const entry: BibleEntry = { id: "e", project_id: "p", kind: "place", name: "Harbour", aliases: [], body: "", born: "", created_at: "", updated_at: "" };
   const peek = (attachments: Attachment[]) => renderToStaticMarkup(
     <LinkPeek name="Harbour" entry={entry} offline={false} attachments={attachments} onEdit={() => {}} onCreate={async () => {}} onClose={() => {}} />,
   );

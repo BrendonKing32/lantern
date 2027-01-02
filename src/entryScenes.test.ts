@@ -23,6 +23,7 @@ describe("entryScenes", () => {
     ], chapters, resolve);
     expect(found).toMatchObject({ pov: 2, more: 1, set: 1 });
     expect(found.scenes.map((s) => s.scene.id)).toEqual(["1", "2", "3"]);
+    expect(entryScenes("mara", [card("5", { location: "Mara" }), card("6", { characters: "Mara" })], chapters, resolve).scenes.map((s) => s.present)).toEqual([false, true]);
     expect(entryScenesLine(found)).toBe("Point of view in 2, in 1 more, set here 1");
   });
 

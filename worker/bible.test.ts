@@ -68,6 +68,35 @@ describe("story bible routes", () => {
     expect(await res.json()).toMatchObject({ name: "mara vell", aliases: ["The Keeper"], body: "Notes." });
   });
 
+  it("keeps Born for characters, and when a page from before it saves without it", async () => {
+    const entry = await (await request("/api/projects/p/bible", "POST", { kind: "character", name: "Mara", born: " 14 June 1862 " })).json() as { id: string };
+    expect(entry).toMatchObject({ born: "14 June 1862" });
+    const save = (patch: unknown) => request(`/api/bible/${entry.id}`, "PATCH", patch);
+    // An older page sends each field it knows, and never born.
+    const old = await save({ name: "Mara Vale", kind: "character", aliases: ["Mara"], body: "Changed." });
+    expect(await old.json()).toMatchObject({ name: "Mara Vale", born: "14 June 1862" });
+    expect(await (await save({ born: "1862" })).json()).toMatchObject({ name: "Mara Vale", body: "Changed.", born: "1862" });
+    expect(await (await save({ born: "x".repeat(90) })).json()).toMatchObject({ born: "x".repeat(80) });
+    expect((await save({ born: 1862 })).status).toBe(400);
+    expect(await (await save({ born: "" })).json()).toMatchObject({ born: "" });
+    expect(await (await request("/api/projects/p/bible", "POST", { kind: "character", name: "Tom" })).json()).toMatchObject({ born: "" });
+  });
+
+  it("refuses Born on other kinds, and keeps a character's while its kind is changed away and back", async () => {
+    const place = await request("/api/projects/p/bible", "POST", { kind: "place", name: "Harbour", born: "1862" });
+    expect(place.status).toBe(400);
+    expect((await place.json() as { error: string }).error).toContain("Only a character can have Born");
+    expect((await request("/api/projects/p/bible", "POST", { kind: "place", name: "Harbour", born: "" })).status).toBe(201);
+
+    const entry = await (await request("/api/projects/p/bible", "POST", { kind: "character", name: "Mara", born: "1862" })).json() as { id: string };
+    const save = (patch: unknown) => request(`/api/bible/${entry.id}`, "PATCH", patch);
+    expect((await save({ kind: "note", born: "1870" })).status).toBe(400);
+    expect((await save({ kind: "note" })).status).toBe(200);
+    expect((await save({ born: "1870" })).status).toBe(400);
+    expect((await save({ body: "A ghost." })).status).toBe(200);
+    expect(await (await save({ kind: "character" })).json()).toMatchObject({ kind: "character", body: "A ghost.", born: "1862" });
+  });
+
   it("returns 404 for entries in deleted projects", async () => {
     db.raw.prepare("UPDATE projects SET deleted_at = ? WHERE id = 'p'").run(ts);
     expect((await request("/api/projects/p/bible")).status).toBe(404);

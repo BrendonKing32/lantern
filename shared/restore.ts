@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_BORN_CHARS } from "./ages";
 import { MAX_CUT_CHARS, MAX_CUT_NOTE_CHARS, MAX_CUTS } from "./cuts";
 import { MAX_PAYOFF_NAME_CHARS, MAX_PAYOFF_NOTE_CHARS, MAX_PAYOFFS } from "./payoffs";
 import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS, MAX_THREADS } from "./plotThreads";
@@ -69,6 +70,8 @@ export const novelBackupSchema = z.object({
   story_guide: list(z.object({
     ...row, kind: z.enum(["character", "place", "thing", "note"]), name: text,
     aliases: z.array(z.string().max(200)).max(1000), body: text,
+    /** Absent from ZIPs made before it existed. */
+    born: z.string().max(MAX_BORN_CHARS).default(""),
   })),
   /** Between two of the novel's entries; absent from ZIPs made before they existed. */
   relationships: list(z.object({
