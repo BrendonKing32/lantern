@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mapConcurrent } from "../../shared/concurrency";
+import { lensWord } from "../../shared/lensWords";
 import { canIgnore } from "../../shared/proseIgnored";
 import { dialogueRanges } from "../../shared/dialogue";
 import { bibleWords, findLinks } from "../../shared/wikilinks";
@@ -11,6 +12,7 @@ import {
 import { chaptersChanged, holdOnPage, topOnPage, type HabitsBook, type HabitsResults, type KeptHabits } from "../bookHabitsKept";
 import { habitsSkipDialogue, saveHabitsSkipDialogue } from "../bookHabitsSettings";
 import { countOf } from "../bookStructure";
+import { changeLensWords, fetchLensWords, savedLensWords } from "../lensWords";
 import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "../proseIgnored";
 import { echoes, echoKey } from "../proseLens/echoes";
 import { readableText } from "../proseLens/readable";
@@ -70,7 +72,7 @@ export function speechLine(openings: ChapterEnd[], endings: ChapterEnd[]): strin
 export function echoToOpen(text: string, word: CrowdedWord, entries: GuideEntry[], ignored: string[]): { use: PhraseUse; note: string | null } {
   const options = readLensOptions();
   const marks = echoes.find({
-    text, options, readable: readableText(text), dialogue: dialogueRanges(text), links: findLinks(text),
+    text, options, own: [], readable: readableText(text), dialogue: dialogueRanges(text), links: findLinks(text),
     names: bibleWords(entries), ignored: new Set(ignored),
   });
   const marked = word.uses.find((use) => marks.some((mark) => mark.from < use.to && mark.to > use.from));
@@ -133,6 +135,8 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
   const [ends, setEnds] = useState<HabitsResults["ends"]>(left?.ends ?? "openings");
   const [lists, setLists] = useState(() => savedProseIgnored(projectId));
   const ignored = lists.phrases;
+  /** My words, which a phrase can be added to. */
+  const [own, setOwn] = useState(savedLensWords);
   /** The results the chapters have changed since, if they have. */
   const [changedSince, setChangedSince] = useState<HabitsBook | null>(null);
   const [error, setError] = useState("");
@@ -181,6 +185,9 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
     let current = true;
     void fetchProseIgnored(projectId).then((fetched) => {
       if (current && fetched) setLists(fetched);
+    });
+    void fetchLensWords().then((words) => {
+      if (current && words) setOwn(words);
     });
     return () => { current = false; };
   }, [projectId, offline]);
@@ -276,6 +283,25 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
     }
   };
 
+  /** Added in its most common spelling, as it's listed. */
+  const addToMyWords = async (phrase: string, row: number) => {
+    if (changing.current) return;
+    changing.current = true;
+    setError("");
+    try {
+      const words = await changeLensWords(phrase, true, offline);
+      // Its button is about to go.
+      if (section.current?.contains(document.activeElement)) {
+        section.current.querySelector<HTMLElement>(`.book-rows > li:nth-child(${row + 1}) .book-row-toggle`)?.focus();
+      }
+      setOwn(words);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      changing.current = false;
+    }
+  };
+
   const working = look.is === "reading" || look.is === "counting";
   const found = look.is === "found" ? look : null;
   const shown = useMemo(() => {
@@ -353,13 +379,23 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
       <p className="book-note" role="status">{status}</p>
       {found && shown.length > 0 && (
         <ol className="book-rows">
-          {shown.map((phrase) => (
+          {shown.map((phrase, row) => {
+            // One of more than five words can't go on My words.
+            const word = lensWord(phrase.shown);
+            return (
             <li key={phrase.key} className="book-row">
               <div className="book-row-head">
                 <button className="book-row-toggle" aria-expanded={open === phrase.key} onClick={() => setOpen(open === phrase.key ? null : phrase.key)}>
                   <span className="book-row-title">{phrase.shown}:</span>{" "}
                   <span className="book-row-words">{tallyOf(phrase)}</span>
                 </button>
+                {word !== null && (own?.includes(word)
+                  ? <span className="habits-own">In My words</span>
+                  : (
+                    <button className="btn btn-quiet book-open" aria-label={`Add to My words: ${phrase.shown}`} onClick={() => void addToMyWords(word, row)}>
+                      Add to My words
+                    </button>
+                  ))}
                 {canIgnore("phrases", phrase.key) && (
                   <button className="btn btn-quiet book-open" aria-label={`Ignore: ${phrase.shown}`} onClick={() => void setPhraseIgnored(phrase.key, true)}>
                     Ignore
@@ -368,7 +404,8 @@ export function BookHabits({ projectId, chapters, entries, offline, onOpenQuote,
               </div>
               {open === phrase.key && <PhraseUses phrase={phrase} texts={found.book.texts} titleOf={titleOf} onOpen={openPlace} />}
             </li>
-          ))}
+            );
+          })}
         </ol>
       )}
       {ignored.length > 0 && (

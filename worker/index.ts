@@ -62,6 +62,7 @@ import {
   updateChapter,
 } from "./handlers/chapters";
 import { getChangelog } from "./handlers/changelog";
+import { addLensWord, getLensWords, removeLensWord } from "./handlers/lensWords";
 import { addProseIgnored, getProseIgnored, removeProseIgnored } from "./handlers/proseIgnored";
 import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
@@ -227,6 +228,9 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/prose-ignored", getProseIgnored],
   ["POST", "/api/projects/:id/prose-ignored", addProseIgnored],
   ["DELETE", "/api/projects/:id/prose-ignored", removeProseIgnored],
+  ["GET", "/api/lens-words", getLensWords],
+  ["POST", "/api/lens-words", addLensWord],
+  ["DELETE", "/api/lens-words", removeLensWord],
   ["GET", "/api/series", listSeries],
   ["POST", "/api/series", createSeries],
   ["PUT", "/api/series/order", reorderSeries],

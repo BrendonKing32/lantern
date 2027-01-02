@@ -231,6 +231,10 @@ can read them with readers' comments.
 book's length over time, worked out from the copies in **History**, so it reaches back to the novel's
 first day. Milestones and the target length are marked, and **As a list** says the same in words.
 
+**A lens for your own words** shipped in #PR ([spec](design/own-words-lens.md)). A sixth **Prose
+lens**, **My words**, marks the words and phrases on a list the writer keeps, in every novel. Words
+can be added from **Echoes** and **Habits**, and the bar counts the ones used most.
+
 ## Next
 
 Each ships as one pull request per step, in this order.
@@ -242,9 +246,8 @@ Each ships as one pull request per step, in this order.
 5. **Ages and dates** ([spec](design/ages.md)): how old each character is in each dated scene. 2 steps.
 6. **Relationships that change** ([spec](design/changing-relationships.md)): from which chapter a relationship holds, and the **Map** at any chapter. 3 steps.
 7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
-8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
-9. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.
-10. **Style sheet** ([spec](design/style-sheet.md)): names, spellings and rules on a page for a copy editor; needs **Spellings**. 1 step.
+8. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.
+9. **Style sheet** ([spec](design/style-sheet.md)): names, spellings and rules on a page for a copy editor; needs **Spellings**. 1 step.
 
 ## Not planned
 

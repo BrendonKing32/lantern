@@ -15,6 +15,8 @@ export interface Finding {
   stop: boolean;
   /** The word Ignore would add, or absent if this can't be ignored. */
   word?: string;
+  /** The entry on the writer's own list this is marked for. */
+  entry?: string;
 }
 
 export interface LensOptions {
@@ -34,16 +36,20 @@ export interface LensInput {
   names: Set<string>;
   /** Lowercased words the writer told this lens to leave alone. */
   ignored: Set<string>;
+  /** The writer's own words and phrases, as lensWord keeps them. Only My words reads them. */
+  own: string[];
   options: LensOptions;
 }
 
 export interface Lens {
-  id: "filter" | "echoes" | "rhythm" | "adverbs" | "dialogue";
+  id: "filter" | "echoes" | "rhythm" | "adverbs" | "dialogue" | "own";
   label: string;
   /** Which options its bar shows. */
   options: (keyof LensOptions)[];
   /** Whether the novel's dictionary words join its names, so they aren't marked either. */
   skipsDictionary?: boolean;
+  /** Whether it marks the writer's own list, which its Options then edit, or only offers to add to it. */
+  ownList?: "marks" | "adds";
   /** What the bar says before a stop is chosen, if not "14 marked". Gets the stops' count, and every finding. */
   tally?: (count: number, findings: Finding[]) => string;
   /** What the bar says when there are no stops, if not "None in this chapter." */

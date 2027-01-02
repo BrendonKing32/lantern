@@ -775,13 +775,22 @@ are only tinted, so you can see how thick they are; **Next** passes over them. I
 verb's place beside the speech, so now and then it marks an action, such as *offered* in "“No?” He
 offered his hand."
 
+**Lens: My words** marks the words and phrases on a list you keep: *just*, *somehow*, *a little*. The
+list starts empty, and is the same in every novel and on every device. Add to it in **Options**, up to
+200 entries of up to five words each, or choose **Add to My words** on a mark in **Echoes** or a phrase
+in [Habits](#habits). A single word is found in all its forms, so *look* finds *looked* and *looking*;
+very common words, such as *here* and *one*, are found only as you typed them. A phrase is found as
+typed, in capitals or not, and never runs past the end of a sentence or line. Where two entries
+overlap, the longer is marked. The bar counts the five you use most in the chapter. To stop marking a
+word, choose **Remove** in **Options**. Changing the list needs a connection.
+
 A mark means "look here", not "this is wrong". A bar at the foot of the page counts them;
 **Previous** and **Next** select each in turn, so **Add note** goes on it, and clicking a mark
 goes to it.
 
 **Options → Skip dialogue** leaves out what characters say (a sentence that is only partly speech
 still counts in Rhythm); it's on to begin with. Each device remembers its options. Story guide
-names aren't marked. To keep a word you repeat on purpose, go to its mark and choose **Ignore**:
+names aren't marked, unless they're in **My words**. To keep a word you repeat on purpose, go to its mark and choose **Ignore**:
 that lens stops marking it in this novel, on every device (in Echoes, in all its forms; in
 Dialogue, only the form you ignored).
 
@@ -897,7 +906,8 @@ Select a phrase to see each use under its chapter, and a use to open the chapter
 A phrase in the list means "look here", not "this is wrong". **Skip dialogue** leaves out what
 characters say; it's on to begin with, and this device remembers it. Choose **Ignore** to take a
 phrase off the list in this novel on every device. It goes under **Ignored**, where **Mark again**
-brings it back; both need a connection.
+brings it back; both need a connection. **Add to My words** puts a phrase of up to five words, in its
+most common spelling, on the list **Lens: My words** marks.
 
 **Crowded words** lists, under each chapter, up to five words it uses much more than the rest of
 the book does: at least 6 times, and at least 4 times as often for the chapter's length. *Look*,

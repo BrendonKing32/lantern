@@ -702,6 +702,8 @@ export const proseIgnored: Check<ProseIgnored> = object({
   phrases: withDefault(array(string), () => []),
 });
 
+export const lensWords = object({ words: array(string) });
+
 export const deletedProject: Check<DeletedProject> = object({
   id: string,
   title: string,

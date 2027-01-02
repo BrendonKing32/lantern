@@ -87,7 +87,7 @@ describe("echoes", () => {
   it("leave an ignored word alone in all its forms", () => {
     const text = "She looked, looking cold, cold.";
     const input = { text, readable: text, dialogue: [], links: [], names: new Set<string>(), options: DEFAULT_LENS_OPTIONS };
-    expect(echoes.find({ ...input, ignored: new Set(["looks"]) }).map((f) => f.word)).toEqual(["cold", "cold"]);
+    expect(echoes.find({ ...input, ignored: new Set(["looks"]), own: [] }).map((f) => f.word)).toEqual(["cold", "cold"]);
   });
 });
 

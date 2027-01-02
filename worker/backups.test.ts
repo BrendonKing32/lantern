@@ -342,6 +342,31 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores My words, and leaves the list alone when the backup is older than it", async () => {
+    const db = sqliteD1();
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p1', 'One', '2026', '2026');
+      INSERT INTO lens_words (word, created_at) VALUES ('didn''t quite', '2026'), ('just', '2026');
+    `);
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const words = () => db.raw.prepare("SELECT word FROM lens_words ORDER BY word").all().map((r) => r.word);
+
+    db.raw.exec("DELETE FROM lens_words; INSERT INTO lens_words VALUES ('somehow', '2026')");
+    db.raw.exec(sql);
+    expect(words()).toEqual(["didn't quite", "just"]);
+
+    // It belongs to no novel, so nothing in an older backup touches it.
+    const older = sql.split("\n").filter((line) => !line.includes("lens_words")).join("\n");
+    expect(older).not.toBe(sql);
+    db.raw.exec("DELETE FROM projects");
+    db.raw.exec(older);
+    expect(words()).toEqual(["didn't quite", "just"]);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM projects").get()).toMatchObject({ n: 1 });
+    db.raw.close();
+  });
+
   it("restores cuts, and restores a backup made before there were any into a database that has some", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

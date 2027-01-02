@@ -2,16 +2,20 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { EditorSelection, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { isDictionaryWord } from "../../shared/grammarLists";
+import { lensWord } from "../../shared/lensWords";
 import { isIgnoringLens } from "../../shared/proseIgnored";
 import { bibleWords } from "../../shared/wikilinks";
 import type { GuideEntry } from "../../shared/types";
 import { grammarLists, onGrammarListsChange } from "../grammarLists";
+import { changeLensWords, fetchLensWords, savedLensWords } from "../lensWords";
 import { changeProseIgnored, fetchProseIgnored, savedProseIgnored } from "../proseIgnored";
 import { lensField, showFinding, stepFinding, type LensConfig, type LensState } from "../proseLensEditor";
 import { lensById, type LensId } from "../proseLens";
+import { ownEntryFor } from "../proseLens/ownWords";
 import type { Lens, LensOptions } from "../proseLens/types";
 import { readLensOptions, saveLensOptions } from "../proseLensSettings";
-import { ReviewBar } from "./ReviewBar";
+import { LensWords } from "./LensWords";
+import { ReviewBar, type ReviewAction } from "./ReviewBar";
 
 interface Options {
   view: RefObject<EditorView | null>;
@@ -24,7 +28,7 @@ interface Options {
   /** Reading: closing the bar doesn't focus the text. */
   readOnly: boolean;
   projectId: string;
-  /** Ignoring a word, and marking it again, need a connection. */
+  /** Ignoring a word, marking it again and changing My words need a connection. */
   offline: boolean;
 }
 
@@ -69,12 +73,17 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
   const ignored = ignoringLens ? ignoredLists[ignoringLens] : NONE;
   const [dictionary, setDictionary] = useState(() => grammarLists(projectId).words);
   const [error, setError] = useState("");
+  /** My words, or null while it hasn't been read on this device. */
+  const [own, setOwn] = useState(savedLensWords);
+  const [ownFailed, setOwnFailed] = useState(false);
+  const marksOwn = lens?.ownList === "marks";
+  const marked = (marksOwn && own) || NONE;
   const config = useMemo(() => {
     if (!lens) return null;
     const names = bibleWords(entries);
     if (lens.skipsDictionary) for (const word of dictionary) names.add(word.toLowerCase().replace(/’/g, "'"));
-    return { lens, options, names, ignored: new Set(ignored) };
-  }, [lens, options, entries, dictionary, ignored]);
+    return { lens, options, names, ignored: new Set(ignored), own: marked };
+  }, [lens, options, entries, dictionary, ignored, marked]);
   useEffect(() => setError(""), [id]);
   useEffect(() => onGrammarListsChange((changed) => {
     if (changed === projectId) setDictionary(grammarLists(projectId).words);
@@ -88,11 +97,35 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
     });
     return () => { current = false; };
   }, [projectId, ignoringLens, offline]);
+  // Read before it's first asked for too, so the lens works offline from then on.
+  const readOwn = Boolean(lens?.ownList) || own === null;
+  useEffect(() => {
+    if (!readOwn || offline) return;
+    let current = true;
+    void fetchLensWords().then((words) => {
+      if (!current) return;
+      if (words) setOwn(words);
+      setOwnFailed(!words);
+    });
+    return () => { current = false; };
+  }, [readOwn, id, offline]);
 
   const bar = useRef<HTMLDivElement>(null);
   /** A word was just ignored: its button is about to go, so focus moves on when the marks change. */
   const moveOn = useRef(false);
   const changing = useRef(false);
+  // Choosing My words with nothing on it opens Options, where a word can be added, once the bar is there.
+  const openOptions = useRef(false);
+  const before = useRef(id);
+  useEffect(() => {
+    if (before.current !== id) openOptions.current = marksOwn;
+    before.current = id;
+    if (!openOptions.current || own === null) return;
+    const menu = bar.current?.querySelector<HTMLDetailsElement>(".review-bar-options");
+    if (own.length === 0 && !menu) return;
+    openOptions.current = false;
+    if (own.length === 0) menu!.open = true;
+  });
 
   const [extensions] = useState<Extension[]>(() => [
     EditorView.updateListener.of((u) => {
@@ -133,6 +166,23 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
       changing.current = false;
     }
   };
+  const changeOwn = async (word: string, add: boolean): Promise<boolean> => {
+    if (changing.current) return false;
+    changing.current = true;
+    setError("");
+    try {
+      const words = await changeLensWords(word, add, offline);
+      // In Echoes, the button that added it is about to go.
+      if (!marksOwn && bar.current?.contains(document.activeElement)) bar.current.querySelector<HTMLElement>(".review-bar-next")?.focus();
+      setOwn(words);
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    } finally {
+      changing.current = false;
+    }
+  };
   const step = (by: 1 | -1) => {
     setError("");
     const v = view.current;
@@ -150,16 +200,25 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
   drawn.current = placeKey(lens, state);
   const { count, current, note } = lensPlace(state);
   const word = current === null ? undefined : state?.current?.word;
+  const actions: ReviewAction[] = [];
+  if (ignoringLens && isDictionaryWord(word)) actions.push({ name: "Ignore", quiet: true, run: () => void setIgnored(word, true) });
+  const addable = lens?.ownList === "adds" ? lensWord(word) : null;
+  const alreadyOwn = addable !== null && ownEntryFor(addable, own ?? NONE) !== undefined;
+  if (addable !== null && !alreadyOwn) actions.push({ name: "Add to My words", quiet: true, run: () => void changeOwn(addable, true) });
+  const empty = !marksOwn ? lens?.none ?? "None in this chapter."
+    : own === null ? (offline || ownFailed ? "My words couldn't be read. Check your connection, then choose the lens again." : "")
+    : own.length === 0 ? "Add a word or phrase you use too much."
+    : "None in this chapter.";
   const element = lens && state && (
     <ReviewBar
       bar={bar}
       error={error}
-      actions={ignoringLens && isDictionaryWord(word) ? [{ name: "Ignore", quiet: true, run: () => void setIgnored(word, true) }] : []}
+      actions={actions}
       label={lens.label}
       current={current}
       count={count}
       tally={tallyOf(lens, state, count)}
-      empty={lens.none ?? "None in this chapter."}
+      empty={empty}
       options={(lens.options.length > 0 || ignored.length > 0) && (
         <>
           {lens.options.includes("skipDialogue") && (
@@ -182,6 +241,7 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
               </select>
             </label>
           )}
+          {marksOwn && <LensWords words={own} onChange={changeOwn} onError={setError} />}
           {ignored.length > 0 && (
             <section className="lens-ignored" aria-label="Ignored in this novel">
               <h3>Ignored in this novel</h3>
@@ -204,7 +264,7 @@ export function useProseLens({ view, lens: id, entries, onOff, readOnly, project
         if (!readOnly) view.current?.focus();
       }}
     >
-      {note}
+      {note}{alreadyOwn && ". It's in My words."}
     </ReviewBar>
   );
   return { config, extensions, bar: element };

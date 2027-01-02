@@ -15,6 +15,8 @@ export interface LensConfig {
   names: Set<string>;
   /** Lowercased words the writer told this lens to leave alone. */
   ignored: Set<string>;
+  /** The writer's own list, for the lens that marks it. */
+  own?: string[];
 }
 
 export interface LensState {
@@ -33,9 +35,9 @@ export const lookAgain = StateEffect.define<null>();
 export const showFinding = StateEffect.define<Finding | null>();
 
 /** What the lens finds in a chapter. */
-export function look(text: string, { lens, options, names, ignored }: LensConfig): Finding[] {
+export function look(text: string, { lens, options, names, ignored, own = [] }: LensConfig): Finding[] {
   return lens.find({
-    text, options, names, ignored, readable: readableText(text), dialogue: dialogueRanges(text), links: findLinks(text),
+    text, options, names, ignored, own, readable: readableText(text), dialogue: dialogueRanges(text), links: findLinks(text),
   });
 }
 
