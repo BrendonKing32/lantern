@@ -205,7 +205,7 @@ export const splitChapter: Handler = async (req, env, p) => {
         await env.DB.batch([
           moveCards(first.id, cards.moving, ours, ...oursValues),
           moveNotes(first.id, notes.filter((note) => movedNoteIds.has(note.id)), ours, ...oursValues),
-          // Deleting the new chapter would delete its questions and their answers.
+          // Deleting the new chapter would delete its questions and their answers. Its copy of a revision round's tick does go with it.
           moveQuestions(second.id, first.id, ours, ...oursValues),
           // It would also leave these relationships with no end.
           moveUntil(second.id, first.id, ours, ...oursValues),
@@ -270,6 +270,11 @@ export const splitChapter: Handler = async (req, env, p) => {
         // They are asked once the reader has read to the end, which is now the end of the new chapter.
         // A milestone link's copy still has the whole chapter, so its questions stay.
         moveQuestions(first.id, second.id, ours, ...oursValues),
+        // Both halves are as done in the open revision round as the whole chapter was.
+        env.DB.prepare(`INSERT INTO revision_round_chapters (round_id, chapter_id, done_at)
+          SELECT t.round_id, ?, t.done_at FROM revision_round_chapters t JOIN revision_rounds r ON r.id = t.round_id
+          WHERE t.chapter_id = ? AND r.finished_at IS NULL AND ${ours}`)
+          .bind(second.id, first.id, ...oursValues),
         // A relationship still holds to the end of what was one chapter.
         moveUntil(first.id, second.id, ours, ...oursValues),
       ]);

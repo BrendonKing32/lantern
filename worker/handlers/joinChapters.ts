@@ -296,6 +296,13 @@ export const joinChapters: Handler = async (req, env, p) => {
               WHERE q.chapter_id = ? AND shares.milestone_id IS NULL) AS moved
           WHERE share_questions.id = moved.id AND ${raised}`)
           .bind(first.id, next.id, ...raisedValues),
+        // The joined chapter is done in the open revision round only if both were. The second's own tick stays
+        // with it in Recently deleted.
+        env.DB.prepare(`DELETE FROM revision_round_chapters WHERE chapter_id = ?
+          AND round_id IN (SELECT id FROM revision_rounds WHERE finished_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM revision_round_chapters other
+            WHERE other.round_id = revision_round_chapters.round_id AND other.chapter_id = ?) AND ${raised}`)
+          .bind(first.id, next.id, ...raisedValues),
         env.DB.prepare(`UPDATE chapters SET deleted_at = ?, moving_until = ? WHERE id = ? AND ${raised}`)
           .bind(finished, released, next.id, ...raisedValues),
         env.DB.prepare(`UPDATE projects SET updated_at = ? WHERE id = ? AND ${raised}`)
