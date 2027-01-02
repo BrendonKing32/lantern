@@ -239,6 +239,10 @@ to the end of the book. It waits for **Next chapter** when the writer is typing.
 and their age follows their name on dated scene cards, in **Timeline**, in the series' **Timeline** and
 under their entry. Scenes dated before someone was born are counted. An MCP client can read and set it.
 
+**Relationships that change** shipped in #434, #440 and #444 ([spec](design/changing-relationships.md)).
+A relationship in the **Story Guide** can hold from one chapter, until another, or both, and **At** on
+the **Map** shows who is joined to whom in any chapter. An MCP client can read the chapters too.
+
 **Go to anything** shipped in #435 and #446 ([spec](design/go-to.md)). Press Ctrl+Alt+G and type part of a
 name to open a chapter, scene, **Story Guide** entry, thread or view, or another novel. On the shelf it
 finds novels and series' pages. It looks at names only, and works offline.
@@ -249,7 +253,6 @@ Each ships as one pull request per step, in this order.
 
 2. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
 4. **Plants and payoffs** ([spec](design/payoffs.md)): clues, secrets and promises, and which are never paid off. 3 steps.
-6. **Relationships that change** ([spec](design/changing-relationships.md)): from which chapter a relationship holds, and the **Map** at any chapter. 3 steps.
 7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
 8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
 9. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.
