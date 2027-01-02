@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BibleEntry, SeriesEntry } from "../shared/types";
 import { foldName, goToIndex, goToResults, isGoToShortcut, recentPlaces, withRecent, type GoToLists } from "./goTo";
 
-const at = { created_at: "2026", updated_at: "2026", body: "" };
+const at = { created_at: "2026", updated_at: "2026", body: "", born: "" };
 const entry = (id: string, name: string, aliases: string[] = [], kind: BibleEntry["kind"] = "character"): BibleEntry =>
   ({ id, project_id: "p", kind, name, aliases, ...at });
 const seriesEntry = (id: string, name: string, aliases: string[] = []): SeriesEntry =>

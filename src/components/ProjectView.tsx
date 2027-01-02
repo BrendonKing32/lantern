@@ -187,11 +187,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   // Where the writer was when they left the editor, so the story guide can send them back.
   const leftAt = useRef<{ chapterId: string; place: EditorPlace } | null>(null);
   // Where each chapter was left on this visit, for Go to.
-  const places = useRef(new Map<string, TextPlace>());
+  const leftPlaces = useRef(new Map<string, TextPlace>());
   const keepPlace = useCallback(() => {
     const id = editorControls.current?.showing?.();
     const place = editorControls.current?.onScreen?.();
-    if (id && place) places.current.set(id, place);
+    if (id && place) leftPlaces.current.set(id, place);
   }, []);
   /** Show a view. False if the writer chose to stay with unsaved edits in this one. */
   const setView = (v: View): boolean => {
@@ -730,7 +730,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const openAtPlace = (id: string): boolean => {
     if (view === "write" && id === selected?.id) return true;
     if (!setView("write")) return false;
-    const place = places.current.get(id);
+    const place = leftPlaces.current.get(id);
     select(id);
     if (!place) return true;
     const start = Date.now();
