@@ -1,7 +1,7 @@
 # Questions for readers: implementation spec
 
-> **Status: Step 1 is built** in PR_LINK. Nothing is on
-> screen yet: steps 2 and 3 aren't built.
+> **Status: Step 1 is built** in [PR #421](https://github.com/BrendonKing32/lantern/pull/421). Nothing is
+> on screen yet: steps 2 and 3 aren't built.
 >
 > Differences from the spec, in step 1:
 >
