@@ -883,6 +883,12 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             chapters={chapters}
             wordsFor={wordsFor}
             onOpenChapter={openFromBoard}
+            onCompare={async (id) => {
+              const milestone = (await api.milestones(projectId).catch((e) => { throw new Error(describeError(e)); })).find((m) => m.id === id);
+              if (milestone) return setComparison({ milestone, activeText: null });
+              void rounds.load();
+              throw new Error("This round's milestone has been deleted, so there's nothing to compare.");
+            }}
             onOpenQuote={(id, quote) => {
               setView("write");
               return openQuote(id, quote);

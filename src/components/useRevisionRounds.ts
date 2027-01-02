@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { cache } from "../local";
-import { doneInRound, finishRound, openRound, roundProblem, startRound, type PendingRound } from "../revisionRounds";
+import { deleteRound, doneInRound, finishRound, openRound, roundProblem, startRound, type PendingRound, type RoundAim } from "../revisionRounds";
 import type { ChapterMeta, RevisionRound } from "../../shared/types";
 
 /** How long each chapter was when a round began, from its milestone. */
@@ -113,10 +113,10 @@ export function useRevisionRounds({ projectId, chapters, offline, shown, refresh
     }
   };
   /** True if a round from another device was open already, and is shown instead. */
-  const begin = async (name: string, note: string, pending: { current: PendingRound | null }): Promise<boolean> => {
+  const begin = async (aim: RoundAim, pending: { current: PendingRound | null }): Promise<boolean> => {
     const hadMilestone = pending.current?.milestoneId;
     try {
-      const { round, already } = await send(() => startRound(projectId, name, note, pending));
+      const { round, already } = await send(() => startRound(projectId, aim, pending));
       replace(round);
       return already;
     } catch (e) {
@@ -136,6 +136,25 @@ export function useRevisionRounds({ projectId, chapters, offline, shown, refresh
     }
   };
 
+  /** Open a finished round again. The server refuses while another is open. */
+  const reopen = async (id: string) => {
+    try {
+      replace(await send(() => api.updateRound(id, { finished: false })));
+    } catch (e) {
+      void load();
+      throw new Error(`The round isn't open again. ${roundProblem(e)}`);
+    }
+  };
+  const remove = async (id: string) => {
+    try {
+      await send(() => deleteRound(id));
+      change((list) => list.filter((round) => round.id !== id));
+    } catch (e) {
+      void load();
+      throw new Error(`The round wasn't deleted. ${roundProblem(e)}`);
+    }
+  };
+
   const done = useMemo(() => (open ? doneInRound(open, chapters) : null), [open, chapters]);
   return {
     rounds,
@@ -144,7 +163,7 @@ export function useRevisionRounds({ projectId, chapters, offline, shown, refresh
     /** The chapters ticked in the open round, or null when none is open. */
     done,
     start: start && start.milestoneId === milestoneId ? start : null,
-    load, tick, begin, finish,
+    load, tick, begin, finish, reopen, remove,
   };
 }
 

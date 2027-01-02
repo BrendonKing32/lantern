@@ -235,6 +235,10 @@ first day. Milestones and the target length are marked, and **As a list** says t
 on to the next chapter** on, **Read aloud** opens the next chapter at the end of this one and goes on,
 to the end of the book. It waits for **Next chapter** when the writer is typing.
 
+**Revision rounds** shipped in #432 and #442 ([spec](design/revision-rounds.md)). A round is one pass
+through the book with one aim. **Revision pass** ticks its chapters off, measures a percentage to cut,
+and compares the book with the milestone saved when the round began. Finished rounds are kept.
+
 ## Next
 
 Each ships as one pull request per step, in this order.
@@ -246,7 +250,6 @@ Each ships as one pull request per step, in this order.
 6. **Relationships that change** ([spec](design/changing-relationships.md)): from which chapter a relationship holds, and the **Map** at any chapter. 3 steps.
 7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
 8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
-9. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.
 10. **Style sheet** ([spec](design/style-sheet.md)): names, spellings and rules on a page for a copy editor; needs **Spellings**. 1 step.
 
 ## Not planned
