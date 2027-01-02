@@ -102,18 +102,29 @@ export const restoreNovel: Handler = async (req, env) => {
     writes.push({ key: chapterKey(projectId, row.id), value: content, contentType: MARKDOWN.httpMetadata.contentType, version: 0 });
   }
   for (const e of b.story_guide) insert("bible_entries", { ...e, ...owned("bible_entries", e), aliases: JSON.stringify(e.aliases) });
+  const chapterIds = new Set(b.chapters.map((c) => c.id));
+  const chapterInZip = (id: string | null) => id !== null && chapterIds.has(id) ? mapped("chapters", id) : null;
   for (const r of b.relationships) {
     insert("entry_relationships", {
       ...r, ...owned("entry_relationships", r), from_id: mapped("bible_entries", r.from_id), to_entry_id: mapped("bible_entries", r.to_entry_id),
+      from_chapter_id: chapterInZip(r.from_chapter_id), until_chapter_id: chapterInZip(r.until_chapter_id),
     });
   }
   for (const s of b.scenes) insert("scenes", { ...s, ...owned("scenes", s), chapter_id: ref("chapters", s.chapter_id) });
+  /** Put an item on its cards: `into` names the table and its columns, for the scene, the item and its value. */
+  const onCards = (into: string, itemId: string, cards: [sceneId: string, value: Value][]) => {
+    if (!cards.length) return;
+    statements.push(env.DB.prepare(`INSERT INTO ${into}
+      SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]') FROM json_each(?)`)
+      .bind(itemId, JSON.stringify(cards.map(([sceneId, value]) => [mapped("scenes", sceneId), value]))));
+  };
   for (const { scenes: tagged, ...t } of b.threads) {
     insert("plot_threads", { ...t, ...owned("plot_threads", t) });
-    if (!tagged.length) continue;
-    statements.push(env.DB.prepare(`INSERT INTO scene_threads (scene_id, thread_id, resolves)
-      SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]') FROM json_each(?)`)
-      .bind(mapped("plot_threads", t.id), JSON.stringify(tagged.map((s) => [mapped("scenes", s.scene_id), s.resolves]))));
+    onCards("scene_threads (scene_id, thread_id, resolves)", mapped("plot_threads", t.id), tagged.map((s) => [s.scene_id, s.resolves]));
+  }
+  for (const { scenes: marked, ...t } of b.payoffs) {
+    insert("payoffs", { ...t, ...owned("payoffs", t) });
+    onCards("scene_payoffs (scene_id, payoff_id, role)", mapped("payoffs", t.id), marked.map((s) => [s.scene_id, s.role]));
   }
   for (const t of b.tasks) insert("project_tasks", { ...t, ...owned("project_tasks", t), chapter_id: ref("chapters", t.chapter_id), scene_id: ref("scenes", t.scene_id) });
   for (const n of b.margin_notes) insert("margin_notes", { ...n, ...owned("margin_notes", n), chapter_id: mapped("chapters", n.chapter_id) });

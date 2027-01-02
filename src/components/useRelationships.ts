@@ -4,13 +4,15 @@ import { cache } from "../local";
 import { loadRelationships, loadSeriesRelationships } from "../sync";
 import type { EntryRelationship } from "../../shared/types";
 
-interface NewRelationship { from: string; to: string; label: string; backLabel: string }
-interface LabelPatch { label?: string; backLabel?: string }
+/** Left out for a series' relationships, which always hold. */
+interface Chapters { fromChapterId?: string | null; untilChapterId?: string | null }
+interface NewRelationship extends Chapters { from: string; to: string; label: string; backLabel: string }
+interface RelationshipPatch extends Chapters { label?: string; backLabel?: string }
 
 /** Changes to a guide's relationships. Each rejects with the reason when it can't. */
 export interface RelationshipActions {
   add: (input: NewRelationship) => Promise<EntryRelationship>;
-  edit: (id: string, patch: LabelPatch) => Promise<void>;
+  edit: (id: string, patch: RelationshipPatch) => Promise<void>;
   /** One that's already gone counts as removed. */
   remove: (id: string) => Promise<void>;
 }
@@ -21,14 +23,14 @@ const GUIDES = {
     load: (id: string) => loadRelationships(id),
     keep: (id: string, list: EntryRelationship[]) => cache.setRelationships(id, list),
     create: (id: string, input: NewRelationship) => api.createRelationship(id, input),
-    update: (id: string, patch: LabelPatch) => api.updateRelationship(id, patch),
+    update: (id: string, patch: RelationshipPatch) => api.updateRelationship(id, patch),
     remove: (id: string) => api.deleteRelationship(id),
   },
   series: {
     load: (id: string) => loadSeriesRelationships(id),
     keep: (id: string, list: EntryRelationship[]) => cache.setSeriesRelationships(id, list),
     create: (id: string, input: NewRelationship) => api.createSeriesRelationship(id, input),
-    update: (id: string, patch: LabelPatch) => api.updateSeriesRelationship(id, patch),
+    update: (id: string, patch: RelationshipPatch) => api.updateSeriesRelationship(id, patch),
     remove: (id: string) => api.deleteSeriesRelationship(id),
   },
 };

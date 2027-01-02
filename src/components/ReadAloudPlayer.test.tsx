@@ -13,12 +13,17 @@ interface Over {
   voices?: SpeechSynthesisVoice[];
   online?: boolean;
   hasOnline?: boolean;
+  status?: string;
+  place?: string;
+  onNext?: () => void;
+  carryOn?: boolean;
 }
 
 function render(state: ReaderState, over: Over = {}) {
   const voices = over.voices ?? [daniel];
   return renderToStaticMarkup(
     <ReadAloudPlayer
+      status={over.status} place={over.place} onNext={over.onNext} carryOn={over.carryOn ?? false} onCarryOn={noop}
       state={state} error={over.error ?? null} followPaused={over.followPaused ?? false}
       voices={voices} voice={voices[0] ?? null} rate={1.2} online={over.online ?? false} hasOnline={over.hasOnline ?? false}
       onBack={noop} onPause={noop} onResume={noop} onForward={noop} onStop={noop} onFollow={noop} onAddNote={noop} onLeave={noop}
@@ -50,6 +55,22 @@ describe("read aloud player", () => {
   it("offers Follow only when the page stopped following", () => {
     expect(render("speaking")).not.toContain("Follow<");
     expect(render("speaking", { followPaused: true })).toContain("Follow<");
+  });
+
+  it("says what comes next, and offers it when reading waits", () => {
+    const opening = render("finished", { status: "Next: The ferry" });
+    expect(opening).toContain(">Next: The ferry<");
+    expect(opening).not.toContain("Finished");
+    expect(opening).not.toContain("Next chapter<");
+    expect(render("finished", { status: "Next: The ferry", onNext: noop })).toContain(">Next chapter</button>");
+  });
+
+  it("says which chapter is being read, and offers carrying on", () => {
+    const html = render("speaking", { place: "Chapter 12 of 32" });
+    expect(html).toContain(">Reading<");
+    expect(html).toContain(">Chapter 12 of 32<");
+    expect(html).toMatch(/<input type="checkbox"\/?><span>Carry on to the next chapter/);
+    expect(render("speaking", { carryOn: true })).toMatch(/<input type="checkbox" checked=""\/?><span>Carry on to the next chapter/);
   });
 
   it("says when it has finished, and shows a voice failure", () => {

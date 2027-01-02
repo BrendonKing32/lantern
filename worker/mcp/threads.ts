@@ -40,9 +40,12 @@ export function cardThreads(threads: readonly Pick<PlotThread, "id" | "name">[],
   return named.length ? { threads: named } : {};
 }
 
-/** A scene card as the write tools show it, with its threads named as get_outline names them. */
+/**
+ * A scene card as the write tools show it, with its threads named as get_outline names them. What it
+ * plants and pays off is left out: the connector can't read those yet (docs/design/payoffs.md, step 3).
+ */
 export function shownScene(
-  { project_id: _p, created_at: _c, updated_at: _u, threads: tags, ...card }: SceneMeta,
+  { project_id: _p, created_at: _c, updated_at: _u, threads: tags, payoffs: _marks, ...card }: SceneMeta,
   threads: readonly Pick<PlotThread, "id" | "name">[],
 ) {
   return { ...card, ...cardThreads(threads, tags) };
