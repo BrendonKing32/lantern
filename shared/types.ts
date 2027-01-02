@@ -902,6 +902,22 @@ export type RevisionPassItem =
       created_at: string;
     }
   | {
+      /** A reader's answer to a question on a review link. It has no id: the question's and `answer_key` find it. */
+      kind: "answer";
+      question_id: string;
+      answer_key: string;
+      /** Null for a question at the end of the book. */
+      chapter_id: string | null;
+      chapter_title: string | null;
+      question: string;
+      reader_name: string;
+      body: string;
+      share_label: string;
+      created_at: string;
+      /** When the reader last changed it. */
+      updated_at: string;
+    }
+  | {
       kind: "finding";
       check_id: string;
       check_type: "chapter" | "book";

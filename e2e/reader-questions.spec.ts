@@ -1,7 +1,7 @@
 // Questions a review link asks its readers, and their answers (docs/design/reader-questions.md, step 2).
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import type { ShareQuestion } from "../shared/types";
-import { API, newChapter } from "./lantern";
+import { API, newChapter, openChapter as openNovelChapter } from "./lantern";
 
 const LONG = Array.from({ length: 120 }, (_, i) => `Paragraph ${i + 1}. The boats went out before light and nobody counted them.`).join("\n\n");
 
@@ -52,6 +52,12 @@ async function openShare(page: Page, book: Book) {
   await page.locator(".desk-more summary", { hasText: "More" }).click();
   await page.getByRole("button", { name: "Share", exact: true }).click();
   return page.getByRole("dialog");
+}
+async function openRevisionPass(page: Page, book: Book) {
+  await openNovelChapter(page, { projectId: book.projectId, chapterId: book.chapters[0] });
+  const menu = page.locator(".view-menu > summary");
+  if (await menu.count()) await menu.click();
+  await page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Revision pass", exact: true }).click();
 }
 const questionItem = (page: Page, words: string) => page.locator(".share-question-list > li").filter({ has: page.locator(".share-question-words", { hasText: words }) });
 const noSideways = async (page: Page, selector: string) =>
@@ -353,6 +359,52 @@ test("a revoked link with answers stays listed, for reading only, and its questi
   expect((await questionsOf(request, next)).map((question) => question.answers)).toEqual([[], []]);
 });
 
+test("an answer waits in Revision pass under its question until it's marked done, at the end of the book too", async ({ browser, page, request }) => {
+  const book = await newBook(request);
+  const link = await newLink(request, book);
+  await ask(request, link, book.chapters[0], "Did you believe Tom?");
+  await ask(request, link, null, "Did you guess the ending?");
+  const sam = await reader(browser, link);
+  await asks(sam).getByLabel("Your name (optional)").fill("Sam");
+  await box(sam, "Did you believe Tom?").fill("<b>Not</b> for a moment.");
+  await send(sam, "Did you believe Tom?");
+  await expect(form(sam, "Did you believe Tom?")).toContainText("Sent to the author.");
+  await openChapter(sam, "The ferry");
+  await box(sam, "Did you guess the ending?").fill("On page one.");
+  await send(sam, "Did you guess the ending?");
+  await expect(form(sam, "Did you guess the ending?")).toContainText("Sent to the author.");
+
+  await openRevisionPass(page, book);
+  const first = page.getByRole("region", { name: "Chapter 1" });
+  const end = page.getByRole("region", { name: "The end of the book" });
+  await expect(page.locator(".revision-pass-chapter")).toHaveCount(2);
+  await expect(page.locator(".revision-pass-chapter").last()).toContainText("The end of the book");
+  await expect(first).toContainText("Sam · Beta readers");
+  await expect(first.locator(".revision-pass-item-question, .revision-pass-item-detail")).toHaveText(["Did you believe Tom?", "<b>Not</b> for a moment."]);
+  await expect(end.locator(".revision-pass-item-question, .revision-pass-item-detail")).toHaveText(["Did you guess the ending?", "On page one."]);
+  await expect(end).toContainText("1 item");
+  // There is no chapter to open from the end of the book.
+  await expect(end.getByRole("button")).toHaveText(["Mark done"]);
+
+  await first.getByRole("button", { name: "Open chapter" }).click();
+  await expect(page.locator(".cm-content")).toContainText("Paragraph 1.");
+  await openRevisionPass(page, book);
+  await first.getByRole("button", { name: "Mark done" }).click();
+  await expect(first).toHaveCount(0);
+  await end.getByRole("button", { name: "Mark done" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Nothing is waiting for revision.")).toBeVisible();
+  expect((await questionsOf(request, link)).every((question) => question.answers.every((row) => row.resolved_at))).toBe(true);
+
+  // New words haven't been dealt with.
+  await box(sam, "Did you guess the ending?").fill("On page two.");
+  await send(sam, "Did you guess the ending?");
+  await expect(form(sam, "Did you guess the ending?")).toContainText("Sent to the author.");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(end).toContainText("On page two.");
+  await expect(end).toContainText("Changed");
+});
+
 test("says which questions the link doesn't ask, and that changes need a connection", async ({ page, request, context }) => {
   const book = await newBook(request);
   const link = await newLink(request, book);
@@ -492,5 +544,15 @@ test.describe("on a phone", () => {
     await share.getByRole("button", { name: "By reader" }).click();
     await expect(share.locator(".share-readers h4")).toHaveCount(3);
     await noSideways(page, ".share-dialog-body");
+
+    await share.getByRole("button", { name: "Close sharing" }).click();
+    await openRevisionPass(page, book);
+    await expect(page.locator(".revision-pass-item")).toHaveCount(3);
+    const pass = (await page.locator(".revision-pass-items").boundingBox())!;
+    for (const part of await page.locator(".revision-pass-item-copy, .revision-pass-item-actions").all()) {
+      const rect = (await part.boundingBox())!;
+      expect(rect.x + rect.width).toBeLessThanOrEqual(pass.x + pass.width);
+    }
+    await noSideways(page, ".revision-pass");
   });
 });

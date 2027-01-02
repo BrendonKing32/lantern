@@ -19,7 +19,7 @@ test("an empty Revision pass says what will appear there", async ({ page, reques
   await openChapter(page, await newChapter(request, "The ford."));
   await choose(page, "Revision pass");
   await expect(page.getByText("Nothing is waiting for revision.")).toBeVisible();
-  await expect(page.getByText(/^Your margin notes, comments from review links/)).toBeVisible();
+  await expect(page.getByText(/^Your margin notes, comments and answers from review links/)).toBeVisible();
 });
 
 test("Submissions leads to Where to submit until someone is on it", async ({ page, request }) => {

@@ -14,6 +14,7 @@ function itemLabel(item: RevisionPassItem): string {
     case "note":
       return item.author === "claude" ? "Claude note" : "Margin note";
     case "feedback":
+    case "answer":
       return `${item.reader_name || "Reader"} · ${item.share_label}`;
     case "finding":
       return item.finding_kind.replaceAll("_", " ");
@@ -26,6 +27,7 @@ function itemText(item: RevisionPassItem): string {
   switch (item.kind) {
     case "note":
     case "feedback":
+    case "answer":
       return item.body;
     case "finding":
       return item.detail;
@@ -35,11 +37,22 @@ function itemText(item: RevisionPassItem): string {
 }
 
 function itemDate(item: RevisionPassItem): string {
-  return new Date(item.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const changed = item.kind === "answer" && item.updated_at !== item.created_at;
+  const day = new Date(changed ? item.updated_at : item.created_at)
+    .toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return changed ? `Changed ${day}` : day;
+}
+
+/** The group for questions at the end of the book, which have no chapter. A chapter id is never empty. */
+const END = "";
+
+function quoteOf(item: RevisionPassItem): string | null {
+  return item.kind === "note" || item.kind === "finding" || item.kind === "feedback" ? item.quote : null;
 }
 
 function keyOf(item: RevisionPassItem): string {
   if (item.kind === "finding") return `${item.check_id}:${item.finding_index}`;
+  if (item.kind === "answer") return `answer:${item.question_id}:${item.answer_key}`;
   return `${item.kind}:${item.id}`;
 }
 
@@ -68,19 +81,20 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
   const groups = useMemo(() => {
     const grouped = new Map<string, { title: string; items: RevisionPassItem[] }>();
     for (const item of items) {
-      const group = grouped.get(item.chapter_id) ?? { title: item.chapter_title, items: [] };
+      const place = item.chapter_id ?? END;
+      const group = grouped.get(place) ?? { title: item.chapter_title ?? "The end of the book", items: [] };
       group.items.push(item);
-      grouped.set(item.chapter_id, group);
+      grouped.set(place, group);
     }
     return [...grouped.entries()];
   }, [items]);
 
-  const open = async (item: RevisionPassItem) => {
-    const quote = item.kind === "note" || item.kind === "finding" || item.kind === "feedback" ? item.quote : null;
+  const open = async (item: RevisionPassItem, chapterId: string) => {
+    const quote = quoteOf(item);
     if (quote) {
-      if (!(await onOpenQuote(item.chapter_id, quote))) onOpenChapter(item.chapter_id);
+      if (!(await onOpenQuote(chapterId, quote))) onOpenChapter(chapterId);
     } else {
-      onOpenChapter(item.chapter_id);
+      onOpenChapter(chapterId);
     }
   };
 
@@ -94,6 +108,8 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
         await api.updateNote(item.id, { resolved: true });
       } else if (item.kind === "feedback") {
         await api.resolveShareComment(projectId, item.id, true);
+      } else if (item.kind === "answer") {
+        await api.resolveShareAnswer(item.question_id, item.answer_key, true);
       } else {
         await api.updateRevisionFinding(projectId, item.check_id, item.finding_index, true);
       }
@@ -120,7 +136,7 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
         <div className="revision-pass-empty">
           <p>Nothing is waiting for revision.</p>
           <p>
-            Your margin notes, comments from review links, findings from the chapter and whole-book checks, and AI drafts
+            Your margin notes, comments and answers from review links, findings from the chapter and whole-book checks, and AI drafts
             appear here until you deal with them.
           </p>
         </div>
@@ -129,9 +145,11 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
         {groups.map(([chapterId, group]) => (
           <section className="revision-pass-chapter" key={chapterId} aria-labelledby={`revision-chapter-${chapterId}`}>
             <header>
-              <button className="btn btn-quiet" id={`revision-chapter-${chapterId}`} onClick={() => onOpenChapter(chapterId)}>
-                {group.title}
-              </button>
+              {chapterId === END ? <h3 id={`revision-chapter-${chapterId}`}>{group.title}</h3> : (
+                <button className="btn btn-quiet" id={`revision-chapter-${chapterId}`} onClick={() => onOpenChapter(chapterId)}>
+                  {group.title}
+                </button>
+              )}
               <span>{group.items.length} {group.items.length === 1 ? "item" : "items"}</span>
             </header>
             <ul className="revision-pass-items">
@@ -145,13 +163,19 @@ export function RevisionPass({ projectId, offline, onOpenChapter, onOpenQuote }:
                       {item.kind === "finding" && item.quote && <p className="revision-pass-item-quote">“{item.quote}”</p>}
                       {item.kind === "note" && item.quote && <p className="revision-pass-item-quote">“{item.quote}”</p>}
                       {item.kind === "feedback" && item.quote && <p className="revision-pass-item-quote">“{item.quote}”</p>}
+                      {item.kind === "answer" && <>
+                        <p className="revision-pass-item-context">Answer to your question</p>
+                        <p className="revision-pass-item-question">{item.question}</p>
+                      </>}
                       <p className="revision-pass-item-detail">{itemText(item)}</p>
                       {item.kind === "finding" && item.suggestion && <p className="revision-pass-item-suggestion">{item.suggestion}</p>}
                     </div>
                     <div className="revision-pass-item-actions">
-                      <button className="btn btn-quiet" onClick={() => void open(item)}>
-                        {item.kind === "draft" ? "Review draft" : item.quote ? "Open passage" : "Open chapter"}
-                      </button>
+                      {item.chapter_id !== null && (
+                        <button className="btn btn-quiet" onClick={() => void open(item, chapterId)}>
+                          {item.kind === "draft" ? "Review draft" : quoteOf(item) ? "Open passage" : "Open chapter"}
+                        </button>
+                      )}
                       {item.kind !== "draft" && (
                         <button className="btn btn-quiet" onClick={() => void markDone(item)} disabled={!!busy}>
                           {busy === key ? "Saving…" : "Mark done"}

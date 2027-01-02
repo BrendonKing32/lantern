@@ -32,6 +32,15 @@ function comment(id: string, shareId: string, chapterId: string, body: string, c
     "INSERT INTO share_comments (id, share_id, chapter_id, display_name, body, created_at, resolved_at) VALUES (?, ?, ?, 'Sam', ?, ?, ?)",
   ).run(id, shareId, chapterId, body, createdAt, resolvedAt);
 }
+function question(id: string, shareId: string, chapterId: string | null, body: string) {
+  db.raw.prepare("INSERT INTO share_questions (id, share_id, chapter_id, body, position, created_at) VALUES (?, ?, ?, ?, 0, ?)")
+    .run(id, shareId, chapterId, body, TS);
+}
+function answer(questionId: string, key: string, body: string, createdAt: string, resolvedAt: string | null = null, updatedAt = createdAt) {
+  db.raw.prepare(
+    "INSERT INTO share_answers (question_id, answer_key, display_name, body, resolved_at, created_at, updated_at) VALUES (?, ?, 'Kim', ?, ?, ?, ?)",
+  ).run(questionId, key, body, resolvedAt, createdAt, updatedAt);
+}
 
 beforeEach(() => {
   db = sqliteD1();
@@ -114,7 +123,7 @@ describe("list_reader_feedback", () => {
   it("lists the owner's chapter feedback for one novel, newest first, without passage comments or tokens", async () => {
     const r = await call("list_reader_feedback", { novel_id: "n1" });
     expect(r.feedback).toEqual([
-      { id: "f2", chapter_id: "c2", chapter_title: "Chapter c2", link_label: "Beta readers", reader_name: "Sam",
+      { kind: "comment", id: "f2", chapter_id: "c2", chapter_title: "Chapter c2", link_label: "Beta readers", reader_name: "Sam",
         body: "Slow start.", resolved_at: null, created_at: "2026-11-03T00:00:00.000Z", resolved: false },
       expect.objectContaining({ id: "f1", chapter_id: "c1" }),
     ]);
@@ -164,5 +173,75 @@ describe("list_reader_feedback", () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toContain("list_reader_feedback");
     expect(names.filter((n) => /feedback/.test(n))).toEqual(["list_reader_feedback"]);
+  });
+
+  describe("with answers to the author's questions", () => {
+    const KEY = "secret-answer-key";
+    const at = (day: number) => `2026-11-${String(day).padStart(2, "0")}T00:00:00.000Z`;
+    const list = async (args: object = {}) =>
+      (await call("list_reader_feedback", { novel_id: "n1", ...args })).feedback as Record<string, unknown>[];
+    const bodies = async (args: object = {}) => (await list(args)).map((item) => item.body);
+
+    beforeEach(() => {
+      question("q1", "mine", "c1", "Did you like Tom?");
+      question("q-end", "mine", null, "Did you guess?");
+      question("q-theirs", "theirs", "c1", "Their question?");
+      answer("q1", KEY, "Not much.", at(10), null, at(20));
+      answer("q-end", KEY, "On page one.", at(9));
+      answer("q1", "another", "Dealt with.", at(8), at(9));
+      answer("q-theirs", KEY, "Not for this author.", at(11));
+    });
+
+    it("lists them with comments, newest first, each after its question, and never the reader's key", async () => {
+      const feedback = await list();
+      expect(feedback).toEqual([
+        { kind: "answer", id: null, chapter_id: "c1", chapter_title: "Chapter c1", asked_after: "chapter", link_label: "Beta readers",
+          reader_name: "Kim", question_id: "q1", question: "Did you like Tom?", body: "Not much.", resolved_at: null, resolved: false,
+          created_at: at(10), updated_at: at(20) },
+        { kind: "answer", id: null, chapter_id: null, chapter_title: null, asked_after: "end_of_book", link_label: "Beta readers",
+          reader_name: "Kim", question_id: "q-end", question: "Did you guess?", body: "On page one.", resolved_at: null, resolved: false,
+          created_at: at(9), updated_at: at(9) },
+        expect.objectContaining({ kind: "comment", id: "f2" }),
+        expect.objectContaining({ kind: "comment", id: "f1" }),
+      ]);
+      const keys = Object.keys(feedback[0]);
+      expect(keys.indexOf("question")).toBeLessThan(keys.indexOf("body"));
+      const json = JSON.stringify(await call("list_reader_feedback", { novel_id: "n1", include_resolved: true }));
+      expect(json).not.toMatch(/answer_key|secret-answer-key|another|secret-hash|Not for this author|"row"/);
+    });
+
+    it("covers answers with chapter_id and include_resolved, and leaves the end of the book to a call without a chapter", async () => {
+      expect(await bodies({ chapter_id: "c1" })).toEqual(["Not much.", "Loved the lamp."]);
+      expect(await bodies({ chapter_id: "c2" })).toEqual(["Slow start."]);
+      const all = await list({ include_resolved: true });
+      expect(all.map((item) => item.body)).toEqual(["Not much.", "On page one.", "Dealt with.", "Fixed now?", "Slow start.", "Loved the lamp."]);
+      expect(all[2]).toMatchObject({ resolved: true, resolved_at: at(9) });
+    });
+
+    it("keeps answers from a revoked link, and leaves out those about a deleted chapter", async () => {
+      db.raw.prepare("UPDATE project_shares SET revoked_at = ? WHERE id = 'mine'").run(TS);
+      db.raw.prepare("UPDATE chapters SET deleted_at = ? WHERE id = 'c1'").run(TS);
+      expect(await bodies({ include_resolved: true })).toEqual(["On page one.", "Slow start."]);
+    });
+
+    it("pages through both kinds with equal dates, skipping and repeating nothing", async () => {
+      db.raw.exec("DELETE FROM share_answers; DELETE FROM share_comments;");
+      for (let i = 0; i < 4; i++) {
+        comment(`tie-${i}`, "mine", "c1", `Comment ${i}`, at(12));
+        answer(i % 2 ? "q1" : "q-end", `key-${i}`, `Answer ${i}`, at(12));
+      }
+      const whole = await bodies();
+      expect([...whole].sort()).toEqual([..."0123"].flatMap((i) => [`Answer ${i}`, `Comment ${i}`]).sort());
+      for (const limit of [1, 3]) {
+        const paged: unknown[] = [];
+        let offset: number | null = 0;
+        while (offset !== null) {
+          const page: { feedback: { body: string }[]; next_offset: number | null } = await call("list_reader_feedback", { novel_id: "n1", limit, offset });
+          paged.push(...page.feedback.map((item) => item.body));
+          offset = page.next_offset;
+        }
+        expect(paged).toEqual(whole);
+      }
+    });
   });
 });

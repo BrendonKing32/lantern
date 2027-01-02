@@ -222,14 +222,16 @@ start with acts, empty chapters and planned scene cards: from **Three acts**, **
 mystery**, whose cards ask questions, or from the shape of one of the writer's own novels, with how
 long each scene was and none of its text.
 
+**Questions for readers** shipped in #421, #422 and #423 ([spec](design/reader-questions.md)). A
+review link can ask questions after a chapter or at the end of the book. The answers are shown side by
+side or by reader in **Share**, and wait in **Revision pass** until they are marked done. An MCP client
+can read them with readers' comments.
+
 ## Next
 
-In order. Each has a spec and ships one pull request per step. None depends on another, so the order
-can change.
+In order. Each has a spec and ships one pull request per step.
 
-1. **Questions for readers** ([spec](design/reader-questions.md)). A review link can ask questions
-   after a chapter or at the end, and shows the answers side by side. Three steps.
-2. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
+1. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
    worked out from **History**, with milestones marked. One step.
 
 ## Not planned

@@ -198,6 +198,22 @@ return a token, secret URL or data from another owner's link. Do not add
 resolve or delete actions to the connector. Reader progress and stop markers
 are not part of this step.
 
+Since [questions for readers](reader-questions.md) step 3, the tool also lists
+answers to the questions a review link asks:
+
+- `kind` is `comment` or `answer`. Comments keep the fields they had.
+- An answer has `question_id`, `question` (before `body`, the answer),
+  `updated_at` and `asked_after`: `chapter` or `end_of_book`. At the end of the
+  book `chapter_id` and `chapter_title` are null.
+- An answer's `id` is null: it is stored under its question and the reader's
+  answer key. The key is never returned, and nothing says that two answers are
+  from the same reader.
+- Comments and answers share one order, newest `created_at` first, with ties
+  broken the same way on every page, and one `limit` and `offset`. A changed
+  answer keeps its place, so a change between pages moves nothing.
+- `chapter_id` covers answers to questions asked after that chapter and leaves
+  out those at the end of the book. `include_resolved` covers both kinds.
+
 ### Tests
 
 - Pending drafts list correct metadata, excludes drafts with missing or
@@ -205,7 +221,9 @@ are not part of this step.
 - Feedback is scoped to the authenticated owner and requested novel/chapter.
 - A different owner cannot read feedback by supplying another novel, link or
   comment id.
-- Feedback fields contain no link token; passage comments are not duplicated.
+- Feedback fields contain no link token or answer key; passage comments are not
+  duplicated.
+- Comments and answers with equal dates page with no gaps or duplicates.
 - README documents both tools and their read-only behavior.
 
 ## 7. Step 5: link a scene card to a passage

@@ -905,7 +905,15 @@ English, runs on your device and sends your text nowhere.
 Open **Revision pass** in a novel to gather open margin notes, reader feedback, findings from the
 latest chapter and whole-book checks, and AI drafts waiting for review. Each item opens its
 chapter or passage. Mark notes, reader feedback and check findings done from the list; review AI
-drafts in the chapter and accept or discard them there. Chapter check findings are saved across
+drafts in the chapter and accept or discard them there.
+
+Reader feedback includes answers to the [questions](#review-links) a review link asks, each below its
+question. They are listed under the chapter the question is asked after, and those for the end of the
+book come last, under **The end of the book**. Answers stay until you choose **Mark done**, even if
+you revoke the link or it no longer shows that chapter. Deleting the chapter takes them off the list.
+If a reader changes an answer you marked done, it comes back with the date it changed.
+
+Chapter check findings are saved across
 devices. Older chapter checks stay on the device where they were run. Run a check again to replace
 that chapter's earlier findings in the list.
 

@@ -14,8 +14,8 @@ function groundRules(canWrite: boolean): string {
     "Some replies are partial: a chapter or draft slice that says \"continue with offset … and version …\", " +
       "a search with next_cursor, or a list with next_cursor or next_offset. Keep reading until there is no " +
       "continuation before you rely on the whole, or say plainly which part you didn't read.",
-    "Reader feedback from review links (list_reader_feedback, and margin notes by \"reader\") is private to the " +
-      "author. Don't use or quote it unless the author asks for it.",
+    "Reader feedback from review links (comments and answers to the author's questions in list_reader_feedback, and " +
+      "margin notes by \"reader\") is private to the author. Don't use or quote it unless the author asks for it.",
   ];
   const changes = canWrite
     ? "This connection can draft changes, but chapter text never changes directly: edits from edit_chapter and " +

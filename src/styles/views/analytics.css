@@ -146,6 +146,7 @@
   border-bottom: 1px solid var(--rule);
 }
 .revision-pass-chapter > header span { color: var(--text-faint); font-size: 0.78rem; }
+.revision-pass-chapter > header h3 { margin: 0; padding: 0.45rem 0.9rem; border: 1px solid transparent; font-size: inherit; font-weight: 500; } /* in line with the chapters, which are buttons */
 .revision-pass-items { list-style: none; margin: 0; padding: 0 0.85rem; }
 .revision-pass-item {
   display: flex;
@@ -157,7 +158,7 @@
 }
 .revision-pass-item:last-child { border-bottom: 0; }
 .revision-pass-item-copy { min-width: 0; }
-.revision-pass-item-copy p { margin: 0 0 0.35rem; }
+.revision-pass-item-copy p { margin: 0 0 0.35rem; overflow-wrap: anywhere; }
 .revision-pass-item-kind { font-size: 0.8rem; font-weight: 600; }
 .revision-pass-item-kind span,
 .revision-pass-item-context { color: var(--text-faint); font-weight: 400; }
@@ -165,7 +166,8 @@
 .revision-pass-item-quote,
 .revision-pass-item-suggestion { font-size: 0.85rem; }
 .revision-pass-item-quote { color: var(--text-soft); font-family: var(--font-prose); }
-.revision-pass-item-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
+.revision-pass-item-question { color: var(--text-soft); font-family: var(--font-prose); font-weight: 500; white-space: pre-wrap; }
+.revision-pass-item-detail { white-space: pre-wrap; }
 .revision-pass-item-suggestion { color: var(--text-faint); }
 .revision-pass-item-actions { display: flex; flex: 0 0 auto; gap: 0.35rem; }
 .revision-done { color: var(--sage); font-size: 0.8rem !important; }

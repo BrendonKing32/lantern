@@ -658,6 +658,11 @@ export const revisionPass: Check<RevisionPass> = object({
       chapter_id: string, chapter_title: string, reader_name: string, body: string, quote: nullable(string),
       share_label: string, created_at: string,
     }),
+    answer: object({
+      kind: literal("answer"), question_id: string, answer_key: string, chapter_id: nullable(string),
+      chapter_title: nullable(string), question: string, reader_name: string, body: string,
+      share_label: string, created_at: string, updated_at: string,
+    }),
     finding: object({
       kind: literal("finding"), check_id: string, check_type: literal("chapter", "book"),
       finding_index: number, finding_kind: string, chapter_id: string, chapter_title: string,

@@ -149,10 +149,16 @@ and every submission with its replies and what was sent. `read_letter` reads a q
 synopsis, now or as it was sent. Neither can change anything.
 
 `list_pending_drafts` lists the chapters with an **AI draft** waiting for you (versions, word
-count, when it last changed), without the draft text. `list_reader_feedback` reads the chapter
-feedback readers left through your review links, with each link's label, the reader's name, the
-date and whether you resolved it; it only shows links you created, never a link's address. Passage
-comments stay in margin notes. Neither can change anything.
+count, when it last changed), without the draft text. Neither this nor
+`list_reader_feedback` can change anything.
+
+`list_reader_feedback` reads what readers sent through your review links: comments on whole
+chapters, and answers to the questions a link asks, each with its question. They come newest first,
+with the link's label, the reader's name as they gave it, the chapter or the end of the book, the
+date and whether you marked it done. It only shows links you created, revoked ones included, and
+never a link's address. Asked for one chapter, it leaves out answers about the end of the book. It
+doesn't say which answers came from the same reader; **By reader** in **Share** does. Passage
+comments stay in margin notes.
 
 ### AI changes and checks
 
