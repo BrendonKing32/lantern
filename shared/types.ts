@@ -1018,6 +1018,42 @@ export interface SharedProject {
   chapters: Pick<ChapterMeta, "id" | "title" | "word_count">[];
 }
 
+/** A question as a reader is sent it: only with the chapter it is asked after. */
+export interface SharedQuestion {
+  id: string;
+  body: string;
+}
+
+export interface SharedChapter {
+  id: string;
+  title: string;
+  content: string;
+  questions: SharedQuestion[];
+}
+
+/** One reader's answer, for the author only. Answers with the same key are from one reader. */
+export interface ShareAnswer {
+  answer_key: string;
+  display_name: string;
+  body: string;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A question a review link asks, as its author sees it. */
+export interface ShareQuestion {
+  id: string;
+  /** The chapter it is asked after; null for the end of the book. */
+  chapter_id: string | null;
+  chapter_title: string | null;
+  /** False when the link doesn't show that chapter, so no reader is asked it. */
+  asked: boolean;
+  body: string;
+  created_at: string;
+  answers: ShareAnswer[];
+}
+
 /** How far readers of one review link got in one chapter. Readers are numbered, never named. */
 export interface ChapterReading {
   id: string;

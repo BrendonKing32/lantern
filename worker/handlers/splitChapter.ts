@@ -188,6 +188,10 @@ export const splitChapter: Handler = async (req, env, p) => {
         suffix = (SELECT json_extract(value, '$.suffix') FROM json_each(?) WHERE json_extract(value, '$.id') = margin_notes.id)
        WHERE id IN (SELECT json_extract(value, '$.id') FROM json_each(?)) AND chapter_id = ? AND ${guard}`,
     ).bind(to, JSON.stringify(context), JSON.stringify(context), JSON.stringify(context), to === second.id ? first.id : second.id, ...values);
+    const moveQuestions = (from: string, to: string, guard: string, ...values: unknown[]) => env.DB.prepare(
+      `UPDATE share_questions SET chapter_id = ? WHERE chapter_id = ? AND ${guard}
+        AND share_id IN (SELECT id FROM project_shares WHERE milestone_id IS NULL)`,
+    ).bind(to, from, ...values);
     // Everything below holds only while the new chapter is locked by this split and unchanged since.
     const ours = "EXISTS (SELECT 1 FROM chapters WHERE id = ? AND version = ? AND moving_until = ?)";
     const oursValues = [second.id, FIRST_VERSION, lockUntil] as const;
@@ -198,6 +202,8 @@ export const splitChapter: Handler = async (req, env, p) => {
         await env.DB.batch([
           moveCards(first.id, cards.moving, ours, ...oursValues),
           moveNotes(first.id, notes.filter((note) => movedNoteIds.has(note.id)), ours, ...oursValues),
+          // Deleting the new chapter would delete its questions and their answers.
+          moveQuestions(second.id, first.id, ours, ...oursValues),
           // Close the gap, unless the chapters were reordered meanwhile and there isn't one.
           env.DB.prepare(`UPDATE chapters SET position = position - 1
             WHERE project_id = ? AND deleted_at IS NULL AND position > (SELECT position FROM chapters WHERE id = ?) AND ${ours}
@@ -256,6 +262,9 @@ export const splitChapter: Handler = async (req, env, p) => {
           .bind(first.project_id, second.id, first.id, ...oursValues),
         moveCards(second.id, movedRows, ours, ...oursValues),
         moveNotes(second.id, movedNotes, ours, ...oursValues),
+        // They are asked once the reader has read to the end, which is now the end of the new chapter.
+        // A milestone link's copy still has the whole chapter, so its questions stay.
+        moveQuestions(first.id, second.id, ours, ...oursValues),
       ]);
       if (inserted.meta.changes !== 1) {
         throw await hasDraft(env, first.id) ? draftWaiting() : new HttpError(409, "The chapter changed while it was being split. Reload and try again.");

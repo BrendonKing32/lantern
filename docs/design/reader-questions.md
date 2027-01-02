@@ -1,6 +1,24 @@
 # Questions for readers: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Step 1 is built** in PR_LINK. Nothing is on
+> screen yet: steps 2 and 3 aren't built.
+>
+> Differences from the spec, in step 1:
+>
+> - A third table, `share_answer_writes`, notes when a link was sent an answer, without the question
+>   or the reader, for an hour. A changed answer stays one row, so counting rows couldn't count it again.
+> - Each question in the author's list has `asked`, which is false when the link doesn't show its
+>   chapter. Those come last, after the end of the book.
+> - **Copy questions from…** skips a question only if the same words are already asked at the same
+>   place, so "Did this drag?" can be copied for every chapter. It copies all or none at the limit of
+>   20, answers with the whole list, and keeps a question whose chapter the link doesn't show.
+> - Changing an answer's words clears **Mark done**, as nobody has dealt with the new ones.
+> - On a revoked link, questions can't be added, edited or moved (`409`). They can still be removed,
+>   and answers marked done or deleted, as comments can.
+> - A milestone link takes answers about a chapter deleted since, though it refuses comments there:
+>   the reader was shown the question, and the answer belongs to it rather than to the chapter.
+> - Joining moves questions, and splitting moves them to the second half, where the text they follow
+>   now ends. A milestone link's stay where they are, because its copy still has the old chapters.
 
 A review link gives a reader the book and an empty comment box. Writers usually have particular
 questions: "Where did you guess the ending?", "Did you believe Tom in this chapter?" This lets a

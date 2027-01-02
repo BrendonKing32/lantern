@@ -64,6 +64,25 @@ function addNote(id: string, source: string, quote: string, start = source.index
       extra.share ?? null, extra.share ? "Sam" : "");
 }
 
+/** Two live links (one revoked) and a milestone link, each asking after chapters a and b, with an answer to every question. */
+function addQuestions() {
+  db.raw.exec(`INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Draft', '${ts}', 1);
+    INSERT INTO milestone_chapters (milestone_id, chapter_id, position, title, version, word_count) VALUES ('m', 'a', 0, 'a', 1, 1), ('m', 'b', 1, 'b', 1, 1)`);
+  for (const [share, milestone, revoked] of [["live", null, null], ["old", null, ts], ["copy", "m", null]] as const) {
+    db.raw.prepare("INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, label, milestone_id, revoked_at) VALUES (?, 'p', 'dev@localhost', ?, ?, '', ?, ?)")
+      .run(share, share, ts, milestone, revoked);
+    // Written out of order: b's questions come before a's second.
+    for (const [name, chapter, position] of [["b2", "b", 3], ["b1", "b", 1], ["a1", "a", 0], ["a2", "a", 2], ["end", null, 4]] as const) {
+      db.raw.prepare("INSERT INTO share_questions (id, share_id, chapter_id, body, position, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(`${share}-${name}`, share, chapter, name, position, ts);
+      db.raw.prepare("INSERT INTO share_answers (question_id, answer_key, body, created_at, updated_at) VALUES (?, 'k', 'Yes', ?, ?)").run(`${share}-${name}`, ts, ts);
+    }
+  }
+}
+const questionsIn = (share: string, chapter: string) =>
+  all("SELECT body FROM share_questions WHERE share_id = ? AND chapter_id = ? ORDER BY position", share, chapter).map((row) => row.body);
+const answered = () => all("SELECT COUNT(*) AS n FROM share_answers")[0].n;
+
 async function setup() {
   await save("a", text);
   await addCard("Loose start", null);
@@ -193,6 +212,17 @@ describe("splitting a chapter", () => {
     expect((await split(atBreak)).status).toBe(201);
     expect(rows()).toEqual(before);
     expect(milestoneTexts()).toEqual(textsBefore);
+  });
+
+  it("asks a live link's questions after the second half, and a milestone link's where they were", async () => {
+    await setup();
+    addQuestions();
+    expect((await split(atBreak)).status).toBe(201);
+    for (const share of ["live", "old"]) {
+      expect([questionsIn(share, "a"), questionsIn(share, newId), questionsIn(share, "b")]).toEqual([[], ["a1", "a2"], ["b1", "b2"]]);
+    }
+    expect([questionsIn("copy", "a"), questionsIn("copy", newId)]).toEqual([["a1", "a2"], []]);
+    expect(answered()).toBe(15);
   });
 
   it("matches cards to text that hasn't been matched yet before moving them", async () => {
@@ -376,6 +406,7 @@ describe("a split that fails partway", () => {
     chapters: all("SELECT id, version, position, word_count FROM chapters ORDER BY id"),
     scenes: all("SELECT id, chapter_id, position, in_text, anchor_head, anchor_tail FROM scenes ORDER BY id"),
     notes: all("SELECT * FROM margin_notes ORDER BY id"),
+    questions: all("SELECT * FROM share_questions ORDER BY id"),
   });
   const unlock = () => db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE moving_until IS NOT NULL").run(ts);
 
@@ -386,6 +417,7 @@ describe("a split that fails partway", () => {
     for (; ; n++) {
       reset();
       await setup();
+      addQuestions();
       const original = layout();
       const words = all("SELECT * FROM daily_words");
       const activity = all("SELECT * FROM writing_activity");
@@ -423,6 +455,8 @@ describe("a split that fails partway", () => {
         expect(notesIn(newId), at).toEqual(["three"]);
         expect(chapters(), at).toEqual(["before", "a", newId, "b", "c"]);
       }
+      // Taking a split back deletes the new chapter, which mustn't take the questions with it.
+      expect(answered(), at).toBe(15);
       expect(all("SELECT * FROM daily_words"), at).toEqual(words);
       expect(all("SELECT * FROM writing_activity"), at).toEqual(activity);
     }

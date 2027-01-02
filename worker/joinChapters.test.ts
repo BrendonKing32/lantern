@@ -75,6 +75,25 @@ const addShare = () => db.raw.prepare(
 const addDraft = (id: string) => db.raw.prepare(`INSERT INTO claude_drafts (chapter_id, project_id, version, base_version, word_count, created_at, updated_at)
   VALUES (?, 'p', 1, 1, 1, ?, ?)`).run(id, ts, ts);
 
+/** Two live links (one revoked) and a milestone link, each asking after chapters a and b, with an answer to every question. */
+function addQuestions() {
+  db.raw.exec(`INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Draft', '${ts}', 1);
+    INSERT INTO milestone_chapters (milestone_id, chapter_id, position, title, version, word_count) VALUES ('m', 'a', 0, 'a', 1, 1), ('m', 'b', 1, 'b', 1, 1)`);
+  for (const [share, milestone, revoked] of [["live", null, null], ["old", null, ts], ["copy", "m", null]] as const) {
+    db.raw.prepare("INSERT INTO project_shares (id, project_id, owner_email, token_hash, created_at, label, milestone_id, revoked_at) VALUES (?, 'p', 'dev@localhost', ?, ?, '', ?, ?)")
+      .run(share, share, ts, milestone, revoked);
+    // Written out of order: b's questions come before a's second.
+    for (const [name, chapter, position] of [["b2", "b", 3], ["b1", "b", 1], ["a1", "a", 0], ["a2", "a", 2], ["end", null, 4]] as const) {
+      db.raw.prepare("INSERT INTO share_questions (id, share_id, chapter_id, body, position, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(`${share}-${name}`, share, chapter, name, position, ts);
+      db.raw.prepare("INSERT INTO share_answers (question_id, answer_key, body, created_at, updated_at) VALUES (?, 'k', 'Yes', ?, ?)").run(`${share}-${name}`, ts, ts);
+    }
+  }
+}
+const questionsIn = (share: string, chapter: string) =>
+  all("SELECT body FROM share_questions WHERE share_id = ? AND chapter_id = ? ORDER BY position", share, chapter).map((row) => row.body);
+const answered = () => all("SELECT COUNT(*) AS n FROM share_answers")[0].n;
+
 async function setup() {
   await save("a", one);
   await save("b", two);
@@ -244,6 +263,25 @@ describe("joining a chapter to the next", () => {
       { id: "done", chapter_id: "a", completed_at: ts }, { id: "other", chapter_id: "c", completed_at: null }, { id: "task", chapter_id: "a", completed_at: null },
     ]);
     expect(await (await request("GET", "/api/projects/p/feedback")).json()).toMatchObject([{ id: "comment", chapter_id: "b", chapter_title: "b" }]);
+  });
+
+  it("moves questions after the first chapter's own, with their answers, but leaves a milestone link's", async () => {
+    await setup();
+    addQuestions();
+    expect((await join()).status).toBe(200);
+    for (const share of ["live", "old"]) {
+      expect(questionsIn(share, "a")).toEqual(["a1", "a2", "b1", "b2"]);
+      expect(questionsIn(share, "b")).toEqual([]);
+    }
+    expect([questionsIn("copy", "a"), questionsIn("copy", "b")]).toEqual([["a1", "a2"], ["b1", "b2"]]);
+    expect(answered()).toBe(15);
+    const listed = async (share: string) => (await (await request("GET", `/api/shares/${share}/questions`)).json() as { body: string; asked: boolean }[])
+      .map((question) => [question.body, question.asked]);
+    expect(await listed("live")).toEqual(["a1", "a2", "b1", "b2", "end"].map((name) => [name, true]));
+    expect(await listed("copy")).toEqual(["a1", "a2", "b1", "b2", "end"].map((name) => [name, true]));
+    // The second chapter restored from Recently deleted doesn't take them back.
+    await request("POST", "/api/chapters/b/restore");
+    expect(questionsIn("live", "a")).toEqual(["a1", "a2", "b1", "b2"]);
   });
 
   it("joins a chapter with no text yet", async () => {
@@ -497,6 +535,7 @@ describe("a join that fails partway", () => {
     chapters: all("SELECT id, version, position, word_count, deleted_at FROM chapters ORDER BY id"),
     scenes: all("SELECT id, chapter_id, position, in_text, anchor_head, anchor_tail FROM scenes ORDER BY id"),
     notes: all("SELECT * FROM margin_notes ORDER BY id"), tasks: all("SELECT * FROM project_tasks ORDER BY id"),
+    questions: all("SELECT * FROM share_questions ORDER BY id"),
   });
   const unlock = () => db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE moving_until IS NOT NULL").run(ts);
   const expectJoined = async (at: string) => {
@@ -507,6 +546,7 @@ describe("a join that fails partway", () => {
     expect(await passages(), at).toMatchObject({ One: 0, Two: 1, Three: 2, Four: 3 });
     expect(notesIn("a"), at).toEqual(["moved", "own"]);
     expect(all("SELECT chapter_id FROM project_tasks"), at).toEqual([{ chapter_id: "a" }]);
+    expect(questionsIn("live", "a"), at).toEqual(["a1", "a2", "b1", "b2"]);
   };
 
   it.each(["before", "after", "down"] as const)("never loses the passage, whichever write fails (%s it lands)", async (mode) => {
@@ -516,6 +556,7 @@ describe("a join that fails partway", () => {
     for (; ; n++) {
       reset();
       await setup();
+      addQuestions();
       const original = layout();
       const words = all("SELECT * FROM daily_words");
       const activity = all("SELECT * FROM writing_activity");
@@ -547,6 +588,7 @@ describe("a join that fails partway", () => {
       const again = await join();
       if (again.status === 200) await expectJoined(at);
       else expect(await again.json(), at).toMatchObject({ error: IN_BOTH });
+      expect(answered(), at).toBe(15);
       expect(all("SELECT * FROM daily_words"), at).toEqual(words);
       expect(all("SELECT * FROM writing_activity"), at).toEqual(activity);
     }
