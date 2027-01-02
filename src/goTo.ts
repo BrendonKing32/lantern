@@ -1,12 +1,15 @@
 // What Go to finds, and in what order (docs/design/go-to.md, section 2). It looks at names only;
 // Search finds words in the book.
+import { groupShelf } from "./series";
 import { hiddenSeriesEntries, isSeriesEntry } from "../shared/wikilinks";
-import type { BibleEntry, ChapterMeta, GuideEntry, PlotThread, SceneMeta, SeriesEntry } from "../shared/types";
+import type { BibleEntry, ChapterMeta, GuideEntry, PlotThread, ProjectSummary, SceneMeta, Series, SeriesEntry } from "../shared/types";
 
 export const MAX_RESULTS = 12;
+/** How many of those are other novels when the open one has enough places to fill the list. */
+export const MAX_OTHER_NOVELS = 3;
 export const MAX_RECENT = 5;
 
-export type PlaceKind = "chapter" | "scene" | "entry" | "series_entry" | "thread" | "view";
+export type PlaceKind = "chapter" | "scene" | "entry" | "series_entry" | "thread" | "view" | "novel" | "series_guide" | "series_search" | "series_timeline";
 
 /** Somewhere to go. */
 export interface Place {
@@ -56,13 +59,15 @@ export const foldName = (text: string) =>
 
 export const placeKey = (kind: PlaceKind, id: string) => `${kind}:${id}`;
 
+const indexed = (kind: PlaceKind, id: string, name: string, detail: string, otherNames: readonly string[] = [], number: string | null = null): IndexedPlace =>
+  ({ place: { key: placeKey(kind, id), kind, id, name, detail }, names: [name, ...otherNames].map(foldName), otherNames, number });
+
 const entryKind = ({ kind }: GuideEntry) => kind[0].toUpperCase() + kind.slice(1);
 
 /** Everywhere there is to go: by kind, then in book or list order, which is how ties are settled. */
 export function goToIndex({ chapters, scenes, entries, seriesEntries, threads, views }: GoToLists): GoToIndex {
   const index: IndexedPlace[] = [];
-  const add = (kind: PlaceKind, id: string, name: string, detail: string, otherNames: readonly string[] = [], number: string | null = null) =>
-    index.push({ place: { key: placeKey(kind, id), kind, id, name, detail }, names: [name, ...otherNames].map(foldName), otherNames, number });
+  const add = (...place: Parameters<typeof indexed>) => index.push(indexed(...place));
 
   const numbers = new Map(chapters.map((c, i) => [c.id, i]));
   chapters.forEach((c, i) => add("chapter", c.id, c.title, `Chapter ${i + 1}`, [], String(i + 1)));
@@ -85,6 +90,25 @@ export function goToIndex({ chapters, scenes, entries, seriesEntries, threads, v
   views.forEach(([id, name]) => add("view", id, name, "View"));
   return index;
 }
+
+/** The novels on the shelf, in its order, without archived ones or the one that's open. */
+export function novelIndex(projects: readonly ProjectSummary[], series: readonly Series[], openId?: string): GoToIndex {
+  const { groups, standalone, placeOf } = groupShelf([...projects], [...series]);
+  return [...groups.flatMap((g) => g.books), ...standalone].filter((p) => p.id !== openId).map((p) => {
+    const place = placeOf.get(p.id);
+    return indexed("novel", p.id, p.title, place ? `Novel · Book ${place.number} of ${place.series.title}` : "Novel");
+  });
+}
+
+/** What the shelf finds: its novels, then each series' pages by the names on their buttons. */
+export const shelfIndex = (projects: readonly ProjectSummary[], series: readonly Series[]): GoToIndex => [
+  ...novelIndex(projects, series),
+  ...series.flatMap((s) => [
+    indexed("series_guide", s.id, `${s.title}: Story Guide`, "Series"),
+    indexed("series_search", s.id, `${s.title}: Search series`, "Series"),
+    indexed("series_timeline", s.id, `${s.title}: Timeline`, "Series"),
+  ]),
+];
 
 // How well a name matches, best first.
 const WHOLE = 0;
@@ -117,10 +141,23 @@ function nameMatch(name: string, typed: string, words: readonly string[], number
   return worst;
 }
 
-/** The places whose names have every word typed, at most 12 of them, and how many there are in all. */
-export function goToResults(index: GoToIndex, text: string): { results: GoToResult[]; found: number } {
+/**
+ * The places whose names have every word typed, at most 12 of them, and how many there are in all.
+ * Other novels come under the places in this one.
+ */
+export function goToResults(index: GoToIndex, text: string, novels: GoToIndex = []): { results: GoToResult[]; found: number } {
   const typed = foldName(text);
   if (!typed) return { results: [], found: 0 };
+  const here = bestMatches(index, typed);
+  const others = bestMatches(novels, typed);
+  const kept = Math.min(others.results.length, Math.max(MAX_OTHER_NOVELS, MAX_RESULTS - here.results.length));
+  return {
+    results: [...here.results.slice(0, MAX_RESULTS - kept), ...others.results.slice(0, kept)],
+    found: here.found + others.found,
+  };
+}
+
+function bestMatches(index: GoToIndex, typed: string): { results: GoToResult[]; found: number } {
   const words = typed.split(" ");
   const ranked: GoToResult[][] = [[], [], [], []];
   let found = 0;

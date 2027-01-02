@@ -59,18 +59,22 @@ Press Ctrl+Alt+G (⌘⌥G on a Mac) in a novel, type part of a name and press En
 - a **Story Guide** entry, by its name or another of its names. One from the series opens in the
   series guide;
 - a thread, in **By thread**;
-- a view, such as **Timeline**.
+- a view, such as **Timeline**;
+- another novel, listed under what's in this one.
+
+On the shelf, the same keys or **Go to…** beside **Quick capture** find your novels, and each series' **Story
+Guide**, **Search series** and **Timeline**. Archived novels are left out of both.
 
 Capitals and accents don't matter, so "zoe" finds "Zoë", and you can type several words in any order.
 The up and down arrows choose another result, and Escape closes the box with your cursor where it
 was. Before you type, it lists the last places you chose in this tab.
 
-It finds names only. When nothing matches, **Search the book for “…”** looks for the words in
+It finds names only. In a novel, when nothing matches, **Search the book for “…”** looks for the words in
 [Search](#search). If you have unsaved edits open, Lantern asks before leaving them. In Focus mode,
 going to a chapter stays in Focus mode, and going anywhere else leaves it. Offline, it finds what's
 kept on the device.
 
-**Go to…** is also first under **Tools** in **Write**, and under **More** on a phone.
+In a novel, **Go to…** is also first under **Tools** in **Write**, and under **More** on a phone.
 
 ### A quieter desk
 

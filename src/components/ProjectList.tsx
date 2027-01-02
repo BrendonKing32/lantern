@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NewNovelForm } from "./NewNovelForm";
 import { ImportDialog } from "./ImportDialog";
+import { GoToDialog } from "./GoToDialog";
+import { useShelfGoTo } from "./useShelfGoTo";
 import { QuickCapture } from "./QuickCapture";
 import { captureNovels } from "../quickCapture";
 import { ThemePicker } from "./ThemePicker";
@@ -100,6 +102,7 @@ export function ProjectList() {
   const archived = projects?.filter((p) => p.archived_at) ?? [];
   const shelf = groupShelf(projects ?? [], series);
 
+  const goTo = useShelfGoTo(projects, series);
   const [importOpen, setImportOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [disconnected, setDisconnected] = useState(() => !navigator.onLine);
@@ -133,6 +136,7 @@ export function ProjectList() {
           Lock
         </button>
       </header>
+      {goTo.open && <GoToDialog goTo={goTo} />}
       {claudeOpen && <ClaudePanel onClose={() => setClaudeOpen(false)} />}
 
       {!offline && <TodayPanel />}
@@ -156,6 +160,9 @@ export function ProjectList() {
             Quick capture
           </button>
           <span className="shelf-capture-hint">A Story Guide note or scene card, straight into a novel.</span>
+          <button type="button" className="btn btn-quiet shelf-go-to" title="Open a novel or a series' pages by name (Ctrl+Alt+G)" onClick={goTo.show}>
+            Go to…
+          </button>
         </p>
       )}
       {captureOpen && (

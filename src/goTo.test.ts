@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BibleEntry, SeriesEntry } from "../shared/types";
-import { foldName, goToIndex, goToResults, isGoToShortcut, recentPlaces, withRecent, type GoToLists } from "./goTo";
+import type { BibleEntry, ProjectSummary, Series, SeriesEntry } from "../shared/types";
+import { foldName, goToIndex, goToResults, isGoToShortcut, novelIndex, recentPlaces, shelfIndex, withRecent, type GoToLists } from "./goTo";
 
 const at = { created_at: "2026", updated_at: "2026", body: "", born: "" };
 const entry = (id: string, name: string, aliases: string[] = [], kind: BibleEntry["kind"] = "character"): BibleEntry =>
@@ -90,6 +90,40 @@ describe("what each place is", () => {
   it("leaves out a series entry the novel's own entries hide, and marks the rest", () => {
     const lists = { entries: [entry("m", "Mara")], seriesEntries: [seriesEntry("sm", "Mara"), seriesEntry("sh", "Marazion")] };
     expect(find(lists, "mara").map((r) => [r.place.key, r.place.detail])).toEqual([["entry:m", "Character"], ["series_entry:sh", "Place · from the series"]]);
+  });
+});
+
+describe("novels and series", () => {
+  const novel = (id: string, title: string, archived_at: string | null = null): ProjectSummary =>
+    ({ id, title, created_at: "2026", updated_at: "2026", archived_at, chapter_count: 1, word_count: 1 });
+  const series = (id: string, title: string, project_ids: string[]): Series =>
+    ({ id, title, position: 0, created_at: "2026", updated_at: "2026", project_ids });
+  const found = (index: ReturnType<typeof shelfIndex>, text: string) => goToResults(index, text).results.map((r) => `${r.place.name} (${r.place.detail})`);
+
+  it("finds a novel by its title and a series by its pages, without archived novels", () => {
+    const shelf = shelfIndex(
+      [novel("loose", "Tide tables"), novel("old", "Tidewrack", "2026"), novel("b", "Low tide"), novel("a", "High tide")],
+      [series("s", "Tidewater", ["a", "old", "b"])],
+    );
+    expect(found(shelf, "tide")).toEqual([
+      "Tide tables (Novel)",
+      "Tidewater: Story Guide (Series)", "Tidewater: Search series (Series)", "Tidewater: Timeline (Series)",
+      "High tide (Novel · Book 1 of Tidewater)", "Low tide (Novel · Book 3 of Tidewater)",
+    ]);
+    expect(found(shelf, "timeline tidewater")).toEqual(["Tidewater: Timeline (Series)"]);
+    expect(found(shelf, "wrack")).toEqual([]);
+  });
+
+  it("lists other novels under this one's places, and keeps room for three", () => {
+    const novels = novelIndex([novel("open", "Night"), ...Array.from({ length: 5 }, (_, i) => novel(`n${i}`, `Night ${i}`))], [], "open");
+    const few = goToResults(index({ scenes: [scene("s", "A long night")] }), "night", novels);
+    expect(few.results.map((r) => r.place.key)).toEqual(["scene:s", "novel:n0", "novel:n1", "novel:n2", "novel:n3", "novel:n4"]);
+
+    const scenes = Array.from({ length: 40 }, (_, i) => scene(`s${i}`, `Night ${i}`, null, i));
+    const many = goToResults(index({ scenes }), "night", novels);
+    expect(many.results).toHaveLength(12);
+    expect(many.results.slice(8).map((r) => r.place.key)).toEqual(["scene:s8", "novel:n0", "novel:n1", "novel:n2"]);
+    expect(many.found).toBe(45);
   });
 });
 
