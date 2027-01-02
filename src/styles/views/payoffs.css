@@ -1,0 +1,74 @@
+/* ---------- Payoffs, in Scenes ---------- */
+
+.payoff-view {
+  max-width: 46rem;
+}
+.payoff-view > section > h3 {
+  margin: 1.5rem 0 0;
+  font-size: 1rem;
+}
+.payoff-view .thread-list {
+  max-width: none;
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 1rem;
+  list-style: none;
+}
+.payoff-view .thread-list li {
+  padding: 0.6rem 0;
+}
+.payoff-view .thread-list li:last-child {
+  border-bottom: 0;
+}
+.payoff-view .thread-list h4 {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.payoff-view .btn[aria-pressed="true"] {
+  border-color: var(--rule);
+  background: var(--shade);
+  color: var(--lamp);
+}
+.payoff-places {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.reader-knows {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.reader-knows label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+.reader-knows select {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--shade);
+  color: var(--text);
+}
+.reader-knows h4 {
+  margin: 0.75rem 0 0;
+  color: var(--text-soft);
+  font-size: 0.85rem;
+}
+.reader-knows p {
+  margin: 0.75rem 0 0;
+}
+.reader-knows ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}

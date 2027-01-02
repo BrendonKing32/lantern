@@ -518,7 +518,7 @@ Any other name is fine too: **Add to the Story Guide** beside it makes an entry,
 A saved card keeps names as you typed them, and underlines each one that has an entry; select it
 to read the entry beside the cards.
 
-If you leave **Scenes**, turn on **By thread** or edit another card before saving one, Lantern
+If you leave **Scenes**, turn on **By thread** or **Payoffs**, or edit another card before saving one, Lantern
 asks before dropping your changes. If you keep typing while a card saves, it stays open so you can
 save the rest.
 
@@ -570,6 +570,32 @@ thread's name in that list.
 needs a connection. Threads are for planning: they aren't in exports, review links or word counts.
 An [MCP connection](ai-connector.md) can read them but not change them; the built-in **Claude**
 panel and checks don't see them.
+
+#### Payoffs across the book
+
+**Payoffs** at the top of **Scenes** lists every clue, secret and promise by how it stands:
+
+- **Paid off too soon:** a scene pays it off before any scene plants it.
+- **Never planted:** scenes remind the reader of it or pay it off, and none plants it.
+- **Not paid off:** it's planted, and no scene pays it off.
+- **Left open:** the same, where you chose **Leave open on purpose**.
+- **Paid off:** it's planted, then paid off.
+- **Not in a scene yet:** no card in a chapter carries it.
+
+Lantern goes by the order the book is read in, so a flashback counts where it is read. Each item names
+its scenes, and one that isn't paid off says how many words are left after its last one: "Planted in
+The ferry, chapter 4. Not paid off; 41,000 words to the end." Select a scene's name to go to its card.
+Planned cards count, come after their chapter's text and are marked **(planned)**. Cards in no
+chapter don't count toward the order.
+
+**Edit** renames an item or gives it a note of up to 2,000 characters. **Leave open on purpose** takes
+it out of **Not paid off**; choose it again to put it back. **Delete** takes it off its scene cards,
+which stay.
+
+**What does the reader know by…** lists what has been planted by the end of the scene you pick, with
+what is already paid off apart. It starts at the last card of the chapter open in **Write**.
+
+**Payoffs** works offline from the cards kept on this device. Changes need a connection.
 
 #### Attachments and labels
 
