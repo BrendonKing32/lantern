@@ -6,7 +6,7 @@ import { splitScenes } from "../../shared/scenes";
 import type { BookCheckResult, ChapterMeta, CheckResult, ClaudeChange, GuideEntry, Publication, SeriesEntry, Snapshot } from "../../shared/types";
 import { MATTER_PAGES, PRINT_TRIMS } from "../../shared/types";
 import type { GrammarLists } from "../../shared/grammarLists";
-import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
+import { chapterPlaces, endsBeforeStart, entryNames, lineText, relationshipLines } from "../../shared/relationships";
 import { isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { BIBLE_KINDS } from "../../shared/types";
 import { CHAPTER_COLS, chapterKey, chapterTextVersion, getChapterRow, letterSnapshotKey, milestoneKey, readChapter, reconcileChapter, requireProject, snapshotKey } from "../db";
@@ -1091,7 +1091,11 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         "relationships lists how the author says it relates to other entries: text is the line as its card shows it " +
         "(\"sister of Tom\", or \"Mara: sister of Tom\" when the words are written from Mara's side), and entry is the " +
         "other one, with the guide it's in. A relationship's own source is \"series\" when it belongs to the series and " +
-        "every novel in it, \"novel\" when only this novel has it. They are the author's private notes and read-only here.",
+        "every novel in it, \"novel\" when only this novel has it. A relationship that holds in only part of the book says so " +
+        "at the end of text and gives from_chapter and until_chapter, both included, in reading order, not story time; a " +
+        "side that isn't given is open, and one with neither always holds. deleted true is a chapter in Recently deleted: " +
+        "treat that side as open. chapters_reversed true means it now ends before it starts, as chapters have been moved: " +
+        "treat it as always holding. They are the author's private notes and read-only here.",
       inputSchema: {
         novel_id: z.string(),
         entry: z.string().describe("The entry's id, name or alias"),
@@ -1106,12 +1110,21 @@ export function registerTools(server: McpServer, env: Env, { email = "" }: { ema
         local.find((e) => e.id === entry) ?? series.entries.find((e) => e.id === entry) ?? index.get(linkKey(entry));
       if (!found) throw new HttpError(404, `No story guide entry is called “${entry}”`);
       const inSeries = new Set(series.entries.map((e) => e.id));
-      const relationships = relationshipLines(found.id, await relationshipsInNovel(env, novel_id), entryNames([...local, ...series.entries]))
-        .map((line) => ({
-          text: lineText(line),
-          entry: { ...line.other, source: inSeries.has(line.other.id) ? "series" : "novel" },
-          source: line.relationship.owner,
-        }));
+      const [list, live] = await Promise.all([relationshipsInNovel(env, novel_id), chapters(env, novel_id)]);
+      const places = chapterPlaces(live);
+      const chapter = (id: string) => ({ id, ...(places.get(id) ?? { deleted: true }) });
+      const relationships = relationshipLines(found.id, list, entryNames([...local, ...series.entries]), places)
+        .map((line) => {
+          const { owner, from_chapter_id: from, until_chapter_id: until } = line.relationship;
+          return {
+            text: lineText(line),
+            entry: { ...line.other, source: inSeries.has(line.other.id) ? "series" : "novel" },
+            source: owner,
+            ...(from ? { from_chapter: chapter(from) } : {}),
+            ...(until ? { until_chapter: chapter(until) } : {}),
+            ...(endsBeforeStart(line.relationship, places) ? { chapters_reversed: true } : {}),
+          };
+        });
       if (isSeriesEntry(found)) {
         const { series_id: _, born: _born, ...rest } = found;
         return data({ ...rest, ...bornOf(found), source: "series", series_title: series.series!.title, ...shadowing(found, index), relationships });

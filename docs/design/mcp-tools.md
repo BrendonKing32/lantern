@@ -40,6 +40,13 @@ for one that belongs to the series, and `entry.source` is the guide the other
 entry is in. An entry with none has an empty list. Reading only: no tool adds,
 changes or removes one.
 
+Added since, by [`changing-relationships.md`](changing-relationships.md) step 3:
+a relationship that holds in only part of the book says so at the end of `text`
+and has `from_chapter`, `until_chapter` or both, each `{ id, number, title }`, or
+`{ id, deleted: true }` for a chapter in **Recently deleted**. Both are included,
+in reading order. `chapters_reversed: true` marks one that now ends before it
+starts, which counts as always holding. A side that isn't set has no field.
+
 Added since, by [`ages.md`](ages.md) step 2: `get_story_entry`,
 `create_story_entry` and `update_story_entry` return `born` for a character, the
 writer's words or an empty string, and no `born` for other kinds. The last two
