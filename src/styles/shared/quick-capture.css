@@ -2,6 +2,7 @@
 
 .shelf-capture { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; align-items: center; margin: 0 0 1.2rem; }
 .shelf-capture-hint { color: var(--text-faint); font-size: 0.85rem; }
+.shelf-go-to { margin-left: auto; }
 .capture-kinds { margin: 0 0 0.9rem; padding: 0; border: 0; color: var(--text-soft); font-size: 0.875rem; }
 .capture-kinds legend { padding: 0; margin-bottom: 0.2rem; }
 .capture-kinds .import-check { margin: 0.35rem 0; align-items: center; }
@@ -26,4 +27,6 @@
   .capture-dialog { width: calc(100vw - 1rem); }
   .capture-form .btn, .capture-form select, .capture-form input:not([type="radio"]) { min-height: 44px; }
   .shelf-capture .btn { min-height: 44px; }
+  /* Both buttons on one row, the hint under them. */
+  .shelf-capture-hint { order: 1; }
 }

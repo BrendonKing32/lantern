@@ -243,17 +243,34 @@ under their entry. Scenes dated before someone was born are counted. An MCP clie
 A relationship in the **Story Guide** can hold from one chapter, until another, or both, and **At** on
 the **Map** shows who is joined to whom in any chapter. An MCP client can read the chapters too.
 
+**Go to anything** shipped in #435 and #446 ([spec](design/go-to.md)). Press Ctrl+Alt+G and type part of a
+name to open a chapter, scene, **Story Guide** entry, thread or view, or another novel. On the shelf it
+finds novels and series' pages. It looks at names only, and works offline.
+
+**Plants and payoffs** shipped in #430, #439 and #442 ([spec](design/payoffs.md)). The writer marks
+on scene cards which clues, secrets and promises each scene plants, repeats or pays off. **Payoffs** in
+**Scenes** lists those never paid off, or paid off too soon, and what the reader knows by any scene.
+An MCP client can read them in the outline.
+
+**Revision rounds** shipped in #432 and #443 ([spec](design/revision-rounds.md)). A round is one pass
+through the book with one aim. **Revision pass** ticks its chapters off, measures a percentage to cut,
+and compares the book with the milestone saved when the round began. Finished rounds are kept.
+
+**A lens for your own words** shipped in #433 ([spec](design/own-words-lens.md)). A sixth **Prose
+lens**, **My words**, marks the words and phrases on a list the writer keeps, in every novel. Words
+can be added from **Echoes** and **Habits**, and the bar counts the ones used most.
+
+**Style sheet** shipped in #438 and #445 ([spec](design/style-sheet.md)). **Export → Style sheet** puts the
+book's names, the choices made in **Spellings**, the dictionary's other words and the writer's own rules
+on a page for a copy editor, to save as Word or Markdown or to copy. Any name can be left out, and
+nothing else from the **Story Guide** is in it.
+
 ## Next
 
 Each ships as one pull request per step, in this order.
 
-1. **Go to anything** ([spec](design/go-to.md)): one box that opens any chapter, scene, entry or view by name. 2 steps.
-2. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
-4. **Plants and payoffs** ([spec](design/payoffs.md)): clues, secrets and promises, and which are never paid off. 3 steps.
-7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
-8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
-9. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.
-10. **Style sheet** ([spec](design/style-sheet.md)): names, spellings and rules on a page for a copy editor; needs **Spellings**. 1 step.
+1. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
+2. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
 
 ## Not planned
 
