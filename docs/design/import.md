@@ -46,7 +46,7 @@ Conventions are in [`.github/copilot-instructions.md`](../../.github/copilot-ins
 5. **Nothing is saved until the writer confirms the preview.** The preview is the only place the
    split can be changed. After import, chapters are ordinary chapters.
 6. **An import is all or nothing, and safe to retry.** The client gives each import an id. The
-   Worker writes chapter text to R2 under ids derived from it, then creates the novel, acts and
+   Worker writes chapter text to R2 under new ids, then creates the novel, acts and
    chapters in one D1 batch. A failed import leaves nothing visible. Retrying the same import
    returns the first result instead of importing twice.
 7. **Imported words aren't writing.** They add nothing to daily words, the streak, revision counts
@@ -217,9 +217,8 @@ CREATE TABLE imports (
 - **Idempotent:** if `imports` has `importId` with the same `input_hash`, return its result with
   200. With a different hash, return 409 "This import has already been used for different
   chapters. Start the import again."
-- **Write text first:** chapter ids are `uuidv5(importId, index)` (or SHA-256 of
-  `importId:index` formatted as a UUID), so a retry overwrites the same R2 keys. Put each
-  chapter's text with `chapterPut(…, version 0)`.
+- **Write text first:** chapter ids are new for each request, so a repeated import can't overwrite
+  text the author has changed since. Put each chapter's text with `chapterPut(…, version 0)`.
 - **Then one D1 batch:** the new project (if any), new acts for any act with a title, every
   chapter row with its position, act, `word_count` from `countWords`, version 0, and the
   `imports` row. Appending to a novel continues positions after its last chapter. Untitled acts
