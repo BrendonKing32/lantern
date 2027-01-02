@@ -25,6 +25,10 @@ interface Chosen {
   left: number;
 }
 
+/** What a reader has typed about one chapter but not sent. */
+interface ChapterDraft { comment: string; passageComment: string; stopNote: string }
+const NO_DRAFT: ChapterDraft = { comment: "", passageComment: "", stopNote: "" };
+
 interface Props {
   token: string;
 }
@@ -39,11 +43,19 @@ export function PublicShareView({ token }: Props) {
   // The key for answers and the one for progress are made apart and never sent together.
   const answers = useMemo(() => new ReaderAnswers(token, storage()), [token]);
   const [displayName, setDisplayName] = useState(() => answers.name());
-  const [comment, setComment] = useState("");
+  // What is typed but not sent stays with the chapter it was written about.
+  const [drafts, setDrafts] = useState<Record<string, ChapterDraft>>({});
+  const { comment, passageComment, stopNote } = drafts[chapterId] ?? NO_DRAFT;
+  const draft = (id: string, change: (now: ChapterDraft) => Partial<ChapterDraft>) => setDrafts((current) => {
+    const now = current[id] ?? NO_DRAFT;
+    return { ...current, [id]: { ...now, ...change(now) } };
+  });
+  // The chapter on screen, for a send that ends after the reader has moved on.
+  const showing = useRef(chapterId);
+  useLayoutEffect(() => { showing.current = chapterId; }, [chapterId]);
   const [sending, setSending] = useState(false);
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState<{ chapterId: string; text: string } | null>(null);
   const [stopping, setStopping] = useState<number | null>(null);
-  const [stopNote, setStopNote] = useState("");
   const [stopStatus, setStopStatus] = useState("");
   const [sendingStop, setSendingStop] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
@@ -51,7 +63,6 @@ export function PublicShareView({ token }: Props) {
   const tracking = !!book?.track_progress;
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [passage, setPassage] = useState<TextAnchor | null>(null);
-  const [passageComment, setPassageComment] = useState("");
   const [passageStatus, setPassageStatus] = useState("");
   const [sendingPassage, setSendingPassage] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
@@ -80,7 +91,6 @@ export function PublicShareView({ token }: Props) {
     setError("");
     setContent("");
     setQuestions([]);
-    setFeedback("");
     setStopping(null);
     setStopStatus("");
     setChosen(null);
@@ -146,11 +156,12 @@ export function PublicShareView({ token }: Props) {
     setSendingStop(true);
     try {
       await api.postReaderStop(token, { readerKey, chapterId, offset: stopping, note: stopNote.trim() || undefined });
+      draft(chapterId, (now) => now.stopNote === stopNote ? { stopNote: "" } : {});
+      if (showing.current !== chapterId) return;
       setStopping(null);
-      setStopNote("");
       setStopStatus("Thanks. The author will see where you stopped.");
     } catch (e) {
-      setStopStatus(e instanceof Error ? e.message : "Couldn't send that. Try again.");
+      if (showing.current === chapterId) setStopStatus(e instanceof Error ? e.message : "Couldn't send that. Try again.");
     } finally {
       setSendingStop(false);
     }
@@ -206,11 +217,12 @@ export function PublicShareView({ token }: Props) {
     setPassageStatus("");
     try {
       await api.postPassageComment(token, { ...passage, chapterId, displayName: displayName.trim(), body: text });
+      draft(chapterId, (now) => now.passageComment === passageComment ? { passageComment: "" } : {});
+      if (showing.current !== chapterId) return;
       setPassage(null);
-      setPassageComment("");
       setPassageStatus(sentPrivately);
     } catch (e) {
-      setPassageStatus(passageError(e));
+      if (showing.current === chapterId) setPassageStatus(passageError(e));
     } finally {
       setSendingPassage(false);
     }
@@ -221,13 +233,13 @@ export function PublicShareView({ token }: Props) {
     const text = comment.trim();
     if (!chapterId || !text || sending) return;
     setSending(true);
-    setFeedback("");
+    setFeedback(null);
     try {
       await api.postShareComment(token, chapterId, displayName.trim(), text);
-      setComment("");
-      setFeedback(sentPrivately);
+      draft(chapterId, (now) => now.comment === comment ? { comment: "" } : {});
+      setFeedback({ chapterId, text: sentPrivately });
     } catch (e) {
-      setFeedback(e instanceof Error ? e.message : "Couldn't send feedback. Try again.");
+      setFeedback({ chapterId, text: e instanceof Error ? e.message : "Couldn't send feedback. Try again." });
     } finally {
       setSending(false);
     }
@@ -274,7 +286,7 @@ export function PublicShareView({ token }: Props) {
                 <form onSubmit={(event) => void sendStop(event)}>
                   <label>
                     <span>Why? (optional)</span>
-                    <textarea value={stopNote} onChange={(event) => setStopNote(event.target.value)} maxLength={280} rows={2} autoFocus />
+                    <textarea value={stopNote} onChange={(event) => draft(chapterId, () => ({ stopNote: event.target.value }))} maxLength={280} rows={2} autoFocus />
                   </label>
                   {stopStatus && <span role="status">{stopStatus}</span>}
                   <div className="public-stop-actions">
@@ -298,7 +310,7 @@ export function PublicShareView({ token }: Props) {
                 </label>
                 <label>
                   <span>Comment</span>
-                  <textarea ref={passageRef} value={passageComment} onChange={(event) => setPassageComment(event.target.value)} maxLength={5000} required rows={4} />
+                  <textarea ref={passageRef} value={passageComment} onChange={(event) => draft(chapterId, () => ({ passageComment: event.target.value }))} maxLength={5000} required rows={4} />
                 </label>
                 {passageStatus && <p className="public-feedback-status" role="status">{passageStatus}</p>}
                 <div className="public-passage-actions">
@@ -324,9 +336,9 @@ export function PublicShareView({ token }: Props) {
               </label>
               <label>
                 <span>Comment</span>
-                <textarea value={comment} onChange={(event) => setComment(event.target.value)} maxLength={5000} required rows={5} />
+                <textarea value={comment} onChange={(event) => draft(chapterId, () => ({ comment: event.target.value }))} maxLength={5000} required rows={5} />
               </label>
-              {feedback && <p className="public-feedback-status" role="status">{feedback}</p>}
+              {feedback?.chapterId === chapterId && <p className="public-feedback-status" role="status">{feedback.text}</p>}
               <button className="btn btn-lamp" disabled={sending || !comment.trim()}>
                 {sending ? "Sending…" : "Send privately"}
               </button>

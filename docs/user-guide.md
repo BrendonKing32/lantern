@@ -976,7 +976,8 @@ the choice on that device. Narrower screens always use the tray.
 chapters or a saved milestone; milestone links always show its copied text. Readers can send
 private feedback on a whole chapter, or select a passage and choose **Comment on this passage**.
 Passage comments appear in the editor's margin and **Notes**; all feedback is listed in **Share**,
-with a filter by link and **Open passage** for passage comments. Readers never see each other's
+with a filter by link and **Open passage** for passage comments. What a reader has typed but not sent
+stays with its chapter while they look at others. Readers never see each other's
 comments, and each link accepts up to 50 comments an hour.
 
 Copy a link on the device where it was created, rename it or revoke it at any time. Deleting a
