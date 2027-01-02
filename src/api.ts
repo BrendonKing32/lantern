@@ -398,7 +398,7 @@ export const api = {
     request(schema.sceneMeta, "POST", `/api/projects/${projectId}/scenes`, { chapterId }),
   updateScene: (
     id: string,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads" | "payoffs">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => request(schema.sceneMeta, "PATCH", `/api/scenes/${id}`, patch),
@@ -412,6 +412,10 @@ export const api = {
     request(schema.ok, "PUT", `/api/projects/${projectId}/threads/order`, { ids }),
   /** Deletes the thread and its tags; its scene cards stay. */
   deleteThread: (id: string) => request(schema.ok, "DELETE", `/api/threads/${id}`),
+  /** The novel's plants and payoffs, oldest first. */
+  payoffs: (projectId: string) => request(array(schema.payoff), "GET", `/api/projects/${projectId}/payoffs`),
+  createPayoff: (projectId: string, input: { name: string; note?: string }) =>
+    request(schema.payoff, "POST", `/api/projects/${projectId}/payoffs`, input),
   deleteScene: (id: string) => request(schema.ok, "DELETE", `/api/scenes/${id}`),
   reorderScenes: (projectId: string, chapterId: string | null, sceneIds: string[]) =>
     request(schema.ok, "PUT", `/api/projects/${projectId}/scenes/order`, { chapterId, sceneIds }),

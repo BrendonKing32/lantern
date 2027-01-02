@@ -415,6 +415,40 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores payoffs and their cards, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO scenes (id, project_id, title, position, created_at, updated_at) VALUES
+        ('s1', 'p', 'Ferry', 0, '2026', '2026'), ('s2', 'p', 'Storm', 1, '2026', '2026');
+      INSERT INTO payoffs (id, project_id, name, note, left_open, created_at, updated_at) VALUES
+        ('k', 'p', 'The "key"', 'Tom''s; spare', 1, '2026', '2026'), ('l', 'p', 'The lie', '', 0, '2026', '2026');
+      INSERT INTO scene_payoffs (scene_id, payoff_id, role) VALUES ('s1', 'k', 'plant'), ('s2', 'k', 'pay'), ('s2', 'l', 'remind');
+    `);
+    const rows = () => ["payoffs", "scene_payoffs"].map((t) => db.raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all());
+    const exported = async () => {
+      const backups = fakeBucket();
+      await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+      return [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    };
+    const original = rows();
+    const sql = await exported();
+    db.raw.exec("UPDATE payoffs SET name = id, left_open = 0; UPDATE scene_payoffs SET role = 'remind'; DELETE FROM scenes WHERE id = 's1'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the tables neither clears nor names them.
+    const older = sql.split("\n").filter((line) => !/"(scene_)?payoffs"/.test(line)).join("\n");
+    expect(older).not.toContain("payoffs");
+    db.raw.exec(older);
+    expect(rows()).toEqual([[], []]);
+    expect(db.raw.prepare("SELECT id FROM scenes ORDER BY id").all()).toEqual([{ id: "s1" }, { id: "s2" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores revision rounds and their ticks, and restores a backup made before there were any into a database that has some", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");
