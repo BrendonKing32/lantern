@@ -615,6 +615,7 @@ test("Tools are in groups, show their shortcuts and fit a laptop window", async 
   await openChapter(page, chapter);
   await page.locator(".desk-more > summary", { hasText: "Tools" }).click();
   const menu = page.locator(".tools-menu");
+  await expect(menu.getByRole("button", { name: "Go to…", exact: true })).toBeVisible();
   for (const [name, items] of [
     ["Panels", ["History", "Notes", "Cuts", "Reference"]],
     ["This chapter", ["Add note", "Set aside", "Split chapter here", "Read aloud"]],
@@ -626,6 +627,8 @@ test("Tools are in groups, show their shortcuts and fit a laptop window", async 
     // The shortcut is beside the name, not part of it.
     for (const item of items) await expect(group.getByRole("button", { name: item, exact: true })).toBeVisible();
   }
+  // Go to… stands above the groups, and nothing else is outside them.
+  await expect(menu.getByRole("button")).toHaveCount(15);
   const checking = menu.getByRole("group", { name: "Checking" });
   await expect(checking.getByRole("combobox", { name: "Grammar checking" })).toBeVisible();
   await expect(checking.getByRole("combobox", { name: "Prose lens" })).toBeVisible();
