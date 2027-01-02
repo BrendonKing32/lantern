@@ -1,7 +1,7 @@
 import { ChangeSet } from "@codemirror/state";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ReadAloud, SCENE_PAUSE, VOICE_FAILED, nextSentence, previousSentence, sentenceAt, spokenText, useFallbackSplitting,
+  PRESS_RESUME, ReadAloud, SCENE_PAUSE, START_WAIT, VOICE_FAILED, nextSentence, previousSentence, sentenceAt, spokenText, useFallbackSplitting,
   type ReaderState, type Sentence, type Utterance,
 } from "./readAloud";
 
@@ -127,6 +127,7 @@ class FakeSynth {
   speak(u: Utterance) { this.spoken.push(u); }
   cancel() { this.cancels++; }
   get last() { return this.spoken[this.spoken.length - 1] as Utterance & { text: string }; }
+  start(u: Utterance = this.last) { u.onstart?.({}); }
   end(u: Utterance = this.last) { u.onend?.({}); }
 }
 
@@ -135,14 +136,15 @@ function reader(initial: string, voice: SpeechSynthesisVoice | null = null, rate
   const synth = new FakeSynth();
   const shown: (Sentence | null)[] = [];
   const states: [ReaderState, string | null][] = [];
+  const ended = vi.fn();
   const r = new ReadAloud(
-    { text: () => text, show: (s) => shown.push(s), changed: (s, e) => states.push([s, e]) },
+    { text: () => text, show: (s) => shown.push(s), changed: (s, e) => states.push([s, e]), ended },
     synth,
     () => ({ voice, rate }),
-    (t) => ({ text: t, voice: null, lang: "", rate: 1, pitch: 1, onend: null, onerror: null }) as Utterance,
+    (t) => ({ text: t, voice: null, lang: "", rate: 1, pitch: 1, onstart: null, onend: null, onerror: null }) as Utterance,
   );
   const said = () => synth.spoken.map((u) => (u as Utterance & { text: string }).text);
-  return { r, synth, shown, states, said, edit: (from: number, to: number, insert: string) => {
+  return { r, synth, shown, states, ended, said, edit: (from: number, to: number, insert: string) => {
     const changes = ChangeSet.of({ from, to, insert }, text.length);
     text = text.slice(0, from) + insert + text.slice(to);
     r.map(changes);
@@ -270,5 +272,157 @@ describe("the reader", () => {
     t.r.start(4);
     expect(t.said()).toEqual([]);
     expect(t.r.state).toBe("finished");
+  });
+});
+
+describe("reaching the end of the chapter", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("says so once, after the last sentence", () => {
+    const t = reader("One. Two.");
+    t.r.start(0);
+    t.synth.end();
+    expect(t.ended).not.toHaveBeenCalled();
+    t.synth.end();
+    expect(t.ended).toHaveBeenCalledTimes(1);
+    expect(t.r.state).toBe("finished");
+  });
+
+  it("says so when Forward goes past the last sentence", () => {
+    const t = reader("One.");
+    t.r.start(0);
+    t.r.forward();
+    expect(t.ended).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't at the end of a selection, even one that ends with the chapter", () => {
+    const t = reader("One. Two.");
+    t.r.start(0, 4);
+    t.synth.end();
+    t.r.start(5, 9);
+    t.synth.end();
+    expect(t.r.state).toBe("finished");
+    expect(t.ended).not.toHaveBeenCalled();
+  });
+
+  it("says so once when the last sentence is edited, after any sentence written below it", () => {
+    const t = reader("One. Two.\n");
+    t.r.start(5);
+    t.edit(8, 8, " more");
+    t.synth.end();
+    expect(t.said()).toEqual(["Two."]);
+    expect(t.ended).toHaveBeenCalledTimes(1);
+
+    t.r.start(5);
+    t.edit(15, 15, "Three.");
+    t.synth.end();
+    expect(t.said()).toEqual(["Two.", "Two more.", "Three."]);
+    expect(t.ended).toHaveBeenCalledTimes(1);
+    t.synth.end();
+    expect(t.ended).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when the last sentence is deleted as it's read", () => {
+    const t = reader("One. Two.");
+    t.r.start(5);
+    t.edit(4, 9, "");
+    t.synth.end();
+    expect(t.ended).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so for a blank chapter, without speaking its title", () => {
+    for (const blank of ["", "\n\n***\n\n"]) {
+      const t = reader(blank);
+      t.r.open("The ferry");
+      expect(t.said()).toEqual([]);
+      expect(t.ended).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("doesn't when the voice fails or reading is stopped", () => {
+    const t = reader("One.");
+    t.r.start(0);
+    t.synth.last.onerror?.({ error: "synthesis-failed" });
+    t.r.start(0);
+    t.r.stop();
+    expect(t.ended).not.toHaveBeenCalled();
+  });
+});
+
+describe("reading a chapter that has just opened", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("says the title, pauses as at a scene break, then reads from the top", () => {
+    const t = reader("One. Two.");
+    t.r.open("The ferry");
+    t.synth.start();
+    t.synth.end();
+    expect(t.said()).toEqual(["The ferry"]);
+    vi.advanceTimersByTime(SCENE_PAUSE);
+    t.synth.end();
+    expect(t.said()).toEqual(["The ferry", "One.", "Two."]);
+  });
+
+  it("leaves the title out when the text opens with it as a heading", () => {
+    const t = reader("# The *Ferry*\n\nOne.");
+    t.r.open("The ferry");
+    expect(t.said()).toEqual(["The Ferry"]);
+    const other = reader("# Part two\n\nOne.");
+    other.r.open("The ferry");
+    expect(other.said()).toEqual(["The ferry"]);
+    const prose = reader("The ferry\n\nOne.");
+    prose.r.open("The ferry");
+    prose.synth.end();
+    vi.advanceTimersByTime(SCENE_PAUSE);
+    expect(prose.said()).toEqual(["The ferry", "The ferry"]);
+  });
+
+  it("goes from the title to the first sentence with Forward, and repeats the title after a pause", () => {
+    const t = reader("One. Two.");
+    t.r.open("The ferry");
+    t.r.pause();
+    t.r.resume();
+    t.r.forward();
+    t.r.back();
+    expect(t.said()).toEqual(["The ferry", "The ferry", "One.", "One."]);
+  });
+
+  it("starts with the text as it is once the title has been said", () => {
+    const t = reader("One. Two.");
+    t.r.open("The ferry");
+    t.synth.end();
+    t.edit(0, 5, "");
+    vi.advanceTimersByTime(SCENE_PAUSE);
+    expect(t.said()).toEqual(["The ferry", "Two."]);
+  });
+
+  it("waits, paused, when no speech starts", () => {
+    const t = reader("One.");
+    t.r.open("The ferry");
+    vi.advanceTimersByTime(START_WAIT - 1);
+    expect(t.r.state).toBe("speaking");
+    vi.advanceTimersByTime(1);
+    expect(t.states[t.states.length - 1]).toEqual(["paused", PRESS_RESUME]);
+    expect(t.r.current?.spoken).toBe("One.");
+    t.r.resume();
+    vi.advanceTimersByTime(START_WAIT);
+    expect(t.r.state).toBe("speaking");
+    expect(t.states[t.states.length - 1]).toEqual(["speaking", null]);
+  });
+
+  it("waits, paused, when the browser says it won't speak", () => {
+    const t = reader("One.");
+    t.r.open("The ferry");
+    t.synth.last.onerror?.({ error: "not-allowed" });
+    expect(t.states[t.states.length - 1]).toEqual(["paused", PRESS_RESUME]);
+  });
+
+  it("doesn't wait once speech has started, however long the title takes", () => {
+    const t = reader("One.");
+    t.r.open("The ferry");
+    t.synth.start();
+    vi.advanceTimersByTime(START_WAIT * 2);
+    expect(t.r.state).toBe("speaking");
   });
 });

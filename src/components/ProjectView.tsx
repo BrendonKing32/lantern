@@ -60,6 +60,7 @@ import { useFocusMode } from "./useFocusMode";
 import { useMediaQuery } from "./useMediaQuery";
 import { usePanelRequest } from "./usePanelRequest";
 import { useQuietBar } from "./useQuietBar";
+import { useReadOn } from "./useReadOn";
 import { useReference } from "./useReference";
 import { ReferencePane } from "./ReferencePane";
 
@@ -548,6 +549,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     navigate(projectId, id);
   }, [closeDrawer, drawerOpen, projectId]);
 
+  const readOn = useReadOn({
+    chapters, selectedId: selected?.id, writing: view === "write", wordsFor, openChapter: select,
+    needsWriter: save.state === "conflict" || save.state === "error",
+  });
+
   const openSearch = () => {
     captureSearchText(selected, editorControls.current?.text());
     setView("search");
@@ -1016,6 +1022,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             notesOpen={panel?.kind === "notes"}
             foundNote={foundId("note")}
             offline={offline || disconnected}
+            readOn={readOn}
             cuts={cuts.host}
             onOpenNotes={() => openPanel({ kind: "notes" })}
             onCloseNotes={() => closePanel("notes")}

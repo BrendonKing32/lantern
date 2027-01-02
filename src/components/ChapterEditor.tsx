@@ -5,6 +5,7 @@ import { chapterHistory, HistoryPanel } from "./HistoryPanel";
 import { basicSetup } from "../editorSetup";
 import type { LabelSnapshot } from "../sceneLabels";
 import { useReadAloud } from "./useReadAloud";
+import type { ReadOn } from "./useReadOn";
 import { useGrammarBar } from "./useGrammarBar";
 import { useProseLens } from "./useProseLens";
 import type { LensId } from "../proseLens";
@@ -42,6 +43,8 @@ interface Props {
   onOpenNotes: () => void;
   onCloseNotes: () => void;
   offline: boolean;
+  /** For reading aloud from chapter to chapter. */
+  readOn: ReadOn;
   /** The novel's cuts, for setting a passage aside. */
   cuts: CutsHost;
   /** Story guide entries links can reach: the novel's own, then its series' (marked by series_id). */
@@ -92,6 +95,7 @@ export function ChapterEditor({
   onOpenNotes,
   onCloseNotes,
   offline,
+  readOn,
   cuts,
   onCloseHistory,
   entries,
@@ -116,7 +120,7 @@ export function ChapterEditor({
   readOnlyRef.current = readOnly;
   // Read aloud. Its effects (voice subscriptions, stopping when no voice is left, the unmount
   // cleanup) are the first in this component, as they were before it moved into the hook.
-  const readAloud = useReadAloud({ view, dialect, readOnly: readOnlyRef, onAddNote: () => chapterNotes.host.current.add(true) });
+  const readAloud = useReadAloud({ chapterId, title, readOn, view, dialect, readOnly: readOnlyRef, onAddNote: () => chapterNotes.host.current.add(true) });
   const grammarBar = useGrammarBar({ view, grammarOn, readOnly });
   const proseLens = useProseLens({ view, lens, entries, onOff: onLensOff, readOnly, projectId, offline });
   const setAside = useSetAside({ view, chapterId, offline, readOnly: readOnlyRef, cuts, session: () => session });
@@ -252,8 +256,11 @@ export function ChapterEditor({
 
   const { initialDoc, editorKey, conflict, loadError, keepMine, useTheirs, restore, handleChange } = session;
 
+  useEffect(() => { if (loadError) readAloud.notOpened(); }, [loadError, readAloud.notOpened]);
+
   if (loadError) {
     return (
+      <>
       <div className="editor-message" role="alert">
         <p>This chapter didn't open.</p>
         <p className="editor-message-detail">{loadError}</p>
@@ -261,6 +268,8 @@ export function ChapterEditor({
           Reload
         </button>
       </div>
+      {readAloud.player && <div className="page-foot">{readAloud.player}</div>}
+      </>
     );
   }
 
@@ -298,6 +307,7 @@ export function ChapterEditor({
             grammarBar.closeForNewEditor(v);
             view.current = v;
             config.configure(v, chapterNotes.forNewEditor(v));
+            readAloud.carryOnHere();
           }}
           basicSetup={basicSetup}
           theme="none"
