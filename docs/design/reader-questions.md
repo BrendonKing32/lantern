@@ -1,7 +1,7 @@
 # Questions for readers: implementation spec
 
 > **Status: Steps 1 and 2 are built.** Step 1 is [PR #421](https://github.com/BrendonKing32/lantern/pull/421)
-> and step 2 is [PR #NNN](https://github.com/BrendonKing32/lantern/pull/NNN). Step 3 isn't built.
+> and step 2 is [PR #422](https://github.com/BrendonKing32/lantern/pull/422). Step 3 isn't built.
 >
 > Differences from the spec, in step 1:
 >
