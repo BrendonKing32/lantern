@@ -344,6 +344,23 @@
   flex-shrink: 0;
 }
 
+/* Spellings: words the book spells two ways */
+.spellings-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.3rem 0 0.5rem 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+.spellings-form {
+  margin: 0.5rem 0 0 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* How the book grew: the book's length over time */
 .book-growth-at {
   margin: 0 0 0.35rem;
