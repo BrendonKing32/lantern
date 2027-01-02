@@ -235,7 +235,7 @@ first day. Milestones and the target length are marked, and **As a list** says t
 on to the next chapter** on, **Read aloud** opens the next chapter at the end of this one and goes on,
 to the end of the book. It waits for **Next chapter** when the writer is typing.
 
-**Revision rounds** shipped in #432 and #442 ([spec](design/revision-rounds.md)). A round is one pass
+**Revision rounds** shipped in #432 and #443 ([spec](design/revision-rounds.md)). A round is one pass
 through the book with one aim. **Revision pass** ticks its chapters off, measures a percentage to cut,
 and compares the book with the milestone saved when the round began. Finished rounds are kept.
 

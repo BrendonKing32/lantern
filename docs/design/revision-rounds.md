@@ -1,7 +1,7 @@
 # Revision rounds: implementation spec
 
 > **Status: Built.** Step 1 is [PR #432](https://github.com/BrendonKing32/lantern/pull/432) and step 2 is
-> [PR #442](https://github.com/BrendonKing32/lantern/pull/442). Where they differ from this spec:
+> [PR #443](https://github.com/BrendonKing32/lantern/pull/443). Where they differ from this spec:
 >
 > - The API can change a round's aim, note and percentage, but the spec names no button for it, so
 >   there isn't one.
