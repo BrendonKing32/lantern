@@ -13,6 +13,7 @@ import {
   findReference, parseReference, readReferenceChapter, referenceLabel, referenceValue, unsavedMoved,
   type OutlineGroup, type Reference, type ReferenceText,
 } from "../reference";
+import { chapterPlaces } from "../../shared/relationships";
 import { BIBLE_KINDS, type Attachment, type BibleEntry, type EntryRelationship, type GuideEntry, type SeriesEntry } from "../../shared/types";
 import { isSeriesEntry } from "../../shared/wikilinks";
 import { KIND_LABEL } from "./BibleView";
@@ -31,6 +32,8 @@ interface Props {
   version: number;
   /** The chapter in the pane is the one open in Write. */
   writing: boolean;
+  /** The chapter open in Write. */
+  writingId: string | undefined;
   /** The novel's own entries and its series', for the picker. */
   entries: BibleEntry[];
   seriesEntries: SeriesEntry[];
@@ -65,7 +68,7 @@ interface Props {
 
 /** A chapter or guide entry to read beside the page. Nothing here changes it. */
 export const ReferencePane = memo(function ReferencePane({
-  reference, outline, version, writing, entries, seriesEntries, seriesTitle, linkEntries, entriesLoaded, relationships, attachments,
+  reference, outline, version, writing, writingId, entries, seriesEntries, seriesTitle, linkEntries, entriesLoaded, relationships, attachments,
   covered, memory, focusPicker, opened, chapterPlace, onSwap, onChoose, onOpenChapter, onEditEntry, onOpenLink, onShowEntry, onOpenEntry, onClose,
 }: Props) {
   const aside = useRef<HTMLElement>(null);
@@ -79,6 +82,7 @@ export const ReferencePane = memo(function ReferencePane({
 
   const found = findReference(reference, outline, linkEntries, entriesLoaded);
   const { state } = found;
+  const chapters = useMemo(() => chapterPlaces(outline.flatMap((group) => group.chapters)), [outline]);
   // A chapter that hasn't opened here may not open in Write either, so Swap waits for its text.
   const [readable, setReadable] = useState(false);
   return (
@@ -140,7 +144,7 @@ export const ReferencePane = memo(function ReferencePane({
           attachments={attachments}
           memory={memory}
           onEdit={onEditEntry}
-          related={{ relationships, entries: linkEntries, onShowEntry, onOpenEntry }}
+          related={{ relationships, entries: linkEntries, chapters, openChapterId: writingId, onShowEntry, onOpenEntry }}
         />
       )}
       {state === "waiting" && <p className="reference-message page-loading">Opening entry…</p>}

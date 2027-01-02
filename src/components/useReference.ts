@@ -164,6 +164,7 @@ export function useReference({ projectId, detail, writingId, focus, controls, ac
       outline,
       version: chapters?.find((c) => c.id === chapterId)?.version ?? 0,
       writing: chapterId !== undefined && chapterId === writingId,
+      writingId,
       memory,
       focusPicker,
       opened,

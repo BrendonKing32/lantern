@@ -225,6 +225,29 @@ describe("Download everything", () => {
       expect((await restore({ ...b, project: { ...b.project, title: "Different data" } })).status).toBe(409);
     });
 
+    it("keeps when a character was born, and opens a ZIP from before that was there", async () => {
+      db.raw.exec("UPDATE bible_entries SET born = '14 June 1862' WHERE id = 'e1'; UPDATE bible_entries SET born = 'left from a character' WHERE id = 'e2'");
+      const zip = await files(await download());
+      expect(strFromU8(zip["The Lamplighter/story-guide/characters/Mara Vell.md"])).toBe("# Mara Vell\n\nAlso called: Mara\n\nBorn: 14 June 1862\n\nKeeps the lamps.\n");
+      // Out of sight on a place, but not lost.
+      expect(strFromU8(zip["The Lamplighter/story-guide/places/The Harbour.md"])).not.toContain("Born");
+      const born = (id: string) => db.raw.prepare("SELECT name, born FROM bible_entries WHERE project_id = ? ORDER BY name").all(id).map((r) => ({ ...r }));
+      const response = await restore(await backup());
+      expect(response.status).toBe(201);
+      expect(born((await response.json() as { projectId: string }).projectId))
+        .toEqual([{ name: "Mara Vell", born: "14 June 1862" }, { name: "The Harbour", born: "left from a character" }]);
+
+      const path = "The Lamplighter/lantern.json";
+      const older = JSON.parse(strFromU8(zip[path]));
+      for (const entry of older.story_guide) delete entry.born;
+      zip[path] = strToU8(JSON.stringify(older));
+      const parsed = readImportFile("older.zip", zipSync(zip));
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      const again = await restore(parsed.restore, crypto.randomUUID());
+      expect(again.status).toBe(201);
+      expect(born((await again.json() as { projectId: string }).projectId)).toEqual([{ name: "Mara Vell", born: "" }, { name: "The Harbour", born: "" }]);
+    });
+
     describe("with cuts", () => {
       const passage = "  She never\r\n\r\nlit the *last* lamp.  \n";
       beforeEach(() => {
@@ -483,8 +506,8 @@ describe("Download everything", () => {
         const data = JSON.parse(strFromU8(zip["The Lamplighter/lantern.json"]));
         expect(data.format_version).toBe(2);
         expect(data.relationships).toEqual([
-          { id: "r1", project_id: "p", from_id: "e1", to_entry_id: "e3", label: "sister of", back_label: "brother of", created_at: "2026-12-01", updated_at: ts },
-          { id: "r2", project_id: "p", from_id: "e1", to_entry_id: "e2", label: "lives at", back_label: "", created_at: "2026-12-02", updated_at: ts },
+          { id: "r1", project_id: "p", from_id: "e1", to_entry_id: "e3", label: "sister of", back_label: "brother of", from_chapter_id: null, until_chapter_id: null, created_at: "2026-12-01", updated_at: ts },
+          { id: "r2", project_id: "p", from_id: "e1", to_entry_id: "e2", label: "lives at", back_label: "", from_chapter_id: null, until_chapter_id: null, created_at: "2026-12-02", updated_at: ts },
         ]);
         // Nowhere in the book's own files.
         for (const [path, bytes] of Object.entries(zip)) {
@@ -504,6 +527,37 @@ describe("Download everything", () => {
           { from: "Mara Vell", to: "The Harbour", label: "lives at", back_label: "", created_at: "2026-12-02", own: 1 },
         ]);
         expect(db.raw.prepare("SELECT COUNT(*) AS n FROM entry_relationships WHERE project_id = 'p'").get()).toEqual({ n: 5 });
+      });
+
+      it("says which chapters they hold in, and brings those back on the new copy's chapters", async () => {
+        db.raw.exec(`PRAGMA foreign_keys = ON;
+          UPDATE entry_relationships SET from_chapter_id = 'c1', until_chapter_id = 'c2' WHERE id = 'r1';
+          UPDATE entry_relationships SET from_chapter_id = 'cx', until_chapter_id = 'c2' WHERE id = 'r2';
+          UPDATE entry_relationships SET from_chapter_id = 'c2' WHERE id = 'r3'`);
+        const zip = await files(await download());
+        const title = (db.raw.prepare("SELECT title FROM chapters WHERE id = 'c1'").get() as { title: string }).title;
+        expect(strFromU8(zip["The Lamplighter/story-guide/characters/Mara Vell.md"])).toContain(
+          `- sister of Tom Hale, from chapter 1, ${title}, until chapter 2, Oil\n- lives at The Harbour, from a deleted chapter, until chapter 2, Oil\n- afraid of The Sea, from chapter 2, Oil\n`);
+        const response = await restore(await backup());
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        // The deleted chapter isn't in the ZIP, so that side is left out.
+        expect(db.raw.prepare(`SELECT r.label, f.title AS "from", u.title AS until, r.from_chapter_id IS NULL AS open
+          FROM entry_relationships r LEFT JOIN chapters f ON f.id = r.from_chapter_id AND f.project_id = r.project_id
+          LEFT JOIN chapters u ON u.id = r.until_chapter_id AND u.project_id = r.project_id
+          WHERE r.project_id = ? ORDER BY r.created_at`).all(projectId)).toEqual([
+          { label: "sister of", from: title, until: "Oil", open: 0 }, { label: "lives at", from: null, until: "Oil", open: 1 },
+        ]);
+      });
+
+      it("opens a ZIP from before relationships had chapters", async () => {
+        const b = await backup();
+        const relationships = b.relationships.map(({ from_chapter_id: _from, until_chapter_id: _until, ...r }) => r);
+        const response = await restore({ ...b, relationships } as RestoreBackup);
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        expect(db.raw.prepare("SELECT DISTINCT from_chapter_id AS f, until_chapter_id AS u FROM entry_relationships WHERE project_id = ?").all(projectId))
+          .toEqual([{ f: null, u: null }]);
       });
 
       it("still opens a ZIP from before there were relationships, and refuses a damaged list", async () => {

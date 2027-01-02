@@ -1,12 +1,13 @@
 import { BIBLE_KINDS } from "../../shared/types";
 import type { BibleEntry, BibleKind } from "../../shared/types";
+import { MAX_BORN_CHARS } from "../../shared/ages";
 import { requireProject } from "../db";
 import type { Env } from "../env";
 import { body, HttpError, json, newId, now, type Handler } from "../http";
 import { deleteAttachmentObjects } from "./attachments";
 
 const MAX_BIBLE_BODY = 200_000;
-export const BIBLE_COLS = "id, project_id, kind, name, aliases, body, created_at, updated_at";
+export const BIBLE_COLS = "id, project_id, kind, name, aliases, body, born, created_at, updated_at";
 export type BibleRow = Omit<BibleEntry, "aliases"> & { aliases: string };
 
 /** A stored row with its aliases parsed. Serves novel and series entries alike. */
@@ -43,6 +44,14 @@ export function cleanName(value: unknown): string {
   return n;
 }
 
+/** **Born**, which only a character has. One whose kind changes keeps it, out of sight. */
+function cleanBorn(value: unknown, kind: BibleKind): string {
+  if (typeof value !== "string") throw new HttpError(400, "born must be text");
+  const born = value.trim().slice(0, MAX_BORN_CHARS);
+  if (born && kind !== "character") throw new HttpError(400, "Only a character can have Born. Change the entry's kind to Character first.");
+  return born;
+}
+
 async function requireEntry(env: Env, id: string): Promise<BibleEntry> {
   const row = await env.DB.prepare(
     `SELECT ${BIBLE_COLS} FROM bible_entries
@@ -68,7 +77,7 @@ export const NOVEL_GUIDE: GuideStore = { table: "bible_entries", owner: "project
 export const SERIES_GUIDE: GuideStore = {
   table: "series_entries",
   owner: "series_id",
-  cols: "id, series_id, kind, name, aliases, body, created_at, updated_at",
+  cols: "id, series_id, kind, name, aliases, body, born, created_at, updated_at",
   noun: "series entry",
 };
 
@@ -94,8 +103,8 @@ export async function assertNameFree(env: Env, ownerId: string, names: string[],
   }
 }
 
-export type EntryInput = { kind?: unknown; name?: unknown; aliases?: unknown; body?: unknown };
-type EntryFields = Pick<BibleEntry, "kind" | "name" | "aliases" | "body">;
+export type EntryInput = { kind?: unknown; name?: unknown; aliases?: unknown; body?: unknown; born?: unknown };
+type EntryFields = Pick<BibleEntry, "kind" | "name" | "aliases" | "body" | "born">;
 
 /** The fields of a new entry, cleaned the same way for every guide. */
 export function newEntryFields(b: EntryInput): EntryFields {
@@ -103,7 +112,7 @@ export function newEntryFields(b: EntryInput): EntryFields {
   const kind: BibleKind = BIBLE_KINDS.includes(b.kind as BibleKind) ? (b.kind as BibleKind) : "note";
   const aliases = cleanAliases(b.aliases ?? [], name);
   const body = typeof b.body === "string" ? b.body.slice(0, MAX_BIBLE_BODY) : "";
-  return { kind, name, aliases, body };
+  return { kind, name, aliases, body, born: cleanBorn(b.born ?? "", kind) };
 }
 
 /** An entry's fields after a patch; `named` says whether names or aliases may have changed. */
@@ -112,7 +121,8 @@ export function patchedEntryFields(entry: EntryFields, b: EntryInput): EntryFiel
   const kind = b.kind === undefined ? entry.kind : BIBLE_KINDS.includes(b.kind as BibleKind) ? (b.kind as BibleKind) : entry.kind;
   const aliases = b.aliases === undefined ? entry.aliases.filter((a) => a.toLowerCase() !== name.toLowerCase()) : cleanAliases(b.aliases, name);
   const body = typeof b.body === "string" ? b.body.slice(0, MAX_BIBLE_BODY) : entry.body;
-  return { kind, name, aliases, body, named: b.name !== undefined || b.aliases !== undefined };
+  const born = b.born === undefined ? entry.born : cleanBorn(b.born, kind);
+  return { kind, name, aliases, body, born, named: b.name !== undefined || b.aliases !== undefined };
 }
 
 /**
@@ -132,6 +142,7 @@ export async function writeEntryPatch<E extends StoredEntry>(env: Env, guide: Gu
   if (b.name !== undefined) sets.push("name = ?"), args.push(next.name);
   if (b.aliases !== undefined || !sameNames(next.aliases, entry.aliases)) sets.push("aliases = ?"), args.push(JSON.stringify(next.aliases));
   if (typeof b.body === "string") sets.push("body = ?"), args.push(next.body);
+  if (b.born !== undefined) sets.push("born = ?"), args.push(next.born);
   sets.push("updated_at = ?");
   args.push(now());
   const row = await env.DB.prepare(
@@ -164,16 +175,16 @@ export async function insertEntry(
   env: Env, projectId: string, input: EntryInput, receipt?: (entry: BibleEntry) => D1PreparedStatement,
 ): Promise<BibleEntry> {
   await requireProject(env, projectId);
-  const { kind, name, aliases, body: text } = newEntryFields(input);
+  const { kind, name, aliases, body: text, born } = newEntryFields(input);
   await assertNameFree(env, projectId, [name, ...aliases], null);
   const id = newId();
   const ts = now();
-  const entry: BibleEntry = { id, project_id: projectId, kind, name, aliases, body: text, created_at: ts, updated_at: ts };
+  const entry: BibleEntry = { id, project_id: projectId, kind, name, aliases, body: text, born, created_at: ts, updated_at: ts };
   const insert = env.DB.prepare(
-    `INSERT INTO bible_entries (id, project_id, kind, name, aliases, body, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO bible_entries (id, project_id, kind, name, aliases, body, born, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, projectId, kind, name, JSON.stringify(aliases), text, ts, ts);
+    .bind(id, projectId, kind, name, JSON.stringify(aliases), text, born, ts, ts);
   if (receipt) await env.DB.batch([insert, receipt(entry)]);
   else await insert.run();
   return entry;

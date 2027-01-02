@@ -108,6 +108,9 @@
   color: var(--text-faint);
   font-size: 0.8rem;
 }
+.not-born {
+  color: var(--rose);
+}
 .scene-place,
 .scene-choose {
   display: flex;
