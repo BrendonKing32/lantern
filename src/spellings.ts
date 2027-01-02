@@ -137,7 +137,7 @@ const lettersOf = (plain: string) => plain.replace(/-/g, "");
 const TITLE = /(?<!\p{L})(?:Mrs?|Ms|Mx|Dr|St|Prof|Capt|Col|Gen|Lt|Sgt|Rev)\.$/u;
 
 /** A capital counts as a name's only after a word or comma: after a full stop or a quotation mark, any word may have one. */
-function capitalOf(readable: string, from: number, text: string): Token["capital"] {
+export function capitalOf(readable: string, from: number, text: string): Token["capital"] {
   if (!/^\p{Lu}/u.test(text)) return "none";
   if (text.length > 1 && text === text.toUpperCase()) return "all";
   let before = from - 1;

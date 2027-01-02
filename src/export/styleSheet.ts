@@ -1,4 +1,4 @@
-// A style sheet for a copy editor: the book's names, other words and the writer's own rules, made
+// A style sheet for a copy editor: the book's names, spellings, other words and the writer's own rules, made
 // fresh from the book each time (docs/design/style-sheet.md). This makes the sections; Word,
 // Markdown and the clipboard each write those out.
 //
@@ -6,10 +6,12 @@
 // and other names, and nothing else here sees an entry, so no other field can reach a file.
 
 import type { BibleEntry, BibleKind, ChapterMeta, Dialect, SeriesEntry } from "../../shared/types";
+import type { SpellingChoice } from "../../shared/spellings";
 import type { HiddenName } from "../../shared/styleSheet";
 import { mentionCounter } from "../../shared/mentions";
 import { linkKey, stripLinks } from "../../shared/wikilinks";
 import { countWords } from "../../shared/wordcount";
+import { capitalOf } from "../spellings";
 import { parseChapter, plain, type Block, type Book, type Run } from "./model";
 
 type SheetKind = Exclude<BibleKind, "note">;
@@ -81,6 +83,81 @@ export async function firstMentions(entries: SheetEntry[], chapters: SheetChapte
   return found;
 }
 
+/** How the book writes each word, by its lowercase spelling: null in lowercase, or as a name with its capitals. */
+export type BookCasing = Map<string, string | null>;
+
+const BOOK_WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’-][\p{L}\p{M}\p{N}]+)*/gu;
+const straight = (text: string) => text.replace(/’/g, "'");
+
+/** Choices are kept in lowercase, so their capitals come from the book. A word it has in lowercase anywhere isn't a name. */
+export function bookCasing(chapters: SheetChapter[]): BookCasing {
+  const casing: BookCasing = new Map();
+  for (const { text } of chapters) {
+    const readable = stripLinks(text ?? "");
+    for (const { 0: found, index } of readable.matchAll(BOOK_WORD)) {
+      const word = straight(found).replace(/'s$/i, "");
+      for (const part of new Set([word, ...word.split("-")])) {
+        const key = part.toLowerCase();
+        if (part === key) casing.set(key, null);
+        else if (!casing.has(key) && capitalOf(readable, index + word.indexOf(part), part) === "name") casing.set(key, part);
+      }
+    }
+  }
+  return casing;
+}
+
+/** One line of **Spellings**: what to write, and what not to. Without `not`, the second is right too. */
+export interface SheetSpelling {
+  keep: string;
+  not?: string;
+  or?: string;
+}
+
+/** A spelling without the hyphen or space that may be all that two of them differ by. */
+const letters = (text: string) => straight(text).toLowerCase().replace(/[-\s]/g, "");
+
+/**
+ * The choices made in **Spellings**, in order. One that is about a name left out of the sheet is left
+ * out too, unless it's an ordinary word in the book: hiding "the Grey Man" doesn't hide "grey, not gray".
+ */
+function sheetSpellings(choices: SpellingChoice[], casing: BookCasing, out: string[], shown: string[], collator: Intl.Collator): SheetSpelling[] {
+  const forms = (names: string[]) => [...names, ...nameWords(names)].map(letters);
+  const hidden = new Set(forms(out));
+  for (const form of forms(shown)) hidden.delete(form);
+  const guide = new Map(shown.flatMap((name) => straight(name).split(/[^\p{L}\p{M}\p{N}'-]+/u)).map((word) => [word.toLowerCase(), word]));
+
+  const cased = (word: string): string | null => {
+    const inBook = casing.get(word);
+    if (inBook !== undefined) return inBook ?? word;
+    if (guide.has(word)) return guide.get(word)!;
+    if (!/[- ]/.test(word)) return null;
+    return word.replace(/[^- ]+/g, (part) => cased(part) ?? part);
+  };
+  const ordinary = (word: string) => casing.get(word) === null;
+  /**
+   * As the book or the guide writes it. The one it no longer has takes its capital from the other. With
+   * either in lowercase the pair isn't a name, whatever Dorian Gray's is.
+   */
+  const shownAs = (word: string, other: string) =>
+    ordinary(word) || ordinary(other) ? word : cased(word) ?? (/^\p{Lu}/u.test(cased(other) ?? "") ? word.replace(/^./u, (first) => first.toUpperCase()) : word);
+
+  return choices
+    .filter(({ pair }) => {
+      const both = pair.split("\n");
+      return !both.some((word) => hidden.has(letters(word))) || both.some(ordinary);
+    })
+    .map(({ pair, keep }): SheetSpelling => {
+      const [a, b] = pair.split("\n");
+      if (keep === null) return { keep: shownAs(a, b), or: shownAs(b, a) };
+      const other = keep === a ? b : a;
+      return { keep: shownAs(keep, other), not: shownAs(other, keep) };
+    })
+    .sort((x, y) => collator.compare(x.keep, y.keep) || collator.compare(x.not ?? x.or ?? "", y.not ?? y.or ?? ""));
+}
+
+/** "grey, not gray", or "cafe or café" when both are right. */
+export const spellingLine = ({ keep, not, or }: SheetSpelling) => (not === undefined ? `${keep} or ${or}` : `${keep}, not ${not}`);
+
 export interface SheetName {
   name: string;
   shown: boolean;
@@ -97,6 +174,7 @@ export interface SheetRow extends SheetName {
 /** What the writer sees and ticks: every name the sheet could hold. */
 export interface SheetPreview {
   names: { title: string; rows: SheetRow[] }[];
+  spellings: SheetSpelling[];
   words: string[];
   /** How many of the novel's own entries the book never mentions. */
   unmentioned: number;
@@ -109,6 +187,9 @@ export interface SheetInput {
   found: FirstMentions;
   /** The novel's dictionary words. */
   dictionary: string[];
+  /** The choices made in **Spellings**. */
+  choices: SpellingChoice[];
+  casing: BookCasing;
   hidden: HiddenName[];
 }
 
@@ -131,7 +212,7 @@ const nameWords = (names: string[]) =>
   names.flatMap((name) => name.split(/[^\p{L}\p{N}'’-]+/u).flatMap((w) => [w, ...w.split("-")]).filter(Boolean).map(wordKey));
 
 /** What can be in the sheet, in order, with what the writer has left out marked. */
-export function previewSheet({ dialect, entries, chapters, found, dictionary, hidden }: SheetInput): SheetPreview {
+export function previewSheet({ dialect, entries, chapters, found, dictionary, choices, casing, hidden }: SheetInput): SheetPreview {
   const collator = new Intl.Collator(locale(dialect), { numeric: true });
   const unread = chapters.some((c) => c.text === null);
   const mentioned = (e: SheetEntry) => found.get(e.id)?.some((at) => at !== null) ?? false;
@@ -159,13 +240,16 @@ export function previewSheet({ dialect, entries, chapters, found, dictionary, hi
   });
 
   // A hidden name's words stay out too, or the dictionary would give away what was unticked.
-  const used = new Set(nameWords([
-    ...listed.flatMap((e) => e.names),
+  const out = [
     ...entries.filter((e) => isHiddenEntry(hidden, e.id)).flatMap((e) => e.names),
     ...hidden.flatMap((h) => (typeof h === "string" ? [] : [h.alias])),
-  ]));
+  ];
+  const used = new Set(nameWords([...listed.flatMap((e) => e.names), ...out]));
+  const shown = names.flatMap((section) => section.rows).filter((r) => r.shown)
+    .flatMap((r) => [r.name, ...r.others.filter((o) => o.shown).map((o) => o.name)]);
   return {
     names,
+    spellings: sheetSpellings(choices, casing, out, shown, collator),
     words: [...new Set(dictionary)].filter((w) => !used.has(wordKey(w))).sort(collator.compare),
     unmentioned: unread ? 0 : entries.filter((e) => !e.fromSeries && !mentioned(e)).length,
   };
@@ -212,6 +296,10 @@ export function sheetSections({ title, dialect, words, date, preview, rules }: {
         ];
       }),
     })),
+    {
+      title: "Spellings",
+      lines: preview.spellings.map((s): Run[] => [{ text: s.keep, bold: true }, { text: spellingLine(s).slice(s.keep.length) }]),
+    },
     { title: "Other words", lines: preview.words.map((w) => [{ text: w }]) },
   ];
   // Each line is a rule of its own, though markdown would run lines together into one paragraph.

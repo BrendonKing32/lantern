@@ -133,3 +133,68 @@ test("keeps the writer's text when the sheet changed on another device, and fits
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await stored(request, chapter)).rules).toBe("Theirs.");
 });
+
+test("has the spellings chosen, and opens Spellings to decide the rest", async ({ page, request }) => {
+  const chapter = await newChapter(request, "The grey sea. A gray day, and a grey sky. She drank in the café. A cafe stood open. Theatre or theater?");
+  const keep = async (pair: string, kept: string | null) =>
+    expect((await request.put(`${API}/api/projects/${chapter.projectId}/spellings`, { data: { pair, keep: kept } })).ok()).toBe(true);
+  await keep("gray\ngrey", "grey");
+  await openChapter(page, chapter);
+  const open = async () => {
+    await page.locator(".desk-more > summary").filter({ hasText: /^More/ }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "Style sheet", exact: true }).click();
+    return page.getByRole("dialog", { name: /Style sheet for/ });
+  };
+  let dialog = await open();
+  await expect(dialog.getByRole("region", { name: "Spellings" }).getByRole("listitem")).toHaveText(["grey, not gray"]);
+  await expect(dialog.getByText("2 words are spelled two ways.")).toBeVisible();
+  // It can be saved with words still to decide.
+  expect((await saveWord(page)).text).toContain("Spellings\ngrey, not gray");
+
+  // What was typed just before is saved, and Spellings opens with the words already found.
+  await dialog.getByRole("textbox", { name: "Rules" }).fill("No comma before too.");
+  await dialog.getByRole("button", { name: "Decide them" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await stored(request, chapter)).rules).toBe("No comma before too.");
+  const spellings = page.getByRole("region", { name: "Spellings", exact: true });
+  await expect(spellings.getByRole("heading", { name: "Spellings", exact: true })).toBeFocused();
+  await expect(spellings.getByRole("heading", { name: "Spellings", exact: true })).toBeInViewport();
+  const rows = spellings.getByRole("region", { name: "To decide" }).locator(".book-row");
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: "theatre" }).getByRole("button").click();
+  await rows.getByRole("button", { name: "Keep theatre" }).click();
+  await expect(rows).toHaveCount(1);
+
+  // From Analytics itself it opens there again.
+  dialog = await open();
+  await expect(dialog.getByRole("region", { name: "Spellings" }).getByRole("listitem")).toHaveText(["grey, not gray", "theatre, not theater"]);
+  await expect(dialog.getByText("1 word is spelled two ways.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Decide it" }).click();
+  await expect(spellings.getByRole("heading", { name: "Spellings", exact: true })).toBeFocused();
+  await expect(rows).toHaveCount(1);
+
+  await keep("cafe\ncafé", null);
+  dialog = await open();
+  await expect(dialog.getByRole("region", { name: "Spellings" }).getByRole("listitem")).toHaveText(["cafe or café", "grey, not gray", "theatre, not theater"]);
+  await expect(dialog.getByText(/spelled two ways/)).toHaveCount(0);
+});
+
+test("doesn't take its own save for another device's when the answer is lost", async ({ page, request }) => {
+  const chapter = await novel(request);
+  await openChapter(page, chapter);
+  const dialog = await openSheet(page);
+  let lost = 0;
+  await page.route("**/style-sheet", async (route) => {
+    if (route.request().method() !== "PUT" || lost) return route.continue();
+    lost++;
+    await route.fetch();
+    await route.abort();
+  });
+  await dialog.getByRole("textbox", { name: "Rules" }).fill("One.");
+  await expect(dialog.getByRole("alert")).toContainText("isn't saved");
+  expect((await stored(request, chapter)).rules).toBe("One.");
+  await dialog.getByRole("textbox", { name: "Rules" }).fill("One. Two.");
+  await expect.poll(async () => (await stored(request, chapter)).rules).toBe("One. Two.");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});

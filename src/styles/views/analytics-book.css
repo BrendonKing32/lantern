@@ -26,6 +26,7 @@
   margin: 0 0 0.75rem;
   font-size: 1rem;
 }
+.book-panel h3:focus { outline: none; }
 .analytics-milestone select {
   max-width: 100%;
 }

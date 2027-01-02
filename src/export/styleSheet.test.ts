@@ -1,11 +1,12 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import type { BibleEntry, BibleKind, SeriesEntry } from "../../shared/types";
+import { spellingPair, type SpellingChoice } from "../../shared/spellings";
 import type { HiddenName } from "../../shared/styleSheet";
 import { runHtml } from "../letters";
 import { buildDocx } from "./docx";
 import {
-  firstMentions, previewSheet, sheetBook, sheetChapter, sheetClipboard, sheetEntries, sheetMarkdown, sheetSections, withTick,
+  bookCasing, firstMentions, previewSheet, sheetBook, sheetChapter, sheetClipboard, sheetEntries, sheetMarkdown, sheetSections, spellingLine, withTick,
   type Sheet, type SheetChapter,
 } from "./styleSheet";
 
@@ -15,19 +16,23 @@ const shared = (id: string, kind: BibleKind, name: string, aliases: string[] = [
   ({ id, series_id: "s", kind, name, aliases, body: "", born: "", created_at: "", updated_at: "" });
 const chapter = (title: string, text: string | null, word_count = 0): SheetChapter => sheetChapter({ title, word_count }, text);
 
+const keep = (kept: string, other: string): SpellingChoice => ({ pair: spellingPair(kept, other), keep: kept });
+const both = (a: string, b: string): SpellingChoice => ({ pair: spellingPair(a, b), keep: null });
+
 interface Options {
   entries?: BibleEntry[];
   series?: SeriesEntry[];
   chapters?: SheetChapter[];
   dictionary?: string[];
+  choices?: SpellingChoice[];
   hidden?: HiddenName[];
   rules?: string;
   dialect?: "american" | "british";
 }
 
-async function make({ entries = [], series = [], chapters = [], dictionary = [], hidden = [], rules = "", dialect = "british" }: Options) {
+async function make({ entries = [], series = [], chapters = [], dictionary = [], choices = [], hidden = [], rules = "", dialect = "british" }: Options) {
   const all = sheetEntries(entries, series);
-  const preview = previewSheet({ dialect, entries: all, chapters, found: await firstMentions(all, chapters), dictionary, hidden });
+  const preview = previewSheet({ dialect, entries: all, chapters, found: await firstMentions(all, chapters), dictionary, choices, casing: bookCasing(chapters), hidden });
   const sheet = sheetSections({
     title: "The Lamplighter", dialect, rules, preview, date: new Date(2027, 0, 2), words: chapters.reduce((n, c) => n + c.words, 0),
   });
@@ -50,6 +55,7 @@ describe("what is in a style sheet", () => {
       entries: [own("m", "character", "Mara Hale", ["Mara", "the Keeper"]), own("h", "place", "The Harbour"), own("l", "thing", "Lantern")],
       chapters: [chapter("Dusk", "A lantern. The harbour slept."), chapter("Oil", "[[Mara Hale|She]] came.")],
       dictionary: ["glimmerfish"],
+      choices: [keep("grey", "gray"), both("cafe", "café")],
       rules: "Thoughts in italics.",
     });
     expect(sheetMarkdown(sheet)).toBe(`# Style sheet for The Lamplighter
@@ -72,6 +78,11 @@ describe("what is in a style sheet", () => {
 ## Things
 
 - **Lantern**. First in “Dusk”
+
+## Spellings
+
+- **cafe** or café
+- **grey**, not gray
 
 ## Other words
 
@@ -161,6 +172,39 @@ describe("names left out", () => {
     const { preview, sheet } = await make({ entries, chapters: [chapters[0]], hidden: [{ id: "m", alias: "nightjar" }] });
     expect(names(preview, "People")).toEqual(["Mara Hale", "Tom"]);
     expect(sheetMarkdown(sheet)).toContain("- **Mara Hale**, also Mara\n");
+  });
+});
+
+describe("spellings", () => {
+  const lines = ({ preview }: Awaited<ReturnType<typeof make>>) => preview.spellings.map(spellingLine);
+
+  it("lists them by the one that's kept, in the book's language", async () => {
+    const made = await make({ choices: [keep("zoo", "zo"), keep("éclair", "eclair"), keep("good-bye", "goodbye"), both("living room", "living-room"), keep("fetch", "fetsh")] });
+    expect(lines(made)).toEqual(["éclair, not eclair", "fetch, not fetsh", "good-bye, not goodbye", "living room or living-room", "zoo, not zo"]);
+  });
+
+  it("gives names their capitals, from the book or the Story Guide, and the spelling that's gone the same", async () => {
+    const made = await make({
+      entries: [own("s", "character", "Siobhan")],
+      chapters: [chapter("One", "Then Katherine met [[Mary-Ann|Mary-Ann’s]] aunt. Siobhan. Grey was the sky, said Dorian Gray, and grey the sea. Theatre!")],
+      choices: [keep("katherine", "katharine"), keep("mary-ann", "maryann"), keep("siobhan", "siobhen"), keep("grey", "gray"), keep("theatre", "theater")],
+    });
+    expect(lines(made)).toEqual(["grey, not gray", "Katherine, not Katharine", "Mary-Ann, not Maryann", "Siobhan, not Siobhen", "theatre, not theater"]);
+  });
+
+  it("leaves out a choice about a hidden name, in every format, but not an ordinary word that is in one", async () => {
+    const entries = [own("m", "character", "Mara", ["Night-Jar", "the Grey Lady"]), own("k", "character", "Katherine Hale")];
+    const chapters = [chapter("One", "Mara met the Nightjar and the Grey Lady under a grey sky, with Katherine Hale.")];
+    const choices = [keep("nightjar", "night-jar"), keep("grey", "gray"), keep("katherine", "katharine")];
+    expect(lines(await make({ entries, chapters, choices }))).toEqual(["grey, not gray", "Katherine, not Katharine", "Nightjar, not Night-Jar"]);
+    const hidden = [{ id: "m", alias: "Night-Jar" }, { id: "m", alias: "the Grey Lady" }, "k"];
+    const made = await make({ entries, chapters, choices, hidden });
+    expect(lines(made)).toEqual(["grey, not gray"]);
+    expect(everyFormat(made.sheet)).not.toMatch(/night-?jar|kath[ae]rine/i);
+    // A name that is still in the sheet as part of another gives nothing away.
+    expect(lines(await make({
+      entries: [own("k", "character", "Katherine Hale", ["Katherine"])], chapters, choices: [choices[2]], hidden: [{ id: "k", alias: "Katherine" }],
+    }))).toEqual(["Katherine, not Katharine"]);
   });
 });
 

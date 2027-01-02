@@ -4,6 +4,7 @@ import type { ExportFormat } from "../export";
 import { api } from "../api";
 import { DeferredBoundary } from "../deferred";
 import { StyleSheetView } from "../deferredViews";
+import type { SpellingsResults } from "../bookHabitsKept";
 
 const AUTHOR_KEY = "lantern:author";
 
@@ -26,9 +27,11 @@ interface Props {
   detail: ProjectDetail;
   milestone?: Milestone;
   onClose: () => void;
+  /** Open Spellings in Analytics with these results, once this has closed. */
+  onDecideSpellings?: (found: Pick<SpellingsResults, "book" | "pairs">) => void;
 }
 
-export function ExportDialog({ detail, milestone, onClose }: Props) {
+export function ExportDialog({ detail, milestone, onClose, onDecideSpellings }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [styleSheet, setStyleSheet] = useState(false);
   const leaveSheet = useRef<(() => Promise<boolean>) | null>(null);
@@ -68,10 +71,13 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
     if (leaveSheet.current && !(await leaveSheet.current())) return;
     setStyleSheet(false);
   };
-  const close = async () => {
-    if (busy) return;
-    if (leaveSheet.current && !(await leaveSheet.current())) return;
-    if (!dirty || window.confirm("Discard unsaved publication pages and settings?")) onClose();
+  /** Whether it closed. */
+  const close = async (): Promise<boolean> => {
+    if (busy) return false;
+    if (leaveSheet.current && !(await leaveSheet.current())) return false;
+    if (dirty && !window.confirm("Discard unsaved publication pages and settings?")) return false;
+    onClose();
+    return true;
   };
 
   const save = async () => {
@@ -122,7 +128,8 @@ export function ExportDialog({ detail, milestone, onClose }: Props) {
     <dialog ref={ref} className={`export${styleSheet ? " is-style-sheet" : ""}`} onClose={onClose} onCancel={(e) => { e.preventDefault(); void close(); }} aria-labelledby="export-title">
       {styleSheet ? (
         <DeferredBoundary name="The style sheet" loading="Opening the style sheet…" leave={<button type="button" className="btn" onClick={() => void backToExport()}>Back to Export</button>}>
-          <StyleSheetView detail={detail} leaving={leaveSheet} onBack={() => void backToExport()} />
+          <StyleSheetView detail={detail} leaving={leaveSheet} onBack={() => void backToExport()}
+            onDecide={(found) => void close().then((closed) => { if (closed) onDecideSpellings?.(found); })} />
         </DeferredBoundary>
       ) : <form
         method="dialog"

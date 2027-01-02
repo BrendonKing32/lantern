@@ -2,14 +2,20 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ProjectDetail } from "../../shared/types";
 import { MAX_STYLE_RULES_CHARS } from "../../shared/styleSheet";
 import { mapConcurrent } from "../../shared/concurrency";
+import type { SpellingChoice } from "../../shared/spellings";
+import { bibleWords } from "../../shared/wikilinks";
+import type { HabitsBook, SpellingsResults } from "../bookHabitsKept";
+import { countInWorker } from "../bookReading";
+import { fetchSpellingChoices, savedSpellingChoices } from "../spellingChoices";
+import { findSpellings, type SpellingPair } from "../spellings";
 import { chapterText, loadBible, loadNovelSeriesGuide } from "../sync";
 import { grammarLists, syncGrammarLists } from "../grammarLists";
 import { copyRich, runHtml } from "../letters";
 // With the page, which is itself loaded on demand, so a sheet can be saved offline once it has opened.
 import { exportStyleSheet } from "../export";
 import {
-  firstMentions, previewSheet, sheetChapter, sheetClipboard, sheetEntries, sheetSections, withTick,
-  type FirstMentions, type SheetChapter, type SheetEntry, type SheetRow,
+  bookCasing, firstMentions, previewSheet, sheetChapter, sheetClipboard, sheetEntries, sheetSections, spellingLine, withTick,
+  type BookCasing, type FirstMentions, type SheetChapter, type SheetEntry, type SheetRow,
 } from "../export/styleSheet";
 import { useStyleSheet } from "./useStyleSheet";
 
@@ -18,6 +24,11 @@ interface Book {
   chapters: SheetChapter[];
   found: FirstMentions;
   dictionary: string[];
+  /** The choices made in Spellings. */
+  choices: SpellingChoice[];
+  casing: BookCasing;
+  /** What Spellings needs to look for words still to decide, or null if a chapter couldn't be read. */
+  compare: { book: HabitsBook; names: Set<string> } | null;
   /** What couldn't be had, in the writer's words. */
   missing: string[];
 }
@@ -29,11 +40,13 @@ const titles = (list: string[]) => new Intl.ListFormat("en").format(list.map((t)
 
 async function readBook(detail: ProjectDetail): Promise<Book> {
   const { id, created_at } = detail.project;
-  const [own, series, texts] = await Promise.all([
+  const online = navigator.onLine;
+  const [own, series, texts, fetched] = await Promise.all([
     loadBible(id).then((r) => r.data, () => null),
     loadNovelSeriesGuide(id).then((r) => r.data, () => null),
     mapConcurrent(detail.chapters, 6, (c) => chapterText(c.id).catch(() => null)),
-    navigator.onLine ? syncGrammarLists(id, created_at).catch(() => {}) : undefined,
+    online ? fetchSpellingChoices(id) : null,
+    online ? syncGrammarLists(id, created_at).catch(() => {}) : undefined,
   ]);
   const entries = sheetEntries(own ?? [], series?.entries ?? []);
   const chapters = detail.chapters.map((c, i) => sheetChapter(c, texts[i]));
@@ -45,7 +58,18 @@ async function readBook(detail: ProjectDetail): Promise<Book> {
     missing.push(`${titles(unread)} couldn't be read, so the sheet doesn't say where names first appear.${
       series?.series ? " A series name that is only there is missing." : ""} Connect, then open the style sheet again.`);
   }
-  return { entries, chapters, found: await firstMentions(entries, chapters, nextTurn), dictionary: grammarLists(id).words, missing };
+  if (online && !fetched) {
+    missing.push("Your choices from Spellings couldn't be loaded, so the sheet has the ones this device last had. Connect, then open the style sheet again.");
+  }
+  return {
+    entries, chapters, found: await firstMentions(entries, chapters, nextTurn), dictionary: grammarLists(id).words,
+    choices: fetched ?? savedSpellingChoices(id), casing: bookCasing(chapters),
+    compare: unread.length ? null : {
+      book: { chapters: detail.chapters.map(({ id, title, version }) => ({ id, title, version })), texts: texts as string[] },
+      names: bibleWords([...own ?? [], ...series?.entries ?? []]),
+    },
+    missing,
+  };
 }
 
 function useOnline() {
@@ -65,15 +89,19 @@ function useOnline() {
 interface Props {
   detail: ProjectDetail;
   onBack: () => void;
+  /** Go to Spellings with the words found here. */
+  onDecide: (found: Pick<SpellingsResults, "book" | "pairs">) => void;
   /** Set to what must happen before the page closes; it answers false to stay. */
   leaving: RefObject<(() => Promise<boolean>) | null>;
 }
 
-/** **Export → Style sheet**: names, other words and rules on a page for a copy editor. */
-export function StyleSheetView({ detail, onBack, leaving }: Props) {
+/** **Export → Style sheet**: names, spellings, other words and rules on a page for a copy editor. */
+export function StyleSheetView({ detail, onBack, onDecide, leaving }: Props) {
   const online = useOnline();
   const sheet = useStyleSheet(detail.project.id, online);
   const [book, setBook] = useState<Book | null>(null);
+  /** Every word the book spells two ways, once they've been looked for. */
+  const [pairs, setPairs] = useState<SpellingPair[]>([]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +118,18 @@ export function StyleSheetView({ detail, onBack, leaving }: Props) {
     // Read once for each opening, so a name can't come or go while the writer is ticking.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.project.id]);
+
+  // Spellings may not have been looked at, or not since the book changed, so this looks for itself.
+  useEffect(() => {
+    if (!book?.compare) return;
+    const input = { texts: book.compare.book.texts, names: book.compare.names, british: dialect === "british" };
+    // If it can't be compared there is nothing to say: the sheet is right without it.
+    return countInWorker({ spellings: input }, () => findSpellings(input), (found) => setPairs(found ?? []));
+  }, [book, dialect]);
+  const undecided = useMemo(() => {
+    const decided = new Set(book?.choices.map(({ pair }) => pair));
+    return pairs.filter(({ key }) => !decided.has(key)).length;
+  }, [book, pairs]);
 
   useEffect(() => {
     leaving.current = async () => (await sheet.flush()) || window.confirm("Your last change to the style sheet isn't saved. Close it anyway?");
@@ -177,6 +217,21 @@ export function StyleSheetView({ detail, onBack, leaving }: Props) {
           <p className="export-note">
             {preview.unmentioned === 1 ? "1 Story Guide entry isn't" : `${preview.unmentioned} Story Guide entries aren't`} mentioned in the book, so{" "}
             {preview.unmentioned === 1 ? "it's" : "they're"} left out.
+          </p>
+        )}
+
+        {preview.spellings.length > 0 && (
+          <section className="style-sheet-words" aria-labelledby="style-sheet-spellings">
+            <h3 id="style-sheet-spellings">Spellings</h3>
+            <ul>{preview.spellings.map((s) => <li key={spellingLine(s)}>{spellingLine(s)}</li>)}</ul>
+          </section>
+        )}
+        {undecided > 0 && (
+          <p className="export-note">
+            {undecided === 1 ? "1 word is" : `${undecided.toLocaleString()} words are`} spelled two ways.{" "}
+            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => onDecide({ book: book!.compare!.book, pairs })}>
+              {undecided === 1 ? "Decide it" : "Decide them"}
+            </button>
           </p>
         )}
 

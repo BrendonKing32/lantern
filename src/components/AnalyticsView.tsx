@@ -60,7 +60,7 @@ function rememberTab(tab: AnalyticsTab) {
 
 /** Analytics: **Writing** (habits) and **Book** (the manuscript's shape). */
 export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, dialect, habits, onOpenNotes, onOpenEntry, milestones, milestonesError, onCompareMilestone, targetWords, offline }: Props) {
-  const [tab, setTab] = useState<AnalyticsTab>(rememberedTab);
+  const [tab, setTab] = useState<AnalyticsTab>(() => (habits.atSpellings ? "book" : rememberedTab()));
   const choose = (next: AnalyticsTab) => {
     setTab(next);
     rememberTab(next);
