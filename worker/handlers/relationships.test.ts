@@ -58,7 +58,7 @@ describe("a novel's relationships", () => {
   it("joins two of its entries, or one to its series', and lists them in the order they were made", async () => {
     expect(await list()).toEqual([]);
     const sister = await relate("mara", "tom", "  sister of ", " brother of ");
-    expect(sister).toEqual({ id: sister.id, owner: "novel", from: "mara", to: "tom", label: "sister of", back_label: "brother of" });
+    expect(sister).toEqual({ id: sister.id, owner: "novel", from: "mara", to: "tom", label: "sister of", back_label: "brother of", from_chapter_id: null, until_chapter_id: null });
     const sea = await relate("tom", "sea", "afraid of");
     expect(sea).toMatchObject({ owner: "novel", from: "tom", to: "sea", back_label: "" });
     expect(await list()).toEqual([sister, sea]);
@@ -173,6 +173,107 @@ describe("a novel's relationships", () => {
   });
 });
 
+describe("the chapters a relationship holds in", () => {
+  beforeEach(() => db.raw.exec(`INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES
+    ('one', 'p', 'One', 0, '${ts}', '${ts}'), ('two', 'p', 'Two', 1, '${ts}', '${ts}'), ('three', 'p', 'Three', 2, '${ts}', '${ts}'),
+    ('other', 'q', 'Other', 0, '${ts}', '${ts}')`));
+  const wed = (fromChapterId?: unknown, untilChapterId?: unknown) =>
+    call("POST", "/api/projects/p/relationships", { from: "mara", to: "tom", label: "married to", fromChapterId, untilChapterId });
+  const change = (id: string, input: object) => call("PATCH", `/api/relationships/${id}`, input);
+  const BACKWARDS = "would end before it starts";
+
+  it("are kept when given, on either side or both, and can be one chapter", async () => {
+    const r = await ok<EntryRelationship>(wed("one", "three"));
+    expect(r).toMatchObject({ from_chapter_id: "one", until_chapter_id: "three" });
+    expect(await ok(change(r.id, { fromChapterId: "three" }))).toEqual({ ...r, from_chapter_id: "three" });
+    expect(await ok(change(r.id, { untilChapterId: null }))).toEqual({ ...r, from_chapter_id: "three", until_chapter_id: null });
+    expect(await ok(change(r.id, { fromChapterId: null, untilChapterId: "one" }))).toEqual({ ...r, from_chapter_id: null, until_chapter_id: "one" });
+    expect(await ok(change(r.id, { label: "wife of" }))).toEqual({ ...r, label: "wife of", from_chapter_id: null, until_chapter_id: "one" });
+    expect(await list()).toEqual([{ ...r, label: "wife of", from_chapter_id: null, until_chapter_id: "one" }]);
+    // To an entry of the series too, as that relationship is the novel's.
+    expect(await ok(call("POST", "/api/projects/p/relationships", { from: "mara", to: "sea", label: "fears", fromChapterId: "two" })))
+      .toMatchObject({ from_chapter_id: "two", until_chapter_id: null });
+  });
+
+  it("must be live chapters of the same novel", async () => {
+    const r = await relate("mara", "house", "lives at");
+    db.raw.exec(`UPDATE chapters SET deleted_at = '${ts}' WHERE id = 'two'`);
+    for (const id of ["other", "missing", "two"]) {
+      await refused(wed(id), 404, "isn't in this novel");
+      await refused(wed("one", id), 404, "isn't in this novel");
+      await refused(change(r.id, { fromChapterId: id }), 404, "isn't in this novel");
+      await refused(change(r.id, { untilChapterId: id }), 404, "isn't in this novel");
+    }
+    for (const id of ["", 5, {}]) {
+      await refused(wed(id), 400);
+      await refused(change(r.id, { untilChapterId: id }), 400);
+    }
+    expect(await list()).toEqual([r]);
+  });
+
+  it("can't end before they start, whichever side is changed", async () => {
+    await refused(wed("two", "one"), 400, BACKWARDS);
+    const r = await ok<EntryRelationship>(wed("two", "two"));
+    await refused(change(r.id, { fromChapterId: "three" }), 400, BACKWARDS);
+    await refused(change(r.id, { untilChapterId: "one" }), 400, BACKWARDS);
+    await refused(change(r.id, { fromChapterId: "three", untilChapterId: "one" }), 400, BACKWARDS);
+    expect(await list()).toEqual([r]);
+    expect(await ok(change(r.id, { fromChapterId: "one", untilChapterId: "three" }))).toMatchObject({ from_chapter_id: "one", until_chapter_id: "three" });
+  });
+
+  it("are checked again as they're saved", async () => {
+    const { id } = await relate("mara", "house", "lives at");
+    /** Do `meanwhile` after the checks, just before the statement that saves. */
+    const race = async (work: () => Promise<Response>, meanwhile: string) => {
+      const { prepare } = db;
+      db.prepare = (sql) => {
+        if (/^(INSERT INTO|UPDATE) entry_relationships/.test(sql)) db.raw.exec(meanwhile);
+        return prepare(sql);
+      };
+      try { return await work(); } finally { db.prepare = prepare; }
+    };
+    const [swap, back] = [2, 0].map((n) => `UPDATE chapters SET position = ${n} WHERE id = 'one'; UPDATE chapters SET position = ${2 - n} WHERE id = 'three'`);
+    await refused(race(() => wed("one", "three"), swap), 400, BACKWARDS);
+    db.raw.exec(back);
+    await refused(race(() => change(id, { fromChapterId: "one", untilChapterId: "three" }), swap), 400, BACKWARDS);
+    db.raw.exec(back);
+    const bin = (at: string) => `UPDATE chapters SET deleted_at = ${at} WHERE id = 'two'`;
+    await refused(race(() => wed("two"), bin(`'${ts}'`)), 404);
+    db.raw.exec(bin("NULL"));
+    await refused(race(() => change(id, { untilChapterId: "two" }), bin(`'${ts}'`)), 404);
+    expect(await list()).toMatchObject([{ id, from_chapter_id: null, until_chapter_id: null }]);
+  });
+
+  it("stay when their chapter is deleted, don't get in the way, and come back with it", async () => {
+    const r = await ok<EntryRelationship>(wed("two", "three"));
+    await ok(call("DELETE", "/api/chapters/two"));
+    expect(await list()).toEqual([r]);
+    expect(await ok(change(r.id, { label: "wife of" }))).toMatchObject({ from_chapter_id: "two", until_chapter_id: "three" });
+    // A deleted start has no place to be after.
+    expect(await ok(change(r.id, { untilChapterId: "one" }))).toMatchObject({ from_chapter_id: "two", until_chapter_id: "one" });
+    await ok(change(r.id, { untilChapterId: "three" }));
+    await ok(call("POST", "/api/chapters/two/restore"));
+    expect(await list()).toEqual([{ ...r, label: "wife of" }]);
+  });
+
+  it("can be left the other way round by moving chapters, and its words still change", async () => {
+    const r = await ok<EntryRelationship>(wed("one", "two"));
+    db.raw.exec("UPDATE chapters SET position = 5 WHERE id = 'one'");
+    expect(await list()).toEqual([r]);
+    expect(await ok(change(r.id, { label: "wife of" }))).toEqual({ ...r, label: "wife of" });
+    expect(await ok(change(r.id, { untilChapterId: null }))).toMatchObject({ from_chapter_id: "one", until_chapter_id: null });
+  });
+
+  it("are only for a novel's own", async () => {
+    const add = (input: object) => call("POST", "/api/series/s/relationships", { from: "sea", to: "crown", label: "hides", ...input });
+    await refused(add({ fromChapterId: "one" }), 400, "always holds");
+    const r = await ok<EntryRelationship>(add({ fromChapterId: null }));
+    await refused(call("PATCH", `/api/series-relationships/${r.id}`, { untilChapterId: "one" }), 400, "always holds");
+    await refused(call("PATCH", `/api/series-relationships/${r.id}`, { untilChapterId: null }), 400);
+    expect(await list()).toEqual([{ ...r, from_chapter_id: null, until_chapter_id: null }]);
+  });
+});
+
 describe("a series' relationships", () => {
   const add = (from: unknown, to: unknown, label: unknown = "near", backLabel?: unknown, series = "s") =>
     call("POST", `/api/series/${series}/relationships`, { from, to, label, backLabel });
@@ -189,7 +290,7 @@ describe("a series' relationships", () => {
   it("joins two of its entries, and every novel in it lists them after its own", async () => {
     expect(await inSeries()).toEqual([]);
     const hides = await made("sea", "crown", "  hides ", " lost in ");
-    expect(hides).toEqual({ id: hides.id, owner: "series", from: "sea", to: "crown", label: "hides", back_label: "lost in" });
+    expect(hides).toEqual({ id: hides.id, owner: "series", from: "sea", to: "crown", label: "hides", back_label: "lost in", from_chapter_id: null, until_chapter_id: null });
     const under = await made("crown", "sea", "under");
     const own = await relate("mara", "sea", "afraid of");
     expect(await inSeries()).toEqual([hides, under]);

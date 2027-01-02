@@ -1,4 +1,5 @@
 // Relationships between Story Guide entries (docs/design/relationships.md).
+import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API, newChapter, openChapter, unique } from "./lantern";
 
@@ -261,6 +262,137 @@ test("can be read offline from this device, but not changed", async ({ page, con
   await choose(page, "Tom Hale");
   await expect(lines(section(page))).toHaveText(["Mara: sister of Tom Hale"]);
   await expect(section(page).getByRole("button", { name: "Add a relationship" })).toBeDisabled();
+});
+
+/** Three chapters, with the first open for writing. */
+async function threeChapters(request: APIRequestContext) {
+  const book = await novel(request);
+  await request.patch(`${API}/api/chapters/${book.chapterId}`, { data: { title: "Arrival" } });
+  const [dismissed, wedding] = [
+    await made(request, `/api/projects/${book.projectId}/chapters`, { title: "Dismissed" }),
+    await made(request, `/api/projects/${book.projectId}/chapters`, { title: "The wedding" }),
+  ];
+  return { ...book, dismissed, wedding };
+}
+const hold = async (request: APIRequestContext, id: string, data: { fromChapterId?: string; untilChapterId?: string }) =>
+  expect((await request.patch(`${API}/api/relationships/${id}`, { data })).ok()).toBe(true);
+const when = (page: Page) => section(page).getByText("When does it hold?");
+
+test("says from which chapter a relationship holds and until which", async ({ page, request }) => {
+  const book = await threeChapters(request);
+  await openChapter(page, book);
+  await openGuide(page, "Mara");
+  await section(page).getByRole("button", { name: "Add a relationship" }).click();
+  await words(page, "Mara").fill("married to");
+  await section(page).getByLabel("Related entry").selectOption({ label: "Tom Hale" });
+  // Closed until it's wanted.
+  await expect(section(page).getByLabel("From", { exact: true })).toBeHidden();
+  await when(page).click();
+  await expect(section(page).getByLabel("From", { exact: true }).locator("option"))
+    .toHaveText(["The start of the book", "1. Arrival", "2. Dismissed", "3. The wedding"]);
+  await section(page).getByLabel("From", { exact: true }).selectOption({ label: "3. The wedding" });
+  await section(page).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(lines(section(page))).toHaveText(["married to Tom Hale, from chapter 3, The wedding"]);
+
+  // The other card has the same words, and its form opens with the chapters showing.
+  await choose(page, "Tom Hale");
+  await expect(lines(section(page))).toHaveText(["Mara: married to Tom Hale, from chapter 3, The wedding"]);
+  await section(page).getByRole("button", { name: /^Edit Mara: married to/ }).click();
+  await expect(section(page).getByLabel("From", { exact: true })).toHaveValue(book.wedding);
+  await section(page).getByLabel("Until", { exact: true }).selectOption({ label: "2. Dismissed" });
+  await section(page).getByRole("button", { name: "Save" }).click();
+  await expect(section(page).getByRole("alert")).toContainText("would end before it starts");
+  await section(page).getByLabel("From", { exact: true }).selectOption({ label: "The start of the book" });
+  await section(page).getByRole("button", { name: "Save" }).click();
+  await expect(lines(section(page))).toHaveText(["Mara: married to Tom Hale, until chapter 2, Dismissed"]);
+
+  // Undo puts the chapters back too.
+  await section(page).getByRole("button", { name: /^Remove/ }).click();
+  await section(page).getByRole("button", { name: /^Undo/ }).click();
+  await expect(lines(section(page))).toHaveText(["Mara: married to Tom Hale, until chapter 2, Dismissed"]);
+  expect(await saved(request, book.projectId)).toMatchObject([{ from_chapter_id: null, until_chapter_id: book.dismissed }]);
+});
+
+test("asks before dropping chapters that were chosen but not saved", async ({ page, request }) => {
+  const book = await threeChapters(request);
+  await relate(request, book.projectId, book.mara, book.tom, "married to");
+  await openChapter(page, book);
+  await openGuide(page, "Mara");
+  await section(page).getByRole("button", { name: "Edit married to Tom Hale" }).click();
+  await when(page).click();
+  await section(page).getByLabel("Until", { exact: true }).selectOption({ label: "2. Dismissed" });
+  let asked = 0;
+  page.once("dialog", (dialog) => { asked++; void dialog.dismiss(); });
+  await choose(page, "Tom Hale");
+  await expect(section(page).getByLabel("Until", { exact: true })).toHaveValue(book.dismissed);
+  expect(asked).toBe(1);
+});
+
+test("keeps a deleted chapter's place, and says when chapters are the other way round", async ({ page, request }) => {
+  const book = await threeChapters(request);
+  const married = await relate(request, book.projectId, book.mara, book.tom, "married to");
+  await hold(request, married, { fromChapterId: book.dismissed, untilChapterId: book.wedding });
+  await request.delete(`${API}/api/chapters/${book.dismissed}`);
+  await openChapter(page, book);
+  await openGuide(page, "Mara");
+  await expect(lines(section(page))).toHaveText(["married to Tom Hale, from a deleted chapter, until chapter 2, The wedding"]);
+  // Changing the words leaves it there.
+  await section(page).getByRole("button", { name: /^Edit/ }).click();
+  await expect(section(page).getByLabel("From", { exact: true }).locator("option:checked")).toHaveText("A deleted chapter");
+  await words(page, "Mara").fill("wife of");
+  await section(page).getByRole("button", { name: "Save" }).click();
+  await expect(lines(section(page))).toHaveText(["wife of Tom Hale, from a deleted chapter, until chapter 2, The wedding"]);
+
+  await request.post(`${API}/api/chapters/${book.dismissed}/restore`);
+  expect((await request.put(`${API}/api/projects/${book.projectId}/order`, { data: { chapterIds: [book.chapterId, book.wedding, book.dismissed] } })).ok()).toBe(true);
+  await page.reload();
+  await choose(page, "Mara");
+  await expect(lines(section(page))).toHaveText([/^wife of Tom Hale, from chapter 3, Dismissed, until chapter 2, The wedding These chapters are now the other way round\. Edit$/]);
+  await section(page).getByRole("button", { name: /^Edit the chapters of wife of Tom Hale/ }).click();
+  await section(page).getByLabel("Until", { exact: true }).selectOption({ label: "The end of the book" });
+  await section(page).getByRole("button", { name: "Save" }).click();
+  await expect(lines(section(page))).toHaveText(["wife of Tom Hale, from chapter 3, Dismissed"]);
+});
+
+test("lists what holds in the open chapter first, in the link peek and the reference pane", async ({ page, request }) => {
+  const book = await threeChapters(request);
+  await hold(request, await relate(request, book.projectId, book.mara, book.tom, "married to"), { fromChapterId: book.wedding });
+  await relate(request, book.projectId, book.mara, book.house, "born in");
+  await hold(request, await relate(request, book.projectId, book.mara, book.tom, "in service with"), { untilChapterId: book.dismissed });
+  await openChapter(page, book);
+  await link(page, "Mara").click();
+  const now = (within: Locator) => within.getByRole("list", { name: "Relationships" }).locator(".relationship-text");
+  const other = (within: Locator) => within.getByRole("list", { name: "At other times" }).locator(".relationship-text");
+  await expect(now(peek(page))).toHaveText(["born in Mill House", "in service with Tom Hale, until chapter 2, Dismissed"]);
+  await expect(other(peek(page))).toHaveText(["married to Tom Hale, from chapter 3, The wedding"]);
+  await peek(page).getByRole("button", { name: "Keep open beside the page" }).click();
+  await expect(other(pane(page))).toHaveText(["married to Tom Hale, from chapter 3, The wedding"]);
+
+  // The pane stays as another chapter is opened, and follows it.
+  await openChapter(page, { ...book, chapterId: book.wedding });
+  await expect(now(pane(page))).toHaveText(["married to Tom Hale, from chapter 3, The wedding", "born in Mill House"]);
+  await expect(other(pane(page))).toHaveText(["in service with Tom Hale, until chapter 2, Dismissed"]);
+});
+
+test("keeps a relationship in step as a chapter is split and joined again", async ({ page, request }) => {
+  const book = await threeChapters(request);
+  await hold(request, await relate(request, book.projectId, book.mara, book.tom, "in service with"), { untilChapterId: book.chapterId });
+  const text = (await (await request.get(`${API}/api/chapters/${book.chapterId}`)).json()) as { content: string; version: number };
+  const newId = randomUUID();
+  const split = await request.post(`${API}/api/chapters/${book.chapterId}/split`, {
+    data: { newId, at: text.content.indexOf("[[Tom"), title: "Low water", baseVersion: text.version },
+  });
+  expect(split.status(), await split.text()).toBe(201);
+  await openChapter(page, book);
+  await openGuide(page, "Mara");
+  await expect(lines(section(page))).toHaveText(["in service with Tom Hale, until chapter 2, Low water"]);
+  const join = await request.post(`${API}/api/chapters/${book.chapterId}/join`, {
+    data: { nextId: newId, separator: "blank", baseVersions: { first: text.version + 1, next: 1 } },
+  });
+  expect(join.status(), await join.text()).toBe(200);
+  await page.reload();
+  await choose(page, "Mara");
+  await expect(lines(section(page))).toHaveText(["in service with Tom Hale, until chapter 1, Arrival"]);
 });
 
 const seriesGuide = (page: Page) => page.getByRole("region", { name: "Series Story Guide", exact: true });

@@ -662,6 +662,21 @@ new guide when you come back to its window or tab, without reloading; its text n
 Select a name to open that entry. Either card can **Edit** or **Remove** it, and **Undo** stays
 until you leave the entry.
 
+For a relationship that changes during the story, open **When does it hold?** as you add or edit it
+and choose the chapter it holds **From**, the one it holds **Until**, or both; both chapters are
+included. The line then says so: "married to Tom Hale, from chapter 12, The wedding". With neither,
+it always holds. Nothing is removed when a relationship ends: it stays on both cards. This follows
+reading order, not story time, so in a book with flashbacks choose the chapters by where they come
+in the book. While you write, the link peek and the **Reference** pane put what holds in the open
+chapter first, and the rest under **At other times**.
+
+Splitting or joining chapters keeps these in step. While a chapter is in **Recently deleted**, the
+line says "from a deleted chapter" and that side has no limit; restoring the chapter brings it back.
+If you move chapters so that a relationship would end before it starts, its line says they're the
+other way round, and it counts as always holding until you **Edit** it. Two people who marry twice
+need different words the second time, such as "married again to". Relationships between two of a
+series' entries always hold, as their chapters would belong to only one of its novels.
+
 In a series, you can also join one of the novel's entries to one of the series', starting from the
 novel's own; only this novel shows it, and if the novel leaves the series it's hidden until the
 novel comes back. Removing the series removes it. Relationships between two of the series' entries
