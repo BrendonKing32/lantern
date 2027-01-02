@@ -28,6 +28,7 @@ import { DeskStatus, FocusBar } from "./DeskStatus";
 import { followDeskBar } from "../phoneWriting";
 import { cache } from "../local";
 import { selectChapter } from "../resume";
+import { chapterPlaces } from "../../shared/relationships";
 import { isSeriesEntry, linkKey } from "../../shared/wikilinks";
 import { ChapterEditor, type EditorControls, type EditorPlace, type SaveState } from "./ChapterEditor";
 import { CheckPanel, type CheckTab } from "./CheckPanel";
@@ -429,6 +430,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const peek = panel?.kind === "link" ? panel.name : null;
   const peekEntry = panel?.kind !== "link" ? null
     : linkEntries.find((e) => e.id === panel.entryId) ?? index.get(linkKey(panel.name)) ?? null;
+  const places = useMemo(() => chapterPlaces(chapters), [chapters]);
   const scenePeek = panel?.kind === "scene" ? panel.id : null;
   const openLink = useCallback((name: string) => openPanel({ kind: "link", name }), [openPanel]);
   /** Show an entry beside the page or the scene cards. */
@@ -1104,6 +1106,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             related={{
               relationships,
               entries: linkEntries,
+              chapters: places,
+              openChapterId: view === "write" ? selected?.id : undefined,
               onShowEntry: (id) => {
                 const entry = linkEntries.find((e) => e.id === id);
                 if (entry) showEntry(entry);

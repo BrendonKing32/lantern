@@ -515,6 +515,38 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores the chapters a relationship holds in, and a backup from before there were any", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at, deleted_at) VALUES
+        ('c1', 'p', 'One', 0, '2026', '2026', NULL), ('c2', 'p', 'Two', 1, '2026', '2026', '2026');
+      INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES
+        ('m', 'p', 'character', 'Mara', '2026', '2026'), ('t', 'p', 'character', 'Tom', '2026', '2026');
+      INSERT INTO entry_relationships (id, project_id, from_id, to_entry_id, label, from_chapter_id, until_chapter_id, created_at, updated_at)
+        VALUES ('r', 'p', 'm', 't', 'married to', 'c1', 'c2', '2026', '2026');
+    `);
+    const rows = () => db.raw.prepare("SELECT * FROM entry_relationships").all();
+    const original = rows();
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    db.raw.exec("UPDATE entry_relationships SET from_chapter_id = NULL, until_chapter_id = 'c1'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // An older backup's rows don't name the columns, so they always hold.
+    const line = sql.split("\n").find((l) => l.startsWith('INSERT INTO "entry_relationships"'))!;
+    const older = sql.replace(line, `INSERT INTO "entry_relationships" ("id", "project_id", "from_id", "to_entry_id", "label", "created_at", "updated_at")
+      VALUES ('r', 'p', 'm', 't', 'married to', '2026', '2026');`);
+    expect(older).not.toBe(sql);
+    db.raw.exec(older);
+    expect(rows()).toEqual([{ ...original[0], from_chapter_id: null, until_chapter_id: null }]);
+    db.raw.close();
+  });
+
   it("restores a series' relationships, and restores a backup made before there were any into a database that has some", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

@@ -9,7 +9,7 @@ import { attachmentCounts, deleteConfirm, ownerAttachments } from "../attachment
 import { AttachmentCount, AttachmentStrip } from "./AttachmentStrip";
 import { Relationships } from "./Relationships";
 import type { RelationshipActions } from "./useRelationships";
-import { entryNames, relationshipLines } from "../../shared/relationships";
+import { chapterPlaces, entryNames, relationshipLines } from "../../shared/relationships";
 import { mayLeave } from "../leaveGuard";
 import { EntryScenes, OldNames, type GuideScenes } from "./EntryScenes";
 import { lostNames } from "../entryScenes";
@@ -126,6 +126,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
     }
   };
 
+  const places = useMemo(() => chapterPlaces(chapters), [chapters]);
   const related = (entry: GuideEntry, canAdd: boolean) => (
     <Relationships
       key={entry.id}
@@ -136,6 +137,7 @@ export function BibleView({ projectId, entries, onEntries, selectedId, onSelect,
       entries={entries}
       seriesEntries={seriesEntries}
       seriesTitle={series?.series?.title}
+      chapters={places}
       canAdd={canAdd}
       offline={offline || disconnected}
       onShow={select}
