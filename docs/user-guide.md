@@ -1293,7 +1293,8 @@ file against your printer's requirements before publishing.
 
 ### Style sheet
 
-A copy editor works from a style sheet: how names are spelled, and the rules you keep to. **Export →
+A copy editor works from a style sheet: how names are spelled, which spelling the book uses, and the
+rules you keep to. **Export →
 Style sheet** makes one from the book each time you open it, so it can't fall behind. It changes
 nothing in the book.
 
@@ -1302,6 +1303,8 @@ nothing in the book.
   its other names and the chapter it first appears in. In a series, names from the series' guide that
   this book mentions are there too. Entries the book never mentions are left out, and the page says
   how many. Entries of the kind **Note** are never in it.
+- **Spellings:** each choice you made in [**Spellings**](#spellings), such as "grey, not gray", or "cafe or
+  café" if both are right.
 - **Other words:** the words in the novel's dictionary that aren't part of one of those names.
 - **Rules:** your own words, one rule to a line, such as "No comma before \*too\*."
 
@@ -1310,8 +1313,12 @@ relationships and pictures never do.
 
 Read it before you send it. Untick a name to leave it out, or untick just one of someone's other
 names, when it would give something away. The chapter named is then the first to use a name that's
-still ticked, and **Other words** leaves the hidden name out as well. Your ticks and rules are saved
+still ticked, and **Spellings** and **Other words** leave the hidden name out as well. Your ticks and rules are saved
 with the novel as you change them, on every device.
+
+If the book spells words two ways that you haven't decided, the page says how many. **Decide them** goes
+to **Spellings** in **Analytics → Book**, with those words listed. You can save the sheet without
+deciding.
 
 **Save as Word** and **Save as Markdown** make a file to send, and **Copy** puts the page on the
 clipboard. There's no link to share. The Word file has ordinary headings, so an editor can add to it.

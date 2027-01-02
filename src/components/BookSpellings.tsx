@@ -13,6 +13,8 @@ import { BookUses } from "./BookUses";
 
 /** Uses of one spelling listed before **Show all**. */
 const USES_SHOWN = 50;
+/** How far down the desk this section starts when the style sheet opens it. */
+const SECTION_TOP = 16;
 
 interface Props {
   projectId: string;
@@ -66,6 +68,8 @@ export function BookSpellings({ projectId, chapters, entries, dialect, offline, 
   /** What was here when the writer left. Habits is above this, so if it has results too, it puts the page back. */
   const [left] = useState(() => kept.spellings ?? null);
   const [holds] = useState(() => !kept.current);
+  /** Whether the writer came here from the style sheet, so the page opens at this section. */
+  const [sent] = useState(() => !!kept.atSpellings);
   const [look, setLook] = useState<Look>(() => (left ? { is: "found", book: left.book, pairs: left.pairs } : { is: "idle" }));
   const [open, setOpen] = useState<string | null>(left?.open ?? null);
   const [choices, setChoices] = useState(() => savedSpellingChoices(projectId));
@@ -75,6 +79,7 @@ export function BookSpellings({ projectId, chapters, entries, dialect, offline, 
   const stopLook = useRef(() => {});
   const results = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const changing = useRef(false);
   /** Where focus goes once a button that had it is gone: the first of these there is. */
   const focusNext = useRef<string[]>([]);
@@ -86,12 +91,17 @@ export function BookSpellings({ projectId, chapters, entries, dialect, offline, 
   }, [kept, look, open]);
   useLayoutEffect(() => {
     const top = left?.top ?? null;
-    const hold = holds && top !== null && results.current ? holdOnPage(results.current, top) : null;
+    const hold = sent && section.current ? holdOnPage(section.current, SECTION_TOP)
+      : holds && top !== null && results.current ? holdOnPage(results.current, top) : null;
+    if (sent) {
+      kept.atSpellings = false;
+      heading.current?.focus({ preventScroll: true });
+    }
     return () => {
-      if (kept.spellings && results.current) kept.spellings.top = hold?.held() ? top : topOnPage(results.current);
+      if (kept.spellings && results.current) kept.spellings.top = hold?.held() && !sent ? top : topOnPage(results.current);
       hold?.stop();
     };
-  }, [kept, left, holds]);
+  }, [kept, left, holds, sent]);
   const readText = look.is === "found" ? look.book : null;
   useEffect(() => {
     if (!readText) return;
@@ -226,7 +236,7 @@ export function BookSpellings({ projectId, chapters, entries, dialect, offline, 
 
   return (
     <section className="book-panel book-spellings" aria-labelledby="book-spellings" ref={section}>
-      <h3 id="book-spellings">Spellings</h3>
+      <h3 id="book-spellings" ref={heading} tabIndex={-1}>Spellings</h3>
       <p className="book-note">
         Find words this book spells two ways, such as “grey” and “gray”, and choose which to keep. Like Habits, this reads the chapters as they
         are on this device, and your text isn't sent anywhere.

@@ -7,6 +7,7 @@ import { NO_STYLE_SHEET, type StyleSheet } from "../../shared/styleSheet";
 const SAVE_AFTER = 700;
 
 type Choices = Pick<StyleSheet, "rules" | "hidden">;
+const same = (a: Choices, b: Choices) => a.rules === b.rules && JSON.stringify(a.hidden) === JSON.stringify(b.hidden);
 /** Where the writer's rules and ticks came from: "none" means neither the server nor this device had them. */
 type Source = "server" | "device" | "none";
 
@@ -25,6 +26,8 @@ export function useStyleSheet(projectId: string, online: boolean) {
   const saved = useRef<Choices>(NO_STYLE_SHEET);
   const version = useRef(0);
   const stale = useRef(false);
+  /** What was last sent without an answer. It may have been saved all the same. */
+  const unanswered = useRef<Choices | null>(null);
   const running = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
@@ -51,7 +54,7 @@ export function useStyleSheet(projectId: string, online: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, online, attempt]);
 
-  const dirty = () => JSON.stringify(latest.current) !== JSON.stringify(saved.current);
+  const dirty = () => !same(latest.current, saved.current);
 
   /** Send what hasn't been saved. False if it couldn't be. */
   const flush = useCallback((): Promise<boolean> => {
@@ -63,8 +66,16 @@ export function useStyleSheet(projectId: string, online: boolean) {
       try {
         while (dirty()) {
           const sent = latest.current;
-          const result = await api.saveStyleSheet(projectId, { ...sent, version: version.current });
-          saved.current = sent;
+          const result = await api.saveStyleSheet(projectId, { ...sent, version: version.current }).catch(async (e: unknown) => {
+            if (isNetworkError(e)) unanswered.current = sent;
+            if (!unanswered.current || !(e instanceof ApiError && e.status === 409)) throw e;
+            // The version moved on. If it holds what this page sent, no other device changed it.
+            const now = await api.styleSheet(projectId);
+            if (!same(now, unanswered.current)) throw e;
+            return now;
+          });
+          unanswered.current = null;
+          saved.current = { rules: result.rules, hidden: result.hidden };
           version.current = result.version;
           void cache.setStyleSheet(projectId, result).catch(() => {});
         }

@@ -239,6 +239,11 @@ to the end of the book. It waits for **Next chapter** when the writer is typing.
 and their age follows their name on dated scene cards, in **Timeline**, in the series' **Timeline** and
 under their entry. Scenes dated before someone was born are counted. An MCP client can read and set it.
 
+**Style sheet** shipped in #438 and #445 ([spec](design/style-sheet.md)). **Export → Style sheet** puts the
+book's names, the choices made in **Spellings**, the dictionary's other words and the writer's own rules
+on a page for a copy editor, to save as Word or Markdown or to copy. Any name can be left out, and
+nothing else from the **Story Guide** is in it.
+
 ## Next
 
 Each ships as one pull request per step, in this order.
@@ -250,7 +255,6 @@ Each ships as one pull request per step, in this order.
 7. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
 8. **A lens for your own words** ([spec](design/own-words-lens.md)): a **Prose lens** for a list you keep. 1 step.
 9. **Revision rounds** ([spec](design/revision-rounds.md)): one pass with one aim, chapters ticked off, and what it changed. 2 steps.
-10. **Style sheet** ([spec](design/style-sheet.md)): names, spellings and rules on a page for a copy editor; needs **Spellings**. 1 step.
 
 ## Not planned
 

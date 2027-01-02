@@ -1,6 +1,21 @@
 # Style sheet: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built** in [PR #438](https://github.com/BrendonKing32/lantern/pull/438) and
+> [PR #445](https://github.com/BrendonKing32/lantern/pull/445), which added what reads **Spellings**.
+>
+> Differences from the spec:
+>
+> - The page looks for words spelled two ways itself each time it opens, rather than asking whether
+>   **Spellings** has been looked at. **Decide them** opens **Spellings** with those words listed. If a
+>   chapter can't be read, it doesn't say how many there are.
+> - A choice about a name that is left out of the sheet is left out too, unless the word is also an
+>   ordinary one in the book.
+> - Choices are kept in lowercase, so a name takes its capitals from the book, or else the **Story Guide**.
+> - Two spellings that are both right are in alphabetical order: "cafe or café".
+> - A series' entry with a name the novel's own guide uses isn't listed a second time.
+> - **Other words** leaves out a hidden name, and a name first appears where a ticked one does.
+> - The count of entries never mentioned is of the novel's own, not its series'.
+> - A stale save says to reopen the style sheet, where **Publication pages** says to reopen Export.
 
 A copy editor works from a style sheet: how names are spelled, which spelling the book uses, and the
 writer's own rules. Lantern already has most of it, in the **Story Guide**, the dictionary and the

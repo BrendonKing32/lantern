@@ -43,7 +43,7 @@ import { rememberedLens, rememberLens } from "../proseLensSettings";
 import { attachmentCounts, ownerAttachments, replaceOwner, type AttachmentOwner } from "../attachments";
 import type { Attachment, BibleKind, GuideEntry, ChapterMeta, Dialect, ProjectDetail, SaveResult, SceneMeta, PlanKind, PlanMatch } from "../../shared/types";
 import { VIEWS, type View } from "./views";
-import { keepHabits } from "../bookHabitsKept";
+import { keepForSpellings, keepHabits } from "../bookHabitsKept";
 import { peekScene, useLabelSnapshot } from "./useLabelSnapshot";
 import { useSceneBoard, useSceneListing } from "./useScenePlans";
 import { useGuideMap } from "./useGuideMap";
@@ -628,6 +628,8 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
   const [rearranged, setRearranged] = useState(0);
   // What Habits found in Analytics, for coming back to. Its places in chapters are wrong after a split or a join.
   const [habits, setHabits] = useState(keepHabits);
+  // How many times the style sheet has opened Spellings. Analytics may be open already, and starts again.
+  const [spellingsOpened, setSpellingsOpened] = useState(0);
   const splitJoin = useSplitJoin({
     projectId, detail, setDetail, onWords, onSaved,
     selectedId: selected?.id,
@@ -891,7 +893,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         ) : view === "analytics" ? (
           <DeferredBoundary name="Analytics" loading="Opening Analytics…" leave={backToWrite}>
           <AnalyticsView
-            key={rearranged}
+            key={`${rearranged}-${spellingsOpened}`}
             projectId={projectId}
             offline={offline || disconnected}
             chapters={chapters}
@@ -1152,7 +1154,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         )}
 
         {splitJoin.dialog}
-        {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} />}
+        {exportOpen && <ExportDialog detail={detail} onClose={() => setExportOpen(false)} onDecideSpellings={(found) => {
+          if (!setView("analytics")) return;
+          setHabits(keepForSpellings(habits, found));
+          setSpellingsOpened((n) => n + 1);
+        }} />}
         {markdownShortcutsOpen && <MarkdownShortcutsDialog onClose={() => setMarkdownShortcutsOpen(false)} />}
         <MilestoneDialogs
           projectId={projectId}

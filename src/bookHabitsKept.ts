@@ -36,9 +36,18 @@ export interface SpellingsResults {
   top: number | null;
 }
 
-export interface KeptHabits { current: HabitsResults | null; spellings?: SpellingsResults | null }
+export interface KeptHabits {
+  current: HabitsResults | null;
+  spellings?: SpellingsResults | null;
+  /** Whether Analytics opens at Spellings, as **Decide them** in the style sheet asks. */
+  atSpellings?: boolean;
+}
 
 export const keepHabits = (): KeptHabits => ({ current: null });
+
+/** What to keep so Analytics opens at Spellings, with what the style sheet found already listed. */
+export const keepForSpellings = ({ current }: KeptHabits, found: Pick<SpellingsResults, "book" | "pairs">): KeptHabits =>
+  ({ current: current && { ...current, top: null }, spellings: { ...found, open: null, top: null }, atSpellings: true });
 
 /** How long a save that has just finished may take to reach this device's copy. */
 const SETTLES = 1000;
