@@ -49,3 +49,39 @@
 .lens-ignored .btn {
   flex-shrink: 0;
 }
+
+/* Options: the writer's own list. */
+.lens-words-add {
+  display: flex;
+  gap: 0.5rem;
+}
+.lens-words-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--shade);
+  color: var(--wick);
+}
+.lens-words-add input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+@media (max-width: 600px) {
+  .lens-words-add input {
+    font-size: 1rem; /* or iOS zooms in on it */
+  }
+  /* The field makes this menu wide, so it spans the bar instead of hanging from its button. */
+  .review-bar:has(.lens-words-add) {
+    position: relative;
+  }
+  .review-bar-options:has(.lens-words-add) {
+    position: static;
+  }
+  .review-bar-options .review-bar-options-menu:has(.lens-words-add) {
+    left: 0;
+    width: auto;
+    max-width: none;
+  }
+}

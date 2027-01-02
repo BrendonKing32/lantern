@@ -51,6 +51,7 @@ export const echoes: Lens = {
   id: "echoes",
   label: "Echoes",
   options: ["skipDialogue", "echoDistance"],
+  ownList: "adds",
   find: ({ text, readable, dialogue, links, names, ignored, options }) => {
     const ignoredKeys = new Set(Array.from(ignored, echoKey));
     const starts = sectionStarts(text);

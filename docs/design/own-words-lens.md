@@ -1,6 +1,17 @@
 # A lens for your own words: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Shipped** — [PR #433](https://github.com/BrendonKing32/lantern/pull/433) implements the one step.
+> This is the original spec; use the current code and user guide for shipped behavior. It differs in a
+> few places:
+>
+> - **Very common words are found only as typed,** except forms of *say*, *ask*, *go*, *come*, *get*
+>   and *let*. Echoes never compares common words, and its rules would take *here* for *her*, *one*
+>   for *on* and *as* for *a*.
+> - **A phrase of 6 or 7 words in Habits has no Add to My words,** as an entry holds 5 at most.
+> - **A phrase doesn't run past a line either,** as in Habits. A comma inside one doesn't stop it.
+> - **Once a word is on the list,** the **Echoes** bar and **Habits** say so in place of the button.
+> - **Locking Lantern removes the copy on the device.** It is read again after unlocking.
+> - **Restoring a backup older than the list** leaves the list as it is.
 
 The **Prose lens** marks words from Lantern's lists. Every writer has others: "just", "somehow",
 "a little". This is a sixth lens, for a list you keep.

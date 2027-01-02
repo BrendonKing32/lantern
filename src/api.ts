@@ -292,6 +292,9 @@ export const api = {
     request(schema.proseIgnored, "POST", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
   markProseAgain: (projectId: string, lens: IgnoringLens, word: string) =>
     request(schema.proseIgnored, "DELETE", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
+  lensWords: () => request(schema.lensWords, "GET", "/api/lens-words"),
+  addLensWord: (word: string) => request(schema.lensWords, "POST", "/api/lens-words", { word }),
+  removeLensWord: (word: string) => request(schema.lensWords, "DELETE", "/api/lens-words", { word }),
   // Every change answers with the whole list.
   spellings: (projectId: string) => request(schema.spellingChoices, "GET", `/api/projects/${projectId}/spellings`),
   keepSpelling: (projectId: string, pair: string, keep: string | null) =>

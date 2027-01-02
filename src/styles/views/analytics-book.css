@@ -319,6 +319,21 @@
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
+.habits-own {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+}
+@media (max-width: 600px) {
+  /* A phrase keeps the whole width, with its buttons on the line below. */
+  .book-habits .book-row-head {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .book-habits .book-row-toggle {
+    flex-basis: 100%;
+  }
+}
 .habits-ignored {
   margin-top: 0.8rem;
   color: var(--text-soft);
