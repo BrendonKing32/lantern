@@ -2,7 +2,7 @@ import { countWords } from "../../shared/wordcount";
 import { chapterKey, chapterPut, lastActId, MAX_CHAPTER_BYTES, requireProject } from "../db";
 import { derivedId, sha256, UUID } from "../derivedIds";
 import type { Env } from "../env";
-import { body, cleanTitle, HttpError, json, now, type Handler } from "../http";
+import { body, cleanTitle, HttpError, json, newId, now, type Handler } from "../http";
 
 export const MAX_IMPORT_CHAPTERS = 500;
 export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
@@ -94,9 +94,11 @@ async function earlier(env: Env, importId: string, hash: string): Promise<Import
 
 /**
  * Import a manuscript into a new novel, or after the last chapter of an existing one. Text goes
- * to R2 first under ids derived from the import, then one D1 batch creates everything, so an
- * import lands whole or not at all, and a retry returns the first result. Imported words are not
- * writing: no daily words, writing activity or History.
+ * to R2 first, then one D1 batch creates everything, so an import lands whole or not at all, and a
+ * retry returns the first result. Chapter ids are new for each request: no two requests share an R2
+ * key, so a repeated or failed one can't overwrite or remove the text of a chapter that another
+ * made and the author has written in. Imported words are not writing: no daily words, writing
+ * activity or History.
  */
 export const importManuscript: Handler = async (req, env) => {
   const raw = await body<unknown>(req, MAX_IMPORT_REQUEST_BYTES);
@@ -129,7 +131,6 @@ export const importManuscript: Handler = async (req, env) => {
 
   const written: { project_id: string; id: string }[] = [];
   let words = 0;
-  let index = 0;
   let actId = fallbackAct;
   let firstChapterId = "";
   for (const [a, act] of input.acts.entries()) {
@@ -140,7 +141,7 @@ export const importManuscript: Handler = async (req, env) => {
       ).bind(actId, projectId, act.title, actPosition++, ts, ts));
     }
     for (const chapter of act.chapters) {
-      const id = await derivedId(input.importId, `chapter:${index++}`);
+      const id = newId();
       firstChapterId ||= id;
       const count = countWords(chapter.content);
       words += count;
@@ -163,19 +164,34 @@ export const importManuscript: Handler = async (req, env) => {
     "INSERT INTO imports (id, project_id, input_hash, chapters, words, first_chapter_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ).bind(input.importId, projectId, hash, result.chapters, words, firstChapterId, ts));
 
-  // Text first: retries overwrite the same keys, and nothing refers to them until the batch lands.
+  // Text first: nothing refers to it until the batch lands.
   const chapters = input.acts.flatMap((act) => act.chapters);
-  for (let i = 0; i < written.length; i += 10) {
-    await Promise.all(written.slice(i, i + 10).map((row, j) => chapterPut(env, row, chapters[i + j].content, 0)));
-  }
   try {
+    for (let i = 0; i < written.length; i += 10) {
+      // Every write settles before any cleanup, so none can land after it.
+      const puts = await Promise.allSettled(written.slice(i, i + 10).map((row, j) => chapterPut(env, row, chapters[i + j].content, 0)));
+      const failed = puts.find((put) => put.status === "rejected");
+      if (failed) throw failed.reason;
+    }
     await env.DB.batch(statements);
   } catch (e) {
-    // A concurrent retry of the same import may have landed first; its rows use these same keys.
-    const landed = await earlier(env, input.importId, hash).catch(() => null);
-    if (landed) return json(landed);
     console.error("import failed", e);
-    await Promise.allSettled(written.map((row) => env.BUCKET.delete(chapterKey(row.project_id, row.id))));
+    // The batch may have landed though its answer was lost; then these texts are the chapters'.
+    // If D1 can't say, leave them: unused text does no harm, and a retry finds the import.
+    let ours: unknown;
+    try {
+      ours = await env.DB.prepare("SELECT 1 AS n FROM chapters WHERE id = ?").bind(firstChapterId).first();
+    } catch {
+      throw new HttpError(503, "Lantern couldn't tell whether the import finished. Try again; it won't import twice.");
+    }
+    // One call, as R2 takes up to 1,000 keys at a time and a Worker may make only so many calls.
+    if (!ours) {
+      await env.BUCKET.delete(written.map((row) => chapterKey(row.project_id, row.id)))
+        .catch((error) => console.error("removing an unfinished import's text failed", error));
+    }
+    // The same import sent twice at once: the other one landed.
+    const landed = await earlier(env, input.importId, hash);
+    if (landed) return json(landed);
     throw new HttpError(500, "The import didn't finish, so nothing was added. Try again.");
   }
   return json(result, 201);

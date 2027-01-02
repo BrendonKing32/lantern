@@ -3,6 +3,8 @@ import { createBackup } from "./backups";
 import worker, { type Env } from "./index";
 import { memoryR2, sqliteD1 } from "./testing/d1";
 
+const textKeys = () => [...bucket.objects.keys()].filter((key) => /\/chapters\/[^/]+\.md$/.test(key));
+
 let db: ReturnType<typeof sqliteD1>;
 let bucket: ReturnType<typeof memoryR2>;
 let env: Env;
@@ -93,6 +95,58 @@ describe("importing a manuscript", () => {
     db.raw.exec("DROP TRIGGER fail_import");
     expect((await post(book())).status).toBe(201);
     expect(count("chapters")).toBe(3);
+  });
+
+  it("doesn't overwrite a chapter edited since, when the same import is still on its way", async () => {
+    // The second request looks for an earlier import before the first lands, then saves its text after.
+    const put = bucket.put.bind(bucket);
+    let first: { firstChapterId: string } | null = null;
+    let busy = false;
+    bucket.put = (async (...args: Parameters<typeof put>) => {
+      if (!busy) {
+        busy = true;
+        first = await (await post(book())).json() as { firstChapterId: string };
+        const saved = await worker.fetch(new Request(`https://lantern.test/api/chapters/${first.firstChapterId}`, {
+          method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "Rewritten since.", baseVersion: 0 }),
+        }), env);
+        expect(saved.status).toBe(200);
+      }
+      return put(...args);
+    }) as typeof put;
+    const second = await post(book());
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual(first);
+    const read = await worker.fetch(new Request(`https://lantern.test/api/chapters/${first!.firstChapterId}`), env);
+    expect(await read.json()).toMatchObject({ content: "Rewritten since.", version: 1 });
+    expect(count("chapters")).toBe(3);
+    expect(textKeys()).toHaveLength(3);
+  });
+
+  it("keeps the text when the import landed but its answer was lost, or can't be checked", async () => {
+    const real = env.DB;
+    let lost = false;
+    const batch = async (statements: D1PreparedStatement[]) => { await real.batch(statements); lost = true; throw new Error("connection lost"); };
+    env.DB = { ...real, batch } as unknown as D1Database;
+    const res = await post(book());
+    expect(res.status).toBe(200);
+    expect(textKeys()).toHaveLength(3);
+    lost = false;
+    env.DB = { ...real, batch, prepare: (sql: string) => { if (lost) throw new Error("connection lost"); return real.prepare(sql); } } as unknown as D1Database;
+    const unsure = await post(book(id(5)));
+    expect(unsure.status).toBe(503);
+    env.DB = real;
+    expect(textKeys()).toHaveLength(6);
+    expect((await post(book(id(5)))).status).toBe(200);
+    expect(count("imports")).toBe(2);
+  });
+
+  it("leaves no text behind when some of it can't be saved", async () => {
+    const put = bucket.put.bind(bucket);
+    let n = 0;
+    bucket.put = (async (...args: Parameters<typeof put>) => { if (++n === 2) throw new Error("storage is down"); return put(...args); }) as typeof put;
+    expect((await post(book())).status).toBe(500);
+    expect(bucket.objects.size).toBe(0);
+    expect(count("projects")).toBe(0);
   });
 
   it("refuses imports over the limits, and empty or malformed ones", async () => {
