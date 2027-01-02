@@ -992,6 +992,16 @@ export interface ShareLink {
   track_progress: number;
   created_at: string;
   feedback_count: number;
+  question_count: number;
+}
+
+/** A revoked link kept in Share because readers answered its questions. */
+export interface RevokedShareLink {
+  id: string;
+  label: string;
+  created_at: string;
+  revoked_at: string;
+  question_count: number;
 }
 
 /** Reader feedback: a comment on a whole chapter, or a passage comment (a margin note). */

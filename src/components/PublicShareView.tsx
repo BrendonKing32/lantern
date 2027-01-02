@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import type { TextAnchor } from "../../shared/anchors";
-import type { SharedProject } from "../../shared/types";
+import type { SharedProject, SharedQuestion } from "../../shared/types";
+import { ReaderAnswers } from "../readerAnswers";
 import { offsetAtHeight, ProgressReporter, readerKeyFor, type CaretDocument } from "../readerProgress";
 import { passageFromSelection, textOffset, type PassageSelection } from "../readerSelection";
+import { ReaderQuestions } from "./ReaderQuestions";
 
 function storage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -33,7 +35,10 @@ export function PublicShareView({ token }: Props) {
   const [content, setContent] = useState("");
   const [loadingChapter, setLoadingChapter] = useState(false);
   const [error, setError] = useState("");
-  const [displayName, setDisplayName] = useState("");
+  const [questions, setQuestions] = useState<SharedQuestion[]>([]);
+  // The key for answers and the one for progress are made apart and never sent together.
+  const answers = useMemo(() => new ReaderAnswers(token, storage()), [token]);
+  const [displayName, setDisplayName] = useState(() => answers.name());
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -74,6 +79,7 @@ export function PublicShareView({ token }: Props) {
     setLoadingChapter(true);
     setError("");
     setContent("");
+    setQuestions([]);
     setFeedback("");
     setStopping(null);
     setStopStatus("");
@@ -81,7 +87,9 @@ export function PublicShareView({ token }: Props) {
     setPassage(null);
     setPassageStatus("");
     api.getSharedChapter(token, chapterId).then((chapter) => {
-      if (live) setContent(chapter.content);
+      if (!live) return;
+      setContent(chapter.content);
+      setQuestions(chapter.questions);
     }).catch(() => {
       if (live) setError("This chapter is no longer available.");
     }).finally(() => {
@@ -91,6 +99,14 @@ export function PublicShareView({ token }: Props) {
       live = false;
     };
   }, [token, chapterId]);
+
+  // Only the words of the one question: the text stays as it is, so the reader keeps their place.
+  const rereadQuestion = useCallback(async (from: string, questionId: string) => {
+    const chapter = await api.getSharedChapter(token, from);
+    const fresh = chapter.questions.find((question) => question.id === questionId) ?? null;
+    if (fresh) setQuestions((current) => current.map((question) => question.id === questionId ? fresh : question));
+    return fresh;
+  }, [token]);
 
   /** The manuscript's character offset at a height on screen. */
   const offsetAt = (y: number): number => {
@@ -245,6 +261,8 @@ export function PublicShareView({ token }: Props) {
               </button>
             )}
           </article>
+          <ReaderQuestions token={token} chapterId={chapterId} questions={loadingChapter ? [] : questions} answers={answers}
+            displayName={displayName} onDisplayName={setDisplayName} onReread={rereadQuestion} />
           {content && !loadingChapter && (
             <div className="public-stop">
               {stopping === null ? (

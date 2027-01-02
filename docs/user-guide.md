@@ -956,6 +956,29 @@ comments, and each link accepts up to 50 comments an hour.
 Copy a link on the device where it was created, rename it or revoke it at any time. Deleting a
 milestone revokes links to it. Review links need a connection.
 
+**Questions** on a link asks its readers something in particular, such as "Did you believe Tom in
+this chapter?" Write the question, choose the chapter to ask it after or **The end of the book**,
+and choose **Add question**. A link can ask 20, of up to 300 characters each. They are listed in
+reading order. **Edit** changes a question's words or its chapter, and **Remove** deletes it. Once
+someone has answered, its words can't change, but **Move** still asks it somewhere else, and
+**Remove** checks first because the answers go with it. **Copy questions from…** adds the questions
+of another link to this novel, skipping any already asked at the same place. A question about a
+chapter the link doesn't show says **Not asked** until you move it.
+
+Readers see **The author asks** below the chapter's text, with only that chapter's questions; the
+last chapter also has those for the end of the book. Answering is optional, and answers can be up
+to 2,000 characters. Readers can add a name, and can change an answer later from the same browser,
+which also keeps what they have typed but not sent. They never see anyone else's answers. New and
+changed answers count toward the link's 50 comments an hour. If you reword a question while someone
+is answering it, their page shows them the new words before it takes their answer.
+
+Under each question the answers are side by side, each with **Mark done** and **Delete**. **By
+reader** groups them by person instead, so you can read one person's view through. Lantern tells
+readers apart by a random key their browser makes for answers, which isn't the one behind "Reader 2"
+in **Reading**, so an answer with a name on it doesn't say how far that person read. Someone who
+answers on two devices counts as two readers. A revoked link that has answers stays under **Revoked
+links with answers**, to read but not change.
+
 ### Where readers stopped
 
 While a link's **Show me how far readers get** is on (the default), its reader page says so and

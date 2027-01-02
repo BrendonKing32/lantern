@@ -56,7 +56,8 @@ export async function ownedShare(env: Env, id: string, email: string): Promise<L
 const linkSelect = `SELECT shares.id, shares.label, shares.milestone_id, milestones.name AS milestone_name,
   shares.track_progress, shares.created_at,
   (SELECT COUNT(*) FROM share_comments WHERE share_id = shares.id)
-    + (SELECT COUNT(*) FROM margin_notes WHERE share_id = shares.id) AS feedback_count
+    + (SELECT COUNT(*) FROM margin_notes WHERE share_id = shares.id) AS feedback_count,
+  (SELECT COUNT(*) FROM share_questions WHERE share_id = shares.id) AS question_count
   FROM project_shares AS shares LEFT JOIN milestones ON milestones.id = shares.milestone_id`;
 
 export const listShares: Handler = async (_req, env, p, email = "") => {
@@ -65,6 +66,22 @@ export const listShares: Handler = async (_req, env, p, email = "") => {
   const { results } = await env.DB.prepare(`${linkSelect}
     WHERE shares.project_id = ? AND shares.revoked_at IS NULL
     ORDER BY shares.created_at, shares.rowid`).bind(p.id).all();
+  return json(results);
+};
+
+/** This author's revoked links that readers answered questions through. Their answers are kept to read. */
+export const listRevokedShares: Handler = async (_req, env, p, email = "") => {
+  await requireProject(env, p.id);
+  verified(email);
+  const { results } = await env.DB.prepare(
+    `SELECT shares.id, shares.label, shares.created_at, shares.revoked_at, COUNT(DISTINCT questions.id) AS question_count
+       FROM project_shares AS shares
+       JOIN share_questions AS questions ON questions.share_id = shares.id
+      WHERE shares.project_id = ?1 AND shares.owner_email = ?2 AND shares.revoked_at IS NOT NULL
+        AND EXISTS (SELECT 1 FROM share_answers JOIN share_questions ON share_questions.id = share_answers.question_id
+          WHERE share_questions.share_id = shares.id)
+      GROUP BY shares.id ORDER BY shares.revoked_at DESC, shares.rowid DESC`,
+  ).bind(p.id, email).all();
   return json(results);
 };
 

@@ -440,6 +440,7 @@ export const api = {
   claudeChanges: (projectId: string) =>
     request(array(schema.claudeChange), "GET", `/api/projects/${projectId}/claude-changes`),
   shares: (projectId: string) => request(array(schema.shareLink), "GET", `/api/projects/${projectId}/shares`),
+  revokedShares: (projectId: string) => request(array(schema.revokedShareLink), "GET", `/api/projects/${projectId}/shares/revoked`),
   createShare: (projectId: string, input: { label: string; milestoneId?: string; trackProgress: boolean }) =>
     request(schema.shareCreated, "POST", `/api/projects/${projectId}/shares`, input),
   updateShare: (id: string, patch: { label?: string; trackProgress?: boolean }) =>
@@ -460,6 +461,19 @@ export const api = {
     request(array(schema.chapterStops), "GET", `/api/chapters/${chapterId}/stops`),
   deleteShareComment: (projectId: string, commentId: string) =>
     request(schema.ok, "DELETE", `/api/projects/${projectId}/share/comments/${commentId}`),
+  shareQuestions: (shareId: string) => request(array(schema.shareQuestion), "GET", `/api/shares/${shareId}/questions`),
+  createShareQuestion: (shareId: string, input: { chapterId: string | null; body: string }) =>
+    request(schema.shareQuestion, "POST", `/api/shares/${shareId}/questions`, input),
+  copyShareQuestions: (shareId: string, fromShareId: string) =>
+    request(array(schema.shareQuestion), "POST", `/api/shares/${shareId}/questions/copy`, { fromShareId }),
+  updateShareQuestion: (id: string, patch: { chapterId?: string | null; body?: string }) =>
+    request(schema.shareQuestion, "PATCH", `/api/share-questions/${id}`, patch),
+  deleteShareQuestion: (id: string) => request(schema.ok, "DELETE", `/api/share-questions/${id}`),
+  // The key goes in the body: it tells readers apart, and addresses are logged.
+  resolveShareAnswer: (questionId: string, key: string, resolved: boolean) =>
+    request(schema.ok, "PATCH", `/api/share-questions/${questionId}/answers`, { key, resolved }),
+  deleteShareAnswer: (questionId: string, key: string) =>
+    request(schema.ok, "DELETE", `/api/share-questions/${questionId}/answers`, { key }),
   getSharedProject: (token: string) =>
     request(schema.sharedProject, "GET", `/api/share/${encodeURIComponent(token)}`),
   getSharedChapter: (token: string, chapterId: string) =>
@@ -468,6 +482,9 @@ export const api = {
       "GET",
       `/api/share/${encodeURIComponent(token)}/chapters/${encodeURIComponent(chapterId)}`,
     ),
+  /** `question` is the question as this page showed it. Never send a reading-progress key with an answer. */
+  putReaderAnswer: (token: string, questionId: string, input: { key: string; question: string; displayName: string; body: string }) =>
+    request(schema.ok, "PUT", `/api/share/${encodeURIComponent(token)}/questions/${encodeURIComponent(questionId)}/answer`, input),
   postShareComment: (token: string, chapterId: string, displayName: string, comment: string) =>
     request(schema.ok, "POST", `/api/share/${encodeURIComponent(token)}/comments`, {
       chapterId,

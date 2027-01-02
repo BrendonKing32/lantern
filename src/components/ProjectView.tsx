@@ -1170,6 +1170,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         {shareOpen && (
           <ShareDialog
             projectId={projectId}
+            chapters={detail.chapters}
             projectTitle={detail.project.title}
             initialReading={readingShareId}
             foundComment={foundFeedback}

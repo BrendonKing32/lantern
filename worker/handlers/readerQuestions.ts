@@ -12,7 +12,6 @@ import {
 const MAX_QUESTIONS = 20;
 const MAX_QUESTION_LENGTH = 300;
 const MAX_ANSWER_LENGTH = 2000;
-/** Cloudflare's request log blanks out parts of an address shaped like this, so keys are only ever UUIDs. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const revoked = () => new HttpError(409, "This link has been revoked, so its questions can't change. Create a new link to ask more.");
@@ -28,6 +27,12 @@ function questionText(value: unknown): string {
   const text = typeof value === "string" ? value.trim() : "";
   if (!text || text.length > MAX_QUESTION_LENGTH) throw new HttpError(400, "Write a question of 300 characters or fewer.");
   return text;
+}
+
+/** A reader's answer key. It tells readers apart, so it is only ever sent in a request's body: addresses are logged. */
+function answerKey(value: unknown): string {
+  if (typeof value !== "string" || !UUID.test(value)) throw new HttpError(400, "key must be a UUID");
+  return value.toLowerCase();
 }
 
 function questionPlace(value: unknown): string | null {
@@ -194,20 +199,22 @@ export const deleteQuestion: Handler = async (_req, env, p, email = "") => {
 // Answers can be marked done or deleted after the link is revoked, as comments can.
 export const resolveAnswer: Handler = async (req, env, p, email = "") => {
   await ownedQuestion(env, p.id, email);
-  const input = await body<{ resolved?: unknown }>(req);
+  const input = await body<{ key?: unknown; resolved?: unknown }>(req);
+  const key = answerKey(input.key);
   if (typeof input.resolved !== "boolean") throw new HttpError(400, "resolved must be true or false");
   const result = await env.DB.prepare(
     `UPDATE share_answers SET resolved_at = CASE WHEN ? = 1 THEN COALESCE(resolved_at, ?) ELSE NULL END
       WHERE question_id = ? AND answer_key = ?`,
-  ).bind(Number(input.resolved), now(), p.id, p.key.toLowerCase()).run();
+  ).bind(Number(input.resolved), now(), p.id, key).run();
   if (!result.meta.changes) throw answerNotFound();
   return json({ ok: true });
 };
 
-export const deleteAnswer: Handler = async (_req, env, p, email = "") => {
+export const deleteAnswer: Handler = async (req, env, p, email = "") => {
   await ownedQuestion(env, p.id, email);
+  const key = answerKey((await body<{ key?: unknown }>(req)).key);
   const result = await env.DB.prepare("DELETE FROM share_answers WHERE question_id = ? AND answer_key = ?")
-    .bind(p.id, p.key.toLowerCase()).run();
+    .bind(p.id, key).run();
   if (!result.meta.changes) throw answerNotFound();
   return json({ ok: true });
 };
@@ -218,21 +225,28 @@ const ASKED = `FROM project_shares AS shares JOIN share_questions AS q ON q.shar
   WHERE shares.id = ?1 AND q.id = ?2 AND ${linkOpen("shares")}
     AND (q.chapter_id IS NULL OR ${linkHasChapter("shares", "q.chapter_id")})`;
 
-/** A reader's answer, or a change to the one they sent before with the same key. Says nothing back but ok. */
+// This reader (?3) has answered already, so the words can't have changed since; or ?4 are still the words.
+const SAME_WORDS = "(q.body = ?4 OR EXISTS (SELECT 1 FROM share_answers WHERE question_id = q.id AND answer_key = ?3))";
+
+/**
+ * A reader's answer, or a change to the one they sent before with the same key. `question` is the
+ * question as their page showed it. Says nothing back but ok.
+ */
 export const answerQuestion: Handler = async (req, env, p) => {
   const share = await findActiveShare(env, p.token);
-  const input = await body<{ key?: unknown; displayName?: unknown; body?: unknown }>(req);
-  if (typeof input.key !== "string" || !UUID.test(input.key)) throw new HttpError(400, "key must be a UUID");
+  const input = await body<{ key?: unknown; question?: unknown; displayName?: unknown; body?: unknown }>(req);
+  const key = answerKey(input.key);
+  if (typeof input.question !== "string") throw new HttpError(400, "question must be the question's words");
   const answer = typeof input.body === "string" ? input.body.trim() : "";
   if (!answer || answer.length > MAX_ANSWER_LENGTH) throw new HttpError(400, "Answers must be between 1 and 2,000 characters");
   const displayName = readerName(input.displayName);
   const [writeId, at, since] = [newId(), now(), feedbackSince()];
   const [counted] = await env.DB.batch([
-    // The link, the question and the hourly limit are all checked here, and the answer is only kept if this was.
+    // The link, the question, its words and the hourly limit are all checked here, and the answer is only kept if this was.
     env.DB.prepare(
       `INSERT INTO share_answer_writes (id, share_id, created_at)
-       SELECT ?3, shares.id, ?4 ${ASKED} AND ${feedbackInLastHour("?1", "?5")} < ${MAX_FEEDBACK_PER_HOUR}`,
-    ).bind(share.id, p.id, writeId, at, since),
+       SELECT ?5, shares.id, ?6 ${ASKED} AND ${SAME_WORDS} AND ${feedbackInLastHour("?1", "?7")} < ${MAX_FEEDBACK_PER_HOUR}`,
+    ).bind(share.id, p.id, key, input.question, writeId, at, since),
     // New words haven't been dealt with, so they undo "done".
     env.DB.prepare(
       `INSERT INTO share_answers (question_id, answer_key, display_name, body, created_at, updated_at)
@@ -240,15 +254,19 @@ export const answerQuestion: Handler = async (req, env, p) => {
        ON CONFLICT (question_id, answer_key) DO UPDATE SET
          resolved_at = CASE WHEN body = excluded.body THEN resolved_at END,
          display_name = excluded.display_name, body = excluded.body, updated_at = excluded.updated_at`,
-    ).bind(p.id, input.key.toLowerCase(), displayName, answer, at, writeId),
+    ).bind(p.id, key, displayName, answer, at, writeId),
     // Older ones no longer count.
     env.DB.prepare("DELETE FROM share_answer_writes WHERE share_id = ? AND created_at < ?").bind(share.id, since),
   ]);
   if (!counted.meta.changes) {
     await findActiveShare(env, p.token); // revoked since the check above
-    if (await env.DB.prepare(`SELECT 1 AS n ${ASKED}`).bind(share.id, p.id).first()) throw tooMuchFeedback();
+    const asked = await env.DB.prepare(`SELECT ${SAME_WORDS} AS same_words ${ASKED}`)
+      .bind(share.id, p.id, key, input.question).first<{ same_words: number }>();
     // The same for a question that never existed, another link's, or one whose chapter has gone.
-    throw new HttpError(404, "This question is no longer asked. Reload the page to see the ones that are.");
+    if (!asked) throw new HttpError(404, "This question is no longer asked. Reload the page to see the ones that are.", { code: "not_asked" });
+    // The new words aren't sent: it may have moved to a chapter this reader hasn't reached. Opening the chapter gives them.
+    if (!asked.same_words) throw new HttpError(409, "The author has changed this question. Open the chapter again to read it before you answer.", { code: "reworded" });
+    throw tooMuchFeedback();
   }
   return json({ ok: true });
 };
