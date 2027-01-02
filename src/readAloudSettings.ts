@@ -41,12 +41,13 @@ export function saveVoiceSettings(s: VoiceSettings): void {
   }
 }
 
-// ---------- online voices: off unless the writer turns them on ----------
+// ---------- choices that are off unless the writer turns them on ----------
 
 const ONLINE_KEY = "lantern:readAloud:online";
+const CARRY_ON_KEY = "lantern:readAloud:carryOn";
 
-/** Whether **Online voices** is on, kept on this device, for useSyncExternalStore. */
-export function createOnlineSetting(): {
+/** Whether a choice (**Online voices**, unless another key is given) is on, kept on this device, for useSyncExternalStore. */
+export function createOnlineSetting(key = ONLINE_KEY): {
   get: () => boolean;
   set: (on: boolean) => void;
   subscribe: (listener: () => void) => () => void;
@@ -55,7 +56,7 @@ export function createOnlineSetting(): {
   let on: boolean | undefined;
   const read = () => {
     try {
-      return localStorage.getItem(ONLINE_KEY) === "1";
+      return localStorage.getItem(key) === "1";
     } catch {
       return false;
     }
@@ -65,8 +66,8 @@ export function createOnlineSetting(): {
     set: (next) => {
       on = next;
       try {
-        if (next) localStorage.setItem(ONLINE_KEY, "1");
-        else localStorage.removeItem(ONLINE_KEY);
+        if (next) localStorage.setItem(key, "1");
+        else localStorage.removeItem(key);
       } catch {
         // Storage can be unavailable (private windows); the setting lasts for this page.
       }
@@ -81,6 +82,9 @@ export function createOnlineSetting(): {
 
 /** This device's **Online voices** setting, shared by the menu and the player. */
 export const onlineVoices = createOnlineSetting();
+
+/** This device's **Carry on to the next chapter** setting. */
+export const carryOn = createOnlineSetting(CARRY_ON_KEY);
 
 /** Shown when reading is asked for but no voice may be used. */
 export const NO_LOCAL_VOICE =

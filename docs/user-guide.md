@@ -289,6 +289,16 @@ voices** lets you use them too: they often sound better, but they send the text 
 browser's speech service and need a connection. It's off unless you turn it on, and kept on this
 device.
 
+To hear the whole draft, turn on **Voice → Carry on to the next chapter**. At the end of a chapter the
+next one opens, and Lantern reads its title and then its text, so the highlight, **Add note** and
+**Follow** work all the way through. Chapters with nothing to read are skipped. The player shows where
+you are, such as "Chapter 12 of 32", and says "Finished the book." at the end. If you've typed in the
+last 10 seconds, or a dialog, the chapter list or an unsaved note is open, the page stays where it is
+and the player offers **Next chapter** instead. It does the same when the chapter needs you, such as
+when there are two versions to choose between. Opening another chapter or view, or **Stop**, ends
+reading, and a selection still ends where it ends. If the browser doesn't start speaking in the new
+chapter, press **Resume**. The setting is off to begin with and kept on this device.
+
 **Add note** in the player pauses and opens a note on the sentence being read; so do **Tools → Add
 note** and ⌘/Ctrl+Alt+M when nothing is selected. Press ⌘/Ctrl+Alt+P to start reading from the
 caret, or to pause and resume. With focus in the player, Space pauses or resumes, ← and → go back
