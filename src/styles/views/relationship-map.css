@@ -98,6 +98,19 @@
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
+/* In the whole book, one that holds in only some of it. */
+.map-line.is-part {
+  stroke-dasharray: 6 5;
+}
+.map-picture .map-name.is-apart text:not(.map-kind) {
+  fill: var(--text-soft);
+}
+.map-status {
+  min-height: 1lh;
+  margin: 0 0 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
 .map-label rect,
 .map-ground {
   fill: var(--night);

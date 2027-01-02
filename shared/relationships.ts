@@ -40,8 +40,14 @@ export function holdsIn(r: Held, chapterId: string, chapters: ChapterPlaces): bo
   return at === undefined || from > until || (from <= at && at <= until);
 }
 
+/** Whether it holds in only some of the book. */
+export function holdsInPart(r: Held, chapters: ChapterPlaces): boolean {
+  const { from, until } = span(r, chapters);
+  return from <= until && (from > 0 || until < Infinity);
+}
+
 /** "chapter 12, The wedding", or only its number when that's its whole title. */
-function chapterWords({ number, title }: ChapterPlace): string {
+export function chapterWords({ number, title }: ChapterPlace): string {
   const numbered = `chapter ${number}`;
   return !title.trim() || title.trim().toLowerCase() === numbered ? numbered : `${numbered}, ${title.trim()}`;
 }

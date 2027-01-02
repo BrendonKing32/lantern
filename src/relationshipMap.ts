@@ -185,6 +185,27 @@ export function everyoneLayout(entries: readonly { id: string }[], relationships
   return { places, lines, bounds: around(places.map((p) => box(p, NAME_ROOM))) };
 }
 
+/**
+ * The lines of a drawing of the whole book that are there at one point in it. `joined` is who is joined to
+ * whom then. Everyone stays where they are, and those joined to nobody at that point are `apart`.
+ */
+export function drawingAt({ places, lines }: MapDrawing, joined: ReadonlyMap<string, ReadonlySet<string>>) {
+  return {
+    places,
+    lines: lines.filter((l) => joined.get(l.from)?.has(l.to)),
+    apart: new Set(places.filter((p) => !joined.has(p.id)).map((p) => p.id)),
+  };
+}
+
+/** How the relationships at one chapter differ from those at another: "2 more than in chapter 11, 1 fewer." */
+export function changeWords(now: ReadonlySet<string>, before: ReadonlySet<string>, chapter: number): string {
+  const more = [...now].filter((id) => !before.has(id)).length;
+  const fewer = [...before].filter((id) => !now.has(id)).length;
+  const than = `than in chapter ${chapter}`;
+  if (!more && !fewer) return `The same as in chapter ${chapter}.`;
+  return more ? `${more} more ${than}${fewer ? `, ${fewer} fewer` : ""}.` : `${fewer} fewer ${than}.`;
+}
+
 /** The entries that can be reached from each other, each group in id order, largest first. */
 function joinedGroups(joined: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const seen = new Set<string>();
