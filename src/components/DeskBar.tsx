@@ -29,6 +29,7 @@ interface Props {
   onOpenDrawer: () => void;
   view: View;
   onView: (v: View) => void;
+  onGoTo: () => void;
   onSearch: () => void;
   onFocus: () => void;
   overdueCount: number;
@@ -86,7 +87,7 @@ function ToolGroup({ name, children }: { name: string; children: ReactNode }) {
 /** The bar over the desk: the views, and the View, Tools and More menus. */
 export function DeskBar({
   barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
-  view, onView, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
+  view, onView, onGoTo, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
   controls, splitting, readAloudBlocked, panels, reference, grammar, sceneLabels, lens,
   onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
 }: Props) {
@@ -146,6 +147,7 @@ export function DeskBar({
   );
   const toolItems = (
     <>
+      {!phone && <div className="tool-group">{tool("Go to…", onGoTo, { keys: "Mod+Alt+G" })}</div>}
       <ToolGroup name="Panels">
         {tool("History", () => panels.onToggle("history"), { on: historyOpen })}
         {tool("Notes", () => panels.onToggle("notes"), { on: notesOpen, disabled: !hasChapter })}
@@ -271,6 +273,7 @@ export function DeskBar({
           <div className="desk-more-menu">
             {phone && (
               <>
+                {tool("Go to…", onGoTo)}
                 {searchButton}
                 {focusButton}
                 <ThemePicker />

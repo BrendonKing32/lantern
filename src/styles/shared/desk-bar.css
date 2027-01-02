@@ -146,6 +146,9 @@
   .tools-menu .tool-group .desk-more-select {
     padding-block: 0.2rem;
   }
+  .tools-menu .tool-group-name {
+    padding-top: 0.35rem;
+  }
 }
 .desk-more-menu .theme-picker {
   width: 100%;
