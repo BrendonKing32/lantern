@@ -619,7 +619,7 @@ test("Tools are in groups, show their shortcuts and fit a laptop window", async 
     ["Panels", ["History", "Notes", "Cuts", "Reference"]],
     ["This chapter", ["Add note", "Set aside", "Split chapter here", "Read aloud"]],
     ["Checking", ["Check", "Grammar problems"]],
-    ["Writing", ["Scene labels", "Pomodoro timer", "Markdown shortcuts"]],
+    ["Writing", ["Scene labels", "Note for next time", "Pomodoro timer", "Markdown shortcuts"]],
   ] as const) {
     const group = menu.getByRole("group", { name, exact: true });
     await expect(group.getByRole("button")).toHaveCount(items.length);
