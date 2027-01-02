@@ -206,6 +206,48 @@ describe("get_story_entry relationships", () => {
     expect(await read("one", "Mara")).toEqual([]);
   });
 
+  it("gives the chapters a relationship holds in, from either end", async () => {
+    const chapter = (id: string, title: string, position: number) =>
+      db.raw.prepare("INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES (?, 'one', ?, ?, ?, ?)").run(id, title, position, ts, ts);
+    chapter("c1", "Arrival", 0);
+    chapter("c2", "Dismissed", 1);
+    chapter("c3", "The wedding", 2);
+    const hold = (from: string | null, until: string | null) =>
+      db.raw.prepare("UPDATE entry_relationships SET from_chapter_id = ?, until_chapter_id = ? WHERE id = 'r1'").run(from, until);
+    const other = (id: string, name: string) => ({ entry: { id, name, source: "novel" }, source: "novel" });
+    const dismissed = { id: "c2", number: 2, title: "Dismissed" };
+    const wedding = { id: "c3", number: 3, title: "The wedding" };
+
+    hold("c2", "c3");
+    const both = { from_chapter: dismissed, until_chapter: wedding };
+    expect((await read("one", "Mara"))[0]).toEqual({
+      text: "sister of Tom, from chapter 2, Dismissed, until chapter 3, The wedding", ...other("n-tom", "Tom"), ...both,
+    });
+    expect(await read("one", "Tom")).toEqual([{
+      text: "Mara: sister of Tom, from chapter 2, Dismissed, until chapter 3, The wedding", ...other("n-mara", "Mara"), ...both,
+    }]);
+
+    // Only the sides that are set, and nothing for one that always holds or belongs to the series.
+    hold(null, "c2");
+    expect(await read("one", "Tom")).toEqual([{
+      text: "Mara: sister of Tom, until chapter 2, Dismissed", ...other("n-mara", "Mara"), until_chapter: dismissed,
+    }]);
+    for (const r of [(await read("one", "Mara"))[1], ...(await read("one", "Oren"))]) {
+      expect(Object.keys(r)).toEqual(["text", "entry", "source"]);
+    }
+
+    hold("c3", "c2");
+    expect((await read("one", "Tom"))[0]).toMatchObject({ from_chapter: wedding, until_chapter: dismissed, chapters_reversed: true });
+
+    // The ones after a deleted chapter are numbered as the client sees them in the outline.
+    db.raw.prepare("UPDATE chapters SET deleted_at = ? WHERE id = 'c2'").run(ts);
+    hold("c2", "c3");
+    expect((await read("one", "Tom"))[0]).toEqual({
+      text: "Mara: sister of Tom, from a deleted chapter, until chapter 2, The wedding", ...other("n-mara", "Mara"),
+      from_chapter: { id: "c2", deleted: true }, until_chapter: { ...wedding, number: 2 },
+    });
+  });
+
   it("never logs them", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {

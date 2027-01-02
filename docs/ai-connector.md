@@ -111,7 +111,9 @@ reaches the novel's own entry first, as in Lantern, so the client is told when a
 a series entry of the same name.
 
 `get_story_entry` reads one entry in full with its **Relationships**, each worded as on the
-entry's card and marked as this novel's or the series'. The client can't add, change or remove a
+entry's card and marked as this novel's or the series'. One that holds in only part of the book
+comes with the chapters it holds **From** and **Until**, and the client is told when one of them is
+in **Recently deleted** or they're now the other way round. The client can't add, change or remove a
 relationship. `list_novels` names each novel's series and its place in it. `search_series`
 searches the saved chapters of every novel in a series, in book order, with the same limits and
 continuation as novel search; each match names its novel, book number and chapter.
