@@ -13,6 +13,7 @@ import { buildDocx } from "./docx";
 import { buildEpub } from "./epub";
 import { markdownBookFiles } from "../../shared/bookFiles";
 import { parseChapter, partTitles, slug, type Book } from "./model";
+import { sheetBook, sheetMarkdown, type Sheet } from "./styleSheet";
 
 export type ExportFormat = "docx" | "epub" | "pdf" | "md";
 
@@ -129,6 +130,14 @@ export function exportLetter(novelTitle: string, letterName: string, author: str
     titlePage: false,
   };
   download(new Blob([buildDocx(book) as BlobPart], { type: FORMATS.docx.type }), `${slug(novelTitle)} – ${slug(letterName)}.docx`);
+}
+
+/** A style sheet, as a Word or Markdown file. */
+export function exportStyleSheet(novelTitle: string, sheet: Sheet, format: "docx" | "md") {
+  const blob = format === "docx"
+    ? new Blob([buildDocx(sheetBook(sheet)) as BlobPart], { type: FORMATS.docx.type })
+    : new Blob([sheetMarkdown(sheet)], { type: "text/markdown;charset=utf-8" });
+  download(blob, `${slug(novelTitle)} – Style sheet.${format}`);
 }
 
 function download(blob: Blob, name: string) {

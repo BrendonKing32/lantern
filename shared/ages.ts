@@ -20,6 +20,9 @@ export type Age = AgeRange | "not born";
 
 type StoryDate = Pick<SceneMeta, "story_kind" | "story_at">;
 
+/** What an age needs from a scene card. A series timeline's cards have it too. */
+export type DatedCard = StoryDate & Pick<SceneMeta, "pov" | "location" | "characters">;
+
 const FULL_DATE = /^(?:\d{1,4}-\d{1,2}-\d{1,2}|(?:[a-z]+,? )?(?:\d{1,2}(?:st|nd|rd|th)? [a-z]+|[a-z]+ \d{1,2}(?:st|nd|rd|th)?),? \d{1,4})$/;
 
 const months = (y: number, m: number, lastMonth = m): Born | null =>
@@ -105,7 +108,7 @@ export function entryAge(entry: GuideEntry | null, scene: StoryDate): Age | null
 }
 
 /** Whether a card names someone, as **POV** or in **Characters**, before they were born. */
-export function namesUnborn(scene: SceneMeta, resolve: NameResolver): boolean {
+export function namesUnborn(scene: DatedCard, resolve: NameResolver): boolean {
   const { pov, characters } = cardNames(scene);
   return [pov, ...characters].some((typed) => entryAge(resolve(typed).entry, scene) === "not born");
 }

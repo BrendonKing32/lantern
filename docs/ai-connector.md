@@ -114,9 +114,14 @@ a series entry of the same name.
 entry's card and marked as this novel's or the series'. One that holds in only part of the book
 comes with the chapters it holds **From** and **Until**, and the client is told when one of them is
 in **Recently deleted** or they're now the other way round. The client can't add, change or remove a
-relationship. `list_novels` names each novel's series and its place in it. `search_series`
-searches the saved chapters of every novel in a series, in book order, with the same limits and
-continuation as novel search; each match names its novel, book number and chapter.
+relationship.
+
+A character's entry also gives when they were **Born**, in your words. A client that can make changes can set it with `create_story_entry`, or with `update_story_entry` on the novel's own
+entries; it can't change a series entry.
+
+`list_novels` names each novel's series and its place in it. `search_series` searches the saved
+chapters of every novel in a series, in book order, with the same limits and continuation as novel
+search; each match names its novel, book number and chapter.
 
 `get_series_timeline` lines up the series' scene cards as **Timeline** does: calendar dates in one
 list across the books, day numbers in a list per novel (never compared between novels), and cards

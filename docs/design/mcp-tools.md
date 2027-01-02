@@ -47,6 +47,12 @@ and has `from_chapter`, `until_chapter` or both, each `{ id, number, title }`, o
 in reading order. `chapters_reversed: true` marks one that now ends before it
 starts, which counts as always holding. A side that isn't set has no field.
 
+Added since, by [`ages.md`](ages.md) step 2: `get_story_entry`,
+`create_story_entry` and `update_story_entry` return `born` for a character, the
+writer's words or an empty string, and no `born` for other kinds. The last two
+also take it, up to 80 characters; an empty string clears it, and it's refused
+on an entry that isn't a character. Series entries stay read-only.
+
 Several edges can make a client report incomplete or inconsistent information:
 
 - Draft metadata is versioned in D1 while its text is stored in R2. A draft
