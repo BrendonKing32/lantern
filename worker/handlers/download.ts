@@ -73,6 +73,8 @@ const QUERIES = {
   cuts: `SELECT id, project_id, CASE WHEN chapter_id IN (${LIVE_CHAPTERS}) THEN chapter_id ELSE NULL END AS chapter_id,
       chapter_title, body, word_count, note, put_back_at, created_at, updated_at
     FROM cuts WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY created_at, id`,
+  spelling_choices: `SELECT project_id, pair, keep, created_at
+    FROM spelling_choices WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY pair`,
   attachments: `SELECT id, project_id, entry_id, scene_id, name, caption, content_type, bytes, width, height, position, created_at, updated_at
     FROM attachments WHERE project_id IN (${LIVE_PROJECTS})
       AND (entry_id IS NULL OR entry_id IN (SELECT id FROM bible_entries WHERE deleted_at IS NULL))
@@ -456,6 +458,7 @@ async function writeNovel(
     tasks: byProject(shelf.tasks, id),
     margin_notes: notes,
     cuts,
+    spelling_choices: byProject(shelf.spelling_choices, id).map(({ project_id: _project, ...choice }) => choice),
     letters: letters.map((l) => ({
       ...l, file: inDir(letterFiles.get(l.id)), content_length: letterLengths.get(l.id), text_missing: missingLetters.has(l.id),
     })),

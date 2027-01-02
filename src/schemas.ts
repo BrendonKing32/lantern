@@ -45,6 +45,7 @@ import {
   type Outline,
   type Milestone,
   type MilestoneChapter,
+  type RevisionRound,
   type ProjectAnalytics,
   type RevisionPass,
   type ProjectDetail,
@@ -80,6 +81,7 @@ import {
   type Stats,
 } from "../shared/types";
 import type { ProseIgnored } from "../shared/proseIgnored";
+import type { SpellingChoice } from "../shared/spellings";
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
 export const ok = object({ ok: literal(true) });
@@ -162,6 +164,12 @@ const milestoneChapterFields = {
 };
 export const milestoneChapter: Check<MilestoneChapter> = object(milestoneChapterFields);
 export const milestoneChapterWithContent = object({ ...milestoneChapterFields, content: string });
+
+export const revisionRound: Check<RevisionRound> = object({
+  id: string, project_id: string, name: string, note: string, cut_percent: nullable(number), milestone_id: nullable(string),
+  start_words: number, end_words: nullable(number), started_at: string, finished_at: nullable(string),
+  done_chapter_ids: array(string),
+});
 
 export const projectArchived = object({ id: string, archived_at: nullable(string) });
 
@@ -706,6 +714,8 @@ export const proseIgnored: Check<ProseIgnored> = object({
   dialogue: withDefault(array(string), () => []),
   phrases: withDefault(array(string), () => []),
 });
+
+export const spellingChoices: Check<SpellingChoice[]> = array(object({ pair: string, keep: nullable(string) }));
 
 export const deletedProject: Check<DeletedProject> = object({
   id: string,

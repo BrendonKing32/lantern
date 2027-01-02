@@ -64,6 +64,7 @@ import {
 } from "./handlers/chapters";
 import { getChangelog } from "./handlers/changelog";
 import { addProseIgnored, getProseIgnored, removeProseIgnored } from "./handlers/proseIgnored";
+import { deleteSpelling, getSpellings, putSpelling } from "./handlers/spellings";
 import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
@@ -105,6 +106,7 @@ import {
 } from "./handlers/sharing";
 import { getProjectAnalytics, getStats, setGoal, setStreakRevision } from "./handlers/stats";
 import { getRevisionPass, lastChapterCheck, updateRevisionFinding } from "./handlers/revisionPass";
+import { deleteRound, listRounds, startRound, tickRoundChapter, updateRound } from "./handlers/revisionRounds";
 import { clearLock, getLock, lockActive, lockNow, requireUnlocked, setLock, unlockLock } from "./handlers/lock";
 import { handleOAuth, isOAuthPath } from "./mcp/oauth";
 
@@ -149,6 +151,11 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/analytics", getProjectAnalytics],
   ["GET", "/api/projects/:id/revision-pass", getRevisionPass],
   ["PATCH", "/api/projects/:id/revision-pass/:checkId", updateRevisionFinding],
+  ["GET", "/api/projects/:id/rounds", listRounds],
+  ["POST", "/api/projects/:id/rounds", startRound],
+  ["PATCH", "/api/rounds/:id", updateRound],
+  ["PUT", "/api/rounds/:id/chapters/:chapterId", tickRoundChapter],
+  ["DELETE", "/api/rounds/:id", deleteRound],
   ["GET", "/api/ai/status", getAiStatus],
   ["POST", "/api/ai/test", testAi],
   ["POST", "/api/chapters/:id/check", checkChapterHandler],
@@ -232,6 +239,9 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/prose-ignored", getProseIgnored],
   ["POST", "/api/projects/:id/prose-ignored", addProseIgnored],
   ["DELETE", "/api/projects/:id/prose-ignored", removeProseIgnored],
+  ["GET", "/api/projects/:id/spellings", getSpellings],
+  ["PUT", "/api/projects/:id/spellings", putSpelling],
+  ["DELETE", "/api/projects/:id/spellings", deleteSpelling],
   ["GET", "/api/series", listSeries],
   ["POST", "/api/series", createSeries],
   ["PUT", "/api/series/order", reorderSeries],

@@ -267,6 +267,14 @@ export const api = {
   updateRevisionFinding: (projectId: string, checkId: string, findingIndex: number, done: boolean) =>
     request(schema.ok, "PATCH", `/api/projects/${projectId}/revision-pass/${checkId}`, { finding_index: findingIndex, done }),
   setGoal: (dailyGoal: number | null) => request(schema.goal, "PUT", "/api/goal", { daily_goal: dailyGoal }),
+  /** The novel's revision rounds, newest first. */
+  rounds: (projectId: string) => request(array(schema.revisionRound), "GET", `/api/projects/${projectId}/rounds`),
+  /** The page makes the id, so sending the same round again finds it rather than starting another. */
+  startRound: (projectId: string, input: { id: string; name: string; note: string; milestoneId: string }) =>
+    request(schema.revisionRound, "POST", `/api/projects/${projectId}/rounds`, input),
+  updateRound: (id: string, input: { finished?: boolean }) => request(schema.revisionRound, "PATCH", `/api/rounds/${id}`, input),
+  tickRoundChapter: (id: string, chapterId: string, done: boolean) =>
+    request(schema.ok, "PUT", `/api/rounds/${id}/chapters/${chapterId}`, { done }),
   setStreakRevision: (enabled: boolean) => request(schema.streakRevision, "PUT", "/api/streak-revision", { streak_counts_revision: enabled }),
   setTarget: (projectId: string, words: number | null, date: string | null) =>
     request(schema.target, "PUT", `/api/projects/${projectId}/target`, { target_words: words, target_date: date }),
@@ -280,6 +288,12 @@ export const api = {
     request(schema.proseIgnored, "POST", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
   markProseAgain: (projectId: string, lens: IgnoringLens, word: string) =>
     request(schema.proseIgnored, "DELETE", `/api/projects/${projectId}/prose-ignored`, { lens, word }),
+  // Every change answers with the whole list.
+  spellings: (projectId: string) => request(schema.spellingChoices, "GET", `/api/projects/${projectId}/spellings`),
+  keepSpelling: (projectId: string, pair: string, keep: string | null) =>
+    request(schema.spellingChoices, "PUT", `/api/projects/${projectId}/spellings`, { pair, keep }),
+  decideSpellingAgain: (projectId: string, pair: string) =>
+    request(schema.spellingChoices, "DELETE", `/api/projects/${projectId}/spellings`, { pair }),
   deletedProjects: () => request(array(schema.deletedProject), "GET", "/api/trash/projects"),
   restoreProject: (id: string) => request(schema.projectSummary, "POST", `/api/projects/${id}/restore`),
   // Every series change answers with the whole list, in shelf order.

@@ -42,6 +42,8 @@ interface Props {
   controls: { current: EditorControls | null };
   /** Split chapter here. `blocked` says why it can't be used now, or is null. */
   splitting: { blocked: string | null; onSplit: () => void };
+  /** Done in this round, for the chapter on screen. Null unless a revision round is open. */
+  round: { done: boolean; offline: boolean; onToggle: () => void } | null;
   /** Why Read aloud can't run here, or null when it can. */
   readAloudBlocked: string | null;
   panels: {
@@ -88,7 +90,7 @@ function ToolGroup({ name, children }: { name: string; children: ReactNode }) {
 export function DeskBar({
   barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
   view, onView, onGoTo, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
-  controls, splitting, readAloudBlocked, panels, reference, grammar, sceneLabels, lens,
+  controls, splitting, round, readAloudBlocked, panels, reference, grammar, sceneLabels, lens,
   onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
 }: Props) {
   const { phone, viewMenu, themeInMore } = layout;
@@ -173,6 +175,11 @@ export function DeskBar({
           keys: "Mod+Alt+P",
           disabled: !hasChapter || readAloudBlocked !== null,
           title: readAloudBlocked ?? "Read the chapter from the caret, or just the selection",
+        })}
+        {round && tool("Done in this round", round.onToggle, {
+          on: round.done,
+          disabled: !hasChapter || round.offline,
+          title: round.offline ? "Ticking a chapter needs a connection" : "Tick this chapter off in the open revision round",
         })}
       </ToolGroup>
       <ToolGroup name="Checking">

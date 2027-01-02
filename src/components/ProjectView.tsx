@@ -67,6 +67,7 @@ import { usePanelRequest } from "./usePanelRequest";
 import { useQuietBar } from "./useQuietBar";
 import { useReadOn } from "./useReadOn";
 import { useReference } from "./useReference";
+import { useRevisionRounds } from "./useRevisionRounds";
 import { ReferencePane } from "./ReferencePane";
 
 // The scene-label snapshot moved beside its hook; its tests still import it from here.
@@ -661,6 +662,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
     },
   });
   const bookSearch = useBookSearch({ projectId, chapters, currentChapter: searchText, offline: offline || disconnected, refresh: rearranged });
+  const rounds = useRevisionRounds({
+    projectId, chapters, offline: offline || disconnected, shown: view === "revision", refresh: rearranged, onMilestones: refreshMilestones,
+  });
   const { join: joinToNext } = splitJoin;
   const onJoin = useCallback((chapter: ChapterMeta) => {
     // The desk, with the dialog in it, can't be used while the drawer is over it.
@@ -875,6 +879,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
           onStartAct: outline.onStartAct,
           onJoin,
           onStatus: outline.setChapterStatus,
+          roundDone: rounds.done,
           offline: offline || disconnected,
           onRenameAct: (id, title) => void outline.renameAct(id, title),
           onMoveAct: outline.moveAct,
@@ -923,6 +928,13 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               : null,
             onSplit: splitJoin.split,
           }}
+          round={rounds.done && {
+            done: Boolean(selected && rounds.done.has(selected.id)),
+            offline: offline || disconnected,
+            onToggle: () => {
+              if (selected) void rounds.tick(selected.id, !rounds.done?.has(selected.id)).catch((e: Error) => cuts.host.say(e.message));
+            },
+          }}
           readAloudBlocked={readAloudUnavailable(voiceList)}
           panels={{ open: panel?.kind, onToggle: togglePanel }}
           reference={{ open: reference.open, fits: reference.fits, onToggle: reference.toggle }}
@@ -963,6 +975,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             key={rearranged}
             projectId={projectId}
             offline={offline || disconnected}
+            rounds={rounds}
+            chapters={chapters}
+            wordsFor={wordsFor}
             onOpenChapter={openFromBoard}
             onOpenQuote={(id, quote) => {
               setView("write");
@@ -981,6 +996,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             onOpenQuote={(id, quote, occurrence) => {
               if (setView("write")) void openQuote(id, quote, occurrence);
             }}
+            dialect={dialect}
             habits={habits}
             onOpenEcho={(id, quote, occurrence, note) => {
               if (!setView("write")) return;

@@ -225,6 +225,43 @@ describe("Download everything", () => {
       expect((await restore({ ...b, project: { ...b.project, title: "Different data" } })).status).toBe(409);
     });
 
+    describe("with spellings decided", () => {
+      const grey = { pair: "gray\ngrey", keep: "grey", created_at: "2026-12-01T00:00:00.000Z" };
+      const cafe = { pair: "cafe\ncafé", keep: null, created_at: "2026-12-02T00:00:00.000Z" };
+      beforeEach(() => {
+        const add = db.raw.prepare("INSERT INTO spelling_choices (project_id, pair, keep, created_at) VALUES (?, ?, ?, ?)");
+        for (const { pair, keep, created_at } of [grey, cafe]) add.run("p", pair, keep, created_at);
+        add.run("gone", "color\ncolour", "color", grey.created_at);
+      });
+
+      it("brings them back exactly, and leaves out a deleted novel's", async () => {
+        const b = await backup();
+        expect(b.spelling_choices).toEqual([cafe, grey]);
+        const response = await restore(b);
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        const rows = db.raw.prepare("SELECT pair, keep, created_at FROM spelling_choices WHERE project_id = ? ORDER BY pair").all(projectId);
+        expect(rows.map((r) => ({ ...r }))).toEqual([cafe, grey]);
+      });
+
+      it("still opens a ZIP from before there were any, and refuses a damaged list", async () => {
+        const zip = await files(await download());
+        const path = "The Lamplighter/lantern.json";
+        const { spelling_choices: _choices, ...older } = JSON.parse(strFromU8(zip[path]));
+        zip[path] = strToU8(JSON.stringify(older));
+        const parsed = readImportFile("older.zip", zipSync(zip));
+        if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+        expect(parsed.restore.spelling_choices).toEqual([]);
+        const { spelling_choices: _none, ...request } = parsed.restore;
+        expect((await restore(request as RestoreBackup)).status).toBe(201);
+
+        const b = await backup();
+        for (const choices of [[grey, grey], [{ ...grey, keep: "blue" }], [{ ...grey, pair: "grey" }], [{ ...grey, pair: "grey\ngray" }]]) {
+          expect((await restore({ ...b, spelling_choices: choices }, crypto.randomUUID())).status).toBe(400);
+        }
+      });
+    });
+
     it("keeps when a character was born, and opens a ZIP from before that was there", async () => {
       db.raw.exec("UPDATE bible_entries SET born = '14 June 1862' WHERE id = 'e1'; UPDATE bible_entries SET born = 'left from a character' WHERE id = 'e2'");
       const zip = await files(await download());

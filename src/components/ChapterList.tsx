@@ -40,6 +40,8 @@ interface Props {
   /** Join the chapter after this one to it. */
   onJoin: (c: ChapterMeta) => void;
   onStatus: (id: string, status: ChapterRevisionStatus) => void;
+  /** The chapters ticked in the open revision round, or null when none is open. */
+  roundDone: Set<string> | null;
   offline?: boolean;
   onRenameAct: (id: string, title: string) => void;
   onMoveAct: (id: string, by: -1 | 1) => void;
@@ -114,6 +116,7 @@ export function ChapterList(props: Props) {
                 onStartAct={onStartAct}
                 onJoin={c.id === chapters.at(-1)?.id ? undefined : props.onJoin}
                 onStatus={props.onStatus}
+                doneInRound={props.roundDone?.has(c.id)}
                 offline={props.offline}
               />
             );
@@ -312,12 +315,13 @@ interface RowProps {
   /** Absent for the last chapter, which has none after it. */
   onJoin?: (c: ChapterMeta) => void;
   onStatus: (id: string, status: ChapterRevisionStatus) => void;
+  doneInRound?: boolean;
   offline?: boolean;
 }
 
 // Memoized so typing in one chapter doesn't re-render every row. That needs every callback here to
 // keep its identity: see useNovelOutline.
-const ChapterRow = memo(function ChapterRow({ chapter, number, words, selected, onSelect, onRename, onDelete, onStartAct, onJoin, onStatus, offline }: RowProps) {
+const ChapterRow = memo(function ChapterRow({ chapter, number, words, selected, onSelect, onRename, onDelete, onStartAct, onJoin, onStatus, doneInRound, offline }: RowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: chapter.id,
   });
@@ -365,6 +369,12 @@ const ChapterRow = memo(function ChapterRow({ chapter, number, words, selected, 
             <span className="chapter-words">{words.toLocaleString()} words</span>
             {status !== "drafting" && (
               <span className={`chapter-state is-${status}`}>{STATUS_LABELS[status]}</span>
+            )}
+            {doneInRound && (
+              <span className="chapter-round" title="Done in this round">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5" /></svg>
+                <span className="visually-hidden">Done in this round</span>
+              </span>
             )}
           </span>
         </button>
