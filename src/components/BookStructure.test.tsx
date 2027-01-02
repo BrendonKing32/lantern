@@ -97,7 +97,7 @@ describe("Book tab", () => {
 describe("Analytics tabs", () => {
   const props = {
     projectId: "p", chapters: [], entries: [], onOpenChapter: () => {}, onOpenPassage: () => {}, onOpenQuote: () => {}, onOpenEcho: () => {}, habits: { current: null }, onOpenNotes: () => {}, onOpenEntry: () => {},
-    milestones: [], milestonesError: null, onCompareMilestone: () => {},
+    milestones: [], milestonesError: null, onCompareMilestone: () => {}, targetWords: null,
   };
   it("remembers the tab chosen on this device", () => {
     vi.stubGlobal("localStorage", { getItem: () => "book", setItem: () => {} });

@@ -227,12 +227,14 @@ review link can ask questions after a chapter or at the end of the book. The ans
 side or by reader in **Share**, and wait in **Revision pass** until they are marked done. An MCP client
 can read them with readers' comments.
 
+**How the book grew** shipped in #424 ([spec](design/book-length.md)). **Analytics → Book** draws the
+book's length over time, worked out from the copies in **History**, so it reaches back to the novel's
+first day. Milestones and the target length are marked, and **As a list** says the same in words.
+
 ## Next
 
-In order. Each has a spec and ships one pull request per step.
-
-1. **How the book grew** ([spec](design/book-length.md)). A chart of the book's length over time,
-   worked out from **History**, with milestones marked. One step.
+Nothing is waiting. When something is chosen, it is listed here in order, with its spec, and ships as
+one pull request per step.
 
 ## Not planned
 

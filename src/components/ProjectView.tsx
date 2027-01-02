@@ -892,6 +892,7 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
             }}
             milestones={milestones}
             milestonesError={milestonesError}
+            targetWords={detail?.project.target_words ?? null}
             onCompareMilestone={(milestone) => setComparison({ milestone, activeText: null, readOnly: true })}
           />
           </DeferredBoundary>

@@ -47,6 +47,7 @@ import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks"
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
 import { addReply, createSubmission, deleteReply, deleteSubmission, listSubmissions, submissionsDue, updateSubmission } from "./handlers/submissions";
 import { copyRecipients, createRecipient, deleteRecipient, listRecipients, reorderRecipients, updateRecipient } from "./handlers/recipients";
+import { getBookLength } from "./handlers/bookLength";
 import { getStructure } from "./handlers/structure";
 import { listClaudeChanges } from "./handlers/claudeChanges";
 import { acceptClaudeDraft, discardClaudeDraft, getClaudeDraft } from "./handlers/claudeDrafts";
@@ -156,6 +157,7 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects/:id/check-book", lastBookCheck],
   ["GET", "/api/projects/:id/bible", listBible],
   ["GET", "/api/projects/:id/structure", getStructure],
+  ["GET", "/api/projects/:id/length", getBookLength],
   ["GET", "/api/projects/:id/claude-changes", listClaudeChanges],
   ["GET", "/api/projects/:id/scenes", listScenes],
   ["POST", "/api/projects/:id/scenes", createProjectScene],

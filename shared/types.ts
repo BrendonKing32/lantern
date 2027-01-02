@@ -842,6 +842,20 @@ export interface AnalyticsRecords {
   longest_run: { start: string; end: string; days: number } | null;
 }
 
+/** **How the book grew**: the novel's length over time, worked out from its copies in **History**. */
+export interface BookLength {
+  /** How far apart the points are. */
+  bucket: "day" | "week";
+  /** The length at the end of each day, in order. The first is `since` and the last is today, as it is now. */
+  points: { day: string; words: number }[];
+  /** The length at the end of each month (`YYYY-MM`), and now for this one. */
+  months: { month: string; words: number }[];
+  /** Oldest first, each with the length it was saved at. */
+  milestones: { id: string; name: string; day: string; words: number }[];
+  /** The first day the lengths can be known. */
+  since: string;
+}
+
 /** How far back **Analytics → Writing** looks: a number of days, or the novel's first day. */
 export type AnalyticsRange = 30 | 90 | 365 | "all";
 export const ANALYTICS_RANGES: readonly AnalyticsRange[] = [30, 90, 365, "all"];

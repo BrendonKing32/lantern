@@ -61,6 +61,7 @@ import {
   type Recipient,
   RECIPIENT_KINDS,
   SAMPLE_UNITS,
+  type BookLength,
   type BookStructure,
   type SaveResult,
   type SceneMeta,
@@ -596,6 +597,14 @@ export const stats: Check<Stats> = object({
   streak: number,
   best_streak: number,
   days: array(object({ day: string, words: number })),
+});
+
+export const bookLength: Check<BookLength> = object({
+  bucket: literal("day", "week"),
+  points: array(object({ day: string, words: number })),
+  months: array(object({ month: string, words: number })),
+  milestones: array(object({ id: string, name: string, day: string, words: number })),
+  since: string,
 });
 
 export const projectAnalytics: Check<ProjectAnalytics> = object({
