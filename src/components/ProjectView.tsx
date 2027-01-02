@@ -773,6 +773,11 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
         openSeriesEntry(id);
         return true;
       case "view": return id === "search" ? openSearch() : setView(id as View);
+      case "novel":
+        // Changing novel asks about unsaved edits itself.
+        navigate(id);
+        return true;
+      default: return false;
     }
   };
   const openNow = (): string[] => {

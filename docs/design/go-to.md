@@ -1,6 +1,26 @@
 # Go to anything: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built** in [PR #435](https://github.com/BrendonKing32/lantern/pull/435) (step 1) and [PR #446](https://github.com/BrendonKing32/lantern/pull/446) (step 2).
+> The shortcut has only been tried in Chromium on Linux, not in Firefox, in Safari or on a Mac.
+>
+> Differences from the spec:
+>
+> - Scene cards, threads and the list of other novels aren't always on the page, so the box reads them
+>   as it opens, this device's copy first. Offline, it says when cards or threads aren't on the device.
+> - CodeMirror had its own **Go to line** on the same keys. **Go to** replaces it.
+> - A chapter opens at its last place only if it was open on this visit. Otherwise it opens as a click
+>   in the chapter list would.
+> - **Tools** is only in **Write**, so elsewhere in a novel on a computer there is only the shortcut.
+> - **Search** is found as a view, though it has its own button and isn't in the menu.
+> - A thread opens in the **Threads** list in **By thread**, not at its row in the grid.
+> - In full screen, the browser can take Escape to leave full screen, which ends Focus mode before the
+>   box closes.
+> - The shelf has a **Go to…** button too, beside **Quick capture**, as a phone has no shortcut.
+> - When this novel has enough results to fill the list, up to three of the 12 are still kept for other
+>   novels. Otherwise a novel called "Mara" couldn't be found from one with a dozen scenes about Mara.
+> - The shelf and each novel keep their own last five places.
+> - **Search the book for “…”** isn't offered on the shelf, where no book is open, or when only
+>   another novel's title matches.
 
 A novel has chapters, scene cards, a Story Guide and a dozen views, and nearly all of them are reached
 through a menu. **Go to** is one box: type part of a name and press Enter.
