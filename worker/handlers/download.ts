@@ -17,7 +17,7 @@ import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { markdownBookFiles, partTitles, slug, type BookText } from "../../shared/bookFiles";
 import { mapConcurrent } from "../../shared/concurrency";
 import { threadLine } from "../../shared/plotThreads";
-import { entryNames, lineText, relationshipLines } from "../../shared/relationships";
+import { chapterPlaces, entryNames, lineText, relationshipLines } from "../../shared/relationships";
 import { attachmentKey, chapterKey, letterKey, letterSnapshotKey } from "../db";
 import type { Env } from "../env";
 import { liveRelationship } from "./relationships";
@@ -42,7 +42,8 @@ const QUERIES = {
     FROM chapters WHERE id IN (${LIVE_CHAPTERS}) ORDER BY position`,
   entries: `SELECT id, project_id, kind, name, aliases, body, created_at, updated_at
     FROM bible_entries WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY kind, name COLLATE NOCASE`,
-  relationships: `SELECT id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at,
+  relationships: `SELECT id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, from_chapter_id, until_chapter_id,
+      created_at, updated_at,
       (SELECT name FROM series_entries WHERE id = to_series_entry_id) AS series_entry_name
     FROM entry_relationships WHERE ${liveRelationship("entry_relationships")} ORDER BY created_at, rowid`,
   scenes: `SELECT id, project_id, chapter_id, title, summary, pov, location, characters, status, position, in_text, anchor_head, anchor_tail,
@@ -337,7 +338,9 @@ async function writeNovel(
   ]);
   const joined = relationships.map((r) => ({
     owner: "novel" as const, from: str(r.from_id), to: str(r.to_entry_id ?? r.to_series_entry_id), label: str(r.label), back_label: str(r.back_label),
+    from_chapter_id: r.from_chapter_id as string | null, until_chapter_id: r.until_chapter_id as string | null,
   }));
+  const places = chapterPlaces(chapters.map((c) => ({ id: str(c.id), title: str(c.title) })));
   const scenes = byProject(shelf.scenes, id);
   const threads: ThreadData[] = byProject(shelf.threads, id).map((t) => ({
     ...t,
@@ -369,7 +372,7 @@ async function writeNovel(
     const folder = KIND_FOLDERS[str(entry.kind)] ?? "notes";
     const path = `${dir}/story-guide/${folder}/${(entryName.get(str(entry.kind)) ?? entryName.get("note")!)(`${slug(str(entry.name))}.md`)}`;
     entryFiles.set(entry.id, path);
-    await sink.text(path, entryFile(entry, relationshipLines(str(entry.id), joined, names).map(lineText)));
+    await sink.text(path, entryFile(entry, relationshipLines(str(entry.id), joined, names, places).map(lineText)));
   }
 
   await sink.text(`${dir}/scenes.md`, scenesFile(title, chapters, scenes, threads));

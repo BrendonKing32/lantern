@@ -1,3 +1,4 @@
+import type { ChapterPlaces } from "../../shared/relationships";
 import type { Attachment, EntryRelationship, GuideEntry } from "../../shared/types";
 import { isSeriesEntry } from "../../shared/wikilinks";
 import { attachmentThumbUrl, attachmentUrl } from "../api";
@@ -23,6 +24,10 @@ interface Props {
 export interface PeekRelated {
   relationships: EntryRelationship[];
   entries: GuideEntry[];
+  /** The novel's chapters, to say when each relationship holds. */
+  chapters: ChapterPlaces;
+  /** The chapter open in Write: what holds there comes first. */
+  openChapterId?: string;
   /** Show another entry in this one's place. */
   onShowEntry: (id: string) => void;
   /** Open an entry in the novel's Story Guide, a series entry's card included. */
@@ -45,6 +50,8 @@ export function EntryPeekBody({ entry, seriesTitle, attachments, viewing, onView
           entryId={entry.id}
           relationships={related.relationships}
           entries={related.entries}
+          chapters={related.chapters}
+          openChapterId={related.openChapterId}
           onShow={related.onShowEntry}
           onMore={() => related.onOpenEntry(entry.id)}
         />

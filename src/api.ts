@@ -104,6 +104,9 @@ async function requestVoid(method: string, path: string, body: unknown, opts: { 
   if (!res.ok) throw await errorFrom(res);
 }
 
+/** The first and last chapters a novel's relationship holds in, or null for no limit. */
+interface RelationshipChapters { fromChapterId?: string | null; untilChapterId?: string | null }
+
 export const api = {
   tasks: (projectId: string) => request(array(schema.projectTask), "GET", `/api/projects/${projectId}/tasks`),
   createTask: (projectId: string, input: ProjectTaskInput) => request(schema.projectTask, "POST", `/api/projects/${projectId}/tasks`, input),
@@ -241,9 +244,9 @@ export const api = {
   deleteEntry: (id: string) => request(schema.ok, "DELETE", `/api/bible/${id}`),
   /** How the novel's Story Guide entries relate, in the order they were made, then its series'. */
   relationships: (projectId: string) => request(array(schema.entryRelationship), "GET", `/api/projects/${projectId}/relationships`),
-  createRelationship: (projectId: string, input: { from: string; to: string; label: string; backLabel?: string }) =>
+  createRelationship: (projectId: string, input: { from: string; to: string; label: string; backLabel?: string } & RelationshipChapters) =>
     request(schema.entryRelationship, "POST", `/api/projects/${projectId}/relationships`, input),
-  updateRelationship: (id: string, patch: { label?: string; backLabel?: string }) =>
+  updateRelationship: (id: string, patch: { label?: string; backLabel?: string } & RelationshipChapters) =>
     request(schema.entryRelationship, "PATCH", `/api/relationships/${id}`, patch),
   deleteRelationship: (id: string) => request(schema.ok, "DELETE", `/api/relationships/${id}`),
   checkChapter: (chapterId: string, content: string) =>

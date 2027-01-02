@@ -241,6 +241,8 @@ export const entryRelationship: Check<EntryRelationship> = object({
   to: string,
   label: string,
   back_label: string,
+  from_chapter_id: withDefault(nullable(string), () => null),
+  until_chapter_id: withDefault(nullable(string), () => null),
 });
 
 const seriesBook = object({ id: string, title: string, book: number, archived: boolean });

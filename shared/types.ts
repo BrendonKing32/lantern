@@ -103,6 +103,9 @@ export interface EntryRelationship {
   label: string;
   /** The words read from the second entry, or "" for none. */
   back_label: string;
+  /** The first and last chapters in which it holds, or null for no limit; always null for a series'. */
+  from_chapter_id: string | null;
+  until_chapter_id: string | null;
 }
 
 /** A novel as series search and the series timeline see it. */
