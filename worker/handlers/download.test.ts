@@ -225,6 +225,59 @@ describe("Download everything", () => {
       expect((await restore({ ...b, project: { ...b.project, title: "Different data" } })).status).toBe(409);
     });
 
+    describe("with a note for next time", () => {
+      const left = "2026-12-05T00:00:00.000Z";
+      const addNote = (project: string, chapter: string | null, text: string) =>
+        db.raw.prepare("INSERT INTO next_notes (project_id, chapter_id, body, updated_at) VALUES (?, ?, ?, ?)").run(project, chapter, text, left);
+      const noteIn = (zip: Record<string, Uint8Array>, folder = "The Lamplighter") => JSON.parse(strFromU8(zip[`${folder}/lantern.json`])).next_note;
+
+      it("goes out in lantern.json alone and comes back tied to the new copy's chapter", async () => {
+        db.raw.exec("PRAGMA foreign_keys = ON");
+        addNote("p", "c2", "Mara finds\nthe zanzibar key");
+        const zip = await files(await download());
+        expect(noteIn(zip)).toEqual({ chapter_id: "c2", body: "Mara finds\nthe zanzibar key", updated_at: left });
+        expect(noteIn(zip, "The Lamplighter 2")).toBeNull();
+        for (const [path, bytes] of Object.entries(zip)) {
+          if (path !== "The Lamplighter/lantern.json") expect(strFromU8(bytes), path).not.toContain("zanzibar");
+        }
+        const response = await restore(await backup());
+        expect(response.status).toBe(201);
+        const { projectId } = await response.json() as { projectId: string };
+        const second = db.raw.prepare("SELECT id FROM chapters WHERE project_id = ? AND title = 'Oil'").get(projectId) as { id: string };
+        expect(second.id).not.toBe("c2");
+        expect({ ...db.raw.prepare("SELECT * FROM next_notes WHERE project_id = ?").get(projectId) })
+          .toEqual({ project_id: projectId, chapter_id: second.id, body: "Mara finds\nthe zanzibar key", updated_at: left });
+      });
+
+      it("keeps the note when its chapter is deleted, and leaves out a deleted novel's", async () => {
+        addNote("p", "cx", "Still here");
+        addNote("gone", "g1", "From a deleted novel");
+        const zip = await files(await download());
+        expect(noteIn(zip)).toEqual({ chapter_id: null, body: "Still here", updated_at: left });
+        expect(Object.values(zip).some((bytes) => strFromU8(bytes).includes("From a deleted novel"))).toBe(false);
+        expect((await restore(await backup())).status).toBe(201);
+      });
+
+      it("still opens a ZIP from before there was one, and refuses a damaged note", async () => {
+        addNote("p", "c1", "Here");
+        const zip = await files(await download());
+        const path = "The Lamplighter/lantern.json";
+        const { next_note: _note, ...older } = JSON.parse(strFromU8(zip[path]));
+        zip[path] = strToU8(JSON.stringify(older));
+        const parsed = readImportFile("older.zip", zipSync(zip));
+        if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+        expect(parsed.restore.next_note).toBeNull();
+        const { next_note: _none, ...request } = parsed.restore;
+        expect((await restore(request as RestoreBackup)).status).toBe(201);
+        expect(db.raw.prepare("SELECT COUNT(*) AS n FROM next_notes").get()).toEqual({ n: 1 });
+
+        const b = await backup();
+        expect((await restore({ ...b, next_note: { ...b.next_note!, chapter_id: "elsewhere" } }, crypto.randomUUID())).status).toBe(400);
+        expect((await restore({ ...b, next_note: { ...b.next_note!, body: "" } }, crypto.randomUUID())).status).toBe(400);
+        expect((await restore({ ...b, next_note: { ...b.next_note!, body: "x".repeat(501) } }, crypto.randomUUID())).status).toBe(413);
+      });
+    });
+
     describe("with spellings decided", () => {
       const grey = { pair: "gray\ngrey", keep: "grey", created_at: "2026-12-01T00:00:00.000Z" };
       const cafe = { pair: "cafe\ncafé", keep: null, created_at: "2026-12-02T00:00:00.000Z" };

@@ -129,6 +129,7 @@ export const restoreNovel: Handler = async (req, env) => {
   for (const t of b.tasks) insert("project_tasks", { ...t, ...owned("project_tasks", t), chapter_id: ref("chapters", t.chapter_id), scene_id: ref("scenes", t.scene_id) });
   for (const n of b.margin_notes) insert("margin_notes", { ...n, ...owned("margin_notes", n), chapter_id: mapped("chapters", n.chapter_id) });
   for (const c of b.cuts) insert("cuts", { ...c, ...owned("cuts", c), chapter_id: ref("chapters", c.chapter_id), word_count: countWords(c.body) });
+  if (b.next_note) insert("next_notes", { ...b.next_note, project_id: projectId, chapter_id: ref("chapters", b.next_note.chapter_id) });
   for (const c of b.spelling_choices) insert("spelling_choices", { ...c, project_id: projectId });
   const liveLetters = new Set(b.letters.map((l) => l.id));
   for (const l of b.letters) {

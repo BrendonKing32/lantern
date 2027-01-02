@@ -265,12 +265,15 @@ book's names, the choices made in **Spellings**, the dictionary's other words an
 on a page for a copy editor, to save as Word or Markdown or to copy. Any name can be left out, and
 nothing else from the **Story Guide** is in it.
 
+**A note for next time** shipped in #437 ([spec](design/next-time-note.md)). **Tools → Note for next
+time** keeps one short note with the novel, shown above the page on any device when the writer comes
+back, until they press **Done**.
+
 ## Next
 
 Each ships as one pull request per step, in this order.
 
-1. **A note for next time** ([spec](design/next-time-note.md)): a line you leave when you stop and see when you come back. 1 step.
-2. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
+1. **Spellings that disagree** ([spec](design/spellings.md)): words the book spells two ways, and choosing one. 2 steps.
 
 ## Not planned
 

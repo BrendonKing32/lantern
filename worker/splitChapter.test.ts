@@ -229,8 +229,9 @@ describe("splitting a chapter", () => {
       INSERT INTO project_tasks (id, project_id, title, chapter_id, created_at, updated_at) VALUES ('task', 'p', 'Fix', 'a', '${ts}', '${ts}');
       INSERT INTO cuts (id, project_id, chapter_id, chapter_title, body, word_count, created_at, updated_at) VALUES ('cut', 'p', 'a', 'a', 'Cut', 1, '${ts}', '${ts}');
       INSERT INTO chapter_checks (id, project_id, chapter_id, result, created_at) VALUES ('check', 'p', 'a', '{}', '${ts}');
+      INSERT INTO next_notes (project_id, chapter_id, body, updated_at) VALUES ('p', 'a', 'The ferry next', '${ts}');
     `);
-    const tables = ["share_comments", "share_progress", "project_tasks", "cuts", "chapter_checks", "writing_activity", "daily_words", "milestones", "milestone_chapters"];
+    const tables = ["share_comments", "share_progress", "project_tasks", "cuts", "next_notes", "chapter_checks", "writing_activity", "daily_words", "milestones", "milestone_chapters"];
     const rows = () => tables.map((table) => all(`SELECT * FROM ${table}`));
     const milestoneTexts = () => [...bucket.objects].filter(([name]) => name.includes("/milestones/"));
     const [before, textsBefore] = [rows(), milestoneTexts()];

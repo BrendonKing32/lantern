@@ -283,6 +283,8 @@ export const joinChapters: Handler = async (req, env, p) => {
           .bind(first.id, context, context, first.id, next.id, ...raisedValues),
         env.DB.prepare(`UPDATE project_tasks SET chapter_id = ? WHERE chapter_id = ? AND ${raised}`)
           .bind(first.id, next.id, ...raisedValues),
+        env.DB.prepare(`UPDATE next_notes SET chapter_id = ? WHERE chapter_id = ? AND ${raised}`)
+          .bind(first.id, next.id, ...raisedValues),
         env.DB.prepare(`UPDATE entry_relationships SET
             from_chapter_id = CASE WHEN from_chapter_id = ? THEN ? ELSE from_chapter_id END,
             until_chapter_id = CASE WHEN until_chapter_id = ? THEN ? ELSE until_chapter_id END

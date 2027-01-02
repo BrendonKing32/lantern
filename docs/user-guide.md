@@ -13,7 +13,7 @@ AI app, such as Claude or ChatGPT, that you've [connected to Lantern](ai-connect
 
 ## Contents
 
-- **[Getting around](#getting-around):** [Continue writing](#continue-writing), [Go to](#go-to), [A quieter desk](#a-quieter-desk), [Install as an app](#install-as-an-app), [Tablets and smaller laptop windows](#tablets-and-smaller-laptop-windows), [Phones](#phones), [Themes](#themes), [Theme designer](#theme-designer), [Lock](#lock)
+- **[Getting around](#getting-around):** [Continue writing](#continue-writing), [A note for next time](#a-note-for-next-time), [Go to](#go-to), [A quieter desk](#a-quieter-desk), [Install as an app](#install-as-an-app), [Tablets and smaller laptop windows](#tablets-and-smaller-laptop-windows), [Phones](#phones), [Themes](#themes), [Theme designer](#theme-designer), [Lock](#lock)
 - **[Writing](#writing):** [The page](#the-page), [Formatting](#formatting), [Markdown shortcuts](#markdown-shortcuts), [Reference](#reference), [Quick capture](#quick-capture), [Start with an outline](#start-with-an-outline), [Cuts](#cuts), [Read aloud](#read-aloud), [Pomodoro timer](#pomodoro-timer), [The lamp](#the-lamp), [Daily goal and streak](#daily-goal-and-streak), [Novel target](#novel-target)
 - **[Organizing your novels](#organizing-your-novels):** [Rename a chapter or novel](#rename-a-chapter-or-novel), [Reorder chapters](#reorder-chapters), [Split or join chapters](#split-or-join-chapters), [Acts](#acts), [Series](#series), [Archive a novel](#archive-a-novel), [Deleted chapters](#deleted-chapters), [Delete a novel](#delete-a-novel)
 - **[Planning the story](#planning-the-story):** [Corkboard](#corkboard), [Scenes](#scenes), [Timeline](#timeline), [Story guide](#story-guide), [To-do](#to-do)
@@ -28,6 +28,27 @@ AI app, such as Claude or ChatGPT, that you've [connected to Lantern](ai-connect
 
 Open a novel from the shelf to return to its last-used chapter on this device. If that chapter is
 no longer available, Lantern opens the first chapter instead.
+
+### A note for next time
+
+When you stop writing, choose **Tools → Note for next time** (under **More** on a phone), type what
+comes next, and press **Save** or Ctrl/⌘+Enter. Each novel has one note of up to 500 characters. If
+there's one already, the box opens with it so you can change it.
+
+When you next open the novel, on any device, the note is above the page in **Write**, with how long
+ago you left it. If you wrote it in another chapter, **Go to** opens that one. It stays until you
+press **Done**, which deletes it; **Undo** brings it back until you leave the novel. **Edit** changes
+it, and **Hide** puts it away until you reload or open the novel in a new tab. On a phone a long note
+shows its first lines, and **More** shows the rest. Focus mode hides it.
+
+Saving, editing and **Done** need a connection. Offline you still see the note kept on that device,
+and what you've typed stays in the box until it saves, as long as you don't close or reload the page.
+If the note was changed on another device meanwhile, Lantern shows you that one and keeps your words
+in the box: **Save** again to replace it, or **Cancel** to keep it.
+
+The note is private and isn't part of the book: it's never in word counts, exports, review links or
+checks, and an MCP connection can't read it. **Download everything** keeps it in `lantern.json`, and
+restoring the novel from the zip brings it back.
 
 ### Go to
 
@@ -66,7 +87,7 @@ them:
 - **Panels:** **History**, **Notes**, **Cuts** and **Reference**.
 - **This chapter:** **Add note**, **Set aside**, **Split chapter here** and **Read aloud**.
 - **Checking:** **Check**, **Grammar problems**, grammar checking and the **Prose lens**.
-- **Writing:** **Scene labels**, **Pomodoro timer** and **Markdown shortcuts**.
+- **Writing:** **Scene labels**, **Note for next time**, **Pomodoro timer** and **Markdown shortcuts**.
 
 **More** keeps Import, **Milestones**, Export, **Share**, **AI changes**, **Lock** and **Lock
 settings**. In the sidebar, click the word count to show the target and your change since the latest
@@ -1383,7 +1404,8 @@ At the foot of the shelf, **Download everything** saves one zip of every novel, 
 included, for a copy that doesn't depend on Cloudflare. Each novel is a folder: the same Markdown
 files as **Export → Markdown**, one file per **Story Guide** entry (with its relationships), your
 scene cards (with their threads, plants and payoffs) and margin notes as readable lists, your cuts in `cuts.md`,
-letters, attachments under their own names, and `lantern.json` with all of it as data.
+letters, attachments under their own names, and `lantern.json` with all of it as data, along
+with your note for next time.
 
 #### Restore a novel from the zip
 
@@ -1391,7 +1413,7 @@ To bring a novel back, pick the zip in **Import a manuscript** on the shelf, cho
 under **Novel**, check the counts and press **Restore**. This makes a new copy with its settings,
 chapters, acts, **Story Guide** with the relationships between its entries, **Scenes** with their
 threads, plants and payoffs, and anchors, margin notes (including resolved notes and reader attribution), **Cuts**,
-letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
+the note for next time, letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
 publication pages and settings from **Export**, with the EPUB cover pointing at the restored
 image, and the **Style sheet** rules and ticks.
 

@@ -57,6 +57,7 @@ interface Props {
   sceneLabels: { on: boolean; onToggle: () => void };
   /** The prose lens in use, or null. */
   lens: { id: LensId | null; onChange: (next: LensId | null) => void };
+  onNextNote: () => void;
   onPomodoro: () => void;
   onMarkdownShortcuts: () => void;
   onImport: () => void;
@@ -91,7 +92,7 @@ export function DeskBar({
   barRef, drawerToggleRef, menuRefs, closeMenus, closeSiblingMenus, layout, quiet, drawerOpen, onOpenDrawer,
   view, onView, onGoTo, onSearch, onFocus, overdueCount, unseenChanges, offline, hasChapter, phoneEditing,
   controls, splitting, round, readAloudBlocked, panels, reference, grammar, sceneLabels, lens,
-  onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
+  onNextNote, onPomodoro, onMarkdownShortcuts, onImport, onMilestones, onExport, onShare, onChanges,
 }: Props) {
   const { phone, viewMenu, themeInMore } = layout;
   const historyOpen = panels.open === "history";
@@ -227,6 +228,7 @@ export function DeskBar({
       </ToolGroup>
       <ToolGroup name="Writing">
         {tool("Scene labels", sceneLabels.onToggle, { on: sceneLabels.on })}
+        {tool("Note for next time", onNextNote, { title: "Leave yourself a note to see when you next open this novel" })}
         {tool("Pomodoro timer", onPomodoro, { keys: "Mod+Alt+O" })}
         {tool("Markdown shortcuts", onMarkdownShortcuts, { keys: "Mod+Shift+/" })}
       </ToolGroup>

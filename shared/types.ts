@@ -717,6 +717,16 @@ export interface ProjectDetail {
   project: ProjectInfo & { archived_at?: string | null };
   chapters: ChapterMeta[];
   acts: Act[];
+  /** The note left for next time, or null. Missing from details cached before there was one. */
+  next_note?: NextNote | null;
+}
+
+/** One line the writer leaves for the next time they open a novel (docs/design/next-time-note.md). Private, and outside the book. */
+export interface NextNote {
+  /** The chapter it was written in, which may be in Recently deleted; null once that chapter is gone for good. */
+  chapter_id: string | null;
+  body: string;
+  updated_at: string;
 }
 
 export interface Milestone {

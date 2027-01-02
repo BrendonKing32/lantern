@@ -1,0 +1,130 @@
+/* ---------- a note for next time ---------- */
+
+/* What the writer left last time, above the page. */
+.next-note {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  width: calc(100% - 2rem);
+  max-width: calc(var(--measure) + 3rem);
+  margin: 1rem auto 0;
+  padding: 0.7rem 0.8rem 0.7rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--shade);
+  font-size: 0.875rem;
+}
+.next-note p,
+.next-note-box p { margin: 0; }
+.next-note-text {
+  flex: 1 1 18rem;
+  min-width: 0;
+  color: var(--wick);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.next-note-text.is-short {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.next-note-when { color: var(--text-soft); }
+.next-note .next-note-problem { flex-basis: 100%; }
+.next-note-problem,
+.next-note-count.is-over { color: var(--rose); }
+.next-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  min-width: 0;
+  margin-left: auto;
+}
+.next-note-chapter {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Where it's written: under the desk bar, in reach wherever the chapter is scrolled to. */
+.next-note-box {
+  position: fixed;
+  top: 4.4rem;
+  right: 1rem;
+  z-index: 28;
+  display: grid;
+  gap: 0.5rem;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 6rem - var(--keyboard-inset, 0px));
+  overflow-y: auto;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--shade);
+  color: var(--wick);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / 0.35);
+  font-size: 0.875rem;
+}
+.next-note-box label { color: var(--text-soft); }
+.next-note-box textarea {
+  width: 100%;
+  min-height: 3.9rem;
+  max-height: 14rem;
+  field-sizing: content; /* grows with the note, where the browser can */
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--night);
+  color: var(--wick);
+  font: inherit;
+  font-size: 0.9375rem;
+  resize: vertical;
+}
+.next-note-box textarea::placeholder { color: var(--text-faint); opacity: 1; }
+.next-note-newer {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--text-soft);
+}
+.next-note-newer blockquote {
+  margin: 0;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--lamp);
+  color: var(--wick);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.next-note-count { margin-right: auto; color: var(--text-faint); }
+/* Messages go below the box's corner rather than over it. */
+.desk:has(.next-note-box) .cuts-notice {
+  top: auto;
+  bottom: calc(3.25rem + var(--keyboard-inset, 0px));
+}
+@media (min-width: 801px) {
+  .desk:has(.history) .next-note-box { right: calc(min(26rem, 100vw) + 1rem); }
+}
+@media (max-width: 600px) {
+  .next-note {
+    display: block;
+    width: auto;
+    margin: 0.75rem max(0.6rem, env(safe-area-inset-right)) 0 max(0.6rem, env(safe-area-inset-left));
+    padding: 0.6rem 0.8rem 0.3rem;
+  }
+  /* One row: a long chapter title gives way. */
+  .next-note .next-note-actions { flex-wrap: nowrap; gap: 0.1rem; margin-top: 0.3rem; }
+  .next-note .next-note-actions .btn { flex: none; padding-inline: 0.5rem; }
+  .next-note .next-note-actions .next-note-chapter { flex: 0 1 auto; min-width: 0; max-width: none; }
+  .next-note-actions .btn { min-height: 2.75rem; }
+  .next-note-box {
+    top: calc(var(--desk-bar-bottom, 3.6rem) + 0.5rem);
+    right: 0.6rem;
+    width: calc(100vw - 1.2rem);
+  }
+  /* Smaller text in a box makes iOS zoom the page. */
+  .next-note-box textarea { font-size: 1rem; }
+}
