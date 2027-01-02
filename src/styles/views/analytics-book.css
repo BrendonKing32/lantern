@@ -343,3 +343,93 @@
 .habits-ignored .btn {
   flex-shrink: 0;
 }
+
+/* How the book grew: the book's length over time */
+.book-growth-at {
+  margin: 0 0 0.35rem;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.book-growth-chart {
+  cursor: crosshair;
+  touch-action: pan-y; /* drag along the line; the page still scrolls */
+}
+.book-growth-chart svg {
+  display: block;
+  width: 100%;
+}
+.book-growth-chart text {
+  fill: var(--text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.book-growth-chart .book-growth-label {
+  fill: var(--text-soft);
+}
+.book-growth-grid {
+  stroke: var(--rule);
+}
+.book-growth-line {
+  fill: none;
+  stroke: var(--lamp);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.book-growth-target {
+  stroke: var(--text-faint);
+  stroke-dasharray: 5 4;
+}
+.book-growth-stem {
+  stroke: var(--mark);
+  stroke-dasharray: 1 3;
+}
+.book-growth-milestone {
+  fill: var(--wick);
+  stroke: var(--night);
+}
+.book-growth-cursor {
+  stroke: var(--text-faint);
+}
+.book-growth-dot {
+  fill: var(--lamp);
+  stroke: var(--night);
+  stroke-width: 2;
+}
+.book-growth-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.35rem 0 0;
+  color: var(--text-faint);
+  font-size: 0.78rem;
+}
+.book-growth-key svg {
+  vertical-align: middle;
+}
+.book-growth-change {
+  margin: 0.6rem 0 0;
+}
+.book-growth-list summary {
+  color: var(--text-soft);
+  cursor: pointer;
+}
+.book-growth-list h4 {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+.book-growth-list ul {
+  margin: 0;
+  padding: 0;
+  color: var(--text-soft);
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.book-growth-list li {
+  padding: 0.15rem 0;
+  overflow-wrap: anywhere;
+}
+.book-growth-name {
+  color: var(--wick);
+}

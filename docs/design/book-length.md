@@ -1,6 +1,20 @@
 # How the book grew: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built** in [PR #424](https://github.com/BrendonKing32/lantern/pull/424).
+>
+> Differences from the spec:
+>
+> - `version` is read from `chapter_snapshots` too. A replacement in a chapter with unsaved writing keeps
+>   two copies of one version: the saved text, then the writing that was never saved. Every copy of a
+>   version counts as the length of its first. A conflict's copy is the other device's saved text, so it counts.
+> - A chapter that has been saved and has no copies counts from its `updated_at`, not its `created_at`:
+>   its text was blank until that save, or there would be a copy. Otherwise an outline's empty chapter,
+>   filled weeks later in one go, would show its words from the first day.
+> - `BookLength` has `months`, the length at the end of each month. Points a week apart can't give it.
+> - Weeks are counted from the first day. Each point is the last day of its week, and the last is today.
+> - **Change** says "Biggest day's change", or "Biggest week's change", and dates are in the writer's own
+>   format, as in **Writing**.
+> - The manual is `docs/user-guide.md`, not the README.
 
 **Analytics** shows words written each day, but adding those up doesn't give the book's length:
 imports, restores, replacements and accepted AI drafts change the length and add 0. The analytics
@@ -57,6 +71,9 @@ live.
 **What it can't know**
 
 - An empty chapter isn't copied, so one emptied and written again shows its later length in between.
+  A chapter made blank and filled later shows its first copy's length from the day it was made.
+  A replacement in a chapter whose saved text is blank keeps only the writing that wasn't saved, and
+  that can't be told from the chapter's own text.
 - A chapter deleted and later restored shows no gap.
 - A novel restored from a ZIP keeps its chapters' first dates but not its History. Begin the line at
   the later of the novel's and the first chapter's `created_at`. If that would still draw a flat

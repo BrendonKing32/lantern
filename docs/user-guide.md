@@ -819,6 +819,24 @@ note count to open that chapter's **Notes**.
 **Book** measures the manuscript as it stands, from saved text (unsaved drafts aren't counted) and
 scene cards; it needs a connection (except [Habits](#habits)) and changes nothing.
 
+**How the book grew** draws the book's length over time, from the novel's first day to now, with your
+milestones as diamonds and your target length, if you set one, as a dashed line. Point at a day, or
+select the chart and use the arrow keys, to read its length. Once a novel is more than 400 days old,
+the points are a week apart. The line below says how far the book has come and its biggest change in a
+day. **As a list** gives each milestone's length, with the difference from the one before, and the
+length at the end of each month.
+
+It measures length, not work, so imports, restores and accepted AI drafts count here though they add
+nothing to your daily words. It is worked out from the copies in [History](#history), which leaves a few
+things it can't know:
+
+- A day can be out by a few minutes' writing.
+- **History** doesn't copy blank text, so a chapter that was blank for a while can show its later
+  length for those days.
+- A chapter you deleted and restored shows no gap.
+- A novel restored from a ZIP has no **History** from before, so each chapter shows the length it had
+  in the ZIP from the day it was first made.
+
 **Lengths** lists every chapter in reading order, under its act with the act's share of the book,
 as a bar split into its scenes (the passages between scene breaks). A dashed line marks your
 typical (median) chapter.

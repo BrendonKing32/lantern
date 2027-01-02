@@ -3,6 +3,7 @@ import { api, describeError } from "../api";
 import { ANALYTICS_RANGES, type AnalyticsRange, type ChapterMeta, type GuideEntry, type Milestone, type ProjectAnalytics } from "../../shared/types";
 import { STATUS_NAMES, countOf } from "../bookStructure";
 import type { KeptHabits } from "../bookHabitsKept";
+import { BookGrowth } from "./BookGrowth";
 import { BookHabits } from "./BookHabits";
 import { BookStructure } from "./BookStructure";
 import { ChapterActivity } from "./ChapterActivity";
@@ -29,6 +30,8 @@ interface Props {
   milestones: Milestone[];
   milestonesError: string | null;
   onCompareMilestone: (milestone: Milestone) => void;
+  /** The novel's target length, when it has one. */
+  targetWords: number | null;
   offline: boolean;
 }
 
@@ -53,7 +56,7 @@ function rememberTab(tab: AnalyticsTab) {
 }
 
 /** Analytics: **Writing** (habits) and **Book** (the manuscript's shape). */
-export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, habits, onOpenNotes, onOpenEntry, milestones, milestonesError, onCompareMilestone, offline }: Props) {
+export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onOpenPassage, onOpenQuote, onOpenEcho, habits, onOpenNotes, onOpenEntry, milestones, milestonesError, onCompareMilestone, targetWords, offline }: Props) {
   const [tab, setTab] = useState<AnalyticsTab>(rememberedTab);
   const choose = (next: AnalyticsTab) => {
     setTab(next);
@@ -82,6 +85,7 @@ export function AnalyticsView({ projectId, chapters, entries, onOpenChapter, onO
           <WritingAnalytics projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenNotes={onOpenNotes} />
         ) : (
           <section className="analytics" aria-label="Book structure">
+            <BookGrowth key={`growth-${projectId}`} projectId={projectId} offline={offline} target={targetWords} />
             <MilestonePicker key={projectId} milestones={milestones} error={milestonesError} offline={offline} onCompare={onCompareMilestone} />
             <BookStructure projectId={projectId} offline={offline} onOpenChapter={onOpenChapter} onOpenPassage={onOpenPassage} onOpenEntry={onOpenEntry} />
             <BookHabits key={`habits-${projectId}`} projectId={projectId} chapters={chapters} entries={entries} offline={offline} onOpenQuote={onOpenQuote}
