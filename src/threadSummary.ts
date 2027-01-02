@@ -32,8 +32,8 @@ export function dotName(thread: string, scene: NamedScene, place: { resolves: bo
   ].join(", ");
 }
 
-/** What deleting a thread asks first. */
-export function deleteThreadConfirm(name: string, cards: number): string {
+/** What deleting a thread, or something else scene cards carry, asks first. */
+export function deleteThreadConfirm(name: string, cards: number, it = "this thread"): string {
   if (!cards) return `Delete “${name}”? No scene cards carry it.`;
-  return `Delete “${name}”? Its ${cards === 1 ? "scene card stays" : `${cards} scene cards stay`}, without this thread.`;
+  return `Delete “${name}”? Its ${cards === 1 ? "scene card stays" : `${cards} scene cards stay`}, without ${it}.`;
 }

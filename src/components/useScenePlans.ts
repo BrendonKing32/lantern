@@ -5,6 +5,7 @@ import { cache } from "../local";
 import { deleteConfirm, ownerAttachments, type AttachmentOwner } from "../attachments";
 import { arrangeChapterScenes, moveSceneBetweenChapters, SceneMoveError } from "../sceneArrangement";
 import type { Attachment, ChapterMeta, Payoff, PlotThread, ProjectDetail, SaveResult, SceneMeta, ScenePlaceholder } from "../../shared/types";
+import { withoutPayoff } from "../../shared/payoffs";
 import { withoutThread } from "../../shared/plotThreads";
 import type { View } from "./views";
 
@@ -44,7 +45,7 @@ export function useSceneListing(projectId: string, view: View) {
   const [scenes, setScenes] = useState<SceneMeta[] | null>(null);
   const [placeholders, setPlaceholders] = useState<ScenePlaceholder[]>([]);
   const { list: threads, setList: setThreads, failed: threadsFailed, start: startThreads, changed: threadsChanged } = useCardList<PlotThread>(projectId, THREADS);
-  const { list: payoffs, start: startPayoffs, changed: payoffsChanged } = useCardList<Payoff>(projectId, PAYOFFS);
+  const { list: payoffs, setList: setPayoffs, failed: payoffsFailed, start: startPayoffs, changed: payoffsChanged } = useCardList<Payoff>(projectId, PAYOFFS);
   const [scenesError, setScenesError] = useState<string | null>(null);
   const [scenesOffline, setScenesOffline] = useState(false);
 
@@ -75,12 +76,19 @@ export function useSceneListing(projectId: string, view: View) {
   const threadAdded = (thread: PlotThread) => threadsChanged((list) => [...list, thread]);
   const payoffAdded = (payoff: Payoff) => payoffsChanged((list) => [...list, payoff]);
 
-  /** Take a deleted thread off the list, and its tags off the cards on screen and in this device's copy. */
-  const threadDeleted = async (id: string) => {
-    setScenes((list) => list && withoutThread(list, id));
+  /** Take something deleted off the cards on screen and in this device's copy. */
+  const unmarkCards = async (without: (scenes: SceneMeta[]) => SceneMeta[]) => {
+    setScenes((list) => list && without(list));
     const kept = await cache.scenes(projectId);
-    if (kept) await cache.setScenes(projectId, { ...kept, scenes: withoutThread(kept.scenes, id) });
+    if (kept) await cache.setScenes(projectId, { ...kept, scenes: without(kept.scenes) });
+  };
+  const threadDeleted = async (id: string) => {
+    await unmarkCards((list) => withoutThread(list, id));
     await threadsChanged((list) => list.filter((thread) => thread.id !== id));
+  };
+  const payoffDeleted = async (id: string) => {
+    await unmarkCards((list) => withoutPayoff(list, id));
+    await payoffsChanged((list) => list.filter((payoff) => payoff.id !== id));
   };
 
   const reloadScenes = async () => {
@@ -90,7 +98,7 @@ export function useSceneListing(projectId: string, view: View) {
     setPlaceholders(listing.placeholders);
   };
 
-  return { scenes, setScenes, placeholders, threads, setThreads, threadsFailed, threadsChanged, threadAdded, threadDeleted, payoffs, payoffAdded, scenesError, setScenesError, scenesOffline, reloadScenes };
+  return { scenes, setScenes, placeholders, threads, setThreads, threadsFailed, threadsChanged, threadAdded, threadDeleted, payoffs, setPayoffs, payoffsFailed, payoffsChanged, payoffAdded, payoffDeleted, scenesError, setScenesError, scenesOffline, reloadScenes };
 }
 
 export type SceneListing = ReturnType<typeof useSceneListing>;
@@ -127,7 +135,7 @@ interface SceneBoardInputs {
 export function useSceneBoard({
   projectId, listing, chapters, offline, attachments, setOwnerAttachments, onSaved, setLive, setDetail, reload, initialScene,
 }: SceneBoardInputs) {
-  const { scenes, setScenes, setThreads, setScenesError, reloadScenes, threadsChanged, threadAdded, threadDeleted, payoffAdded } = listing;
+  const { scenes, setScenes, setThreads, setScenesError, reloadScenes, threadsChanged, threadAdded, threadDeleted, setPayoffs, payoffsChanged, payoffAdded, payoffDeleted } = listing;
   const [selectedScene, setSelectedScene] = useState<string | null>(initialScene);
   const [sceneMove, setSceneMove] = useState<SceneMove | null>(null);
   const [movingScene, setMovingScene] = useState(false);
@@ -174,41 +182,48 @@ export function useSceneBoard({
     return payoff;
   };
 
-  /** Change the thread list on the server, then here. If it had changed elsewhere, show it as it is now and say so. */
-  const changeThreads = async (request: Promise<unknown>, change: (list: PlotThread[]) => PlotThread[]) => {
+  /** Change a list on the server, then here. If it had changed elsewhere, show it as it is now and say so. */
+  const changeList = async <T>(what: string, changed: (change: (list: T[]) => T[]) => Promise<void>, request: Promise<unknown>, change: (list: T[]) => T[]) => {
     try {
       await request;
     } catch (e) {
       const outOfDate = e instanceof ApiError && (e.status === 404 || e.status === 409) && e.data?.code !== "name_taken";
       if (!outOfDate) throw e;
-      await threadsChanged((list) => list);
-      throw new ApiError(e.status, "The threads were changed somewhere else, so this change wasn't made. Check the list and try again.", e.data);
+      await changed((list) => list);
+      throw new ApiError(e.status, `The ${what} were changed somewhere else, so this change wasn't made. Check the list and try again.`, e.data);
     }
-    await threadsChanged(change);
+    await changed(change);
+  };
+  /** Delete something from a list. One already deleted somewhere else is taken off here too. */
+  const deleteFrom = async (request: Promise<unknown>, deleted: () => Promise<void>) => {
+    await request.catch((e) => { if (!(e instanceof ApiError && e.status === 404)) throw e; });
+    await deleted();
   };
 
   /** Rename a thread or change its note. `onSaved` runs once the server has the change, before the list reloads. */
   const editThread = (id: string, patch: { name?: string; note?: string }, onSaved?: () => void) => {
     const change = (list: PlotThread[]) => list.map((thread) => thread.id === id ? { ...thread, ...patch } : thread);
-    return changeThreads(api.updateThread(id, patch).then(() => {
+    return changeList("threads", threadsChanged, api.updateThread(id, patch).then(() => {
       setThreads((list) => list && change(list));
       onSaved?.();
     }), change);
   };
 
   /** `ids` is every thread, in its new order. */
-  const reorderThreads = (ids: string[]) =>
-    changeThreads(api.reorderThreads(projectId, ids), (list) => ids.flatMap((id) => list.find((thread) => thread.id === id) ?? []));
+  const reorderThreads = (ids: string[]) => changeList<PlotThread>("threads", threadsChanged, api.reorderThreads(projectId, ids),
+    (list) => ids.flatMap((id) => list.find((thread) => thread.id === id) ?? []));
 
-  const deleteThread = async (id: string) => {
-    try {
-      await api.deleteThread(id);
-    } catch (e) {
-      // Already deleted somewhere else: take it off here too.
-      if (!(e instanceof ApiError && e.status === 404)) throw e;
-    }
-    await threadDeleted(id);
+  const deleteThread = (id: string) => deleteFrom(api.deleteThread(id), () => threadDeleted(id));
+
+  /** Rename an item, change its note or leave it open. `onSaved` as for a thread. */
+  const editPayoff = (id: string, patch: { name?: string; note?: string; left_open?: boolean }, onSaved?: () => void) => {
+    const change = (list: Payoff[]) => list.map((payoff) => payoff.id === id ? { ...payoff, ...patch } : payoff);
+    return changeList("plants and payoffs", payoffsChanged, api.updatePayoff(id, patch).then(() => {
+      setPayoffs((list) => list && change(list));
+      onSaved?.();
+    }), change);
   };
+  const deletePayoff = (id: string) => deleteFrom(api.deletePayoff(id), () => payoffDeleted(id));
 
   const deleteScene = async (scene: SceneMeta) => {
     const files = ownerAttachments(attachments, { scene_id: scene.id }).length;
@@ -321,6 +336,6 @@ export function useSceneBoard({
 
   return {
     selectedScene, setSelectedScene, sceneMove, movingScene,
-    addScene, updateScene, addThread, editThread, reorderThreads, deleteThread, addPayoff, deleteScene, reorderScenes, moveAcrossChapters, forgetSceneMove, undoSceneMove,
+    addScene, updateScene, addThread, editThread, reorderThreads, deleteThread, addPayoff, editPayoff, deletePayoff, deleteScene, reorderScenes, moveAcrossChapters, forgetSceneMove, undoSceneMove,
   };
 }

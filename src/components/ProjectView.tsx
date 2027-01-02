@@ -968,6 +968,9 @@ export function ProjectView({ projectId, chapterId, open, find, findOccurrence }
               onEditThread={sceneBoard.editThread}
               onReorderThreads={sceneBoard.reorderThreads}
               onDeleteThread={sceneBoard.deleteThread}
+              openChapterId={selected?.id}
+              onEditPayoff={sceneBoard.editPayoff}
+              onDeletePayoff={sceneBoard.deletePayoff}
             >
               <SceneBoard
                 chapters={chapters}

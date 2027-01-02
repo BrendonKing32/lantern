@@ -408,6 +408,10 @@ export const api = {
   payoffs: (projectId: string) => request(array(schema.payoff), "GET", `/api/projects/${projectId}/payoffs`),
   createPayoff: (projectId: string, input: { name: string; note?: string }) =>
     request(schema.payoff, "POST", `/api/projects/${projectId}/payoffs`, input),
+  updatePayoff: (id: string, input: { name?: string; note?: string; left_open?: boolean }) =>
+    request(schema.payoff, "PATCH", `/api/payoffs/${id}`, input),
+  /** Deletes the item and its marks; its scene cards stay. */
+  deletePayoff: (id: string) => request(schema.ok, "DELETE", `/api/payoffs/${id}`),
   deleteScene: (id: string) => request(schema.ok, "DELETE", `/api/scenes/${id}`),
   reorderScenes: (projectId: string, chapterId: string | null, sceneIds: string[]) =>
     request(schema.ok, "PUT", `/api/projects/${projectId}/scenes/order`, { chapterId, sceneIds }),
