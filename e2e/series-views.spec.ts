@@ -198,6 +198,8 @@ test("the series timeline says how old the series' characters are, offline too, 
   await ages();
   await context.setOffline(true);
   await page.getByRole("link", { name: "Story Guide" }).first().click();
+  // Going back before the timeline has closed would leave the one already open.
+  await expect(page.getByRole("region", { name: "Series timeline" })).toHaveCount(0);
   await page.goBack();
   await expect(page.getByText("Offline: showing the timeline last saved on this device.")).toBeVisible();
   await ages();
