@@ -7,6 +7,7 @@ import type { Draft } from "./local";
 import type { BibleEntry, ChapterWithContent, EntryRelationship, NovelSeriesGuide, PlotThread, ProjectDetail, ProjectSummary, SaveResult, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
 import { trackChapterActivity } from "./chapterActivity";
 import { mapConcurrent } from "../shared/concurrency";
+import type { StyleSheet } from "../shared/styleSheet";
 
 export interface Loaded<T> {
   data: T;
@@ -87,6 +88,14 @@ export const loadNovelSeriesGuide = (projectId: string): Promise<Loaded<NovelSer
       if (guide.series) await cache.setSeriesEntries(guide.series.id, guide.entries);
     },
     () => cache.novelSeriesGuide(projectId),
+  );
+
+/** The novel's style rules and the names left out of its style sheet, kept on this device for offline use. */
+export const loadStyleSheet = (projectId: string): Promise<Loaded<StyleSheet>> =>
+  withFallback(
+    () => api.styleSheet(projectId),
+    (sheet) => cache.setStyleSheet(projectId, sheet),
+    () => cache.styleSheet(projectId),
   );
 
 /** One series' Story Guide entries, for the series guide page, kept for offline reading. */

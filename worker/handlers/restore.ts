@@ -147,6 +147,16 @@ export const restoreNovel: Handler = async (req, env) => {
   if (b.publication) {
     insert("publications", { ...b.publication, project_id: projectId, cover_id: ref("attachments", b.publication.cover_id), version: 1 });
   }
+  if (b.style_sheet) {
+    // An id that isn't one of this novel's entries is a series entry's. The series guide isn't in
+    // the ZIP, so it stays as it is: if the copy joins that series, the name is still left out.
+    const own = new Set(b.story_guide.map((e) => e.id));
+    const entry = (old: string) => (own.has(old) ? mapped("bible_entries", old) : old);
+    insert("style_sheets", {
+      project_id: projectId, rules: b.style_sheet.rules, version: 1, updated_at: new Date().toISOString(),
+      hidden: JSON.stringify(b.style_sheet.hidden.map((h) => (typeof h === "string" ? entry(h) : { ...h, id: entry(h.id) }))),
+    });
+  }
   for (const r of b.recipients) insert("recipients", { ...r, ...owned("recipients", r) });
   const submissionIds = new Set(b.submissions.map((s) => s.id));
   for (const s of b.submissions) {

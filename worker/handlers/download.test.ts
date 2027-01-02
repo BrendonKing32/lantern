@@ -474,6 +474,35 @@ describe("Download everything", () => {
       expect((await restore({ ...b, publication: { ...b.publication!, cover_id: "elsewhere" } }, crypto.randomUUID())).status).toBe(400);
     });
 
+    it("carries style rules and the names left out, which get the restored entries' ids", async () => {
+      db.raw.exec(`PRAGMA foreign_keys = ON;
+        INSERT INTO style_sheets (project_id, rules, hidden, version, updated_at)
+          VALUES ('p', 'No comma before *too*.', '["e2",{"id":"e1","alias":"Mara"},"series-entry"]', 4, '${ts}');`);
+      const b = await backup();
+      expect(b.style_sheet).toEqual({ rules: "No comma before *too*.", hidden: ["e2", { id: "e1", alias: "Mara" }, "series-entry"] });
+      const response = await restore(b);
+      expect(response.status).toBe(201);
+      const { projectId } = await response.json() as { projectId: string };
+      const entry = (name: string) =>
+        (db.raw.prepare("SELECT id FROM bible_entries WHERE project_id = ? AND name = ?").get(projectId, name) as { id: string }).id;
+      const row = db.raw.prepare("SELECT rules, hidden, version FROM style_sheets WHERE project_id = ?").get(projectId) as { hidden: string };
+      expect(row).toMatchObject({ rules: "No comma before *too*.", version: 1 });
+      // A series entry isn't in the ZIP, so its id stays and still works if the copy joins that series.
+      expect(JSON.parse(row.hidden)).toEqual([entry("The Harbour"), { id: entry("Mara Vell"), alias: "Mara" }, "series-entry"]);
+      expect(entry("The Harbour")).not.toBe("e2");
+
+      // A ZIP from before style sheets still restores, without a row.
+      const { style_sheet: _sheet, ...older } = b;
+      const restoredOlder = await restore(older as RestoreBackup, crypto.randomUUID());
+      expect(restoredOlder.status).toBe(201);
+      const olderId = (await restoredOlder.json() as { projectId: string }).projectId;
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM style_sheets WHERE project_id = ?").get(olderId)).toEqual({ n: 0 });
+      // A damaged list is refused before anything is written.
+      for (const hidden of [[1], [{ id: "e1" }], [""]]) {
+        expect((await restore({ ...b, style_sheet: { rules: "", hidden } } as RestoreBackup, crypto.randomUUID())).status).toBe(400);
+      }
+    });
+
     it("leaves out a cover whose image isn't in the download", async () => {
       db.raw.exec(`INSERT INTO publications (project_id, author, cover_id) VALUES ('p', 'A. Writer', NULL);
         INSERT INTO bible_entries (id, project_id, kind, name, aliases, body, created_at, updated_at, deleted_at)

@@ -42,22 +42,28 @@ function block(b: Block): string {
   return para(style, b.runs.length ? b.runs : "");
 }
 
+/** A style sheet's body: its title, then each section under an ordinary heading. */
+function sheetBody(book: Book): string[] {
+  const line = (b: Block) => (b.kind === "heading" ? para("Heading2", b.runs) : block(b));
+  return [para("Title", book.title), ...book.chapters.flatMap((ch) => [para("Heading1", ch.title), ...ch.blocks.map(line)])];
+}
+
 function documentXml(book: Book): string {
   const titlePage = book.titlePage !== false;
-  const body: string[] = titlePage
+  const body: string[] = book.layout === "sheet" ? sheetBody(book) : titlePage
     ? [
       para("TitleLength", aboutWords(book.words)),
       para("Title", book.title),
       book.author ? para("Byline", `by ${book.author}`) : "",
     ]
     : [];
-  book.chapters.forEach((ch, i) => {
+  if (book.layout !== "sheet") book.chapters.forEach((ch, i) => {
     if (ch.part) body.push(para("PartTitle", ch.part));
     // Without a title page, the first heading starts the first page rather than a new one.
     body.push(para(!titlePage && i === 0 ? "DocumentTitle" : "ChapterTitle", ch.title));
     body.push(...ch.blocks.map(block));
   });
-  if (titlePage) body.push(para("SceneBreak", "END"));
+  if (titlePage && book.layout !== "sheet") body.push(para("SceneBreak", "END"));
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document ${W}><w:body>${body.join("")}<w:sectPr>
 <w:headerReference w:type="default" r:id="rHeader"/>
@@ -101,6 +107,23 @@ ${style("Code", "Code", '<w:ind w:left="720" w:firstLine="0"/><w:spacing w:line=
 ${style("Header", "Header", '<w:jc w:val="right"/><w:ind w:firstLine="0"/><w:spacing w:line="240" w:lineRule="auto"/>')}
 </w:styles>`;
 
+/** For a style sheet: single spaced, with the heading styles Word's own menus show, so an editor can add to it. */
+const sheetStyles = (language: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles ${W}>
+<w:docDefaults>
+<w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="${language}"/></w:rPr></w:rPrDefault>
+<w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault>
+</w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+${style("Title", "Title", '<w:spacing w:after="240"/>', '<w:b/><w:sz w:val="36"/><w:szCs w:val="36"/>')}
+${style("Heading1", "heading 1", '<w:keepNext/><w:spacing w:before="360" w:after="120"/><w:outlineLvl w:val="0"/>', '<w:b/><w:sz w:val="28"/><w:szCs w:val="28"/>')}
+${style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/>', "<w:b/>")}
+${style("BlockQuote", "Block Quote", '<w:ind w:left="720" w:right="720"/>')}
+${style("ListItem", "List Item", '<w:ind w:left="360" w:hanging="360"/>')}
+${style("Code", "Code", '<w:ind w:left="720"/>', '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/>')}
+${style("Header", "Header", '<w:jc w:val="right"/>')}
+</w:styles>`;
+
 const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -138,7 +161,7 @@ export function buildDocx(book: Book): Uint8Array {
     "_rels/.rels": strToU8(ROOT_RELS),
     "docProps/core.xml": strToU8(coreXml(book)),
     "word/document.xml": strToU8(documentXml(book)),
-    "word/styles.xml": strToU8(STYLES),
+    "word/styles.xml": strToU8(book.layout === "sheet" ? sheetStyles(book.dialect === "british" ? "en-GB" : "en-US") : STYLES),
     "word/header1.xml": strToU8(headerXml(book)),
     "word/_rels/document.xml.rels": strToU8(DOC_RELS),
   };

@@ -79,6 +79,7 @@ import {
   type Stats,
 } from "../shared/types";
 import type { ProseIgnored } from "../shared/proseIgnored";
+import type { HiddenName, StyleSheet } from "../shared/styleSheet";
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
 export const ok = object({ ok: literal(true) });
@@ -94,6 +95,10 @@ export const publication: Check<Publication> = object({
   trim: literal(...PRINT_TRIMS.map((trim) => trim.id)),
   cover_id: nullable(string), version: number,
 });
+
+const hiddenAlias = object({ id: string, alias: string });
+const hiddenName: Check<HiddenName> = (value, path) => (typeof value === "string" ? value : hiddenAlias(value, path));
+export const styleSheet: Check<StyleSheet> = object({ rules: string, hidden: array(hiddenName), version: number });
 
 export const changelogEntry: Check<ChangelogEntry> = object({
   number,

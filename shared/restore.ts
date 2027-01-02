@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_CUT_CHARS, MAX_CUT_NOTE_CHARS, MAX_CUTS } from "./cuts";
 import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS, MAX_THREADS } from "./plotThreads";
 import { MAX_RELATIONSHIP_LABEL_CHARS } from "./relationships";
+import { MAX_HIDDEN_NAMES, MAX_HIDDEN_TEXT, MAX_STYLE_RULES_CHARS } from "./styleSheet";
 import { PRINT_TRIMS } from "./types";
 
 /**
@@ -54,6 +55,7 @@ const publication = z.object({
   author: z.string().max(120), series: z.string().max(120), language: languageTag,
   trim: z.enum(PRINT_TRIMS.map((t) => t.id) as [string, ...string[]]), cover_id: id.nullable(),
 });
+const hiddenText = z.string().min(1).max(MAX_HIDDEN_TEXT);
 const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(5000);
 
 export const novelBackupSchema = z.object({
@@ -123,6 +125,11 @@ export const novelBackupSchema = z.object({
   })),
   letter_snapshots: list(snapshot).default([]),
   publication: publication.nullable().default(null),
+  /** Style rules and the names left out of the style sheet; absent from ZIPs made before they existed. */
+  style_sheet: z.object({
+    rules: z.string().max(MAX_STYLE_RULES_CHARS),
+    hidden: z.array(z.union([hiddenText, z.object({ id: hiddenText, alias: hiddenText })])).max(MAX_HIDDEN_NAMES),
+  }).nullable().default(null),
 });
 
 export const restoreBackupSchema = novelBackupSchema.extend({

@@ -19,7 +19,7 @@ AI app, such as Claude or ChatGPT, that you've [connected to Lantern](ai-connect
 - **[Planning the story](#planning-the-story):** [Corkboard](#corkboard), [Scenes](#scenes), [Timeline](#timeline), [Story guide](#story-guide), [To-do](#to-do)
 - **[Revising](#revising):** [Search](#search), [Notes](#notes), [Grammar and spelling](#grammar-and-spelling), [Prose lens](#prose-lens), [Analytics](#analytics), [Revision pass](#revision-pass), [Continuity check](#continuity-check), [Whole-book check](#whole-book-check), [AI draft](#ai-draft)
 - **[Sharing and submitting](#sharing-and-submitting):** [Review links](#review-links), [Where readers stopped](#where-readers-stopped), [Submissions](#submissions)
-- **[Importing and exporting](#importing-and-exporting):** [Import](#import), [Export](#export), [Publication pages and settings](#publication-pages-and-settings), [Download everything](#download-everything)
+- **[Importing and exporting](#importing-and-exporting):** [Import](#import), [Export](#export), [Publication pages and settings](#publication-pages-and-settings), [Style sheet](#style-sheet), [Download everything](#download-everything)
 - **[Keeping your work safe](#keeping-your-work-safe):** [Saving](#saving), [Offline](#offline), [Two devices](#two-devices), [History](#history), [Milestones](#milestones), [Backups](#backups)
 
 ## Getting around
@@ -1130,6 +1130,36 @@ all following pages count from 1, including matter. Margins are a generous, symm
 not mirrored. There is no bleed, wraparound cover or automatic recto-only pagination. Proof the
 file against your printer's requirements before publishing.
 
+### Style sheet
+
+A copy editor works from a style sheet: how names are spelled, and the rules you keep to. **Export →
+Style sheet** makes one from the book each time you open it, so it can't fall behind. It changes
+nothing in the book.
+
+- **General:** the title, US or UK English, the word count and today's date.
+- **People**, **Places** and **Things:** each name in the **Story Guide** that the book mentions, with
+  its other names and the chapter it first appears in. In a series, names from the series' guide that
+  this book mentions are there too. Entries the book never mentions are left out, and the page says
+  how many. Entries of the kind **Note** are never in it.
+- **Other words:** the words in the novel's dictionary that aren't part of one of those names.
+- **Rules:** your own words, one rule to a line, such as "No comma before \*too\*."
+
+Anything with nothing in it is left out. Only names and words go in: an entry's notes, relationships
+and pictures never do.
+
+Read it before you send it. Untick a name to leave it out, or untick just one of someone's other
+names, when it would give something away. The chapter named is then the first to use a name that's
+still ticked, and **Other words** leaves the hidden name out as well. Your ticks and rules are saved
+with the novel as you change them, on every device.
+
+**Save as Word** and **Save as Markdown** make a file to send, and **Copy** puts the page on the
+clipboard. There's no link to share. The Word file has ordinary headings, so an editor can add to it.
+
+Offline, the page opens with what this device has and can be saved. Changing ticks or rules needs a
+connection. If a chapter can't be read, the page says which, and leaves out where names first appear.
+If the sheet changed on another device, your text stays on the page: copy it, then open the style
+sheet again to load that version.
+
 ### Download everything
 
 At the foot of the shelf, **Download everything** saves one zip of every novel, archived ones
@@ -1146,7 +1176,7 @@ chapters, acts, **Story Guide** with the relationships between its entries, **Sc
 threads and anchors, margin notes (including resolved notes and reader attribution), **Cuts**,
 letters, original attachments, recipients, submissions, replies, sent-letter copies, and the
 publication pages and settings from **Export**, with the EPUB cover pointing at the restored
-image.
+image, and the **Style sheet** rules and ticks.
 
 You can rename the new novel; chapter layout stays fixed to keep anchors intact. Archived novels
 stay archived. Restoration adds no daily words and lands whole or not at all; after a connection
