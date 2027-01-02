@@ -225,6 +225,29 @@ describe("Download everything", () => {
       expect((await restore({ ...b, project: { ...b.project, title: "Different data" } })).status).toBe(409);
     });
 
+    it("keeps when a character was born, and opens a ZIP from before that was there", async () => {
+      db.raw.exec("UPDATE bible_entries SET born = '14 June 1862' WHERE id = 'e1'; UPDATE bible_entries SET born = 'left from a character' WHERE id = 'e2'");
+      const zip = await files(await download());
+      expect(strFromU8(zip["The Lamplighter/story-guide/characters/Mara Vell.md"])).toBe("# Mara Vell\n\nAlso called: Mara\n\nBorn: 14 June 1862\n\nKeeps the lamps.\n");
+      // Out of sight on a place, but not lost.
+      expect(strFromU8(zip["The Lamplighter/story-guide/places/The Harbour.md"])).not.toContain("Born");
+      const born = (id: string) => db.raw.prepare("SELECT name, born FROM bible_entries WHERE project_id = ? ORDER BY name").all(id).map((r) => ({ ...r }));
+      const response = await restore(await backup());
+      expect(response.status).toBe(201);
+      expect(born((await response.json() as { projectId: string }).projectId))
+        .toEqual([{ name: "Mara Vell", born: "14 June 1862" }, { name: "The Harbour", born: "left from a character" }]);
+
+      const path = "The Lamplighter/lantern.json";
+      const older = JSON.parse(strFromU8(zip[path]));
+      for (const entry of older.story_guide) delete entry.born;
+      zip[path] = strToU8(JSON.stringify(older));
+      const parsed = readImportFile("older.zip", zipSync(zip));
+      if (parsed.kind !== "split" || !parsed.restore) throw new Error("Missing restore");
+      const again = await restore(parsed.restore, crypto.randomUUID());
+      expect(again.status).toBe(201);
+      expect(born((await again.json() as { projectId: string }).projectId)).toEqual([{ name: "Mara Vell", born: "" }, { name: "The Harbour", born: "" }]);
+    });
+
     describe("with cuts", () => {
       const passage = "  She never\r\n\r\nlit the *last* lamp.  \n";
       beforeEach(() => {

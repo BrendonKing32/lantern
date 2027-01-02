@@ -388,7 +388,8 @@ shows your series and says so if you try.
 
 **Story Guide** beside a series' name opens the series' own guide: characters, places, things and
 notes shared by every novel in it, with the same names, other names and notes as a novel's
-entries. Each name and other name can be used once per series guide; if one is taken, Lantern
+entries. A character can have **Born** here too, and the series' novels use it for
+[ages](#when-a-character-was-born). Each name and other name can be used once per series guide; if one is taken, Lantern
 names the entry using it so you can choose another or add to that entry. Series entries are
 private: they're never in exports, review links, checks or word counts, and removing the series
 deletes them.
@@ -575,6 +576,12 @@ Two names for the same person or place in the **Story Guide** count as one. Miss
 or locations aren't treated as clashes. Without a duration, a date or day number with no time of
 day covers the whole day; durations that just touch don't clash.
 
+When the **Story Guide** says when a character was **Born**, each dated row gives their age after
+their name, as the saved cards in **Scenes** do: "Mara (26), Tom (30 or 31)". Someone named as point
+of view or in **Characters** on a card dated before they were born is marked **not born yet**, and the
+top of **Timeline** counts those scenes and opens each one (see
+[When a character was born](#when-a-character-was-born)).
+
 **Continuity** checks use the chapter's cards and its neighbours in story time.
 
 **Whole book** checks use every chapter's cards, so Claude can flag text that contradicts your
@@ -589,6 +596,24 @@ Links to an entry are underlined in amber and links to a name with no entry are 
 link to see the entry beside the page, or add it. Each entry lists the chapters that mention it,
 linked or not. Exports show links as plain text (`[[Mara|her]]` becomes "her"); the Markdown
 export keeps them as written.
+
+#### When a character was born
+
+**Born**, under a character's other names, lets Lantern work out how old they are in every dated
+scene. Write a year (`1862`), a month and year (`June 1862`), a full date (`14 June 1862`) or, for a
+story told in day numbers, an age on a day (`34 on Day 1`). It saves as you type, and the line under
+it says how Lantern reads it. Anything else, such as `the year of the flood`, is kept as written but
+not used. A year needs at least three figures, so write `0062` for the year 62.
+
+Ages follow names on saved scene cards and in **Timeline**, and **Scenes** under the character's entry
+gives their age in each. If the birthday isn't known, the age may be either of two: "25 or 26". Under
+two years old it's in months, and someone born on 29 February turns a year older on 1 March in other
+years. A date is never compared with a day number. Only names in **POV** and **Characters** on a card
+count, not names in the text.
+
+Changing an entry to another kind hides **Born** and keeps it for when you change it back. Ages are
+worked out as they're shown, so they work offline and follow any change. **Born** is never in exports
+or review links, or sent to the Claude checks; it's in the nightly backup and **Download everything**.
 
 #### Entries from a series
 

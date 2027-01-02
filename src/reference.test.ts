@@ -6,7 +6,7 @@ const chapter = (id: string, over: Partial<ChapterWithContent> = {}): ChapterWit
   id, project_id: "p", version: 1, content: `Saved ${id}.`, title: id, synopsis: "", revision_status: "drafting",
   position: 0, word_count: 2, updated_at: "", act_id: null, ...over,
 }) as ChapterWithContent;
-const entry = { id: "e1", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", created_at: "", updated_at: "" } as BibleEntry;
+const entry = { id: "e1", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", born: "", created_at: "", updated_at: "" } as BibleEntry;
 
 function storage() {
   const held = new Map<string, string>();

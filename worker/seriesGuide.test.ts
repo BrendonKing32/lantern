@@ -64,6 +64,20 @@ describe("series Story Guide", () => {
     expect((await call(`/api/series-entries/${odd.id}`, "DELETE")).status).toBe(404);
   });
 
+  it("keeps Born on a series' characters, and gives it to the series' novels", async () => {
+    const s = await newSeries("Lamp cycle");
+    await join("a", s.id);
+    const mara = await ok<SeriesEntry>(`/api/series/${s.id}/entries`, "POST", { name: "Mara", kind: "character", born: "1862" });
+    expect(mara.born).toBe("1862");
+    expect(await ok<SeriesEntry>(`/api/series-entries/${mara.id}`, "PATCH", { body: "Older now." })).toMatchObject({ born: "1862" });
+    expect(await ok<SeriesEntry>(`/api/series-entries/${mara.id}`, "PATCH", { born: "June 1862" })).toMatchObject({ body: "Older now.", born: "June 1862" });
+    expect((await guideOf("a")).entries[0].born).toBe("June 1862");
+    expect((await call(`/api/series/${s.id}/entries`, "POST", { name: "Harbour", kind: "place", born: "1862" })).status).toBe(400);
+    await ok(`/api/series-entries/${mara.id}`, "PATCH", { kind: "thing" });
+    expect((await call(`/api/series-entries/${mara.id}`, "PATCH", { born: "1863" })).status).toBe(400);
+    expect(await ok<SeriesEntry>(`/api/series-entries/${mara.id}`, "PATCH", { kind: "character" })).toMatchObject({ born: "June 1862" });
+  });
+
   it("rejects a duplicate name or alias within one series guide and says what to do", async () => {
     const s = await newSeries("Lamp cycle");
     const mara = await addEntry(s.id, { name: "Mara Vell", aliases: ["The Keeper"] });

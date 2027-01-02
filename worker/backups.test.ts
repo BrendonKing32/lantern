@@ -318,6 +318,37 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores when characters were born, and restores a backup made before that was kept", async () => {
+    const exported = async (db: ReturnType<typeof sqliteD1>) => {
+      const backups = fakeBucket();
+      await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+      return [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    };
+    const db = sqliteD1();
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO series (id, title, position, created_at, updated_at) VALUES ('s', 'Saga', 0, '2026', '2026');
+      INSERT INTO bible_entries (id, project_id, kind, name, born, created_at, updated_at) VALUES ('e', 'p', 'character', 'Mara', '14 June 1862', '2026', '2026');
+      INSERT INTO series_entries (id, series_id, kind, name, born, created_at, updated_at) VALUES ('se', 's', 'character', 'Tom', '34 on Day 1', '2026', '2026');
+    `);
+    const born = () => ["bible_entries", "series_entries"].map((table) => (db.raw.prepare(`SELECT born FROM ${table}`).get() as { born: string }).born);
+    const sql = await exported(db);
+    db.raw.exec("UPDATE bible_entries SET born = 'changed'; UPDATE series_entries SET born = 'changed'");
+    db.raw.exec(sql);
+    expect(born()).toEqual(["14 June 1862", "34 on Day 1"]);
+
+    // The same novel, backed up by a database without the column.
+    const before = sqliteD1();
+    before.raw.exec(sql);
+    before.raw.exec("ALTER TABLE bible_entries DROP COLUMN born; ALTER TABLE series_entries DROP COLUMN born");
+    const older = await exported(before);
+    expect(older).not.toContain("born");
+    db.raw.exec(older);
+    expect(born()).toEqual(["", ""]);
+    before.raw.close();
+    db.raw.close();
+  });
+
   it("restores the words a prose lens ignores, and restores a backup made before there were any", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

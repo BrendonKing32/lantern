@@ -40,7 +40,7 @@ const QUERIES = {
     FROM acts WHERE project_id IN (${LIVE_PROJECTS}) ORDER BY position`,
   chapters: `SELECT id, project_id, act_id, title, synopsis, position, word_count, version, revision_status, created_at, updated_at
     FROM chapters WHERE id IN (${LIVE_CHAPTERS}) ORDER BY position`,
-  entries: `SELECT id, project_id, kind, name, aliases, body, created_at, updated_at
+  entries: `SELECT id, project_id, kind, name, aliases, body, born, created_at, updated_at
     FROM bible_entries WHERE deleted_at IS NULL AND project_id IN (${LIVE_PROJECTS}) ORDER BY kind, name COLLATE NOCASE`,
   relationships: `SELECT id, project_id, from_id, to_entry_id, to_series_entry_id, label, back_label, created_at, updated_at,
       (SELECT name FROM series_entries WHERE id = to_series_entry_id) AS series_entry_name
@@ -147,7 +147,8 @@ function aliases(raw: unknown): string[] {
 
 function entryFile(entry: Row, relationships: string[]): string {
   const names = aliases(entry.aliases);
-  return ensureNewline([`# ${str(entry.name)}`, names.length ? `Also called: ${names.join(", ")}` : "", str(entry.body).trim(),
+  return ensureNewline([`# ${str(entry.name)}`, names.length ? `Also called: ${names.join(", ")}` : "",
+    entry.kind === "character" && entry.born ? `Born: ${str(entry.born)}` : "", str(entry.body).trim(),
     relationships.length ? `## Relationships\n\n${relationships.map((line) => `- ${line}`).join("\n")}` : ""]
     .filter(Boolean)
     .join("\n\n"));

@@ -43,7 +43,7 @@ import { api } from "../api";
 import { SeriesEntryMentions, type CurrentNovel } from "./SeriesEntryMentions";
 
 const entry: SeriesEntry = {
-  id: "ash", series_id: "s", kind: "character", name: "Ash", aliases: [], body: "", created_at: "", updated_at: "",
+  id: "ash", series_id: "s", kind: "character", name: "Ash", aliases: [], body: "", born: "", created_at: "", updated_at: "",
 } as SeriesEntry;
 
 const books: Page["books"] = [

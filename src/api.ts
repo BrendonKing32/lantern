@@ -236,7 +236,7 @@ export const api = {
     request(schema.bookLength, "GET", `/api/projects/${projectId}/length?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`),
   createEntry: (projectId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.bibleEntry, "POST", `/api/projects/${projectId}/bible`, entry),
-  updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>
+  updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body" | "born">>) =>
     request(schema.bibleEntry, "PATCH", `/api/bible/${id}`, patch),
   deleteEntry: (id: string) => request(schema.ok, "DELETE", `/api/bible/${id}`),
   /** How the novel's Story Guide entries relate, in the order they were made, then its series'. */
@@ -294,7 +294,7 @@ export const api = {
   seriesEntries: (seriesId: string) => request(array(schema.seriesEntry), "GET", `/api/series/${seriesId}/entries`),
   createSeriesEntry: (seriesId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.seriesEntry, "POST", `/api/series/${seriesId}/entries`, entry),
-  updateSeriesEntry: (id: string, patch: Partial<Pick<SeriesEntry, "name" | "kind" | "aliases" | "body">>) =>
+  updateSeriesEntry: (id: string, patch: Partial<Pick<SeriesEntry, "name" | "kind" | "aliases" | "body" | "born">>) =>
     request(schema.seriesEntry, "PATCH", `/api/series-entries/${id}`, patch),
   deleteSeriesEntry: (id: string) => request(schema.ok, "DELETE", `/api/series-entries/${id}`),
   /** How the series' own entries relate. What its novels say about them isn't included. */

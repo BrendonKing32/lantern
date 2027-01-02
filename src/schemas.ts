@@ -214,6 +214,7 @@ export const bibleEntry: Check<BibleEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
@@ -225,6 +226,7 @@ export const seriesEntry: Check<SeriesEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
