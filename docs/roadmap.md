@@ -231,7 +231,7 @@ can read them with readers' comments.
 book's length over time, worked out from the copies in **History**, so it reaches back to the novel's
 first day. Milestones and the target length are marked, and **As a list** says the same in words.
 
-**A lens for your own words** shipped in #PR ([spec](design/own-words-lens.md)). A sixth **Prose
+**A lens for your own words** shipped in #433 ([spec](design/own-words-lens.md)). A sixth **Prose
 lens**, **My words**, marks the words and phrases on a list the writer keeps, in every novel. Words
 can be added from **Echoes** and **Habits**, and the bar counts the ones used most.
 

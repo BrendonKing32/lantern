@@ -1,6 +1,6 @@
 # A lens for your own words: implementation spec
 
-> **Status: Shipped** — [PR #PR](https://github.com/BrendonKing32/lantern/pull/PR) implements the one step.
+> **Status: Shipped** — [PR #433](https://github.com/BrendonKing32/lantern/pull/433) implements the one step.
 > This is the original spec; use the current code and user guide for shipped behavior. It differs in a
 > few places:
 >
