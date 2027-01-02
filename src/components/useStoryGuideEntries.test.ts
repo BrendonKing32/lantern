@@ -7,7 +7,7 @@ vi.mock("../local", () => ({ cache: { setBible: vi.fn() } }));
 const { sameSeriesGuide, storyGuideLinks, watchSeriesGuide } = await import("./useStoryGuideEntries");
 
 const seriesEntry = (id: string, name: string, updated_at = "2026-01-01T00:00:00Z"): SeriesEntry => ({
-  id, series_id: "s1", kind: "character", name, aliases: [], body: "", created_at: "2026-01-01T00:00:00Z", updated_at,
+  id, series_id: "s1", kind: "character", name, aliases: [], body: "", born: "", created_at: "2026-01-01T00:00:00Z", updated_at,
 });
 const guide = (seriesId: string | null, entries: SeriesEntry[], title = "Saga"): NovelSeriesGuide => ({
   series: seriesId ? { id: seriesId, title } : null,

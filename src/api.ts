@@ -104,6 +104,9 @@ async function requestVoid(method: string, path: string, body: unknown, opts: { 
   if (!res.ok) throw await errorFrom(res);
 }
 
+/** The first and last chapters a novel's relationship holds in, or null for no limit. */
+interface RelationshipChapters { fromChapterId?: string | null; untilChapterId?: string | null }
+
 export const api = {
   tasks: (projectId: string) => request(array(schema.projectTask), "GET", `/api/projects/${projectId}/tasks`),
   createTask: (projectId: string, input: ProjectTaskInput) => request(schema.projectTask, "POST", `/api/projects/${projectId}/tasks`, input),
@@ -236,14 +239,14 @@ export const api = {
     request(schema.bookLength, "GET", `/api/projects/${projectId}/length?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`),
   createEntry: (projectId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.bibleEntry, "POST", `/api/projects/${projectId}/bible`, entry),
-  updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body">>) =>
+  updateEntry: (id: string, patch: Partial<Pick<BibleEntry, "name" | "kind" | "aliases" | "body" | "born">>) =>
     request(schema.bibleEntry, "PATCH", `/api/bible/${id}`, patch),
   deleteEntry: (id: string) => request(schema.ok, "DELETE", `/api/bible/${id}`),
   /** How the novel's Story Guide entries relate, in the order they were made, then its series'. */
   relationships: (projectId: string) => request(array(schema.entryRelationship), "GET", `/api/projects/${projectId}/relationships`),
-  createRelationship: (projectId: string, input: { from: string; to: string; label: string; backLabel?: string }) =>
+  createRelationship: (projectId: string, input: { from: string; to: string; label: string; backLabel?: string } & RelationshipChapters) =>
     request(schema.entryRelationship, "POST", `/api/projects/${projectId}/relationships`, input),
-  updateRelationship: (id: string, patch: { label?: string; backLabel?: string }) =>
+  updateRelationship: (id: string, patch: { label?: string; backLabel?: string } & RelationshipChapters) =>
     request(schema.entryRelationship, "PATCH", `/api/relationships/${id}`, patch),
   deleteRelationship: (id: string) => request(schema.ok, "DELETE", `/api/relationships/${id}`),
   checkChapter: (chapterId: string, content: string) =>
@@ -280,6 +283,12 @@ export const api = {
   lensWords: () => request(schema.lensWords, "GET", "/api/lens-words"),
   addLensWord: (word: string) => request(schema.lensWords, "POST", "/api/lens-words", { word }),
   removeLensWord: (word: string) => request(schema.lensWords, "DELETE", "/api/lens-words", { word }),
+  // Every change answers with the whole list.
+  spellings: (projectId: string) => request(schema.spellingChoices, "GET", `/api/projects/${projectId}/spellings`),
+  keepSpelling: (projectId: string, pair: string, keep: string | null) =>
+    request(schema.spellingChoices, "PUT", `/api/projects/${projectId}/spellings`, { pair, keep }),
+  decideSpellingAgain: (projectId: string, pair: string) =>
+    request(schema.spellingChoices, "DELETE", `/api/projects/${projectId}/spellings`, { pair }),
   deletedProjects: () => request(array(schema.deletedProject), "GET", "/api/trash/projects"),
   restoreProject: (id: string) => request(schema.projectSummary, "POST", `/api/projects/${id}/restore`),
   // Every series change answers with the whole list, in shelf order.
@@ -297,7 +306,7 @@ export const api = {
   seriesEntries: (seriesId: string) => request(array(schema.seriesEntry), "GET", `/api/series/${seriesId}/entries`),
   createSeriesEntry: (seriesId: string, entry: { name: string; kind: BibleKind; aliases?: string[]; body?: string }) =>
     request(schema.seriesEntry, "POST", `/api/series/${seriesId}/entries`, entry),
-  updateSeriesEntry: (id: string, patch: Partial<Pick<SeriesEntry, "name" | "kind" | "aliases" | "body">>) =>
+  updateSeriesEntry: (id: string, patch: Partial<Pick<SeriesEntry, "name" | "kind" | "aliases" | "body" | "born">>) =>
     request(schema.seriesEntry, "PATCH", `/api/series-entries/${id}`, patch),
   deleteSeriesEntry: (id: string) => request(schema.ok, "DELETE", `/api/series-entries/${id}`),
   /** How the series' own entries relate. What its novels say about them isn't included. */
@@ -393,7 +402,7 @@ export const api = {
     request(schema.sceneMeta, "POST", `/api/projects/${projectId}/scenes`, { chapterId }),
   updateScene: (
     id: string,
-    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads">> & {
+    patch: Partial<Pick<SceneMeta, "title" | "summary" | "pov" | "location" | "characters" | "status" | "chapter_id" | "story_time" | "story_duration" | "threads" | "payoffs">> & {
       link?: { passage_index: number }; unlink?: true; confirm?: true;
     },
   ) => request(schema.sceneMeta, "PATCH", `/api/scenes/${id}`, patch),
@@ -407,6 +416,10 @@ export const api = {
     request(schema.ok, "PUT", `/api/projects/${projectId}/threads/order`, { ids }),
   /** Deletes the thread and its tags; its scene cards stay. */
   deleteThread: (id: string) => request(schema.ok, "DELETE", `/api/threads/${id}`),
+  /** The novel's plants and payoffs, oldest first. */
+  payoffs: (projectId: string) => request(array(schema.payoff), "GET", `/api/projects/${projectId}/payoffs`),
+  createPayoff: (projectId: string, input: { name: string; note?: string }) =>
+    request(schema.payoff, "POST", `/api/projects/${projectId}/payoffs`, input),
   deleteScene: (id: string) => request(schema.ok, "DELETE", `/api/scenes/${id}`),
   reorderScenes: (projectId: string, chapterId: string | null, sceneIds: string[]) =>
     request(schema.ok, "PUT", `/api/projects/${projectId}/scenes/order`, { chapterId, sceneIds }),

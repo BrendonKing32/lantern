@@ -1,6 +1,21 @@
 # Read aloud, chapter after chapter: implementation spec
 
-> **Status: Proposed.** Nothing here is built.
+> **Status: Built** in [PR #429](https://github.com/BrendonKing32/lantern/pull/429). It hasn't been tried by
+> ear: the tests use a fake voice.
+>
+> Differences from the spec:
+>
+> - Reading also waits for **Next chapter** when a note is being written, when the chapter list is open
+>   over the page, and when the chapter has two versions to choose between or couldn't be saved. Moving
+>   on would lose the note, or leave a problem the writer should see.
+> - **Forward** past the last sentence counts as reaching the end, so it goes on to the next chapter.
+> - Blank chapters are passed over without opening, by their word count and any writing kept on the
+>   device. One with words that turn out to have nothing to say is opened, then left.
+> - The player shows "Chapter 12 of 32" from the first chapter, whenever the setting is on and the
+>   reading isn't of a selection.
+> - The wish also remembers whether the keyboard was in the player, so it stays there in the next chapter.
+> - **Pause** during the title says the title again on **Resume**. The first sentence is highlighted
+>   while the title is spoken.
 
 **Read aloud** stops at the end of the chapter. This lets it carry on, so you can listen to a whole
 draft and add notes as you go. The reader and its limits are in [`read-aloud.md`](read-aloud.md).

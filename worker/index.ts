@@ -42,6 +42,7 @@ import {
   answerQuestion, copyQuestions, createQuestion, deleteAnswer, deleteQuestion, listQuestions, resolveAnswer, updateQuestion,
 } from "./handlers/readerQuestions";
 import { searchPlan } from "./handlers/planSearch";
+import { createPayoff, deletePayoff, listPayoffs, updatePayoff } from "./handlers/payoffs";
 import { createThread, deleteThread, listThreads, reorderThreads, updateThread } from "./handlers/threads";
 import { createTask, deleteTask, listTasks, updateTask } from "./handlers/tasks";
 import { createLetter, deleteLetter, getLetter, getLetterSnapshot, listLetterHistory, listLetters, saveLetterText, updateLetter } from "./handlers/letters";
@@ -64,6 +65,7 @@ import {
 import { getChangelog } from "./handlers/changelog";
 import { addLensWord, getLensWords, removeLensWord } from "./handlers/lensWords";
 import { addProseIgnored, getProseIgnored, removeProseIgnored } from "./handlers/proseIgnored";
+import { deleteSpelling, getSpellings, putSpelling } from "./handlers/spellings";
 import { addGrammarEntries, getGrammarLists } from "./handlers/grammar";
 import { getSnapshot, listHistory } from "./handlers/history";
 import { cleanupIncompleteMilestones, createMilestone, deleteMilestone, getMilestoneChapter, listMilestoneChapters, listMilestones, updateMilestone } from "./handlers/milestones";
@@ -187,6 +189,10 @@ const routes: Array<[string, string, Handler]> = [
   ["PUT", "/api/projects/:id/threads/order", reorderThreads],
   ["PATCH", "/api/threads/:id", updateThread],
   ["DELETE", "/api/threads/:id", deleteThread],
+  ["GET", "/api/projects/:id/payoffs", listPayoffs],
+  ["POST", "/api/projects/:id/payoffs", createPayoff],
+  ["PATCH", "/api/payoffs/:id", updatePayoff],
+  ["DELETE", "/api/payoffs/:id", deletePayoff],
   ["GET", "/api/projects/:id/tasks", listTasks],
   ["POST", "/api/projects/:id/tasks", createTask],
   ["PATCH", "/api/tasks/:id", updateTask],
@@ -231,6 +237,9 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/lens-words", getLensWords],
   ["POST", "/api/lens-words", addLensWord],
   ["DELETE", "/api/lens-words", removeLensWord],
+  ["GET", "/api/projects/:id/spellings", getSpellings],
+  ["PUT", "/api/projects/:id/spellings", putSpelling],
+  ["DELETE", "/api/projects/:id/spellings", deleteSpelling],
   ["GET", "/api/series", listSeries],
   ["POST", "/api/series", createSeries],
   ["PUT", "/api/series/order", reorderSeries],

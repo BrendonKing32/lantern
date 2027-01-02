@@ -1,7 +1,6 @@
-import { useState } from "react";
 import type { PlotThread, SceneThread } from "../../shared/types";
 import { MAX_THREAD_NAME_CHARS, MAX_THREADS } from "../../shared/plotThreads";
-import { describeError } from "../api";
+import { AddItem } from "./AddItem";
 
 interface Props {
   /** The novel's threads, in order; null when they couldn't be loaded. */
@@ -62,39 +61,9 @@ interface AddThreadProps {
 }
 
 /** The field that names a new thread, for the card editor and for Threads in By thread. */
-export function AddThread({ count, offline, busy, onAdd }: AddThreadProps) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const full = count >= MAX_THREADS;
-  const canAdd = !busy && !offline && !full && !!name.trim();
-
-  const add = async () => {
-    if (!canAdd) return;
-    setError(null);
-    try {
-      await onAdd(name.trim());
-      setName("");
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
-
-  return (
-    <>
-      {full ? <p className="scene-meta">This novel has {MAX_THREADS} threads, the most it can hold.</p> : (
-        <div className="scene-thread-add">
-          <input aria-label="New thread" data-control="new" placeholder="A subplot or a secret" maxLength={MAX_THREAD_NAME_CHARS} value={name} disabled={offline}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              void add();
-            }} />
-          <button type="button" className="btn btn-quiet" disabled={!canAdd} onClick={() => void add()}>Add a thread</button>
-        </div>
-      )}
-      {offline && <p className="scene-meta">Reconnect to add a thread.</p>}
-      {error && <p className="scene-meta" role="alert">{error}</p>}
-    </>
-  );
+export function AddThread(props: AddThreadProps) {
+  return <AddItem {...props} max={MAX_THREADS} maxChars={MAX_THREAD_NAME_CHARS} words={{
+    field: "New thread", hint: "A subplot or a secret", button: "Add a thread", offline: "Reconnect to add a thread.",
+    full: `This novel has ${MAX_THREADS} threads, the most it can hold.`,
+  }} />;
 }

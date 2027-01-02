@@ -14,7 +14,7 @@ const card = (id: string, over: Partial<SceneMeta> = {}): SceneMeta => ({
   id, project_id: "p", chapter_id: "c", title: `Card ${id}`, summary: "", pov: "Mara", location: "Harbour", characters: "",
   status: "drafted", position: 0, in_text: true, word_count: 2, excerpt: "", passage_index: 0,
   unconfirmed: false, unlinked_at: null, merged_into: null, story_time: "Day 1", story_duration: "", story_kind: "day",
-  story_at: 0, story_precision: "day", story_minutes: null, threads: [], created_at: "", updated_at: "", ...over,
+  story_at: 0, story_precision: "day", story_minutes: null, threads: [], payoffs: [], created_at: "", updated_at: "", ...over,
 });
 const attachment = (id: string, sceneId: string, over: Partial<Attachment> = {}): Attachment => ({
   id, project_id: "p", entry_id: null, scene_id: sceneId, name: `${id}.jpg`, caption: "", kind: "image",

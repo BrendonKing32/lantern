@@ -67,6 +67,7 @@ import {
   type SceneMeta,
   type SplitResult,
   type SceneListing,
+  type Payoff,
   type PlotThread,
   type RevokedShareLink,
   type ShareComment,
@@ -79,6 +80,7 @@ import {
   type Stats,
 } from "../shared/types";
 import type { ProseIgnored } from "../shared/proseIgnored";
+import type { SpellingChoice } from "../shared/spellings";
 import { array, boolean, type Check, literal, nullable, number, object, optional, ShapeError, string, tagged, withDefault } from "./validate";
 
 export const ok = object({ ok: literal(true) });
@@ -214,6 +216,7 @@ export const bibleEntry: Check<BibleEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
@@ -225,6 +228,7 @@ export const seriesEntry: Check<SeriesEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
@@ -241,6 +245,8 @@ export const entryRelationship: Check<EntryRelationship> = object({
   to: string,
   label: string,
   back_label: string,
+  from_chapter_id: withDefault(nullable(string), () => null),
+  until_chapter_id: withDefault(nullable(string), () => null),
 });
 
 const seriesBook = object({ id: string, title: string, book: number, archived: boolean });
@@ -704,6 +710,8 @@ export const proseIgnored: Check<ProseIgnored> = object({
 
 export const lensWords = object({ words: array(string) });
 
+export const spellingChoices: Check<SpellingChoice[]> = array(object({ pair: string, keep: nullable(string) }));
+
 export const deletedProject: Check<DeletedProject> = object({
   id: string,
   title: string,
@@ -751,12 +759,17 @@ export const sceneMeta: Check<SceneMeta> = object({
   story_precision: nullable(literal("day", "part", "minute")),
   story_minutes: nullable(number),
   threads: withDefault(array(object({ id: string, resolves: boolean })), () => []),
+  payoffs: withDefault(array(object({ id: string, role: literal("plant", "remind", "pay") })), () => []),
   created_at: string,
   updated_at: string,
 });
 
 export const plotThread: Check<PlotThread> = object({
   id: string, project_id: string, name: string, note: string, position: number, created_at: string, updated_at: string,
+});
+
+export const payoff: Check<Payoff> = object({
+  id: string, project_id: string, name: string, note: string, left_open: boolean, created_at: string, updated_at: string,
 });
 
 const scenePlaceholder = object({ chapter_id: string, passage_index: number, words: number, excerpt: string });

@@ -67,6 +67,8 @@ export interface BibleEntry {
   name: string;
   aliases: string[];
   body: string;
+  /** When a character was born, in the writer's words (shared/ages.ts). Kept, unused, on other kinds. */
+  born: string;
   created_at: string;
   updated_at: string;
 }
@@ -79,6 +81,8 @@ export interface SeriesEntry {
   name: string;
   aliases: string[];
   body: string;
+  /** When a character was born, in the writer's words (shared/ages.ts). Kept, unused, on other kinds. */
+  born: string;
   created_at: string;
   updated_at: string;
 }
@@ -103,6 +107,9 @@ export interface EntryRelationship {
   label: string;
   /** The words read from the second entry, or "" for none. */
   back_label: string;
+  /** The first and last chapters in which it holds, or null for no limit; always null for a series'. */
+  from_chapter_id: string | null;
+  until_chapter_id: string | null;
 }
 
 /** A novel as series search and the series timeline see it. */
@@ -603,6 +610,27 @@ export interface SceneThread {
   resolves: boolean;
 }
 
+/** A clue, a secret or a promise that one scene plants and a later one pays off (docs/design/payoffs.md). */
+export interface Payoff {
+  id: string;
+  project_id: string;
+  name: string;
+  note: string;
+  /** The writer means never to pay it off. */
+  left_open: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What a scene does for an item: plants it, reminds the reader of it, or pays it off. */
+export type PayoffRole = "plant" | "remind" | "pay";
+
+/** One of a scene card's marks: the item's id, and what this scene does for it. */
+export interface ScenePayoff {
+  id: string;
+  role: PayoffRole;
+}
+
 export type SceneStatus = "planned" | "drafted" | "revising" | "done";
 
 export interface SceneMeta {
@@ -638,6 +666,8 @@ export interface SceneMeta {
   story_minutes: number | null;
   /** The plot threads this card carries, in the novel's thread order. */
   threads: SceneThread[];
+  /** What this card plants, repeats and pays off, in the order the items were added. */
+  payoffs: ScenePayoff[];
   created_at: string;
   updated_at: string;
 }

@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { MAX_BORN_CHARS } from "./ages";
 import { MAX_CUT_CHARS, MAX_CUT_NOTE_CHARS, MAX_CUTS } from "./cuts";
+import { MAX_PAYOFF_NAME_CHARS, MAX_PAYOFF_NOTE_CHARS, MAX_PAYOFFS } from "./payoffs";
 import { MAX_THREAD_NAME_CHARS, MAX_THREAD_NOTE_CHARS, MAX_THREADS } from "./plotThreads";
 import { MAX_RELATIONSHIP_LABEL_CHARS } from "./relationships";
+import { canKeep, isSpellingPair, MAX_SPELLING_CHOICES } from "./spellings";
 import { PRINT_TRIMS } from "./types";
 
 /**
@@ -68,11 +71,15 @@ export const novelBackupSchema = z.object({
   story_guide: list(z.object({
     ...row, kind: z.enum(["character", "place", "thing", "note"]), name: text,
     aliases: z.array(z.string().max(200)).max(1000), body: text,
+    /** Absent from ZIPs made before it existed. */
+    born: z.string().max(MAX_BORN_CHARS).default(""),
   })),
   /** Between two of the novel's entries; absent from ZIPs made before they existed. */
   relationships: list(z.object({
     ...row, from_id: id, to_entry_id: id,
     label: z.string().min(1).max(MAX_RELATIONSHIP_LABEL_CHARS), back_label: z.string().max(MAX_RELATIONSHIP_LABEL_CHARS),
+    // One whose chapter isn't in the ZIP, such as a deleted one, is left out.
+    from_chapter_id: id.nullable().default(null), until_chapter_id: id.nullable().default(null),
   }).refine((r) => r.from_id !== r.to_entry_id, "An entry can't be related to itself.")).default([]),
   scenes: list(z.object({
     ...row, chapter_id: id.nullable(), title: text, summary: text, pov: text, location: text,
@@ -87,6 +94,11 @@ export const novelBackupSchema = z.object({
     ...row, name: z.string().min(1).max(MAX_THREAD_NAME_CHARS), note: z.string().max(MAX_THREAD_NOTE_CHARS), position,
     scenes: list(z.object({ scene_id: id, resolves: flag })).default([]),
   })).max(MAX_THREADS).default([]),
+  /** Plants and payoffs and the cards that carry them; absent from ZIPs made before they existed. */
+  payoffs: z.array(z.object({
+    ...row, name: z.string().min(1).max(MAX_PAYOFF_NAME_CHARS), note: z.string().max(MAX_PAYOFF_NOTE_CHARS), left_open: flag,
+    scenes: list(z.object({ scene_id: id, role: z.enum(["plant", "remind", "pay"]) })).default([]),
+  })).max(MAX_PAYOFFS).default([]),
   tasks: list(z.object({
     ...row, title: z.string().min(1).max(200), notes: z.string().max(4000),
     due_date: z.string().nullable(), priority: z.enum(["low", "normal", "high"]),
@@ -101,6 +113,10 @@ export const novelBackupSchema = z.object({
     ...row, chapter_id: id.nullable(), chapter_title: text, body: z.string().min(1).max(MAX_CUT_CHARS),
     word_count: int.nonnegative(), note: z.string().max(MAX_CUT_NOTE_CHARS), put_back_at: date.nullable(),
   })).max(MAX_CUTS).default([]),
+  /** Which of two spellings the writer keeps; absent from ZIPs made before they existed. */
+  spelling_choices: z.array(z.object({
+    pair: z.string().refine(isSpellingPair, "Not a pair of spellings."), keep: z.string().nullable(), created_at: date,
+  }).refine((c) => canKeep(c.pair, c.keep), "A choice keeps one of its two spellings, or both.")).max(MAX_SPELLING_CHOICES).default([]),
   letters: list(letter),
   attachments: list(attachment),
   recipients: list(z.object({
@@ -153,20 +169,23 @@ export function checkBackupReferences(b: NovelBackup): void {
   b.scenes.forEach((s) => ref(s.chapter_id, chapters));
   ids(b.relationships);
   b.relationships.forEach((r) => { ref(r.from_id, entries); ref(r.to_entry_id, entries); });
-  ids(b.threads);
-  // Names differ as the database compares them, which folds only A to Z.
-  if (new Set(b.threads.map((t) => t.name.replace(/[A-Z]/g, (c) => c.toLowerCase()))).size !== b.threads.length) {
-    throw new Error("The backup has two threads with the same name. Download it again.");
-  }
-  b.threads.forEach((t) => {
-    ids(t.scenes.map((s) => ({ id: s.scene_id })));
-    t.scenes.forEach((s) => ref(s.scene_id, scenes));
-  });
+  const onCards = (items: { id: string; name: string; scenes: { scene_id: string }[] }[], sameName: string) => {
+    ids(items);
+    // Names differ as the database compares them, which folds only A to Z.
+    if (new Set(items.map((t) => t.name.replace(/[A-Z]/g, (c) => c.toLowerCase()))).size !== items.length) throw new Error(sameName);
+    items.forEach((t) => {
+      ids(t.scenes.map((s) => ({ id: s.scene_id })));
+      t.scenes.forEach((s) => ref(s.scene_id, scenes));
+    });
+  };
+  onCards(b.threads, "The backup has two threads with the same name. Download it again.");
+  onCards(b.payoffs, "The backup has two plants and payoffs with the same name. Download it again.");
   ids(b.tasks);
   b.tasks.forEach((t) => { ref(t.chapter_id, chapters); ref(t.scene_id, scenes); });
   b.margin_notes.forEach((n) => ref(n.chapter_id, chapters));
   ids(b.cuts);
   b.cuts.forEach((c) => ref(c.chapter_id, chapters));
+  ids(b.spelling_choices.map((c) => ({ id: c.pair })));
   b.attachments.forEach((a) => { ref(a.entry_id, entries); ref(a.scene_id, scenes); });
   const cover = b.publication?.cover_id;
   if (cover != null) {
