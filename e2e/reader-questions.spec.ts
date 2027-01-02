@@ -405,6 +405,35 @@ test("an answer waits in Revision pass under its question until it's marked done
   await expect(end).toContainText("Changed");
 });
 
+test("an answer changed while it's on screen isn't marked done or deleted unread", async ({ page, request }) => {
+  const book = await newBook(request, "A short chapter.");
+  const link = await newLink(request, book);
+  const id = await ask(request, link, book.chapters[0], "Was it short?");
+  const key = crypto.randomUUID();
+  await answer(request, link, id, "Very.", "Sam", key);
+
+  await openRevisionPass(page, book);
+  const item = page.locator(".revision-pass-item");
+  await expect(item).toContainText("Very.");
+  await answer(request, link, id, "Not really.", "Sam", key);
+  await item.getByRole("button", { name: "Mark done" }).click();
+  await expect(page.getByRole("alert")).toContainText("The reader has changed this answer");
+  await expect(item).toContainText("Not really.");
+
+  const share = await openShare(page, book);
+  await share.getByRole("button", { name: "Questions (1)" }).click();
+  const card = share.locator(".share-answer");
+  await expect(card).toContainText("Not really.");
+  await answer(request, link, id, "A little.", "Sam", key);
+  page.on("dialog", (dialog) => void dialog.accept());
+  await card.getByRole("button", { name: "Delete" }).click();
+  await expect(card.getByRole("alert")).toContainText("The reader has changed this answer");
+  await expect(card).toContainText("A little.");
+  await card.getByRole("button", { name: "Mark done" }).click();
+  await expect(card.getByRole("button", { name: "Reopen" })).toBeVisible();
+  expect((await questionsOf(request, link))[0].answers).toMatchObject([{ body: "A little.", resolved_at: expect.any(String) }]);
+});
+
 test("says which questions the link doesn't ask, and that changes need a connection", async ({ page, request, context }) => {
   const book = await newBook(request);
   const link = await newLink(request, book);

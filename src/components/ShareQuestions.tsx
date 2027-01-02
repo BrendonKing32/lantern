@@ -180,15 +180,24 @@ export function ShareQuestions({ link, chapters: novelChapters = [], others = []
     refocus.current = [...near ? [`${near.id}:edit`] : [], "add"];
   });
 
+  /** A reader can change an answer while it's on screen. Then nothing is done to it, and the new words are shown. */
+  const toAnswer = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+    } catch (e) {
+      if (e instanceof ApiError && e.data?.code === "changed") store(await api.shareQuestions(link.id));
+      throw e;
+    }
+  };
   const markDone = (question: ShareQuestion, answer: ShareAnswer) => void change(cardOf(question, answer), async () => {
     const resolved = !answer.resolved_at;
-    await api.resolveShareAnswer(question.id, answer.answer_key, resolved);
+    await toAnswer(() => api.resolveShareAnswer(question.id, answer.answer_key, answer.body, resolved));
     store(withAnswer(list, question.id, answer.answer_key, (row) => ({ ...row, resolved_at: resolved ? new Date().toISOString() : null })));
   });
   const removeAnswer = (question: ShareQuestion, answer: ShareAnswer) => {
     if (!confirm(`Delete this answer from ${answer.display_name || "a reader with no name"}? This can’t be undone.`)) return;
     void change(cardOf(question, answer), async () => {
-      await api.deleteShareAnswer(question.id, answer.answer_key);
+      await toAnswer(() => api.deleteShareAnswer(question.id, answer.answer_key, answer.body));
       store(withAnswer(list, question.id, answer.answer_key, () => null));
     }, [`${question.id}:edit`, "readers", "add"]);
   };

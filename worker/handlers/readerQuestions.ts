@@ -18,6 +18,7 @@ const revoked = () => new HttpError(409, "This link has been revoked, so its que
 const wrongChapter = () => new HttpError(400, "Choose a chapter this link shows, or the end of the book.");
 const questionNotFound = () => new HttpError(404, "Question not found");
 const answerNotFound = () => new HttpError(404, "Answer not found");
+const answerChanged = () => new HttpError(409, "The reader has changed this answer since you opened it. Read the new words, then try again.", { code: "changed" });
 
 /** SQL: the link `share` still works and its novel isn't deleted. */
 const linkOpen = (share: string) => `${share}.revoked_at IS NULL
@@ -196,26 +197,40 @@ export const deleteQuestion: Handler = async (_req, env, p, email = "") => {
   return json({ ok: true });
 };
 
+/** The answer as the author's page showed it, so that words the author hasn't read aren't marked done or deleted. */
+function shownAnswer(value: unknown): string {
+  if (typeof value !== "string") throw new HttpError(400, "answer must be the answer's words. Reload the page and try again.");
+  return value;
+}
+
+/** Why a write to one answer did nothing: it has gone, or its words have changed. */
+async function missedAnswer(env: Env, questionId: string, key: string) {
+  const there = await env.DB.prepare("SELECT 1 AS n FROM share_answers WHERE question_id = ? AND answer_key = ?").bind(questionId, key).first();
+  return there ? answerChanged() : answerNotFound();
+}
+
 // Answers can be marked done or deleted after the link is revoked, as comments can.
 export const resolveAnswer: Handler = async (req, env, p, email = "") => {
   await ownedQuestion(env, p.id, email);
-  const input = await body<{ key?: unknown; resolved?: unknown }>(req);
+  const input = await body<{ key?: unknown; answer?: unknown; resolved?: unknown }>(req);
   const key = answerKey(input.key);
   if (typeof input.resolved !== "boolean") throw new HttpError(400, "resolved must be true or false");
+  const answer = shownAnswer(input.answer);
   const result = await env.DB.prepare(
     `UPDATE share_answers SET resolved_at = CASE WHEN ? = 1 THEN COALESCE(resolved_at, ?) ELSE NULL END
-      WHERE question_id = ? AND answer_key = ?`,
-  ).bind(Number(input.resolved), now(), p.id, key).run();
-  if (!result.meta.changes) throw answerNotFound();
+      WHERE question_id = ? AND answer_key = ? AND body = ?`,
+  ).bind(Number(input.resolved), now(), p.id, key, answer).run();
+  if (!result.meta.changes) throw await missedAnswer(env, p.id, key);
   return json({ ok: true });
 };
 
 export const deleteAnswer: Handler = async (req, env, p, email = "") => {
   await ownedQuestion(env, p.id, email);
-  const key = answerKey((await body<{ key?: unknown }>(req)).key);
-  const result = await env.DB.prepare("DELETE FROM share_answers WHERE question_id = ? AND answer_key = ?")
-    .bind(p.id, key).run();
-  if (!result.meta.changes) throw answerNotFound();
+  const input = await body<{ key?: unknown; answer?: unknown }>(req);
+  const key = answerKey(input.key);
+  const result = await env.DB.prepare("DELETE FROM share_answers WHERE question_id = ? AND answer_key = ? AND body = ?")
+    .bind(p.id, key, shownAnswer(input.answer)).run();
+  if (!result.meta.changes) throw await missedAnswer(env, p.id, key);
   return json({ ok: true });
 };
 

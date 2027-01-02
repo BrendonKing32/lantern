@@ -471,11 +471,12 @@ export const api = {
   updateShareQuestion: (id: string, patch: { chapterId?: string | null; body?: string }) =>
     request(schema.shareQuestion, "PATCH", `/api/share-questions/${id}`, patch),
   deleteShareQuestion: (id: string) => request(schema.ok, "DELETE", `/api/share-questions/${id}`),
-  // The key goes in the body: it tells readers apart, and addresses are logged.
-  resolveShareAnswer: (questionId: string, key: string, resolved: boolean) =>
-    request(schema.ok, "PATCH", `/api/share-questions/${questionId}/answers`, { key, resolved }),
-  deleteShareAnswer: (questionId: string, key: string) =>
-    request(schema.ok, "DELETE", `/api/share-questions/${questionId}/answers`, { key }),
+  // The key goes in the body: it tells readers apart, and addresses are logged. `answer` is the words
+  // on screen: a 409 (`changed`) means the reader has sent others since.
+  resolveShareAnswer: (questionId: string, key: string, answer: string, resolved: boolean) =>
+    request(schema.ok, "PATCH", `/api/share-questions/${questionId}/answers`, { key, answer, resolved }),
+  deleteShareAnswer: (questionId: string, key: string, answer: string) =>
+    request(schema.ok, "DELETE", `/api/share-questions/${questionId}/answers`, { key, answer }),
   getSharedProject: (token: string) =>
     request(schema.sharedProject, "GET", `/api/share/${encodeURIComponent(token)}`),
   getSharedChapter: (token: string, chapterId: string) =>
