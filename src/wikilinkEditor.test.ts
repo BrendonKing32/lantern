@@ -11,7 +11,7 @@ describe("wikilink decorations", () => {
   it("reuses the entry index for edits and viewport changes, and refreshes it when entries change", () => {
     const entries: BibleEntry[] = [{
       id: "1", project_id: "p", kind: "character", name: "Mara", aliases: ["Captain"],
-      body: "", created_at: "", updated_at: "",
+      body: "", born: "", created_at: "", updated_at: "",
     }];
     const host = { entries: vi.fn(() => entries), open: vi.fn() };
     const fromClass = vi.spyOn(ViewPlugin, "fromClass");
@@ -63,9 +63,9 @@ describe("wikilink decorations", () => {
 
   it("marks links that reach the series guide, unless the novel's own entry hides it", () => {
     const entries: GuideEntry[] = [
-      { id: "n", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", created_at: "", updated_at: "" } satisfies BibleEntry,
-      { id: "s1", series_id: "s", kind: "character", name: "Mara", aliases: ["Old Mara"], body: "", created_at: "", updated_at: "" } satisfies SeriesEntry,
-      { id: "s2", series_id: "s", kind: "place", name: "Harbour", aliases: [], body: "", created_at: "", updated_at: "" } satisfies SeriesEntry,
+      { id: "n", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", born: "", created_at: "", updated_at: "" } satisfies BibleEntry,
+      { id: "s1", series_id: "s", kind: "character", name: "Mara", aliases: ["Old Mara"], body: "", born: "", created_at: "", updated_at: "" } satisfies SeriesEntry,
+      { id: "s2", series_id: "s", kind: "place", name: "Harbour", aliases: [], body: "", born: "", created_at: "", updated_at: "" } satisfies SeriesEntry,
     ];
     const host = { entries: () => entries, open: vi.fn() };
     const fromClass = vi.spyOn(ViewPlugin, "fromClass");
@@ -87,9 +87,9 @@ describe("wikilink decorations", () => {
 describe("wikilink completion", () => {
   it("offers series entries, marked as such, but not names the novel's own entries already use", () => {
     const entries: GuideEntry[] = [
-      { id: "n", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", created_at: "", updated_at: "" },
-      { id: "s1", series_id: "s", kind: "character", name: "Mara", aliases: ["Old Mara"], body: "", created_at: "", updated_at: "" },
-      { id: "s2", series_id: "s", kind: "place", name: "Harbour", aliases: [], body: "", created_at: "", updated_at: "" },
+      { id: "n", project_id: "p", kind: "character", name: "Mara", aliases: [], body: "", born: "", created_at: "", updated_at: "" },
+      { id: "s1", series_id: "s", kind: "character", name: "Mara", aliases: ["Old Mara"], body: "", born: "", created_at: "", updated_at: "" },
+      { id: "s2", series_id: "s", kind: "place", name: "Harbour", aliases: [], body: "", born: "", created_at: "", updated_at: "" },
     ];
     const source = linkCompletions({ entries: () => entries, open: vi.fn() });
     const state = EditorState.create({ doc: "[[" });

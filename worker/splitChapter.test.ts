@@ -93,6 +93,22 @@ function addRounds(open: string[], finished: string[] = []) {
 }
 const ticks = (round: string) => all("SELECT chapter_id FROM revision_round_chapters WHERE round_id = ? ORDER BY chapter_id", round).map((row) => row.chapter_id);
 
+/** Relationships that hold from, until, and only in each of the chapters a and b. */
+function addRelationships() {
+  db.raw.exec(`INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES
+    ('mara', 'p', 'character', 'Mara', '${ts}', '${ts}'), ('tom', 'p', 'character', 'Tom', '${ts}', '${ts}')`);
+  const add = db.raw.prepare(`INSERT INTO entry_relationships (id, project_id, from_id, to_entry_id, label, from_chapter_id, until_chapter_id, created_at, updated_at)
+    VALUES (?, 'p', 'mara', 'tom', ?, ?, ?, ?, ?)`);
+  for (const [id, from, until] of [["always", null, null], ["around", "before", "c"], ["from-a", "a", null], ["until-a", null, "a"], ["in-a", "a", "a"],
+    ["from-b", "b", null], ["until-b", null, "b"], ["in-b", "b", "b"]]) add.run(id, id, from, until, ts, ts);
+}
+const held = () => Object.fromEntries(all("SELECT id, from_chapter_id, until_chapter_id FROM entry_relationships")
+  .map((r) => [r.id, [r.from_chapter_id, r.until_chapter_id]]));
+const SPLIT = {
+  always: [null, null], around: ["before", "c"], "from-a": ["a", null], "until-a": [null, newId], "in-a": ["a", newId],
+  "from-b": ["b", null], "until-b": [null, "b"], "in-b": ["b", "b"],
+};
+
 async function setup() {
   await save("a", text);
   await addCard("Loose start", null);
@@ -253,6 +269,16 @@ describe("splitting a chapter", () => {
     addRounds(["b"], ["a"]);
     expect((await split(atBreak)).status).toBe(201);
     expect(ticks("open")).toEqual(["b"]);
+  });
+
+  it("keeps relationships holding to the end of what was one chapter", async () => {
+    await setup();
+    addRelationships();
+    expect((await split(atBreak)).status).toBe(201);
+    expect(held()).toEqual(SPLIT);
+    // Sent again, it finds the finished split and moves nothing more.
+    expect((await split(atBreak)).status).toBe(200);
+    expect(held()).toEqual(SPLIT);
   });
 
   it("matches cards to text that hasn't been matched yet before moving them", async () => {
@@ -438,6 +464,7 @@ describe("a split that fails partway", () => {
     notes: all("SELECT * FROM margin_notes ORDER BY id"),
     questions: all("SELECT * FROM share_questions ORDER BY id"),
     ticks: all("SELECT * FROM revision_round_chapters ORDER BY round_id, chapter_id"),
+    relationships: all("SELECT * FROM entry_relationships ORDER BY id"),
   });
   const unlock = () => db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE moving_until IS NOT NULL").run(ts);
 
@@ -450,6 +477,7 @@ describe("a split that fails partway", () => {
       await setup();
       addQuestions();
       addRounds(["a"], ["a"]);
+      addRelationships();
       const original = layout();
       const words = all("SELECT * FROM daily_words");
       const activity = all("SELECT * FROM writing_activity");
@@ -486,6 +514,7 @@ describe("a split that fails partway", () => {
         expect(cardsIn("a"), at).toEqual(["Loose start", "One", "Loose one"]);
         expect(notesIn(newId), at).toEqual(["three"]);
         expect([ticks("open"), ticks("finished")], at).toEqual([[newId, "a"], ["a"]]);
+        expect(held(), at).toEqual(SPLIT);
         expect(chapters(), at).toEqual(["before", "a", newId, "b", "c"]);
       }
       // Taking a split back deletes the new chapter, which mustn't take the questions with it.
@@ -503,6 +532,7 @@ describe("a split that fails partway", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await setup();
     addRounds(["a"]);
+    addRelationships();
     const original = layout();
     bucket.failPuts = /chapters\/a\.md$/;
     const response = await split(atBreak);

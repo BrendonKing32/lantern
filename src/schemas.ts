@@ -222,6 +222,7 @@ export const bibleEntry: Check<BibleEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
@@ -233,6 +234,7 @@ export const seriesEntry: Check<SeriesEntry> = object({
   name: string,
   aliases: array(string),
   body: string,
+  born: withDefault(string, () => ""),
   created_at: string,
   updated_at: string,
 });
@@ -249,6 +251,8 @@ export const entryRelationship: Check<EntryRelationship> = object({
   to: string,
   label: string,
   back_label: string,
+  from_chapter_id: withDefault(nullable(string), () => null),
+  until_chapter_id: withDefault(nullable(string), () => null),
 });
 
 const seriesBook = object({ id: string, title: string, book: number, archived: boolean });

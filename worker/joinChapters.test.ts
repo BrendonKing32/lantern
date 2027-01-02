@@ -104,6 +104,22 @@ function addRounds(open: string[], finished: string[] = []) {
 }
 const ticks = (round: string) => all("SELECT chapter_id FROM revision_round_chapters WHERE round_id = ? ORDER BY chapter_id", round).map((row) => row.chapter_id);
 
+/** Relationships that hold from, until, and only in each of the chapters a and b. */
+function addRelationships() {
+  db.raw.exec(`INSERT INTO bible_entries (id, project_id, kind, name, created_at, updated_at) VALUES
+    ('mara', 'p', 'character', 'Mara', '${ts}', '${ts}'), ('tom', 'p', 'character', 'Tom', '${ts}', '${ts}')`);
+  const add = db.raw.prepare(`INSERT INTO entry_relationships (id, project_id, from_id, to_entry_id, label, from_chapter_id, until_chapter_id, created_at, updated_at)
+    VALUES (?, 'p', 'mara', 'tom', ?, ?, ?, ?, ?)`);
+  for (const [id, from, until] of [["always", null, null], ["around", "before", "c"], ["from-a", "a", null], ["until-a", null, "a"], ["in-a", "a", "a"],
+    ["from-b", "b", null], ["until-b", null, "b"], ["in-b", "b", "b"]]) add.run(id, id, from, until, ts, ts);
+}
+const held = () => Object.fromEntries(all("SELECT id, from_chapter_id, until_chapter_id FROM entry_relationships")
+  .map((r) => [r.id, [r.from_chapter_id, r.until_chapter_id]]));
+const JOINED = {
+  always: [null, null], around: ["before", "c"], "from-a": ["a", null], "until-a": [null, "a"], "in-a": ["a", "a"],
+  "from-b": ["a", null], "until-b": [null, "a"], "in-b": ["a", "a"],
+};
+
 async function setup() {
   await save("a", one);
   await save("b", two);
@@ -273,6 +289,16 @@ describe("joining a chapter to the next", () => {
       { id: "done", chapter_id: "a", completed_at: ts }, { id: "other", chapter_id: "c", completed_at: null }, { id: "task", chapter_id: "a", completed_at: null },
     ]);
     expect(await (await request("GET", "/api/projects/p/feedback")).json()).toMatchObject([{ id: "comment", chapter_id: "b", chapter_title: "b" }]);
+  });
+
+  it("points relationships from the second chapter to the first, and leaves them there if the second is restored", async () => {
+    await setup();
+    addRelationships();
+    expect((await join()).status).toBe(200);
+    expect(held()).toEqual(JOINED);
+    expect((await join()).status).toBe(200);
+    expect((await request("POST", "/api/chapters/b/restore")).status).toBe(200);
+    expect(held()).toEqual(JOINED);
   });
 
   it("moves questions after the first chapter's own, with their answers, but leaves a milestone link's", async () => {
@@ -565,6 +591,7 @@ describe("a join that fails partway", () => {
     notes: all("SELECT * FROM margin_notes ORDER BY id"), tasks: all("SELECT * FROM project_tasks ORDER BY id"),
     questions: all("SELECT * FROM share_questions ORDER BY id"),
     ticks: all("SELECT * FROM revision_round_chapters ORDER BY round_id, chapter_id"),
+    relationships: all("SELECT * FROM entry_relationships ORDER BY id"),
   });
   const unlock = () => db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE moving_until IS NOT NULL").run(ts);
   const expectJoined = async (at: string) => {
@@ -574,6 +601,7 @@ describe("a join that fails partway", () => {
     expect(cardsIn("a"), at).toEqual(CARDS);
     expect(await passages(), at).toMatchObject({ One: 0, Two: 1, Three: 2, Four: 3 });
     expect(notesIn("a"), at).toEqual(["moved", "own"]);
+    expect(held(), at).toEqual(JOINED);
     expect(all("SELECT chapter_id FROM project_tasks"), at).toEqual([{ chapter_id: "a" }]);
     expect(questionsIn("live", "a"), at).toEqual(["a1", "a2", "b1", "b2"]);
     expect([ticks("open"), ticks("finished")], at).toEqual([["c"], ["a"]]);
@@ -588,6 +616,7 @@ describe("a join that fails partway", () => {
       await setup();
       addQuestions();
       addRounds(["a", "c"], ["a"]);
+      addRelationships();
       const original = layout();
       const words = all("SELECT * FROM daily_words");
       const activity = all("SELECT * FROM writing_activity");
@@ -644,6 +673,7 @@ describe("a join that fails partway", () => {
   it("can't be finished by a batch that lands after the text was put back", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await setup();
+    addRelationships();
     const original = layout();
     let late: () => Promise<unknown> = async () => {};
     failDeletion((land) => { late = land; });

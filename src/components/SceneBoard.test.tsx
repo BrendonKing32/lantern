@@ -59,6 +59,14 @@ describe("names on a saved card", () => {
     expect([...html.matchAll(/<button[^>]*>([^<]+)/g)].map((m) => m[1])).toEqual(["Mara", "mara hale"]);
   });
 
+  it("says a character's age after their name when the card is dated", () => {
+    const aged = { ...guide, index: guideIndex([{ ...mara, born: "34 on Day 1" }], []) };
+    const html = (story_at: number | null) => renderToStaticMarkup(
+      <CardNamesLine scene={{ ...named, location: "Mara", story_kind: story_at === null ? null : "day", story_at }} guide={aged} />).replace(/<[^>]+>/g, "");
+    expect(html(399 * 1440)).toBe("POV: Mara (35 or 36) · Location: Mara · Day 3 · Characters: mara hale (35 or 36), Tom");
+    expect(html(null)).not.toContain("(");
+  });
+
   it("shows plain names without a guide, and nothing on an empty card", () => {
     expect(renderToStaticMarkup(<CardNamesLine scene={named} />)).not.toContain("<button");
     expect(renderToStaticMarkup(<CardNamesLine scene={card} guide={guide} />)).toBe("");

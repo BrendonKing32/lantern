@@ -67,6 +67,8 @@ export interface BibleEntry {
   name: string;
   aliases: string[];
   body: string;
+  /** When a character was born, in the writer's words (shared/ages.ts). Kept, unused, on other kinds. */
+  born: string;
   created_at: string;
   updated_at: string;
 }
@@ -79,6 +81,8 @@ export interface SeriesEntry {
   name: string;
   aliases: string[];
   body: string;
+  /** When a character was born, in the writer's words (shared/ages.ts). Kept, unused, on other kinds. */
+  born: string;
   created_at: string;
   updated_at: string;
 }
@@ -103,6 +107,9 @@ export interface EntryRelationship {
   label: string;
   /** The words read from the second entry, or "" for none. */
   back_label: string;
+  /** The first and last chapters in which it holds, or null for no limit; always null for a series'. */
+  from_chapter_id: string | null;
+  until_chapter_id: string | null;
 }
 
 /** A novel as series search and the series timeline see it. */

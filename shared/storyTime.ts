@@ -21,7 +21,7 @@ const PARTS: Record<string, number> = {
 };
 
 const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-const monthDays = (y: number, m: number) => [31, isLeap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+export const monthDays = (y: number, m: number) => [31, isLeap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
 
 /** Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's days_from_civil). */
 function unixDays(y: number, m: number, d: number): number {
@@ -48,13 +48,13 @@ function unixCivil(days: number): { y: number; m: number; d: number } {
 
 const EPOCH = unixDays(1, 1, 1);
 /** Days from 0001-01-01 (day 0). */
-const daysFromCivil = (y: number, m: number, d: number) => unixDays(y, m, d) - EPOCH;
-const civilFromDays = (days: number) => unixCivil(days + EPOCH);
+export const daysFromCivil = (y: number, m: number, d: number) => unixDays(y, m, d) - EPOCH;
+export const civilFromDays = (days: number) => unixCivil(days + EPOCH);
 
 /** 0 for Monday. 0001-01-01 was a Monday in the proleptic Gregorian calendar. */
 const weekday = (days: number) => ((days % 7) + 7) % 7;
 
-function monthNumber(word: string): number | null {
+export function monthNumber(word: string): number | null {
   const i = MONTHS.findIndex((m) => m === word || (word.length >= 3 && m.startsWith(word) && (word.length === 3 || word === m)));
   return i === -1 ? null : i + 1;
 }
@@ -139,6 +139,7 @@ export function parseDuration(text: string): number | null {
 const pad = (n: number) => String(n).padStart(2, "0");
 const clock = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 const titleCase = (w: string) => w[0].toUpperCase() + w.slice(1);
+export const monthName = (m: number) => titleCase(MONTHS[m - 1]);
 
 /** How Lantern read a story time, for hints and checks: "Day 3, 19:00", "Thursday 14 June 1888". */
 export function formatStoryTime(time: StoryTime): string {
@@ -147,5 +148,5 @@ export function formatStoryTime(time: StoryTime): string {
   const when = time.precision === "day" ? "" : `, ${clock(minutes)}`;
   if (time.kind === "day") return `Day ${day + 1}${when}`;
   const { y, m, d } = civilFromDays(day);
-  return `${titleCase(WEEKDAYS[weekday(day)])} ${d} ${titleCase(MONTHS[m - 1])} ${y}${when}`;
+  return `${titleCase(WEEKDAYS[weekday(day)])} ${d} ${monthName(m)} ${y}${when}`;
 }
