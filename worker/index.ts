@@ -2,6 +2,7 @@
 // Handlers live in ./handlers, one module per feature area.
 import { AiError } from "./ai";
 import { getPublication, savePublication } from "./handlers/publication";
+import { getStyleSheet, saveStyleSheet } from "./handlers/styleSheet";
 import { accessIdentity } from "./auth";
 import { runScheduledBackup } from "./backups";
 import { cleanupMcpOperations } from "./mcp/operations";
@@ -132,6 +133,8 @@ const routes: Array<[string, string, Handler]> = [
   ["GET", "/api/projects", listProjects],
   ["GET", "/api/projects/:id/publication", getPublication],
   ["PUT", "/api/projects/:id/publication", savePublication],
+  ["GET", "/api/projects/:id/style-sheet", getStyleSheet],
+  ["PUT", "/api/projects/:id/style-sheet", saveStyleSheet],
   ["GET", "/api/changelog", getChangelog],
   ["GET", "/api/projects/:id/milestones", listMilestones],
   ["GET", "/api/projects/:id/attachments", listAttachments],

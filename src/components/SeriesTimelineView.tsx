@@ -1,17 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Series, SeriesTimeline } from "../../shared/types";
+import { namesUnborn, type DatedCard } from "../../shared/ages";
+import { bySpelling, nameResolver, type NameResolver } from "../../shared/sceneNames";
+import type { Series, SeriesEntry, SeriesTimeline } from "../../shared/types";
+import { guideIndex, linkKey } from "../../shared/wikilinks";
 import { describeError } from "../api";
 import { seriesTimelineHash, type SeriesTimelineRoute } from "../router";
 import { arrangeSeriesTimeline, type SeriesEvent } from "../../shared/seriesTimeline";
-import { loadSeries, loadSeriesTimeline } from "../sync";
+import { loadSeries, loadSeriesEntries, loadSeriesTimeline } from "../sync";
+import { CharacterAges, SceneAge, unbornLine } from "./SceneAge";
 import { SeriesNav } from "./SeriesNav";
 
 // The series timeline: scene cards from every novel in a series, in story order where their
 // story times can be compared. Read-only: a card opens in its own novel's Scenes.
 
-type Loading = { state: "loading" } | { state: "ready"; timeline: SeriesTimeline; offline: boolean } | { state: "missing"; detail: string };
+type Loading = { state: "loading" } | { state: "ready"; timeline: SeriesTimeline; entries: SeriesEntry[] | null; offline: boolean } | { state: "missing"; detail: string };
 
-function Event({ event, showBook = true }: { event: SeriesEvent; showBook?: boolean }) {
+const sceneHref = ({ scene }: SeriesEvent) => `#/p/${scene.project_id}/scenes/${encodeURIComponent(scene.id)}`;
+
+/** A card as an age needs it. A timeline kept on the device from before ages has no characters. */
+const datedCard = ({ scene, time }: SeriesEvent): DatedCard =>
+  ({ pov: scene.pov, location: scene.location, characters: scene.characters ?? "", story_kind: time?.kind ?? null, story_at: time?.at ?? null });
+
+/** Finds the series entry a name on one novel's card means, unless that novel has its own entry of that name. */
+function seriesNames(entries: SeriesEntry[], own: SeriesTimeline["own_names"] = []): (projectId: string) => NameResolver {
+  const resolve = nameResolver(guideIndex([], entries));
+  const hidden = new Set(own.map(({ project_id, name }) => `${project_id}:${linkKey(name)}`));
+  return (projectId) => (typed) => (hidden.has(`${projectId}:${linkKey(typed)}`) ? bySpelling : resolve)(typed);
+}
+
+function Event({ event, resolve, showBook = true }: { event: SeriesEvent; resolve: NameResolver; showBook?: boolean }) {
+  const card = datedCard(event);
   const { scene, book, chapter, sceneNumber, normalized } = event;
   const written = scene.story_time.trim();
   return (
@@ -25,7 +43,7 @@ function Event({ event, showBook = true }: { event: SeriesEvent; showBook?: bool
         <p className="scene-meta">{written ? `Lantern can't read “${written}”` : "No story time"}</p>
       )}
       <h3>
-        <a href={`#/p/${scene.project_id}/scenes/${encodeURIComponent(scene.id)}`}>{scene.title || "Untitled scene"}</a>
+        <a href={sceneHref(event)}>{scene.title || "Untitled scene"}</a>
       </h3>
       {scene.summary && <p className="scene-summary">{scene.summary}</p>}
       <p className="scene-meta">
@@ -36,8 +54,12 @@ function Event({ event, showBook = true }: { event: SeriesEvent; showBook?: bool
         {sceneNumber ? ` · scene ${sceneNumber}` : ""}
       </p>
       {(scene.pov || scene.location) && (
-        <p className="scene-meta">{[scene.pov ? `POV: ${scene.pov}` : "", scene.location].filter(Boolean).join(" · ")}</p>
+        <p className="scene-meta">
+          {scene.pov && <>POV: {scene.pov}<SceneAge entry={resolve(scene.pov).entry} scene={card} /></>}
+          {scene.pov && scene.location && " · "}{scene.location}
+        </p>
       )}
+      <CharacterAges scene={card} resolve={resolve} />
     </li>
   );
 }
@@ -59,8 +81,12 @@ export function SeriesTimelineView({ seriesId, archived = false }: SeriesTimelin
           setLoading({ state: "missing", detail: "This series isn't on the shelf any more. It may have been removed." });
           return;
         }
-        const loaded = await loadSeriesTimeline(seriesId, archived);
-        if (live) setLoading({ state: "ready", timeline: loaded.data, offline: loaded.offline || list.offline });
+        const [loaded, guide] = await Promise.all([
+          loadSeriesTimeline(seriesId, archived),
+          // Only for ages, so the timeline opens without it.
+          loadSeriesEntries(seriesId).then(({ data }) => data, () => null),
+        ]);
+        if (live) setLoading({ state: "ready", timeline: loaded.data, entries: guide, offline: loaded.offline || list.offline });
       } catch (e) {
         if (live) {
           setLoading({
@@ -77,6 +103,13 @@ export function SeriesTimelineView({ seriesId, archived = false }: SeriesTimelin
 
   const timeline = loading.state === "ready" ? loading.timeline : null;
   const arranged = useMemo(() => timeline && arrangeSeriesTimeline(timeline), [timeline]);
+  const entries = loading.state === "ready" ? loading.entries : null;
+  const namesIn = useMemo(() => seriesNames(entries ?? [], timeline?.own_names), [entries, timeline]);
+  const unborn = arranged
+    ? [...arranged.dated, ...arranged.days.flatMap(({ events }) => events)].filter((e) => namesUnborn(datedCard(e), namesIn(e.scene.project_id)))
+    : [];
+  const show = (e: SeriesEvent, showBook = true) =>
+    <Event key={e.scene.id} event={e} resolve={namesIn(e.scene.project_id)} showBook={showBook} />;
 
   return (
     <div className="series-guide-page">
@@ -126,23 +159,30 @@ export function SeriesTimelineView({ seriesId, archived = false }: SeriesTimelin
                 <p className="series-empty">None of these novels has scene cards yet. Add them in each novel's <strong>Scenes</strong>.</p>
               ) : (
                 <>
+                  {!entries && <p className="board-hint">The series' Story Guide didn't load, so ages aren't shown. Connect to the internet and open this timeline again.</p>}
+                  {unborn.length > 0 && (
+                    <aside className="timeline-clashes" aria-label="Before someone was born">
+                      <p>{unbornLine(unborn.length)}</p>
+                      {unborn.map((e) => <a className="btn btn-quiet" key={e.scene.id} href={sceneHref(e)}>{e.scene.title || "Untitled scene"}</a>)}
+                    </aside>
+                  )}
                   {arranged.dated.length > 0 && (
                     <section aria-label="Calendar dates">
                       <h2>Calendar dates</h2>
-                      <ol className="series-events">{arranged.dated.map((e) => <Event key={e.scene.id} event={e} />)}</ol>
+                      <ol className="series-events">{arranged.dated.map((e) => show(e))}</ol>
                     </section>
                   )}
                   {arranged.days.map(({ book, events }) => (
                     <section key={book.id} aria-label={`Day numbers in ${book.title}`}>
                       <h2>Day numbers in Book {book.book}: {book.title}</h2>
-                      <ol className="series-events">{events.map((e) => <Event key={e.scene.id} event={e} showBook={false} />)}</ol>
+                      <ol className="series-events">{events.map((e) => show(e, false))}</ol>
                     </section>
                   ))}
                   {arranged.unknown.length > 0 && (
                     <section aria-label="No story time">
                       <h2>No story time</h2>
                       <p className="board-hint">Cards with no story time, or one Lantern can't read, in book and reading order.</p>
-                      <ol className="series-events">{arranged.unknown.map((e) => <Event key={e.scene.id} event={e} />)}</ol>
+                      <ol className="series-events">{arranged.unknown.map((e) => show(e))}</ol>
                     </section>
                   )}
                 </>

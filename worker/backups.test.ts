@@ -373,6 +373,28 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores a style sheet, and restores a backup made before there were any into a database that has one", async () => {
+    const db = sqliteD1();
+    db.raw.exec(`PRAGMA foreign_keys = ON;
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO style_sheets (project_id, rules, hidden, version, updated_at)
+        VALUES ('p', 'It''s "grey".', '["e",{"id":"f","alias":"Fox"}]', 3, '2026');`);
+    const before = db.raw.prepare("SELECT * FROM style_sheets").all();
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))![1].value as string;
+    db.raw.exec("UPDATE style_sheets SET rules = 'changed'");
+    db.raw.exec(sql);
+    expect(db.raw.prepare("SELECT * FROM style_sheets").all()).toEqual(before);
+
+    const older = sql.split("\n").filter((line) => !line.includes('"style_sheets"')).join("\n");
+    db.raw.exec(older);
+    expect(db.raw.prepare("SELECT title FROM projects").all()).toEqual([{ title: "Book" }]);
+    expect(db.raw.prepare("SELECT * FROM style_sheets").all()).toEqual([]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores which spellings are kept, and restores a backup made before there were any", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");

@@ -49,6 +49,12 @@ for one that belongs to the series, and `entry.source` is the guide the other
 entry is in. An entry with none has an empty list. Reading only: no tool adds,
 changes or removes one.
 
+Added since, by [`ages.md`](ages.md) step 2: `get_story_entry`,
+`create_story_entry` and `update_story_entry` return `born` for a character, the
+writer's words or an empty string, and no `born` for other kinds. The last two
+also take it, up to 80 characters; an empty string clears it, and it's refused
+on an entry that isn't a character. Series entries stay read-only.
+
 Several edges can make a client report incomplete or inconsistent information:
 
 - Draft metadata is versioned in D1 while its text is stored in R2. A draft
