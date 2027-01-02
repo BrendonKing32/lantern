@@ -83,6 +83,16 @@ const questionsIn = (share: string, chapter: string) =>
   all("SELECT body FROM share_questions WHERE share_id = ? AND chapter_id = ? ORDER BY position", share, chapter).map((row) => row.body);
 const answered = () => all("SELECT COUNT(*) AS n FROM share_answers")[0].n;
 
+/** An open round and a finished one, with ticks for some chapters in each. */
+function addRounds(open: string[], finished: string[] = []) {
+  db.raw.exec(`INSERT INTO revision_rounds (id, project_id, name, start_words, started_at, finished_at) VALUES
+    ('open', 'p', 'Dialogue', 10, '${ts}', NULL), ('finished', 'p', 'Pace', 10, '${ts}', '${ts}')`);
+  for (const [round, ids] of [["open", open], ["finished", finished]] as const) {
+    for (const id of ids) db.raw.prepare("INSERT INTO revision_round_chapters (round_id, chapter_id, done_at) VALUES (?, ?, ?)").run(round, id, ts);
+  }
+}
+const ticks = (round: string) => all("SELECT chapter_id FROM revision_round_chapters WHERE round_id = ? ORDER BY chapter_id", round).map((row) => row.chapter_id);
+
 async function setup() {
   await save("a", text);
   await addCard("Loose start", null);
@@ -223,6 +233,26 @@ describe("splitting a chapter", () => {
     }
     expect([questionsIn("copy", "a"), questionsIn("copy", newId)]).toEqual([["a1", "a2"], []]);
     expect(answered()).toBe(15);
+  });
+
+  it("ticks the second half in the open round if the whole chapter was, and leaves finished rounds alone", async () => {
+    await setup();
+    addRounds(["a", "c"], ["a"]);
+    expect((await split(atBreak)).status).toBe(201);
+    expect(ticks("open")).toEqual([newId, "a", "c"]);
+    expect(all("SELECT done_at FROM revision_round_chapters WHERE chapter_id = ?", newId)).toEqual([{ done_at: ts }]);
+    expect(ticks("finished")).toEqual(["a"]);
+    // Sent again, it finds the same halves, and a tick taken off since stays off.
+    expect((await request("PUT", `/api/rounds/open/chapters/${newId}`, { done: false })).status).toBe(200);
+    expect((await split(atBreak)).status).toBe(200);
+    expect(ticks("open")).toEqual(["a", "c"]);
+  });
+
+  it("leaves both halves without a tick when the chapter had none", async () => {
+    await setup();
+    addRounds(["b"], ["a"]);
+    expect((await split(atBreak)).status).toBe(201);
+    expect(ticks("open")).toEqual(["b"]);
   });
 
   it("matches cards to text that hasn't been matched yet before moving them", async () => {
@@ -407,6 +437,7 @@ describe("a split that fails partway", () => {
     scenes: all("SELECT id, chapter_id, position, in_text, anchor_head, anchor_tail FROM scenes ORDER BY id"),
     notes: all("SELECT * FROM margin_notes ORDER BY id"),
     questions: all("SELECT * FROM share_questions ORDER BY id"),
+    ticks: all("SELECT * FROM revision_round_chapters ORDER BY round_id, chapter_id"),
   });
   const unlock = () => db.raw.prepare("UPDATE chapters SET moving_until = ? WHERE moving_until IS NOT NULL").run(ts);
 
@@ -418,6 +449,7 @@ describe("a split that fails partway", () => {
       reset();
       await setup();
       addQuestions();
+      addRounds(["a"], ["a"]);
       const original = layout();
       const words = all("SELECT * FROM daily_words");
       const activity = all("SELECT * FROM writing_activity");
@@ -453,6 +485,7 @@ describe("a split that fails partway", () => {
         expect(cardsIn(newId), at).toEqual(["Two", "Loose two", "Three"]);
         expect(cardsIn("a"), at).toEqual(["Loose start", "One", "Loose one"]);
         expect(notesIn(newId), at).toEqual(["three"]);
+        expect([ticks("open"), ticks("finished")], at).toEqual([[newId, "a"], ["a"]]);
         expect(chapters(), at).toEqual(["before", "a", newId, "b", "c"]);
       }
       // Taking a split back deletes the new chapter, which mustn't take the questions with it.
@@ -469,6 +502,7 @@ describe("a split that fails partway", () => {
   it("puts everything back when the shortened text can't be written", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await setup();
+    addRounds(["a"]);
     const original = layout();
     bucket.failPuts = /chapters\/a\.md$/;
     const response = await split(atBreak);

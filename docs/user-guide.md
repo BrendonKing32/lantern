@@ -935,6 +935,26 @@ Chapter check findings are saved across
 devices. Older chapter checks stay on the device where they were run. Run a check again to replace
 that chapter's earlier findings in the list.
 
+#### Rounds
+
+A **round** is one pass through the book with one aim, such as reading only for dialogue. Choose
+**Start a round** at the top of **Revision pass**, say what the aim is, and add a note if you like.
+Lantern saves your unsaved writing and keeps a [milestone](#milestones) named after the aim, so you
+can go back to the book as it was. One round is open at a time.
+
+The round lists every chapter in order, with how its length has changed since the round began. Tick
+a chapter when you're done with it in this round. **Next chapter** opens the first one without a
+tick. While you write, **Tools → Done in this round** (under **More** on phones) ticks the open
+chapter, or takes its tick off, and the chapter list shows a small tick beside each one that's done.
+Ticks are apart from **Drafting**, **Revising** and **Done**, and neither changes the other.
+
+Chapters you add join the round without a tick. Splitting a ticked chapter ticks both halves; a
+joined chapter keeps its tick only if both had one. **Finish** ends the round, and asks first if
+chapters are left.
+
+Rounds need a connection. Offline you can read the open round as it last loaded on this device.
+They are in the nightly backup but not in **Download everything**, which has no milestones.
+
 ### Continuity check
 
 While writing, **Check** sends the chapter on screen to Claude with the story guide entries it

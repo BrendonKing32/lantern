@@ -415,6 +415,37 @@ describe("scheduled backups", () => {
     db.raw.close();
   });
 
+  it("restores revision rounds and their ticks, and restores a backup made before there were any into a database that has some", async () => {
+    const db = sqliteD1();
+    db.raw.exec("PRAGMA foreign_keys = ON");
+    db.raw.exec(`
+      INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Book', '2026', '2026');
+      INSERT INTO chapters (id, project_id, title, position, created_at, updated_at) VALUES ('c1', 'p', 'One', 0, '2026', '2026'), ('c2', 'p', 'Two', 1, '2026', '2026');
+      INSERT INTO milestones (id, project_id, name, created_at, complete) VALUES ('m', 'p', 'Dialogue', '2026', 1);
+      INSERT INTO revision_rounds (id, project_id, name, note, cut_percent, milestone_id, start_words, end_words, started_at, finished_at) VALUES
+        ('r1', 'p', 'Dialogue', 'Tom''s; "voice"', NULL, 'm', 100, 90, '2026-01', '2026-02'), ('r2', 'p', 'Cut', '', 10, NULL, 90, NULL, '2026-03', NULL);
+      INSERT INTO revision_round_chapters (round_id, chapter_id, done_at) VALUES ('r1', 'c1', '2026'), ('r1', 'c2', '2026'), ('r2', 'c1', '2026');
+    `);
+    const rows = () => ["revision_rounds", "revision_round_chapters"].map((t) => db.raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all());
+    const backups = fakeBucket();
+    await createBackup({ DB: db as unknown as D1Database, BUCKET: fakeBucket(), BACKUPS: backups });
+    const sql = [...backups.contents.entries()].find(([key]) => key.endsWith("/database.sql"))?.[1].value as string;
+    const original = rows();
+    db.raw.exec("UPDATE revision_rounds SET name = id; DELETE FROM milestones; DELETE FROM chapters WHERE id = 'c1'");
+    db.raw.exec(sql);
+    expect(rows()).toEqual(original);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    // A backup from before the tables neither clears nor names them.
+    const older = sql.split("\n").filter((line) => !/"revision_round(s|_chapters)"/.test(line)).join("\n");
+    expect(older).not.toContain("revision_round");
+    db.raw.exec(older);
+    expect(rows()).toEqual([[], []]);
+    expect(db.raw.prepare("SELECT id FROM milestones").all()).toEqual([{ id: "m" }]);
+    expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    db.raw.close();
+  });
+
   it("restores relationships to both kinds of entry, and restores a backup made before there were any into a database that has some", async () => {
     const db = sqliteD1();
     db.raw.exec("PRAGMA foreign_keys = ON");
