@@ -1,11 +1,11 @@
 import { Fragment, useMemo, useState } from "react";
-import { entryAge, namesUnborn } from "../../shared/ages";
-import { bySpelling, cardNames, type NameResolver } from "../../shared/sceneNames";
+import { namesUnborn } from "../../shared/ages";
+import { bySpelling, type NameResolver } from "../../shared/sceneNames";
 import type { ChapterMeta, SceneMeta } from "../../shared/types";
 import { AttachmentCount } from "./AttachmentStrip";
 import { DAY } from "../../shared/storyTime";
 import { arrangeTimeline, findClashes, sceneOrderNumbers } from "../timeline";
-import { SceneAge } from "./SceneAge";
+import { CharacterAges, SceneAge, unbornLine } from "./SceneAge";
 
 interface Props {
   scenes: SceneMeta[];
@@ -24,14 +24,6 @@ function gapLabel(minutes: number): string {
   const days = Math.floor(minutes / DAY);
   const years = Math.floor(days / 365.2425);
   return years >= 2 ? `${years} years later` : `${days} ${days === 1 ? "day" : "days"} later`;
-}
-
-/** A card's characters and their ages, or nothing when no age can be worked out. */
-function CharacterAges({ scene, resolve }: { scene: SceneMeta; resolve: NameResolver }) {
-  const people = cardNames(scene).characters.map((typed) => ({ typed, entry: resolve(typed).entry }));
-  if (!people.some(({ entry }) => entryAge(entry, scene))) return null;
-  return <p className="scene-meta">Characters: {people.map(({ typed, entry }, i) =>
-    <Fragment key={typed}>{i > 0 && ", "}{typed}<SceneAge entry={entry} scene={scene} /></Fragment>)}</p>;
 }
 
 export function TimelineView({ scenes, chapters, offline, onCard, onOpen, onOpenScenes, attachmentCounts, resolve = bySpelling }: Props) {
@@ -57,7 +49,7 @@ export function TimelineView({ scenes, chapters, offline, onCard, onOpen, onOpen
       </div>)}
     </aside>}
     {unborn.length > 0 && <aside className="timeline-clashes" aria-label="Before someone was born">
-      <p>{unborn.length.toLocaleString()} {unborn.length === 1 ? "scene" : "scenes"} before someone was born.</p>
+      <p>{unbornLine(unborn.length)}</p>
       {unborn.map(({ scene }) => <button className="btn btn-quiet" key={scene.id} onClick={() => onCard(scene)}>{scene.title}</button>)}
     </aside>}
     {timeline.rows.length === 0 && <div className="timeline-empty">

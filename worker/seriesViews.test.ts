@@ -231,7 +231,22 @@ describe("series timeline", () => {
 
   it("answers an empty series and an unknown one", async () => {
     const series = await newSeries("Empty", []);
-    expect(await ok(`/api/series/${series.id}/timeline`)).toEqual({ books: [], archived_left_out: 0, chapters: [], scenes: [] });
+    expect(await ok(`/api/series/${series.id}/timeline`)).toEqual({ books: [], archived_left_out: 0, chapters: [], scenes: [], own_names: [] });
     expect((await call("/api/series/nope/timeline")).status).toBe(404);
+  });
+});
+
+describe("ages on the series timeline", () => {
+  it("sends each card's characters, and the names the series' novels give their own entries", async () => {
+    const series = await lampSeries();
+    addScene("first", "sc", "f1", 0, "14 June 1888", { pov: "Mara" });
+    db.raw.exec("UPDATE scenes SET characters = 'Mara, Tom'");
+    await ok("/api/projects/second/bible", "POST", { kind: "character", name: "Tom", aliases: ["Tommy"] });
+    const gone = await ok<{ id: string }>("/api/projects/first/bible", "POST", { kind: "character", name: "Mara" });
+    await ok(`/api/bible/${gone.id}`, "DELETE");
+    await ok("/api/projects/archived/bible", "POST", { kind: "character", name: "Old Tom" });
+    const timeline = await ok<SeriesTimeline>(`/api/series/${series.id}/timeline`);
+    expect(timeline.scenes.map((s) => s.characters)).toEqual(["Mara, Tom"]);
+    expect(timeline.own_names).toEqual([{ project_id: "second", name: "Tom" }, { project_id: "second", name: "Tommy" }]);
   });
 });

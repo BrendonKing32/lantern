@@ -170,3 +170,38 @@ test("the series timeline orders cards by story time, keeps day numbers per nove
   await dated.getByRole("link", { name: "Earlier" }).click();
   await expect(page).toHaveURL(new RegExp(`#/p/${second.projectId}/scenes/`));
 });
+
+test("the series timeline says how old the series' characters are, offline too, and flags one not born yet", async ({ page, request, context }) => {
+  const stamp = unique();
+  const series = await newSeries(request, `Ages ${stamp}`);
+  const first = await novel(request, `First ${stamp}`, "One.", series.id);
+  const second = await novel(request, `Second ${stamp}`, "Two.", series.id);
+  const names = async (id: string, data: Record<string, string>) => expect((await request.patch(`${API}/api/scenes/${id}`, { data })).ok()).toBe(true);
+  for (const data of [{ name: "Mara", born: "1862" }, { name: "Tom", born: "14 June 1889" }, { name: "Ash", born: "34 on Day 1" }]) {
+    expect((await request.post(`${API}/api/series/${series.id}/entries`, { data: { kind: "character", ...data } })).ok()).toBe(true);
+  }
+  // The second novel's own Tom is someone else, so the series' Tom says nothing about him.
+  expect((await request.post(`${API}/api/projects/${second.projectId}/bible`, { data: { kind: "character", name: "Tom" } })).ok()).toBe(true);
+  await names(await card(request, first.chapterId, "The ferry", "14 June 1888"), { pov: "Mara", characters: "Mara, Tom", location: "Harbour" });
+  await names(await card(request, second.chapterId, "The other Tom", "14 June 1888"), { pov: "Tom", characters: "Tom" });
+  await names(await card(request, second.chapterId, "The crossing", "Day 400"), { pov: "Ash" });
+
+  await page.goto(`/#/series/${series.id}/timeline`);
+  const event = (title: string) => page.locator(".series-event").filter({ hasText: title });
+  const ages = async () => {
+    await expect(event("The ferry")).toContainText("POV: Mara (25 or 26) · Harbour");
+    await expect(event("The ferry")).toContainText("Characters: Mara (25 or 26), Tom (not born yet)");
+    await expect(event("The crossing")).toContainText("POV: Ash (35 or 36)");
+    await expect(event("The other Tom")).not.toContainText("born");
+    await expect(page.getByText("1 scene before someone was born.")).toBeVisible();
+  };
+  await ages();
+  await context.setOffline(true);
+  await page.getByRole("link", { name: "Story Guide" }).first().click();
+  await page.goBack();
+  await expect(page.getByText("Offline: showing the timeline last saved on this device.")).toBeVisible();
+  await ages();
+  await context.setOffline(false);
+  await page.getByRole("complementary", { name: "Before someone was born" }).getByRole("link", { name: "The ferry" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/p/${first.projectId}/scenes/`));
+});

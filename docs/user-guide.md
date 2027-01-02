@@ -456,9 +456,15 @@ then chapter and scene order. Cards with no story time, or one Lantern can't rea
 story time** in book and reading order.
 
 Each card shows its story time as Lantern reads it and as you wrote it, with its novel and
-chapter; select a title to open the card in its novel's **Scenes**. The series timeline leaves out
-archived novels unless you include them, can be read offline once opened, and never changes a
-card.
+chapter; select a title to open the card in its novel's **Scenes**. When the series' **Story Guide**
+says when a character was **Born**, dated cards give [their age](#when-a-character-was-born) after
+their name, and the top of the timeline counts the scenes dated before someone was born. If a novel
+has its own entry with the same name, that novel's cards show no age here; its own **Timeline** uses
+its own entry. An age on a day, such as `34 on Day 1`, counts from each novel's own Day 1, so give a
+date to a character who gets older from book to book.
+
+The series timeline leaves out archived novels unless you include them, can be read offline once
+opened, and never changes a card.
 
 ### Archive a novel
 

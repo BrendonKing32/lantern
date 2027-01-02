@@ -1072,6 +1072,27 @@ describe("story guide", () => {
     expect(textOf(clash)).toContain("already used by the entry “Mara Venn”");
   });
 
+  it("says when a character was born, and refuses it on anything else", async () => {
+    const made = JSON.parse(textOf(await call("create_story_entry", { novel_id: NOVEL, kind: "character", name: "Mara Venn", born: "14 June 1862" })));
+    expect(made).toMatchObject({ name: "Mara Venn", born: "14 June 1862" });
+    const left = JSON.parse(textOf(await call("update_story_entry", { entry_id: made.id, notes: "Keeper." })));
+    expect(left).toMatchObject({ notes: "Keeper.", born: "14 June 1862" });
+    const changed = JSON.parse(textOf(await call("update_story_entry", { entry_id: made.id, born: "34 on Day 1" })));
+    expect(changed).toMatchObject({ notes: "Keeper.", born: "34 on Day 1" });
+    const res = await worker.fetch(new Request(`https://lantern.test/api/projects/${NOVEL}/claude-changes`), env);
+    expect(((await res.json()) as { detail: string }[]).map((c) => c.detail)).toEqual(["Born", "Notes", "Character, born 14 June 1862"]);
+    expect(JSON.parse(textOf(await call("update_story_entry", { entry_id: made.id, born: "" })))).toMatchObject({ born: "" });
+
+    for (const refused of [
+      await call("create_story_entry", { novel_id: NOVEL, kind: "place", name: "Tower", born: "1862" }),
+      await call("update_story_entry", { entry_id: made.id, kind: "note", born: "1862" }),
+    ]) {
+      expect(refused.isError).toBe(true);
+      expect(textOf(refused)).toContain("Only a character can have Born");
+    }
+    expect(JSON.parse(textOf(await call("create_story_entry", { novel_id: NOVEL, kind: "place", name: "Tower" })))).not.toHaveProperty("born");
+  });
+
   it("appends to notes or replaces them", async () => {
     const { id } = JSON.parse(textOf(await call("create_story_entry", { novel_id: NOVEL, kind: "place", name: "Tower", notes: "Old." })));
     const added = JSON.parse(textOf(await call("update_story_entry", { entry_id: id, add_to_notes: "Its lamp is brass." })));

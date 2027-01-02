@@ -11,6 +11,7 @@
 // so they follow exactly the same rules as edits made in the app.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { MAX_BORN_CHARS } from "../../shared/ages";
 import { makeAnchor } from "../../shared/anchors";
 import { countWords } from "../../shared/wordcount";
 import type { Act, BibleEntry, ChapterMeta, DraftOp, MarginNote, Outline, SceneMeta } from "../../shared/types";
@@ -30,6 +31,7 @@ import { arrangeScenes, createSceneCard, moveScene, sceneListing, updateScene } 
 import { insertTask, updateTask } from "../handlers/tasks";
 import { threadsOf } from "../handlers/threads";
 import { cleanTitle, HttpError, newId, now, type Handler, type Params } from "../http";
+import { BORN, bornOf } from "./born";
 import { once, operationFor, receiptStatement } from "./operations";
 import { DATA_OUTPUT_SCHEMA, dataResult, registerConnectorTool } from "./telemetry";
 import { cardThreads, shownScene } from "./threads";
@@ -624,13 +626,14 @@ export function registerWriteTools(server: McpServer, env: Env) {
         name: z.string().min(1).max(120),
         aliases: z.array(z.string()).max(30).optional().describe("Other names it goes by"),
         notes: z.string().optional().describe("Markdown notes"),
+        born: z.string().max(MAX_BORN_CHARS).optional().describe(BORN),
       },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: ADDS,
     },
     async (args) =>
       guarded(async () => {
-        const { novel_id, kind, name, aliases, notes } = args;
+        const { novel_id, kind, name, aliases, notes, born } = args;
         const op = await operationFor("create_story_entry", novel_id, args);
         const { result } = await once(env, op, async () => {
           const { series, entries } = await seriesGuideOf(env, novel_id);
@@ -638,18 +641,18 @@ export function registerWriteTools(server: McpServer, env: Env) {
             const names = new Set([e.name, ...e.aliases].map(linkKey));
             const hidden = entries.filter((s) => [s.name, ...s.aliases].some((n) => names.has(linkKey(n))));
             return {
-              id: e.id, kind: e.kind, name: e.name, aliases: e.aliases,
+              id: e.id, kind: e.kind, name: e.name, aliases: e.aliases, ...bornOf(e),
               ...(hidden.length
                 ? { hides_series_entries: hidden.map((s) => ({ id: s.id, name: s.name, series_title: series!.title })) }
                 : {}),
             };
           };
-          const e = await insertEntry(env, novel_id, { kind, name, aliases: aliases ?? [], body: notes ?? "" },
+          const e = await insertEntry(env, novel_id, { kind, name, aliases: aliases ?? [], body: notes ?? "", born },
             op ? (entry) => receiptStatement(env, op, "bible_entries", entry.id, shown(entry)) : undefined);
           await logClaudeChange(env, {
             project_id: e.project_id, action: "create_story_entry", target_kind: "entry", target_id: e.id,
             chapter_id: null, summary: `Added “${e.name}” to the story guide`,
-            detail: listed([e.kind, ...(e.aliases.length ? [`also ${e.aliases.join(", ")}`] : [])]),
+            detail: listed([e.kind, ...(e.aliases.length ? [`also ${e.aliases.join(", ")}`] : []), ...(e.born ? [`born ${e.born}`] : [])]),
           });
           return shown(e);
         });
@@ -673,11 +676,12 @@ export function registerWriteTools(server: McpServer, env: Env) {
         aliases: z.array(z.string()).max(30).optional(),
         notes: z.string().optional(),
         add_to_notes: z.string().optional(),
+        born: z.string().max(MAX_BORN_CHARS).optional().describe(`${BORN} Empty clears it.`),
       },
       outputSchema: DATA_OUTPUT_SCHEMA,
       annotations: EDITS,
     },
-    async ({ entry_id, kind, name, aliases, notes, add_to_notes }) =>
+    async ({ entry_id, kind, name, aliases, notes, add_to_notes, born }) =>
       guarded(async () => {
         if (notes !== undefined && add_to_notes !== undefined) throw new EditError("Use notes or add_to_notes, not both.");
         const series = await seriesOfEntry(env, entry_id);
@@ -698,7 +702,7 @@ export function registerWriteTools(server: McpServer, env: Env) {
           if (!current) throw new HttpError(404, "That entry wasn't found");
           body = current.body.trim() ? `${current.body.replace(/\s+$/, "")}\n\n${add_to_notes}` : add_to_notes;
         }
-        const e = await viaApp<BibleEntry>(updateEntry, { id: entry_id }, "PATCH", { kind, name, aliases, body }, env);
+        const e = await viaApp<BibleEntry>(updateEntry, { id: entry_id }, "PATCH", { kind, name, aliases, body, born }, env);
         await logClaudeChange(env, {
           project_id: e.project_id, action: "update_story_entry", target_kind: "entry", target_id: e.id,
           chapter_id: null, summary: `Changed the story guide entry “${e.name}”`,
@@ -708,9 +712,10 @@ export function registerWriteTools(server: McpServer, env: Env) {
             ...(aliases !== undefined ? ["other names"] : []),
             ...(notes !== undefined ? ["notes"] : []),
             ...(add_to_notes !== undefined ? ["added to the notes"] : []),
+            ...(born !== undefined ? ["born"] : []),
           ]),
         });
-        return data({ id: e.id, kind: e.kind, name: e.name, aliases: e.aliases, notes: e.body });
+        return data({ id: e.id, kind: e.kind, name: e.name, aliases: e.aliases, notes: e.body, ...bornOf(e) });
       }),
   );
 
