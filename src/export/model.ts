@@ -5,7 +5,7 @@
 import { Lexer, type Token, type Tokens } from "marked";
 import { isChapterTitle } from "../../shared/scenes";
 import { stripLinks } from "../../shared/wikilinks";
-import type { Publication } from "../../shared/types";
+import type { Dialect, Publication } from "../../shared/types";
 
 export { partTitles, slug } from "../../shared/bookFiles";
 
@@ -40,6 +40,10 @@ export interface Book {
   chapters: Chapter[];
   /** False for a single document such as a synopsis: no title page and no END. Default true. */
   titlePage?: boolean;
+  /** A style sheet: one running document with Word's own headings, not a manuscript. Word only. */
+  layout?: "sheet";
+  /** The language Word checks a style sheet in. */
+  dialect?: Dialect;
   publication?: Publication;
   cover?: { bytes: Uint8Array; type: "image/jpeg" | "image/png" };
 }

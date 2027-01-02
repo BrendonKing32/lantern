@@ -6,6 +6,7 @@
 // nothing and Lantern behaves as it does online-only.
 
 import type { Attachment, BibleEntry, Letter, LetterWithContent, Recipient, Submission, ChapterWithContent, EntryRelationship, NovelSeriesGuide, Payoff, PlotThread, ProjectDetail, ProjectSummary, RevisionRound, SceneListing, Series, SeriesEntry, SeriesTimeline } from "../shared/types";
+import type { StyleSheet } from "../shared/styleSheet";
 import { movedWordsToSend } from "../shared/wordcount";
 import { draftWriteFailed, draftWriteSucceeded, trackChapterActivity } from "./chapterActivity";
 
@@ -383,6 +384,11 @@ export const cache = {
     run<NovelSeriesGuide>("cache", "readonly", (s) => s.get(`seriesGuide:${projectId}`)).then((v) => v ?? null),
   setNovelSeriesGuide: (projectId: string, guide: NovelSeriesGuide) =>
     run("cache", "readwrite", (s) => s.put(guide, `seriesGuide:${projectId}`)),
+  /** The novel's style rules and the names left out of its style sheet, so a sheet made offline leaves them out too. */
+  styleSheet: (projectId: string) =>
+    run<StyleSheet>("cache", "readonly", (s) => s.get(`styleSheet:${projectId}`)).then((v) => v ?? null),
+  setStyleSheet: (projectId: string, sheet: StyleSheet) =>
+    run("cache", "readwrite", (s) => s.put(sheet, `styleSheet:${projectId}`)),
   seriesEntries: (seriesId: string) =>
     run<SeriesEntry[]>("cache", "readonly", (s) => s.get(`seriesEntries:${seriesId}`)).then((v) => v ?? null),
   setSeriesEntries: (seriesId: string, list: SeriesEntry[]) =>

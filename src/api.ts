@@ -16,6 +16,7 @@ import type { TextAnchor } from "../shared/anchors";
 import type { GrammarLists } from "../shared/grammarLists";
 import type { IgnoringLens } from "../shared/proseIgnored";
 import type { Starter } from "../shared/starters";
+import type { StyleSheet } from "../shared/styleSheet";
 import * as schema from "./schemas";
 import { array, type Check, nullable, ShapeError } from "./validate";
 import { localDay } from "./when";
@@ -131,6 +132,9 @@ export const api = {
   publication: (id: string) => request(schema.publication, "GET", `/api/projects/${id}/publication`),
   savePublication: (id: string, value: Publication) =>
     request(schema.publication, "PUT", `/api/projects/${id}/publication`, value),
+  styleSheet: (id: string) => request(schema.styleSheet, "GET", `/api/projects/${id}/style-sheet`),
+  saveStyleSheet: (id: string, { version, ...sheet }: StyleSheet) =>
+    request(schema.styleSheet, "PUT", `/api/projects/${id}/style-sheet`, { ...sheet, baseVersion: version }),
   publicationCover: async (id: string): Promise<{ bytes: Uint8Array; type: "image/jpeg" | "image/png" }> => {
     const res = await fetch(`/api/attachments/${id}`, { credentials: "same-origin" });
     if (!res.ok) throw await errorFrom(res);
