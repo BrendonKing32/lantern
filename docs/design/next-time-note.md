@@ -1,6 +1,6 @@
 # A note for next time: implementation spec
 
-> **Status: Built** in PR_LINK.
+> **Status: Built** in [PR #437](https://github.com/BrendonKing32/lantern/pull/437).
 >
 > Differences from the spec:
 >

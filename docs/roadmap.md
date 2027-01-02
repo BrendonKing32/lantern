@@ -231,7 +231,7 @@ can read them with readers' comments.
 book's length over time, worked out from the copies in **History**, so it reaches back to the novel's
 first day. Milestones and the target length are marked, and **As a list** says the same in words.
 
-**A note for next time** shipped in PR_NUM ([spec](design/next-time-note.md)). **Tools → Note for next
+**A note for next time** shipped in #437 ([spec](design/next-time-note.md)). **Tools → Note for next
 time** keeps one short note with the novel, shown above the page on any device when the writer comes
 back, until they press **Done**.
 
